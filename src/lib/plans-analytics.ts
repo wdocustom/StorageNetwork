@@ -19,6 +19,7 @@ import { TOTE_PLAN_MINI,
   TOTE_PLAN_TIERS,
   TOTE_PLAN_UPGRADE_PRICE,
   totePlanPricePaid,
+  planFlashSaleOn,
 } from "@/lib/tote-plans";
 import { getPlanById } from "@/lib/plans-config";
 import { LADDER_JIG_OWNER_PRICE, LADDER_JIG_PLAN_ID, LADDER_JIG_PRICE } from "@/lib/ladder-jig";
@@ -401,7 +402,8 @@ export function summarizePlansAnalytics(
   const giftShare = (p: PlansPurchaseRow): number => {
     const base = checkoutSessionOf(p.stripe_session_id)!;
     const n = giftsPerSession.get(base) ?? 1;
-    const charged = paid.get(base) ?? giftTotalCents(n);
+    // Not logged: price it as it sold then (the flash sale or the volume table)
+    const charged = paid.get(base) ?? giftTotalCents(n, planFlashSaleOn(Date.parse(p.purchased_at)));
     return charged / n;
   };
   for (const p of purchases) {

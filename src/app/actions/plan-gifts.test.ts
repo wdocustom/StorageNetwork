@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Stripe from "stripe";
 
 // Checkout pricing for gift orders: the server prices from the volume table,
@@ -54,6 +54,12 @@ const order = (n: number) => ({
 beforeEach(() => {
   sessions.length = 0;
   inserts.length = 0;
+  // Outside the flash sale unless a test says otherwise
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("createGiftCheckout pricing", () => {
@@ -88,5 +94,28 @@ describe("createGiftCheckout pricing", () => {
     await createGiftCheckout(order(5));
     expect(sessions[0].line_items![0].price_data?.product_data?.name).toContain("× 5 (Bundle of 5)");
     expect(sessions[0].line_items![0].price_data?.product_data?.description).toContain("$69 instead of $95");
+  });
+});
+
+describe("createGiftCheckout during the Cyber Monday flash sale", () => {
+  it.each([
+    [1, 900],
+    [3, 2700],
+    [8, 7200],
+    [10, 9000],
+  ])("%i gifts charge $9 each: %i cents", async (n, cents) => {
+    vi.setSystemTime(new Date("2026-12-01T20:00:00Z"));
+    const res = await createGiftCheckout(order(n));
+    expect(res.ok).toBe(true);
+    expect(sessions[0].line_items![0].price_data?.unit_amount).toBe(cents);
+    expect(sessions[0].line_items![0].price_data?.product_data?.name).toContain("(Cyber Monday Sale · $9 each)");
+    const saved = inserts.find((i) => i.table === "plan_gift_orders")?.row as { amount_cents: number; unit_amount_cents: number };
+    expect(saved).toMatchObject({ amount_cents: cents, unit_amount_cents: 900 });
+  });
+
+  it("goes back to volume pricing when it ends", async () => {
+    vi.setSystemTime(new Date("2026-12-02T06:00:00Z"));
+    await createGiftCheckout(order(3));
+    expect(sessions[0].line_items![0].price_data?.unit_amount).toBe(4500);
   });
 });

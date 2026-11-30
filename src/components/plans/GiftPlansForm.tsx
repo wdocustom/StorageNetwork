@@ -35,6 +35,7 @@ import {
   suggestEmailFix,
   type GiftFieldErrors,
 } from "@/lib/plan-gifts";
+import { TOTE_PLAN_FLASH_SALE, planFlashSaleOn } from "@/lib/tote-plans";
 
 interface Row {
   key: string;
@@ -130,9 +131,10 @@ const TIERS: Tier[] = (() => {
       qty: q,
       upTo: (featured[i + 1] ?? GIFT_FLAT_FROM) - 1,
       label: `${q} for`,
-      price: giftPriceLabel(giftTotalCents(q)),
+      // The regular volume table (hidden during the flash sale)
+      price: giftPriceLabel(giftTotalCents(q, false)),
       list: giftPriceLabel(giftListCents(q)),
-      each: `${giftEachLabel(q)} ea`,
+      each: `${giftEachLabel(q, false)} ea`,
     });
   });
   tiers.push({
@@ -207,6 +209,10 @@ export default function GiftPlansForm() {
   // Fixed key for the server-rendered card (a random one wouldn't hydrate);
   // cards added later are client-only and get random keys.
   const [rows, setRows] = useState<Row[]>(() => [{ key: "first", name: "", email: "" }]);
+  // The flash sale (every gift $9), read from the clock after mount: the page
+  // HTML can be prerendered. The server charges the same (createGiftCheckout).
+  const [saleOn, setSaleOn] = useState(false);
+  useEffect(() => setSaleOn(planFlashSaleOn()), []);
   const [gifterName, setGifterName] = useState("");
   const [gifterEmail, setGifterEmail] = useState("");
   const [message, setMessage] = useState("");
@@ -241,11 +247,11 @@ export default function GiftPlansForm() {
   }, [rows, gifterName, gifterEmail, message]);
 
   const quantity = rows.length;
-  const total = giftTotalCents(quantity);
+  const total = giftTotalCents(quantity, saleOn);
   const listTotal = giftListCents(quantity);
-  const savings = giftSavingsCents(quantity);
-  const deal = giftDealName(quantity);
-  const nextDeal = nextGiftDeal(quantity);
+  const savings = giftSavingsCents(quantity, saleOn);
+  const deal = giftDealName(quantity, saleOn);
+  const nextDeal = nextGiftDeal(quantity, saleOn);
   // People with anything typed in: picking a smaller tier never drops them.
   const filled = rows.filter((r) => r.name.trim() || r.email.trim()).length;
   const order = useMemo(
@@ -341,7 +347,20 @@ export default function GiftPlansForm() {
 
   return (
     <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-12">
-      <VolumePricing quantity={quantity} minQuantity={filled} onPick={setQuantity} />
+      {saleOn ? (
+        <section className="rounded-2xl border border-yellow-400/40 bg-yellow-400/10 p-4">
+          <p className="flex items-center gap-2 text-[15px] font-extrabold text-white">
+            <Tag className="h-4 w-4 shrink-0 text-yellow-400" aria-hidden /> {TOTE_PLAN_FLASH_SALE.label}: every gift{" "}
+            {giftPriceLabel(TOTE_PLAN_FLASH_SALE.price)}
+          </p>
+          <p className="mt-0.5 text-sm text-stone-400">
+            Any number of people, {giftPriceLabel(TOTE_PLAN_FLASH_SALE.price)} each instead of {giftPriceLabel(GIFT_UNIT_PRICE)}. Ends{" "}
+            {TOTE_PLAN_FLASH_SALE.endsLabel}.
+          </p>
+        </section>
+      ) : (
+        <VolumePricing quantity={quantity} minQuantity={filled} onPick={setQuantity} />
+      )}
 
       {/* ── 1. Who's it for ─────────────────────────────────────── */}
       <section aria-labelledby={`${uid}-who`}>
@@ -657,7 +676,7 @@ export default function GiftPlansForm() {
               <Gift className="h-4 w-4 shrink-0 text-yellow-400" aria-hidden /> All-Access plans, gifted
             </p>
             <p className="mt-0.5 text-sm text-stone-400">
-              {quantity} {quantity === 1 ? "person" : "people"} × {giftEachLabel(quantity)} each · lifetime access
+              {quantity} {quantity === 1 ? "person" : "people"} × {giftEachLabel(quantity, saleOn)} each · lifetime access
             </p>
             {deal && (
               <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 px-2.5 py-1 text-xs font-bold text-emerald-300">

@@ -24,7 +24,7 @@ import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { resolvePromoterAttributionForCheckout } from "@/app/actions/promoter-program";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
-import { TOTE_PLAN_ALL_ACCESS, TOTE_PLAN_ALL_ACCESS_TIER, TOTE_PLAN_ID } from "@/lib/tote-plans";
+import { TOTE_PLAN_ALL_ACCESS, TOTE_PLAN_ALL_ACCESS_TIER, TOTE_PLAN_FLASH_SALE, TOTE_PLAN_ID, planFlashSaleOn } from "@/lib/tote-plans";
 import {
   giftDealName,
   giftEachCents,
@@ -80,7 +80,9 @@ export async function createGiftCheckout(rawOrder: unknown, rawVisitorId?: unkno
   if (!parsed.ok) return { ok: false, error: parsed.error, fields: parsed.fields };
   const { gifterName, gifterEmail, message, recipients } = parsed.order;
   const quantity = recipients.length;
-  const amount = giftTotalCents(quantity);
+  // The flash sale (every gift $9) or the volume table, decided once here.
+  const sale = planFlashSaleOn();
+  const amount = giftTotalCents(quantity, sale);
   const visitorId =
     typeof rawVisitorId === "string" && /^[\w-]{1,64}$/.test(rawVisitorId) ? rawVisitorId : null;
 
@@ -98,7 +100,7 @@ export async function createGiftCheckout(rawOrder: unknown, rawVisitorId?: unkno
         message,
         quantity,
         // Effective price per gift after volume pricing (informational).
-        unit_amount_cents: giftEachCents(quantity),
+        unit_amount_cents: giftEachCents(quantity, sale),
         amount_cents: amount,
         promoter_id: attribution?.promoterId ?? null,
         visitor_id: visitorId,
@@ -129,7 +131,7 @@ export async function createGiftCheckout(rawOrder: unknown, rawVisitorId?: unkno
     // whole order: bundle totals (e.g. 7 for $85) don't divide into whole
     // cents per gift. No promo codes, offers or other discounts apply.
     const names = recipientListLabel(recipients.map((r) => r.name), 4);
-    const deal = giftDealName(quantity);
+    const deal = giftDealName(quantity, sale);
     const list = giftListCents(quantity);
     const session = await createEmbeddedCheckoutSession(getStripe(), {
       mode: "payment",
@@ -142,7 +144,7 @@ export async function createGiftCheckout(rawOrder: unknown, rawVisitorId?: unkno
             product_data: {
               name: `Gift: ${TOTE_PLAN_ALL_ACCESS.name} × ${quantity}${deal ? ` (${deal})` : ""}`,
               description: `Lifetime DIY tote rack plans, emailed to ${names}. Each person gets their own access: unlimited plans, 3D guide + printable PDF.${
-                amount < list ? ` Volume price: ${giftPriceLabel(amount)} instead of ${giftPriceLabel(list)}.` : ""
+                amount < list ? ` ${sale ? TOTE_PLAN_FLASH_SALE.label : "Volume price"}: ${giftPriceLabel(amount)} instead of ${giftPriceLabel(list)}.` : ""
               }`.slice(0, 500),
             },
             unit_amount: amount,

@@ -280,7 +280,8 @@ export async function createDIYPlanCheckout(
   let offer: string | null = null;
   let price = totePlanOfferPrice(null);
   let lockedEmail: string | null = null;
-  if (planFlashSaleOn()) {
+  const flashSale = planFlashSaleOn();
+  if (flashSale) {
     // The flash sale beats every offer: no promo check (a used FRIDAY code
     // mustn't block a $9 checkout), no friend discount. A come-back or
     // last-chance link keeps its code so its free extras are still granted.
@@ -337,7 +338,7 @@ export async function createDIYPlanCheckout(
               message: `${TOTE_PLAN_FRIDAY.label}: code ${TOTE_PLAN_FRIDAY.display} applied, ${formatPlanPrice(price)} instead of ${formatPlanPrice(totePlanOfferPrice(null))}. ${FINAL_SALE_MESSAGE}`.slice(0, 1200),
             },
           }
-        : price === TOTE_PLAN_FLASH_SALE.price && planFlashSaleOn()
+        : flashSale
           ? flashSaleText(TOTE_PLAN_ALL_ACCESS.price)
           : FINAL_SALE_TEXT,
       line_items: [
@@ -362,6 +363,8 @@ export async function createDIYPlanCheckout(
         tier: TOTE_PLAN_ALL_ACCESS_TIER,
         product: "all_access",
         ...(offer ? { offer } : {}),
+        // The $9 sale was charged: the referral split is $2 (plan-splits.ts)
+        ...(flashSale ? { flash_sale: TOTE_PLAN_FLASH_SALE.code } : {}),
         design: encodeTotePlanDesign(design),
         ...(design.name ? { design_name: design.name } : {}),
         ...(sourceTag ? { source: sourceTag } : {}),

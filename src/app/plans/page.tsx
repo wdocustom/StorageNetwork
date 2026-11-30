@@ -385,8 +385,8 @@ export default async function PlansPage() {
           </p>
           <p className="mt-3 text-[15px] leading-relaxed text-stone-300">
             <span className="font-bold text-emerald-300">Volume discounts:</span> {PLANS_PRICES.allAccess} for one, 3 for{" "}
-            {giftPriceLabel(giftTotalCents(3))}, 5 for {giftPriceLabel(giftTotalCents(5))}, 7 for{" "}
-            {giftPriceLabel(giftTotalCents(7))}, and {GIFT_FLAT_FROM}+ at just {giftPriceLabel(GIFT_FLAT_EACH)} each.
+            {giftPriceLabel(giftTotalCents(3, false))}, 5 for {giftPriceLabel(giftTotalCents(5, false))}, 7 for{" "}
+            {giftPriceLabel(giftTotalCents(7, false))}, and {GIFT_FLAT_FROM}+ at just {giftPriceLabel(GIFT_FLAT_EACH)} each.
           </p>
         </GiftSection>
 

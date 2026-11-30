@@ -10,7 +10,7 @@ import { TOTE_PLAN_ALL_ACCESS, TOTE_PLAN_FLASH_SALE, TOTE_PLAN_MINI, formatPlanP
 // ends; checkout shows and charges the sale price.
 
 /** Pages that sell tote rack plans (not the jig, the chair or owner pages). */
-const SALE_PAGES = /^\/plans(\/(checkout|mini|friend\/[^/]+|r\/[^/]+))?\/?$/;
+const SALE_PAGES = /^\/plans(\/(checkout|mini|gift|friend\/[^/]+|r\/[^/]+))?\/?$/;
 
 export default function PlanSaleBanner() {
   const pathname = usePathname() ?? "";
@@ -28,7 +28,7 @@ export default function PlanSaleBanner() {
   const sale = formatPlanPrice(TOTE_PLAN_FLASH_SALE.price);
   return (
     <div className="relative z-40 bg-yellow-400 px-4 py-2 text-center text-sm font-bold text-black">
-      <span className="uppercase tracking-wide">{TOTE_PLAN_FLASH_SALE.label}:</span> every tote rack plan {sale}{" "}
+      <span className="uppercase tracking-wide">{TOTE_PLAN_FLASH_SALE.label}:</span> every tote rack plan {sale}, gifts too{" "}
       <span className="font-semibold">
         (full-size <s>{formatPlanPrice(TOTE_PLAN_ALL_ACCESS.price)}</s>, mini <s>{formatPlanPrice(TOTE_PLAN_MINI.price)}</s>)
       </span>{" "}

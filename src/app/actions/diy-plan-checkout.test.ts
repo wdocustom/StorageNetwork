@@ -129,7 +129,7 @@ describe("Cyber Monday flash sale", () => {
     during();
     await createDIYPlanCheckout(design, "t");
     expect(charged()).toBe(900);
-    expect(sessions.at(-1)!.metadata).toMatchObject({ offer: "cyber", product: "all_access" });
+    expect(sessions.at(-1)!.metadata).toMatchObject({ offer: "cyber", flash_sale: "cyber", product: "all_access" });
     expect(JSON.stringify(sessions.at(-1)!.custom_text)).toContain("Cyber Monday Sale: $9 instead of $19");
 
     await createDIYPlanCheckout(mini, "t");
@@ -155,6 +155,7 @@ describe("Cyber Monday flash sale", () => {
     await createDIYPlanCheckout(design, "t", null, null, "save5jig");
     expect(charged()).toBe(900);
     expect(sessions.at(-1)!.metadata?.offer).toBe("save5jig");
+    expect(sessions.at(-1)!.metadata?.flash_sale).toBe("cyber");
     await createDIYPlanCheckout(design, "t", null, null, "save3inv");
     expect(charged()).toBe(900);
     expect(sessions.at(-1)!.metadata?.offer).toBe("save3inv");
@@ -167,6 +168,7 @@ describe("Cyber Monday flash sale", () => {
     vi.setSystemTime(new Date("2026-12-02T06:00:00Z"));
     await createDIYPlanCheckout(design, "t");
     expect(charged()).toBe(1900);
+    expect(sessions.at(-1)!.metadata?.flash_sale).toBeUndefined();
     await createDIYPlanCheckout(mini, "t");
     expect(charged()).toBe(1200);
     vi.setSystemTime(new Date("2026-11-30T05:59:59Z"));
