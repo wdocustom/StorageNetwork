@@ -8,6 +8,7 @@ import {
   summarizeDesignerEvents,
   summarizeDeviceSharing,
   summarizePlansAnalytics,
+  type PlanCodeRow,
   type PlanDeviceRow,
   type PlansAnalytics,
   type PlansCheckoutStartRow,
@@ -136,8 +137,8 @@ export async function getAdminPlansAnalytics(
         .from("plan_split_payouts")
         .select("amount_cents, status, reason, created_at, recipient:profiles!plan_split_payouts_recipient_id_fkey(business_name, first_name, last_name)")
         .gte("created_at", since),
-      supabase.from("plan_buyer_devices").select("email, verified_by, revoked_at, last_seen_at").limit(5000),
-      supabase.from("plan_access_codes").select("email").gte("created_at", since).limit(5000),
+      supabase.from("plan_buyer_devices").select("email, verified_by, revoked_at, last_seen_at, user_agent").limit(5000),
+      supabase.from("plan_access_codes").select("email, used_at").gte("created_at", since).limit(5000),
       supabase
         .from("plan_checkout_starts")
         .select("stripe_session_id, plan_id, tier, amount_cents, visitor_id, created_at")
@@ -195,7 +196,7 @@ export async function getAdminPlansAnalytics(
 
     const sharing = summarizeDeviceSharing(
       (devicesRes.data ?? []) as PlanDeviceRow[],
-      (codesRes.data ?? []).map((r) => r.email as string),
+      (codesRes.data ?? []) as PlanCodeRow[],
       MAX_DEVICES,
     );
 

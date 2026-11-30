@@ -164,6 +164,57 @@ describe("another browser on the same device", () => {
   });
 });
 
+describe("a browser that won't keep its cookie", () => {
+  const ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36";
+
+  it("stays one device however many times it opens the plans", async () => {
+    req.ua = ANDROID;
+    await checkPlanDevice("jesse@x.com", { trusted: true });
+    for (let i = 0; i < 10; i++) {
+      newDevice(); // cookie dropped again
+      expect(await checkPlanDevice("jesse@x.com")).toEqual({ ok: true });
+      // The plan viewer only reads the cookie: this request's cookie must be recognised.
+      expect(await isKnownPlanDevice("jesse@x.com")).toBe(true);
+    }
+    expect(tables.plan_buyer_devices).toHaveLength(1);
+    expect(tables.plan_buyer_devices[0]).toMatchObject({ verified_by: "checkout", revoked_at: null });
+    expect(sentCodes).toHaveLength(0);
+  });
+
+  it("doesn't push the buyer's other devices out of the limit", async () => {
+    req.ua = WINDOWS;
+    req.ip = "9.9.9.9";
+    await checkPlanDevice("jesse@x.com", { trusted: true });
+    newDevice();
+    req.ua = ANDROID;
+    req.ip = "1.2.3.4";
+    await sendPlanDeviceCode("jesse@x.com");
+    await verifyPlanDeviceCode("jesse@x.com", sentCodes.at(-1)!.code);
+    for (let i = 0; i < 5; i++) {
+      newDevice();
+      await checkPlanDevice("jesse@x.com");
+    }
+    expect(tables.plan_buyer_devices).toHaveLength(2);
+    expect(tables.plan_buyer_devices.every((r) => r.revoked_at === null)).toBe(true);
+  });
+
+  it("two cookie jars with the same user agent settle on two devices", async () => {
+    req.ua = ANDROID;
+    await checkPlanDevice("jesse@x.com", { trusted: true });
+    const jarA = jar.get(PLAN_DEVICE_COOKIE)!;
+    newDevice(); // jar B, no cookie
+    expect(await checkPlanDevice("jesse@x.com")).toEqual({ ok: true });
+    const jarB = jar.get(PLAN_DEVICE_COOKIE)!;
+    jar.set(PLAN_DEVICE_COOKIE, jarA); // back to jar A
+    expect(await checkPlanDevice("jesse@x.com")).toEqual({ ok: true });
+    expect(tables.plan_buyer_devices).toHaveLength(2);
+    jar.set(PLAN_DEVICE_COOKIE, jarB);
+    expect(await isKnownPlanDevice("jesse@x.com")).toBe(true);
+    jar.set(PLAN_DEVICE_COOKIE, jarA);
+    expect(await isKnownPlanDevice("jesse@x.com")).toBe(true);
+  });
+});
+
 describe("checkPlanDevice", () => {
   it("lets the first device in and remembers it", async () => {
     expect(await checkPlanDevice("Judy@Gmail.com")).toEqual({ ok: true });

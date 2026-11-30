@@ -3,6 +3,7 @@ import {
   classifyPlansReferrer,
   plansPageKind,
   summarizeDeviceSharing,
+  deviceKind,
   summarizePlansAnalytics,
   type PlansCheckoutStartRow,
   type PlansViewRow,
@@ -149,28 +150,69 @@ describe("summarizePlansAnalytics", () => {
   });
 });
 
+describe("deviceKind", () => {
+  it("names OS + browser, ignoring versions", () => {
+    const android = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36";
+    expect(deviceKind(android)).toBe("android-chrome");
+    expect(deviceKind(android.replace("158", "159"))).toBe("android-chrome");
+    expect(deviceKind("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.0.0 Mobile Safari/537.36")).toBe("android-webview");
+    expect(deviceKind("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1")).toBe("iphone-safari");
+    expect(deviceKind("Mozilla/5.0 (iPhone; CPU iPhone OS 26_6_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/23G90")).toBe("iphone-app");
+    expect(deviceKind("Mozilla/5.0 (iPhone; CPU iPhone OS 27_0_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) EdgiOS/156.0.4314.43 Version/27.0 Mobile/15E148 Safari/604.1")).toBe("iphone-edge");
+    expect(deviceKind("Mozilla/5.0 (iPhone; CPU iPhone OS 26_6_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/23G83 Safari/604.1 [FBAN/FBIOS;FBAV/587.0.0.31.71]")).toBe("iphone-app-facebook");
+    expect(deviceKind("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:160.0) Gecko/20100101 Firefox/160.0")).toBe("windows-firefox");
+    expect(deviceKind(null)).toBe("unknown");
+  });
+});
+
 describe("summarizeDeviceSharing", () => {
-  const dev = (email: string, revoked = false, seen = "2026-10-01T00:00:00Z") => ({
+  const UA = {
+    android: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+    iphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1",
+    windows: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+    mac: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15",
+  };
+  const dev = (email: string, user_agent: string, revoked = false, seen = "2026-10-01T00:00:00Z") => ({
     email,
     verified_by: "code",
     revoked_at: revoked ? "2026-10-02T00:00:00Z" : null,
     last_seen_at: seen,
+    user_agent,
+  });
+  const code = (email: string, used = true) => ({ email, used_at: used ? "2026-10-01T00:00:00Z" : null });
+
+  it("counts kinds of device, not rows: one phone that drops its cookie isn't a sharer", () => {
+    // The reported case: 47 rows, one Android phone, no codes.
+    const rows = Array.from({ length: 47 }, (_, i) => dev("jesse@x.com", UA.android, i < 44));
+    expect(summarizeDeviceSharing(rows, [], 3)).toEqual([]);
   });
 
-  it("flags buyers whose plans opened on more devices than the limit, or who keep getting codes", () => {
+  it("one iPhone that kept needing codes (IP-hiding relay) isn't flagged when every code was used", () => {
+    const rows = [dev("d@x.com", UA.iphone, true), ...Array.from({ length: 4 }, () => dev("d@x.com", UA.iphone))];
+    expect(summarizeDeviceSharing(rows, [code("d@x.com"), code("d@x.com"), code("d@x.com"), code("d@x.com")], 3)).toEqual([]);
+  });
+
+  it("flags more kinds of device than the limit, or unused codes again and again", () => {
     const flags = summarizeDeviceSharing(
-      [dev("a@x.com"), dev("a@x.com"), dev("a@x.com"), dev("A@x.com", true, "2026-10-05T00:00:00Z"), dev("b@x.com"), dev("c@x.com")],
-      ["c@x.com", "c@x.com", "c@x.com", "b@x.com"],
+      [
+        dev("a@x.com", UA.android),
+        dev("a@x.com", UA.iphone),
+        dev("a@x.com", UA.windows),
+        dev("A@x.com", UA.mac, true, "2026-10-05T00:00:00Z"),
+        dev("b@x.com", UA.iphone),
+        dev("c@x.com", UA.iphone),
+      ],
+      [code("c@x.com", false), code("c@x.com", false), code("c@x.com", false), code("b@x.com")],
       3,
     );
     expect(flags).toEqual([
-      { email: "a@x.com", devices: 4, active: 3, codes: 0, lastSeen: "2026-10-05T00:00:00Z" },
-      { email: "c@x.com", devices: 1, active: 1, codes: 3, lastSeen: "2026-10-01T00:00:00Z" },
+      { email: "a@x.com", devices: 4, active: 3, codes: 0, unusedCodes: 0, lastSeen: "2026-10-05T00:00:00Z" },
+      { email: "c@x.com", devices: 1, active: 1, codes: 3, unusedCodes: 3, lastSeen: "2026-10-01T00:00:00Z" },
     ]);
   });
 
   it("is empty for normal buyers", () => {
-    expect(summarizeDeviceSharing([dev("a@x.com"), dev("a@x.com")], ["a@x.com"], 3)).toEqual([]);
+    expect(summarizeDeviceSharing([dev("a@x.com", UA.iphone), dev("a@x.com", UA.windows)], [code("a@x.com")], 3)).toEqual([]);
   });
 });
 
