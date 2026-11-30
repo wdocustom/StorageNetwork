@@ -95,20 +95,58 @@ export function platformKey(userAgent: string | null | undefined): string | null
   return null;
 }
 
-/** Another browser on a device the buyer already uses: same IP + OS, seen recently. */
-async function sameDeviceAsKnown(email: string): Promise<boolean> {
+/**
+ * Is this a device the buyer already uses? Same IP + OS as one of their
+ * devices seen recently.
+ *
+ *   "same-browser" — identical user agent too: the very browser we already
+ *                    have on record, just without its cookie (cookies
+ *                    blocked or cleared, or a cookie jar that shares the
+ *                    browser's exact user agent). The matched row moves to
+ *                    this browser's new cookie (route handlers that only
+ *                    read the cookie still recognise it); no new device is
+ *                    recorded. Without this, a
+ *                    phone that won't keep cookies added a device on every
+ *                    page load (one buyer hit 47 in an afternoon), which
+ *                    flagged them as a link sharer and retired their real
+ *                    devices under MAX_DEVICES.
+ *   "network"      — another browser on that phone/computer (e.g. Facebook's
+ *                    in-app browser, then Chrome): recorded as its own device.
+ */
+async function sameDeviceAsKnown(email: string): Promise<"same-browser" | "network" | null> {
   const { ip, userAgent } = await requestMeta();
   const platform = platformKey(userAgent);
-  if (!ip || !platform) return false;
+  if (!ip || !platform) return null;
   const since = new Date(Date.now() - SAME_NETWORK_WINDOW_MS).toISOString();
-  const { data } = await getServiceClient()
+  const db = getServiceClient();
+  const { data } = await db
     .from("plan_buyer_devices")
-    .select("user_agent")
+    .select("id, user_agent, last_seen_at")
     .eq("email", email)
     .eq("ip", ip)
     .is("revoked_at", null)
-    .gte("last_seen_at", since);
-  return (data ?? []).some((r) => platformKey(r.user_agent as string | null) === platform);
+    .gte("last_seen_at", since)
+    .order("last_seen_at", { ascending: false });
+  const rows = data ?? [];
+  const exact = rows.find((r) => r.user_agent === userAgent);
+  if (exact) {
+    // A cookie we don't recognise for this buyer (e.g. a second cookie jar
+    // with the same user agent, or one whose row was retired) is its own
+    // device: register/revive it normally. Re-keying onto it could collide
+    // with its retired row (email + device_hash is unique).
+    const existing = await readDeviceId();
+    if (existing) {
+      await registerDevice(email, existing, "network");
+      return "same-browser";
+    }
+    const deviceId = await ensureDeviceId();
+    await db
+      .from("plan_buyer_devices")
+      .update({ device_hash: sha(deviceId), last_seen_at: new Date().toISOString() })
+      .eq("id", exact.id);
+    return "same-browser";
+  }
+  return rows.some((r) => platformKey(r.user_agent as string | null) === platform) ? "network" : null;
 }
 
 async function registerDevice(email: string, deviceId: string, via: "first" | "checkout" | "code" | "network"): Promise<void> {
@@ -170,7 +208,9 @@ export async function checkPlanDevice(rawEmail: string, opts: { trusted?: boolea
     return { ok: true };
   }
 
-  if (await sameDeviceAsKnown(email)) {
+  const sameDevice = await sameDeviceAsKnown(email);
+  if (sameDevice === "same-browser") return { ok: true };
+  if (sameDevice === "network") {
     await registerDevice(email, await ensureDeviceId(), "network");
     return { ok: true };
   }

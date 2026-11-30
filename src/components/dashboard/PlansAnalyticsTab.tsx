@@ -371,7 +371,8 @@ export function PlansAnalyticsView({ data }: { data: PlansAnalytics }) {
               <li key={f.email} className="flex flex-wrap justify-between gap-x-3 py-1.5">
                 <span className="text-stone-200">{f.email}</span>
                 <span className="text-stone-500">
-                  {f.devices} devices ever · {f.active} active · {f.codes} codes
+                  {f.devices} {f.devices === 1 ? "device" : "devices"} · {f.active} active · {f.codes} codes
+                  {f.unusedCodes ? ` (${f.unusedCodes} unused)` : ""}
                   {f.lastSeen ? ` · last ${shortDate(f.lastSeen)}` : ""}
                 </span>
               </li>

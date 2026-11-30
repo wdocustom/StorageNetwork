@@ -23,6 +23,7 @@ import { TOTE_PLAN_MINI,
 import { getPlanById } from "@/lib/plans-config";
 import { LADDER_JIG_OWNER_PRICE, LADDER_JIG_PLAN_ID, LADDER_JIG_PRICE } from "@/lib/ladder-jig";
 import { PLAN_EVENTS, type PlanEvent } from "@/lib/plan-events";
+import { detectInAppBrowser } from "@/lib/in-app-browser";
 
 export interface PlansViewRow {
   page_path: string;
@@ -153,46 +154,113 @@ export interface PlanDeviceRow {
   verified_by: string;
   revoked_at: string | null;
   last_seen_at: string;
+  user_agent?: string | null;
+}
+
+export interface PlanCodeRow {
+  email: string;
+  used_at: string | null;
 }
 
 export interface SharingFlag {
   email: string;
-  /** Devices that ever opened the buyer's plans */
+  /** Distinct kinds of device (OS + browser) that ever opened the buyer's plans */
   devices: number;
-  /** Still allowed in */
+  /** Of those, still allowed in */
   active: number;
   /** "Confirm it's you" codes requested in the period */
   codes: number;
+  /** Of those, never entered (requested but not used) */
+  unusedCodes: number;
   lastSeen: string;
 }
 
 /**
- * Buyers worth a look: more devices than the limit ever opened their plans
- * (each new one needed a code from their inbox), or codes requested again
- * and again (someone with the link keeps trying). Most-devices first.
+ * One physical browser, as best a user agent can tell: OS family + browser
+ * family, ignoring versions (an OS or browser update isn't a new device).
+ * Device rows can't be counted directly — a browser that won't keep cookies,
+ * or several cookie jars on one phone, record many rows for one person.
+ * Two identical phones with the same browser count once; that undercount is
+ * the safe direction for a "who's sharing" flag.
+ */
+export function deviceKind(userAgent: string | null | undefined): string {
+  const ua = userAgent ?? "";
+  if (!ua) return "unknown";
+  const os = /iPhone|iPod/.test(ua)
+    ? "iphone"
+    : /iPad/.test(ua)
+      ? "ipad"
+      : /Android/.test(ua)
+        ? "android"
+        : /Windows NT/.test(ua)
+          ? "windows"
+          : /Macintosh/.test(ua)
+            ? "mac"
+            : /CrOS/.test(ua)
+              ? "chromeos"
+              : /Linux/.test(ua)
+                ? "linux"
+                : "other";
+  const inApp = detectInAppBrowser(ua);
+  const browser = inApp
+    ? `app-${inApp.app}`
+    : /EdgiOS|EdgA|Edg\//.test(ua)
+      ? "edge"
+      : /FxiOS|Firefox\//.test(ua)
+        ? "firefox"
+        : /SamsungBrowser/.test(ua)
+          ? "samsung"
+          : /OPiOS|OPR\//.test(ua)
+            ? "opera"
+            : /; wv\)|Version\/4\.0 Chrome/.test(ua)
+              ? "webview"
+              : /CriOS|Chrome\//.test(ua)
+                ? "chrome"
+                : /Version\/[\d.]+.*Safari/.test(ua)
+                  ? "safari"
+                  : /AppleWebKit/.test(ua) && (os === "iphone" || os === "ipad")
+                    ? "app" // an iOS app's built-in browser (no Version/ token)
+                    : "other";
+  return `${os}-${browser}`;
+}
+
+/**
+ * Buyers worth a look: more kinds of device than the limit ever opened their
+ * plans (each new one needed a code from their inbox), or codes requested
+ * and never used again and again (someone with the link keeps trying without
+ * the buyer's inbox). Most devices first.
  */
 export function summarizeDeviceSharing(
   devices: PlanDeviceRow[],
-  codeEmails: string[],
+  codes: PlanCodeRow[],
   maxDevices: number,
 ): SharingFlag[] {
-  const byEmail = new Map<string, SharingFlag>();
+  const byEmail = new Map<string, SharingFlag & { kinds: Set<string>; activeKinds: Set<string> }>();
   const get = (email: string) => {
     const key = email.toLowerCase();
     let f = byEmail.get(key);
-    if (!f) byEmail.set(key, (f = { email: key, devices: 0, active: 0, codes: 0, lastSeen: "" }));
+    if (!f) {
+      f = { email: key, devices: 0, active: 0, codes: 0, unusedCodes: 0, lastSeen: "", kinds: new Set(), activeKinds: new Set() };
+      byEmail.set(key, f);
+    }
     return f;
   };
   for (const d of devices) {
     const f = get(d.email);
-    f.devices++;
-    if (!d.revoked_at) f.active++;
+    const kind = deviceKind(d.user_agent);
+    f.kinds.add(kind);
+    if (!d.revoked_at) f.activeKinds.add(kind);
     if (d.last_seen_at > f.lastSeen) f.lastSeen = d.last_seen_at;
   }
-  for (const e of codeEmails) get(e).codes++;
+  for (const c of codes) {
+    const f = get(c.email);
+    f.codes++;
+    if (!c.used_at) f.unusedCodes++;
+  }
   return [...byEmail.values()]
-    .filter((f) => f.devices > maxDevices || f.codes >= 3)
-    .sort((a, b) => b.devices - a.devices || b.codes - a.codes);
+    .map(({ kinds, activeKinds, ...f }) => ({ ...f, devices: kinds.size, active: activeKinds.size }))
+    .filter((f) => f.devices > maxDevices || f.unusedCodes >= 3)
+    .sort((a, b) => b.devices - a.devices || b.unusedCodes - a.unusedCodes);
 }
 
 /** Which part of the plans area a path belongs to. */
