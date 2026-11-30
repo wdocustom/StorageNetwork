@@ -36,6 +36,9 @@ export const CRON_JOBS: CronJob[] = [
   { path: "/api/cron/install-reminders", schedule: "0 14 * * *" },
   { path: "/api/cron/indexnow", schedule: "0 13 * * *" },
   { path: "/api/cron/plan-purchase-reconcile", schedule: "20 * * * *" },
+  // Flash-sale email to design leads: hourly, sends only while the sale runs
+  // (once per person), so it goes out on the first run after deploy.
+  { path: "/api/cron/design-lead-sale", schedule: "20 * * * *" },
   { path: "/api/cron/plan-review-requests", schedule: "0 16 * * *" },
   { path: "/api/cron/plan-check-ins", schedule: "0 16 * * *" },
   // Referral partner payouts: pays cuts whose deposit has cleared (3+ days).
