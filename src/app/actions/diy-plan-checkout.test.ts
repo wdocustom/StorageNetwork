@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Stripe from "stripe";
 
 // One offer per checkout, priced on the server: a retention offer (save3, or
@@ -46,7 +46,7 @@ vi.mock("@/lib/supabase-server", () => ({
   }),
 }));
 
-import { checkPlanPromo, createDIYPlanCheckout } from "./diy-plan-checkout";
+import { checkPlanPromo, createDIYPlanCheckout, getMiniPlanPrice } from "./diy-plan-checkout";
 
 const design = { units: [{ cols: 4, rows: 4, toteType: "HDX", hasWheels: true, hasTop: true }] };
 const charged = () => sessions.at(-1)!.line_items![0].price_data!.unit_amount;
@@ -54,6 +54,12 @@ const charged = () => sessions.at(-1)!.line_items![0].price_data!.unit_amount;
 beforeEach(() => {
   sessions.length = 0;
   fridayUsers.clear();
+  // Outside the flash sale unless a test says otherwise
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("retention offer", () => {
@@ -112,5 +118,59 @@ describe("FRIDAY", () => {
     expect(sessions.at(-1)!.metadata?.offer).toBe("friday");
     expect(sessions.at(-1)!.allow_promotion_codes).toBeUndefined();
     expect(sessions.at(-1)!.discounts).toBeUndefined();
+  });
+});
+
+describe("Cyber Monday flash sale", () => {
+  const mini = { units: [{ cols: 3, rows: 3, toteType: "MINI", hasWheels: false, hasTop: true }] };
+  const during = () => vi.setSystemTime(new Date("2026-12-01T20:00:00Z"));
+
+  it("charges $9 for All-Access and Mini while it runs", async () => {
+    during();
+    await createDIYPlanCheckout(design, "t");
+    expect(charged()).toBe(900);
+    expect(sessions.at(-1)!.metadata).toMatchObject({ offer: "cyber", product: "all_access" });
+    expect(JSON.stringify(sessions.at(-1)!.custom_text)).toContain("Cyber Monday Sale: $9 instead of $19");
+
+    await createDIYPlanCheckout(mini, "t");
+    expect(charged()).toBe(900);
+    expect(sessions.at(-1)!.metadata).toMatchObject({ offer: "cyber", product: "mini" });
+    expect(await getMiniPlanPrice(null)).toMatchObject({ price: 900, regularPrice: 1200 });
+  });
+
+  it("beats every other offer, and a used FRIDAY code doesn't block it", async () => {
+    during();
+    fridayUsers.add("jo@example.com");
+    await createDIYPlanCheckout(design, "t", null, null, "friday", "jo@example.com");
+    expect(charged()).toBe(900);
+    expect(sessions.at(-1)!.metadata?.offer).toBe("cyber");
+    expect(sessions.at(-1)!.customer_email).toBeUndefined();
+    await createDIYPlanCheckout(design, "t", null, null, "save3");
+    expect(charged()).toBe(900);
+    expect(sessions.at(-1)!.metadata?.offer).toBe("cyber");
+  });
+
+  it("keeps a come-back or last-chance link's free extras at the sale price", async () => {
+    during();
+    await createDIYPlanCheckout(design, "t", null, null, "save5jig");
+    expect(charged()).toBe(900);
+    expect(sessions.at(-1)!.metadata?.offer).toBe("save5jig");
+    await createDIYPlanCheckout(design, "t", null, null, "save3inv");
+    expect(charged()).toBe(900);
+    expect(sessions.at(-1)!.metadata?.offer).toBe("save3inv");
+  });
+
+  it("is over at Tue 11:59 pm Central, and hadn't started before Monday", async () => {
+    vi.setSystemTime(new Date("2026-12-02T05:59:59Z"));
+    await createDIYPlanCheckout(design, "t");
+    expect(charged()).toBe(900);
+    vi.setSystemTime(new Date("2026-12-02T06:00:00Z"));
+    await createDIYPlanCheckout(design, "t");
+    expect(charged()).toBe(1900);
+    await createDIYPlanCheckout(mini, "t");
+    expect(charged()).toBe(1200);
+    vi.setSystemTime(new Date("2026-11-30T05:59:59Z"));
+    await createDIYPlanCheckout(design, "t");
+    expect(charged()).toBe(1900);
   });
 });

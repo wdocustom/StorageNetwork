@@ -84,6 +84,13 @@ describe("planSplitShares", () => {
     ]);
   });
 
+  it("pays no bestseller share on a discounted sale; a referral is still paid", () => {
+    expect(planSplitShares({ design: design(`${JOE}.${ROLLER}`), discounted: true })).toEqual([]);
+    expect(planSplitShares({ referralInstallerId: REFERRER, design: design(JOE), discounted: true })).toEqual([
+      { recipientId: REFERRER, cents: 500, reason: "referral", bestsellers: [] },
+    ]);
+  });
+
   it("pays nothing without a referral or an owned bestseller", () => {
     expect(planSplitShares({ design: design("H5x7wt") })).toEqual([]);
     // Track Norris has no assigned installer

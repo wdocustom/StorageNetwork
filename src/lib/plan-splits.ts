@@ -17,6 +17,9 @@
 //   3. Neither: no split.
 //   4. Bought through another plan buyer's share link (friend_code): no
 //      bestseller shares at all — only an installer referral, if any, is paid.
+//   5. Bought at a discount (any offer code: the Cyber Monday flash sale,
+//      FRIDAY, save3 / last-chance / come-back links, a friend's $3 off):
+//      same as 4 — no bestseller shares, the referral is still paid.
 //
 // A bestseller counts only while it's still the bestseller's sizes (see
 // bestsellerInstances in tote-plans.ts). Paid out by the Stripe webhook
@@ -86,11 +89,14 @@ export function planSplitShares({
   referralInstallerId,
   design,
   viaBuyerReferral = false,
+  discounted = false,
 }: {
   referralInstallerId?: string | null;
   design: TotePlanDesign;
   /** Bought through a plan buyer's share link: no bestseller shares */
   viaBuyerReferral?: boolean;
+  /** Bought at a discount (any offer code): no bestseller shares */
+  discounted?: boolean;
 }): PlanSplitShare[] {
   // Installers in order of their first bestseller in the plan
   const owners = new Map<string, string[]>();
@@ -103,7 +109,7 @@ export function planSplitShares({
   }
 
   const referral = cleanReferralId(referralInstallerId);
-  if (viaBuyerReferral) {
+  if (viaBuyerReferral || discounted) {
     if (!referral) return [];
     return [{ recipientId: referral, cents: PLAN_REFERRAL_CENTS, reason: "referral" as const, bestsellers: [] }];
   }

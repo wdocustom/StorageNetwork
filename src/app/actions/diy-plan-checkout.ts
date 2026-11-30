@@ -28,6 +28,9 @@ import {
   formatPlanPrice,
   isRetentionOffer,
   offerIncludesLadderJig,
+  offerIncludesInventory,
+  planFlashSaleOn,
+  TOTE_PLAN_FLASH_SALE,
   normalizePromoCode,
   totePlanOfferPrice,
   TOTE_PLAN_MINI,
@@ -129,7 +132,17 @@ export async function checkFriendCode(raw: unknown): Promise<{ ok: true; code: s
 const FINAL_SALE_MESSAGE =
   FINAL_SALE_TEXT.submit && typeof FINAL_SALE_TEXT.submit === "object" ? FINAL_SALE_TEXT.submit.message : "";
 
-const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[a-z]{2,}$/i;
+/** Stripe's submit note during the flash sale: "Cyber Monday Sale: $9 instead of $19." */
+function flashSaleText(regularCents: number): typeof FINAL_SALE_TEXT {
+  return {
+    ...FINAL_SALE_TEXT,
+    submit: {
+      message: `${TOTE_PLAN_FLASH_SALE.label}: ${formatPlanPrice(TOTE_PLAN_FLASH_SALE.price)} instead of ${formatPlanPrice(regularCents)}. ${FINAL_SALE_MESSAGE}`.slice(0, 1200),
+    },
+  };
+}
+
+const EMAIL_RE =/^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[a-z]{2,}$/i;
 
 export type PlanPromoResult =
   | { ok: true; code: string; display: string; label: string; price: number; email: string }
@@ -205,6 +218,7 @@ async function bigRackOwnerFor(rawToken: unknown): Promise<{ email: string } | n
 /** What Mini Tote Rack Plans cost this visitor: $12, or $9 with a 27-gal All-Access plan link. */
 export async function getMiniPlanPrice(rawToken: unknown): Promise<{ price: number; regularPrice: number; ownerDiscount: boolean }> {
   const regular = { price: TOTE_PLAN_MINI.price, regularPrice: TOTE_PLAN_MINI.price, ownerDiscount: false };
+  if (planFlashSaleOn()) return { ...regular, price: TOTE_PLAN_FLASH_SALE.price };
   try {
     return (await bigRackOwnerFor(rawToken)) ? { ...regular, price: TOTE_PLAN_MINI.ownerPrice, ownerDiscount: true } : regular;
   } catch (err) {
@@ -266,7 +280,16 @@ export async function createDIYPlanCheckout(
   let offer: string | null = null;
   let price = totePlanOfferPrice(null);
   let lockedEmail: string | null = null;
-  if (normalizePromoCode(rawOffer) === TOTE_PLAN_FRIDAY.code) {
+  if (planFlashSaleOn()) {
+    // The flash sale beats every offer: no promo check (a used FRIDAY code
+    // mustn't block a $9 checkout), no friend discount. A come-back or
+    // last-chance link keeps its code so its free extras are still granted.
+    offer =
+      isRetentionOffer(rawOffer) && (offerIncludesLadderJig(rawOffer) || offerIncludesInventory(rawOffer))
+        ? rawOffer
+        : TOTE_PLAN_FLASH_SALE.code;
+    price = TOTE_PLAN_FLASH_SALE.price;
+  } else if (normalizePromoCode(rawOffer) === TOTE_PLAN_FRIDAY.code) {
     const promo = await validatePromo(rawOffer, rawPromoEmail).catch((err) => {
       console.error("[DIYPlanCheckout] promo check failed:", err);
       return { ok: false as const, error: "We couldn't check that code. Please try again.", field: "code" as const };
@@ -314,7 +337,9 @@ export async function createDIYPlanCheckout(
               message: `${TOTE_PLAN_FRIDAY.label}: code ${TOTE_PLAN_FRIDAY.display} applied, ${formatPlanPrice(price)} instead of ${formatPlanPrice(totePlanOfferPrice(null))}. ${FINAL_SALE_MESSAGE}`.slice(0, 1200),
             },
           }
-        : FINAL_SALE_TEXT,
+        : price === TOTE_PLAN_FLASH_SALE.price && planFlashSaleOn()
+          ? flashSaleText(TOTE_PLAN_ALL_ACCESS.price)
+          : FINAL_SALE_TEXT,
       line_items: [
         {
           price_data: {
@@ -388,11 +413,13 @@ async function createMiniPlanCheckout(
   friendCode: string | null,
 ): Promise<{ success: boolean; clientSecret?: string; error?: string }> {
   const owner = await bigRackOwnerFor(rawOwnerToken).catch(() => null);
-  // Owner price or a friend's $3 off, whichever is lower (never both)
+  // The flash sale, else the owner price or a friend's $3 off, whichever is
+  // lower (never both)
+  const sale = planFlashSaleOn();
   const friendCents = friendCode ? friendPrice(TOTE_PLAN_MINI.price) : Infinity;
   const ownerCents = owner ? TOTE_PLAN_MINI.ownerPrice : Infinity;
-  const price = Math.min(TOTE_PLAN_MINI.price, friendCents, ownerCents);
-  const viaFriend = friendCode !== null && price === friendCents && friendCents < ownerCents;
+  const price = sale ? TOTE_PLAN_FLASH_SALE.price : Math.min(TOTE_PLAN_MINI.price, friendCents, ownerCents);
+  const viaFriend = !sale && friendCode !== null && price === friendCents && friendCents < ownerCents;
   const sourceTag = typeof source === "string" ? source.replace(/[^a-z0-9_-]/gi, "").slice(0, 40) : "";
   try {
     const baseUrl = siteConfig.baseUrl;
@@ -402,15 +429,15 @@ async function createMiniPlanCheckout(
     const session = await createEmbeddedCheckoutSession(stripe, {
       mode: "payment",
       // Owner price: pay with the email that owns the 27-gal plans
-      ...(owner && !viaFriend ? { customer_email: owner.email } : {}),
-      custom_text: FINAL_SALE_TEXT,
+      ...(owner && !viaFriend && !sale ? { customer_email: owner.email } : {}),
+      custom_text: sale ? flashSaleText(TOTE_PLAN_MINI.price) : FINAL_SALE_TEXT,
       line_items: [
         {
           price_data: {
             currency: "usd",
             product_data: {
               name: `${TOTE_PLAN_MINI.name} — starting with your ${name}`,
-              description: `Lifetime access: this plan (${totePlanSummary(design)}) and a free plan for every mini tote rack you design after it. Interactive 3D guide + printable PDF for each.${owner ? " Owner price for All-Access plan owners." : ""}`,
+              description: `Lifetime access: this plan (${totePlanSummary(design)}) and a free plan for every mini tote rack you design after it. Interactive 3D guide + printable PDF for each.${owner && !sale ? " Owner price for All-Access plan owners." : ""}`,
             },
             unit_amount: price,
           },
@@ -423,7 +450,7 @@ async function createMiniPlanCheckout(
         plan_id: TOTE_PLAN_MINI.id,
         tier: TOTE_PLAN_ALL_ACCESS_TIER,
         product: "mini",
-        ...(viaFriend ? { offer: "friend" } : owner ? { offer: "owner" } : {}),
+        ...(sale ? { offer: TOTE_PLAN_FLASH_SALE.code } : viaFriend ? { offer: "friend" } : owner ? { offer: "owner" } : {}),
         ...(friendCode ? { friend_code: friendCode } : {}),
         design: encodeTotePlanDesign(design),
         ...(design.name ? { design_name: design.name } : {}),

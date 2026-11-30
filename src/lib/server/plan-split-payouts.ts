@@ -96,6 +96,8 @@ export async function processPlanSplits(
     referralInstallerId: metadata.referral_installer_id,
     design,
     viaBuyerReferral: !!metadata.friend_code,
+    // Any offer code means a discounted sale (flash sale, FRIDAY, save3…)
+    discounted: !!metadata.offer,
   });
   if (shares.length === 0) return [];
 
