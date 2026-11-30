@@ -24,3 +24,14 @@ describe("tote plan sale", () => {
     expect(totePlanPricePaid("pdf", `${TOTE_PLAN_SALE_SINCE}T15:00:00Z`)).toBe(TOTE_PLAN_TIERS.pdf.price);
   });
 });
+
+describe("Cyber Monday flash sale window", () => {
+  it("runs from Mon 12 am to Tue 11:59 pm Central", async () => {
+    const { planFlashSaleOn, TOTE_PLAN_FLASH_SALE } = await import("./tote-plans");
+    expect(TOTE_PLAN_FLASH_SALE.price).toBe(900);
+    expect(planFlashSaleOn(Date.parse("2026-11-30T05:59:59Z"))).toBe(false);
+    expect(planFlashSaleOn(Date.parse("2026-11-30T06:00:00Z"))).toBe(true);
+    expect(planFlashSaleOn(Date.parse("2026-12-02T05:59:59Z"))).toBe(true);
+    expect(planFlashSaleOn(Date.parse("2026-12-02T06:00:00Z"))).toBe(false);
+  });
+});

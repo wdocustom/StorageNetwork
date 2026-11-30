@@ -17,6 +17,11 @@
 //   3. Neither: no split.
 //   4. Bought through another plan buyer's share link (friend_code): no
 //      bestseller shares at all — only an installer referral, if any, is paid.
+//   5. Bought at a discount (any offer code: the Cyber Monday flash sale,
+//      FRIDAY, save3 / last-chance / come-back links, a friend's $3 off):
+//      same as 4 — no bestseller shares, the referral is still paid.
+//   6. Bought in the flash sale ($9, TOTE_PLAN_FLASH_SALE): the referral is
+//      $2 (PLAN_FLASH_SALE_REFERRAL_CENTS) instead of $5.
 //
 // A bestseller counts only while it's still the bestseller's sizes (see
 // bestsellerInstances in tote-plans.ts). Paid out by the Stripe webhook
@@ -38,6 +43,8 @@ export const PLAN_SPLIT_TOTAL_CENTS = 500;
 export const PLAN_REFERRAL_CENTS = 500;
 /** Bestseller owners' pool on a referred sale, in cents. */
 export const PLAN_REFERRED_BESTSELLER_CENTS = 250;
+/** The referring installer's share on a flash-sale ($9) plan, in cents. */
+export const PLAN_FLASH_SALE_REFERRAL_CENTS = 200;
 /** One payment when the referrer also owns a bestseller in the plan, in cents. */
 export const PLAN_REFERRER_OWNS_BESTSELLER_CENTS = 650;
 
@@ -86,11 +93,17 @@ export function planSplitShares({
   referralInstallerId,
   design,
   viaBuyerReferral = false,
+  discounted = false,
+  flashSale = false,
 }: {
   referralInstallerId?: string | null;
   design: TotePlanDesign;
   /** Bought through a plan buyer's share link: no bestseller shares */
   viaBuyerReferral?: boolean;
+  /** Bought at a discount (any offer code): no bestseller shares */
+  discounted?: boolean;
+  /** Bought in the flash sale: the $2 referral, no bestseller shares */
+  flashSale?: boolean;
 }): PlanSplitShare[] {
   // Installers in order of their first bestseller in the plan
   const owners = new Map<string, string[]>();
@@ -103,9 +116,10 @@ export function planSplitShares({
   }
 
   const referral = cleanReferralId(referralInstallerId);
-  if (viaBuyerReferral) {
+  if (viaBuyerReferral || discounted || flashSale) {
     if (!referral) return [];
-    return [{ recipientId: referral, cents: PLAN_REFERRAL_CENTS, reason: "referral" as const, bestsellers: [] }];
+    const cents = flashSale ? PLAN_FLASH_SALE_REFERRAL_CENTS : PLAN_REFERRAL_CENTS;
+    return [{ recipientId: referral, cents, reason: "referral" as const, bestsellers: [] }];
   }
   if (!referral) return shareEqually([...owners.entries()], PLAN_SPLIT_TOTAL_CENTS);
 

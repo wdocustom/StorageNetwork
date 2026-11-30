@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   GIFT_MAX_RECIPIENTS,
   GIFT_MESSAGE_MAX,
@@ -22,6 +22,16 @@ const base = {
   acknowledged: true,
   recipients: [{ name: "Jo Builder", email: "JO@example.com" }],
 };
+
+
+// Volume pricing tests run outside the Cyber Monday flash sale
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("parseGiftOrder", () => {
   it("accepts a valid order and normalizes emails", () => {
@@ -149,5 +159,26 @@ describe("helpers", () => {
     expect(recipientListLabel(["Jo Builder"])).toBe("Jo");
     expect(recipientListLabel(["Jo B", "Sam C"])).toBe("Jo and Sam");
     expect(recipientListLabel(["A", "B", "C", "D", "E"])).toBe("A, B and 3 others");
+  });
+});
+
+describe("flash sale gift pricing", () => {
+  it("is $9 a gift at any quantity, with no next price break", () => {
+    expect(giftTotalCents(1, true)).toBe(900);
+    expect(giftTotalCents(7, true)).toBe(6300);
+    expect(giftTotalCents(10, true)).toBe(9000);
+    expect(giftEachCents(5, true)).toBe(900);
+    expect(giftSavingsCents(2, true)).toBe(2000);
+    expect(giftDealName(1, true)).toBe("Cyber Monday Sale · $9 each");
+    expect(nextGiftDeal(1, true)).toBeNull();
+    // Explicitly off: the volume table
+    expect(giftTotalCents(3, false)).toBe(4500);
+  });
+
+  it("follows the clock by default", () => {
+    vi.setSystemTime(new Date("2026-12-01T20:00:00Z"));
+    expect(giftTotalCents(3)).toBe(2700);
+    vi.setSystemTime(new Date("2026-12-02T06:00:00Z"));
+    expect(giftTotalCents(3)).toBe(4500);
   });
 });

@@ -167,6 +167,36 @@ export const TOTE_PLAN_FRIDAY = {
   perEmail: 1,
 } as const;
 
+/**
+ * Cyber Monday flash sale: every tote rack plan, 27-gal All-Access and Mini,
+ * for one flat price until `endsAt`, then everything is back to normal with
+ * no deploy. Priced server-side at checkout (createDIYPlanCheckout); it beats
+ * every other offer, so promo codes, exit offers and friend links are set
+ * aside while it runs (a come-back or last-chance link keeps its free jig /
+ * Smart Inventory). The Ladder Building Jig and the chair plan aren't on
+ * sale. Like every discounted plan sale, it pays no bestseller split (see
+ * plan-splits.ts). Purchases record offer_code "cyber".
+ *
+ * To run another one: change the dates and price; `code` names it in
+ * purchase rows and analytics.
+ */
+export const TOTE_PLAN_FLASH_SALE = {
+  code: "cyber",
+  label: "Cyber Monday Sale",
+  /** In cents, for either product */
+  price: 900,
+  /** ISO timestamps. Ends Tue Dec 1, 11:59 pm Central (CST = UTC−6). */
+  startsAt: "2026-11-30T06:00:00Z",
+  endsAt: "2026-12-02T06:00:00Z",
+  /** As shown */
+  endsLabel: "Tue 11:59 pm CT",
+} as const;
+
+/** Is the flash sale running at `now` (ms)? */
+export function planFlashSaleOn(now: number = Date.now()): boolean {
+  return now >= Date.parse(TOTE_PLAN_FLASH_SALE.startsAt) && now < Date.parse(TOTE_PLAN_FLASH_SALE.endsAt);
+}
+
 /** "Friday " → "friday"; anything unusable → "". */
 export function normalizePromoCode(raw: unknown): string {
   return typeof raw === "string" ? raw.trim().toLowerCase().slice(0, 40) : "";

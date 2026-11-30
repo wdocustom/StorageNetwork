@@ -87,6 +87,8 @@ import {
   bayOpeningSidewaysIn,
   type TotePlanToteType,
   TOTE_PLAN_EXIT_OFFER,
+  TOTE_PLAN_FLASH_SALE,
+  planFlashSaleOn,
   TOTE_PLAN_LAST_CHANCE,
   isRetentionOffer,
   normalizePromoCode,
@@ -210,6 +212,10 @@ function PlansDesigner() {
   // owners pay the owner price (both checked server-side from the plan link).
   const isMini = isMiniDesign(design);
   const [memberMini, setMemberMini] = useState<{ token: string; emailHint: string } | null>(null);
+  // The flash sale beats every other price (createDIYPlanCheckout prices it).
+  // Read from the clock after mount: the page HTML can be prerendered.
+  const [saleOn, setSaleOn] = useState(false);
+  useEffect(() => setSaleOn(planFlashSaleOn()), []);
   const [miniPrice, setMiniPrice] = useState<{ price: number; regularPrice: number; ownerDiscount: boolean }>({
     price: TOTE_PLAN_MINI.price,
     regularPrice: TOTE_PLAN_MINI.price,
@@ -329,7 +335,9 @@ function PlansDesigner() {
   const miniFriendCents = friend ? friendPrice(miniPrice.regularPrice) : Infinity;
   /** The friend's $3 is what's being applied (not a better offer) */
   const friendApplied = !!friend && (isMini ? miniFriendCents < miniPrice.price : !promo && toteFriendCents < toteOfferCents);
-  const priceCents = isMini
+  const priceCents = saleOn
+    ? TOTE_PLAN_FLASH_SALE.price
+    : isMini
     ? Math.min(miniPrice.price, miniFriendCents)
     : promo
       ? promo.price
@@ -512,7 +520,8 @@ function PlansDesigner() {
   //   "return"    came back to the tab after 5s+ away, having designed 30s+
   // Not to anyone with a promo code applied: the two never combine.
   // (Never on mini designs: the retention offers are priced for All-Access.)
-  const canOffer = !hasFree && !activeMember && !promo && !isMini;
+  // Nor during the flash sale: it's cheaper than any of them.
+  const canOffer = !hasFree && !activeMember && !promo && !isMini && !saleOn;
   const showExitOffer = (trigger: "closed" | "hesitate" | "return") => {
     // ("closed" fires while the panel is still closing, so it skips that check)
     if (!canOffer || exitOpen || lastChanceOpen || (checkout && trigger !== "closed") || offerAlreadySeen()) return;
@@ -873,7 +882,9 @@ function PlansDesigner() {
                     : undefined
               }
               offerTag={
-                friendApplied
+                saleOn
+                  ? `Cyber Monday · ${formatPlanPrice((isMini ? miniPrice.regularPrice : TOTE_PLAN_ALL_ACCESS.price) - priceCents)} off`
+                  : friendApplied
                   ? `From ${friend!.name} · ${formatPlanPrice(FRIEND_DISCOUNT_CENTS)} off`
                   : isMini
                   ? miniPrice.ownerDiscount
@@ -889,12 +900,12 @@ function PlansDesigner() {
                         : `${offerOffLabel(priceCents)} · 24 hours`
                     : undefined
               }
-              promo={isMini ? null : promo}
-              onApplyPromo={isMini ? undefined : applyPromo}
-              onRemovePromo={isMini ? undefined : removePromo}
-              prefillPromo={isMini ? undefined : prefillPromo}
+              promo={isMini || saleOn ? null : promo}
+              onApplyPromo={isMini || saleOn ? undefined : applyPromo}
+              onRemovePromo={isMini || saleOn ? undefined : removePromo}
+              prefillPromo={isMini || saleOn ? undefined : prefillPromo}
               rating={ratings ? (isMini ? ratings.mini : ratings.tote) : null}
-              retentionActive={!!offer && !isMini}
+              retentionActive={!!offer && !isMini && !saleOn}
             />
             <EmailDesignLink
               onSend={async (email) => {

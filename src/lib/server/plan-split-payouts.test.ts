@@ -142,6 +142,33 @@ describe("processPlanSplits", () => {
     ]);
   });
 
+  it("pays no bestseller share on a discounted sale (flash sale, promo or offer code), only the referral", async () => {
+    for (const offer of ["cyber", "friday", "save3", "save3inv", "save5jig"]) {
+      const db = fakeDb({ [REFERRER]: "acct_ref", [ELITE]: "acct_elite" });
+      const { stripe, transfers } = fakeStripe();
+      const { notify } = spyNotify();
+      expect(await processPlanSplits(session({ design: "H2x4t_ij.H2x2t_ij.H2x4t_ij", offer }), { stripe, db: db as unknown as SupabaseClient, notify })).toEqual([]);
+      const referred = await processPlanSplits(
+        session({ design: "H2x4t_ij.H2x2t_ij.H2x4t_ij", offer, referral_installer_id: REFERRER }, { id: `cs_${offer}` }),
+        { stripe, db: db as unknown as SupabaseClient, notify },
+      );
+      expect(referred).toEqual([{ recipientId: REFERRER, cents: 500, status: "paid" }]);
+      expect(transfers.map((t) => t.params.destination)).toEqual(["acct_ref"]);
+    }
+  });
+
+  it("pays the referrer $2 on a flash-sale purchase, even with a come-back code", async () => {
+    const db = fakeDb({ [REFERRER]: "acct_ref", [ELITE]: "acct_elite" });
+    const { stripe, transfers } = fakeStripe();
+    const { notify } = spyNotify();
+    const results = await processPlanSplits(
+      session({ design: "H2x4t_ij.H2x2t_ij.H2x4t_ij", offer: "save5jig", flash_sale: "cyber", referral_installer_id: REFERRER }),
+      { stripe, db: db as unknown as SupabaseClient, notify },
+    );
+    expect(results).toEqual([{ recipientId: REFERRER, cents: 200, status: "paid" }]);
+    expect(transfers.map((t) => [t.params.destination, t.params.amount])).toEqual([["acct_ref", 200]]);
+  });
+
   it("records a failure when the installer has no connected Stripe account", async () => {
     const db = fakeDb({});
     const { stripe, transfers } = fakeStripe();

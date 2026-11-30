@@ -11,7 +11,7 @@
 // the client.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { TOTE_PLAN_ALL_ACCESS, formatPlanPrice } from "@/lib/tote-plans";
+import { TOTE_PLAN_ALL_ACCESS, TOTE_PLAN_FLASH_SALE, formatPlanPrice, planFlashSaleOn } from "@/lib/tote-plans";
 
 export const GIFT_MAX_RECIPIENTS = 10;
 export const GIFT_MESSAGE_MAX = 300;
@@ -43,9 +43,16 @@ export const GIFT_RESEND_COOLDOWN_MS = 60 * 1000;
 export const GIFT_MAX_EMAIL_CORRECTIONS = 2;
 export const GIFT_SENDER_ADDRESS = "orders@storage-network.app";
 
-/** What N gifts cost, in cents, with volume pricing. */
-export function giftTotalCents(quantity: number): number {
+// ── Flash sale ──────────────────────────────────────────────────────────────
+// While TOTE_PLAN_FLASH_SALE runs, every gift is the sale price, at any
+// quantity (it's below every volume price). The pricing functions below take
+// `sale` so the browser can pass what it read from its clock after mount (the
+// page HTML can be prerendered); on the server it defaults to the clock.
+
+/** What N gifts cost, in cents, with volume pricing (or the flash sale). */
+export function giftTotalCents(quantity: number, sale: boolean = planFlashSaleOn()): number {
   const q = Math.max(0, Math.floor(quantity));
+  if (sale) return TOTE_PLAN_FLASH_SALE.price * q;
   if (q >= GIFT_FLAT_FROM) return GIFT_FLAT_EACH * q;
   return GIFT_BUNDLE_TOTALS[q] ?? GIFT_UNIT_PRICE * q;
 }
@@ -55,22 +62,23 @@ export function giftListCents(quantity: number): number {
   return GIFT_UNIT_PRICE * Math.max(0, Math.floor(quantity));
 }
 
-export function giftSavingsCents(quantity: number): number {
-  return giftListCents(quantity) - giftTotalCents(quantity);
+export function giftSavingsCents(quantity: number, sale: boolean = planFlashSaleOn()): number {
+  return giftListCents(quantity) - giftTotalCents(quantity, sale);
 }
 
 /** Effective price per gift, in cents (rounded to the cent). */
-export function giftEachCents(quantity: number): number {
-  return quantity > 0 ? Math.round(giftTotalCents(quantity) / quantity) : 0;
+export function giftEachCents(quantity: number, sale: boolean = planFlashSaleOn()): number {
+  return quantity > 0 ? Math.round(giftTotalCents(quantity, sale) / quantity) : 0;
 }
 
 /** "$15", "$13.80": per-gift price for display. */
-export function giftEachLabel(quantity: number): string {
-  return formatPlanPrice(giftEachCents(quantity));
+export function giftEachLabel(quantity: number, sale: boolean = planFlashSaleOn()): string {
+  return formatPlanPrice(giftEachCents(quantity, sale));
 }
 
-/** "Bundle of 3", "8+ at $11 each", or null at the regular price. */
-export function giftDealName(quantity: number): string | null {
+/** "Bundle of 3", "8+ at $11 each", the flash sale, or null at the regular price. */
+export function giftDealName(quantity: number, sale: boolean = planFlashSaleOn()): string | null {
+  if (sale) return `${TOTE_PLAN_FLASH_SALE.label} · ${formatPlanPrice(TOTE_PLAN_FLASH_SALE.price)} each`;
   if (quantity >= GIFT_FLAT_FROM) return `${GIFT_FLAT_FROM}+ gifts · ${formatPlanPrice(GIFT_FLAT_EACH)} each`;
   if (GIFT_BUNDLE_TOTALS[quantity] != null) return `Bundle of ${quantity}`;
   return null;
@@ -80,11 +88,16 @@ export function giftDealName(quantity: number): string | null {
  * The next price break worth mentioning ("Add 1 more: 3 for $45"), or null
  * when they're already at the flat rate or the order limit.
  */
-export function nextGiftDeal(quantity: number): { quantity: number; total: number; add: number; eachCents: number } | null {
+export function nextGiftDeal(
+  quantity: number,
+  sale: boolean = planFlashSaleOn(),
+): { quantity: number; total: number; add: number; eachCents: number } | null {
+  // The flash sale is one price at every quantity: no next break.
+  if (sale) return null;
   for (let q = Math.max(1, quantity + 1); q <= GIFT_MAX_RECIPIENTS; q++) {
     const featured = (GIFT_FEATURED_BUNDLES as readonly number[]).includes(q) || q === GIFT_FLAT_FROM;
-    if (featured && giftEachCents(q) < giftEachCents(Math.max(1, quantity))) {
-      return { quantity: q, total: giftTotalCents(q), add: q - quantity, eachCents: giftEachCents(q) };
+    if (featured && giftEachCents(q, false) < giftEachCents(Math.max(1, quantity), false)) {
+      return { quantity: q, total: giftTotalCents(q, false), add: q - quantity, eachCents: giftEachCents(q, false) };
     }
   }
   return null;
