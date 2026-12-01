@@ -45,6 +45,14 @@ const nextConfig = {
     ],
   },
 
+  // /plans/checkout (the old designer URL, in every email, friend, promo and
+  // installer link ever sent) is now /plans itself. Permanent, and Next.js
+  // carries the query string over: ?design=…&offer=…&member=… all survive.
+  // Only the exact path: /plans/checkout/success keeps its own forward.
+  async redirects() {
+    return [{ source: "/plans/checkout", destination: "/plans", permanent: true }];
+  },
+
   // Security + caching headers
   async headers() {
     // Shared security headers for every response

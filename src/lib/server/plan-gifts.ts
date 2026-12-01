@@ -597,7 +597,7 @@ export async function giftWelcome(token: string): Promise<GiftWelcome | null> {
     recipientFirstName: name.trim().split(/\s+/)[0] ?? "",
     gifterName: order.gifter_name,
     message: order.message,
-    designHref: `/plans/checkout?member=${token}`,
+    designHref: `/plans?member=${token}`,
     starterHref: `/plans/build?token=${token}`,
     libraryHref: `/plans/library?token=${token}`,
   };

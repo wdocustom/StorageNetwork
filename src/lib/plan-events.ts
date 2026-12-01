@@ -25,6 +25,7 @@ export const PLAN_EVENTS = {
   wall_fit: "Used fit-to-wall",
   materials: "Opened material costs",
   tools: "Opened the tools list",
+  step: "Moved to a designer step",
   tote_link: "Tapped the tote store link",
   sample: "Opened a sample",
   offer_seen: "Saw the $19 offer",

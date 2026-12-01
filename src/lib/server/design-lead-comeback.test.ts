@@ -164,7 +164,7 @@ describe("comebackRecipients", () => {
     const by = Object.fromEntries(r.map((x) => [x.email, x]));
     expect(Object.keys(by).sort()).toEqual(["a@x.com", "b@x.com"]);
     expect(by["a@x.com"]).toMatchObject({ offer: "save5jig", email_data: { priceCents: 1400 } });
-    expect(by["a@x.com"].email_data.link).toBe("https://app.test/plans/checkout?design=H6x2wts&utm_source=design_comeback&offer=save5jig");
+    expect(by["a@x.com"].email_data.link).toBe("https://app.test/plans?design=H6x2wts&utm_source=design_comeback&offer=save5jig");
     expect(by["b@x.com"]).toMatchObject({ offer: "save3jig", email_data: { priceCents: 1600 } });
   });
 

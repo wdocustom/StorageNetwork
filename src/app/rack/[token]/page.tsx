@@ -1033,7 +1033,7 @@ export default function RackPage() {
   const isDiy = rack.source === "diy";
   const diyHubUrl = `/plans/inventory?rack=${encodeURIComponent(rack.access_token)}`;
   const designUrl = isDiy
-    ? "/plans/checkout?utm_source=rack"
+    ? "/plans?utm_source=rack"
     : requestQuoteUrl || (installer?.slug ? `/design?installer=${installer.slug}` : "/design");
 
   // Collect unique categories from slot labels

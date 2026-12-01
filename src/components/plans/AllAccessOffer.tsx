@@ -22,7 +22,7 @@ const PRICE = formatPlanPrice(TOTE_PLAN_ALL_ACCESS.price);
 type PromoCheck = { ok: true } | { ok: false; error: string; field: "code" | "email" };
 
 /** "Have a code?" — a promo code (FRIDAY) and the email it's for. */
-function PromoCode({
+export function PromoCode({
   promo,
   retentionActive,
   onApply,

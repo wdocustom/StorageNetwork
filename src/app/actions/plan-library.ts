@@ -144,7 +144,7 @@ export async function listMyPlans(token: string): Promise<LibraryResult> {
       ...(firstToteToken && !ownsJig
         ? { jigOffer: { href: `/plans/jig?owner=${firstToteToken}`, price: LADDER_JIG_OWNER_PRICE } }
         : {}),
-      ...(firstToteToken ? { buildAnotherHref: `/plans/checkout?member=${firstToteToken}` } : {}),
+      ...(firstToteToken ? { buildAnotherHref: `/plans?member=${firstToteToken}` } : {}),
     };
   } catch (err) {
     console.error("[PlanLibrary]", err);

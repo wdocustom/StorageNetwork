@@ -7,6 +7,7 @@ import {
   excludeStaffTraffic,
   summarizeDesignerEvents,
   summarizeDeviceSharing,
+  isDesignerView,
   summarizePlansAnalytics,
   type PlanCodeRow,
   type PlanDeviceRow,
@@ -163,7 +164,7 @@ export async function getAdminPlansAnalytics(
     const events = eventsAll.filter((e) => !e.visitor_id || (!excluded.has(e.visitor_id) && !staff.visitors.has(e.visitor_id)));
     const designerInApp = new Set(
       customerViews
-        .filter((v) => v.page_path === "/plans/checkout" && detectInAppBrowser(v.user_agent))
+        .filter((v) => isDesignerView(v.page_path, v.created_at) && detectInAppBrowser(v.user_agent))
         .map((v) => v.visitor_id ?? v.session_id),
     ).size;
 
@@ -233,7 +234,7 @@ export async function getAdminPlansAnalytics(
       const who = v.visitor_id ?? v.session_id;
       if (!who) continue;
       if (!firstView.has(who)) firstView.set(who, v);
-      if (v.page_path === "/plans/checkout") designers.add(who);
+      if (isDesignerView(v.page_path, v.created_at)) designers.add(who);
     }
     const sourceRows = new Map<string, { visitors: number; designers: number; buyers: number }>();
     for (const [who, v] of firstView) {

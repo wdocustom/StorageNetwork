@@ -25,12 +25,14 @@ const PROMOS: Record<string, string> = {
 export function GET(req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   return params.then(({ slug }) => {
     const name = slug.toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 40) || "video";
-    const dest = req.nextUrl.searchParams.get("to") === "plans" ? "/plans" : "/plans/checkout";
-    const url = new URL(dest, req.nextUrl.origin);
+    // /plans is the designer (it was /plans/checkout); ?to=plans links
+    // opened the old storefront without a design, so they still don't get one.
+    const toStorefront = req.nextUrl.searchParams.get("to") === "plans";
+    const url = new URL("/plans", req.nextUrl.origin);
     const design = DESIGNS[name];
-    if (design && dest === "/plans/checkout") url.searchParams.set("design", design);
+    if (design && !toStorefront) url.searchParams.set("design", design);
     const promo = PROMOS[name];
-    if (promo && dest === "/plans/checkout") url.searchParams.set("promo", promo);
+    if (promo && !toStorefront) url.searchParams.set("promo", promo);
     url.searchParams.set("utm_source", "video");
     url.searchParams.set("utm_medium", "organic");
     url.searchParams.set("utm_campaign", name);

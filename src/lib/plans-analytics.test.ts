@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   classifyPlansReferrer,
   plansPageKind,
+  isDesignerView,
+  PLANS_IS_DESIGNER_SINCE,
   summarizeDeviceSharing,
   deviceKind,
   summarizePlansAnalytics,
@@ -27,6 +29,17 @@ describe("plansPageKind", () => {
     expect(plansPageKind("/plans/checkout?design=H4x4")).toBe("designer");
     expect(plansPageKind("/plans/build")).toBe("owner");
     expect(plansPageKind("/plans/library/")).toBe("owner");
+  });
+});
+
+describe("isDesignerView", () => {
+  it("counts /plans as the designer from the merge on, and /plans/checkout always", () => {
+    expect(isDesignerView("/plans/checkout?design=H4x4", "2026-11-01T00:00:00Z")).toBe(true);
+    expect(isDesignerView("/plans", "2026-11-30T00:00:00Z")).toBe(false);
+    expect(isDesignerView("/plans", PLANS_IS_DESIGNER_SINCE)).toBe(true);
+    expect(isDesignerView("/plans/?design=H4x4", "2026-12-05T00:00:00Z")).toBe(true);
+    expect(isDesignerView("/plans/jig", "2026-12-05T00:00:00Z")).toBe(false);
+    expect(plansPageKind("/plans", "2026-12-05T00:00:00Z")).toBe("designer");
   });
 });
 

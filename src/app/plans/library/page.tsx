@@ -154,7 +154,7 @@ function LibraryInner() {
 
             {!result.buildAnotherHref && (
               <Link
-                href="/plans/checkout"
+                href="/plans"
                 className="flex items-center justify-center gap-2 rounded-2xl border border-slate-800 py-3 text-xs font-semibold text-stone-400 transition hover:border-slate-700 hover:text-stone-200"
               >
                 <Plus className="h-3.5 w-3.5" />

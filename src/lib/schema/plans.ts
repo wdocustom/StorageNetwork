@@ -161,7 +161,7 @@ export function totePlansProductJsonLd(reviews?: ProductReviewsLd) {
     brand: { "@id": ORGANIZATION_ID },
     url: `${BASE}/plans`,
     offers: [
-      offer(TOTE_PLAN_ALL_ACCESS.name, TOTE_PLAN_ALL_ACCESS.price, `${BASE}/plans/checkout`),
+      offer(TOTE_PLAN_ALL_ACCESS.name, TOTE_PLAN_ALL_ACCESS.price, `${BASE}/plans`),
     ],
   };
 }

@@ -20,7 +20,7 @@ import {
 
 export interface DesignSaleEmail {
   design: TotePlanDesign;
-  /** Their design on /plans/checkout (the sale applies there automatically) */
+  /** Their design on /plans (the sale applies there automatically) */
   link: string;
 }
 

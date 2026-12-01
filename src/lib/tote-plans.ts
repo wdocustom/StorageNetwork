@@ -579,7 +579,7 @@ export function totePlanDesignHref(design: TotePlanDesign, source?: string, ref?
   if (design.name) params.set("name", design.name);
   if (source) params.set("utm_source", source);
   if (ref) params.set("ref", ref);
-  return `/plans/checkout?${params.toString()}`;
+  return `/plans?${params.toString()}`;
 }
 
 /** Reads ?design=&name= (current) or ?config= (legacy single-unit JSON). */
