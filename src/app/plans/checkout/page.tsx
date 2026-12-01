@@ -36,7 +36,7 @@ import UnitsToggle from "@/components/plans/UnitsToggle";
 import { formatLengthIn, useUnits } from "@/lib/measure-units";
 import { Segmented, Stepper } from "@/components/designer/controls";
 import PlanRack3D from "@/components/plans/PlanRack3D";
-import MaterialCostCard from "@/components/plans/MaterialCostCard";
+import BuildNeedsCard from "@/components/plans/BuildNeedsCard";
 import BuildItForMe from "@/components/plans/BuildItForMe";
 import EmbeddedCheckoutPanel from "@/components/payments/EmbeddedCheckoutPanel";
 import { AllAccessOffer, IncludedPlanCard } from "@/components/plans/AllAccessOffer";
@@ -830,8 +830,8 @@ function PlansDesigner() {
           <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">{error}</div>
         )}
 
-        {/* What the materials cost at the store */}
-        <MaterialCostCard design={design} />
+        {/* What the build takes: materials (cost at the store) and tools */}
+        <BuildNeedsCard design={design} planCents={hasFree || activeMember ? 0 : priceCents} />
 
         {/* ── Step 2: pick a plan ── */}
         <div id="plan-tiers" className="scroll-mt-4">
