@@ -186,10 +186,13 @@ export default async function PlansPage() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="pb-4 sm:pb-6">
-          <h1 className="max-w-3xl text-[26px] font-extrabold leading-tight sm:text-[40px]">Design a tote rack that fits your wall.</h1>
-          <p className="mt-1 max-w-2xl text-base text-[#C3CEDD] sm:text-xl">
-            Free to design, no account needed. Pay only when you want the plans.
+        {/* Collapses on phones once someone is past the first step (the designer sets
+            html[data-plan-designing]); still in the page for search engines. */}
+        <style>{`@media (max-width:1023px){html[data-plan-designing] .plans-intro{display:none}}`}</style>
+        <div className="plans-intro pb-3 sm:pb-6">
+          <h1 className="max-w-3xl text-[22px] font-extrabold leading-tight sm:text-[40px]">Design a tote rack that fits your wall.</h1>
+          <p className="mt-0.5 max-w-2xl text-base text-[#C3CEDD] sm:mt-1 sm:text-xl">
+            Free to design. Pay only for the plans.
           </p>
         </div>
 

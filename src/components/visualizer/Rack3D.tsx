@@ -176,7 +176,7 @@ interface Rack3DProps {
   stackedModules?: StackedModule3D[];
   /** When true, renders 2x4 ripped rail construction instead of plywood strips */
   use2x4Rails?: boolean;
-  /** Text displayed as a diagonal watermark behind the 3D scene */
+  /** Text displayed as a diagonal watermark behind the 3D scene ("" = none) */
   watermarkText?: string;
 }
 
@@ -1211,14 +1211,49 @@ function StackedModulesAssembly({ modules, toteType, toteColor, hasTotes }: {
   );
 }
 
+/**
+ * Camera distance that fits a centered box of `sw × sh × sd` in the view at
+ * every azimuth the auto-rotate passes through (elevation of the 0.6/0.6/-0.6
+ * view), for this canvas's aspect ratio, with a small margin. Exact corner
+ * projection, so a wide rack in a wide, short phone view fills it instead of
+ * sitting small in the middle (a flat 2.2 × the largest side did that).
+ */
+export function fitBoxDistance(sw: number, sh: number, sd: number, vFovDeg: number, aspect: number, margin = 1.04): number {
+  const tanV = Math.tan(((vFovDeg / 2) * Math.PI) / 180);
+  const tanH = tanV * Math.max(aspect, 0.1);
+  const el = Math.atan2(0.6, Math.hypot(0.6, 0.6));
+  const corners: [number, number, number][] = [];
+  for (const x of [-sw / 2, sw / 2]) for (const y of [-sh / 2, sh / 2]) for (const z of [-sd / 2, sd / 2]) corners.push([x, y, z]);
+  let need = 0;
+  for (let k = 0; k < 24; k++) {
+    const az = (k / 24) * Math.PI * 2;
+    // From the target toward the camera
+    const d: [number, number, number] = [Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)];
+    // Camera looks along -d; right = -d × up(0,1,0); up = right × -d
+    const r: [number, number, number] = [d[2], 0, -d[0]];
+    const rl = Math.hypot(r[0], r[2]) || 1;
+    r[0] /= rl;
+    r[2] /= rl;
+    const u: [number, number, number] = [r[1] * -d[2] - r[2] * -d[1], r[2] * -d[0] - r[0] * -d[2], r[0] * -d[1] - r[1] * -d[0]];
+    for (const c of corners) {
+      const along = c[0] * d[0] + c[1] * d[1] + c[2] * d[2];
+      const x = Math.abs(c[0] * r[0] + c[1] * r[1] + c[2] * r[2]);
+      const y = Math.abs(c[0] * u[0] + c[1] * u[1] + c[2] * u[2]);
+      need = Math.max(need, along + x / tanH, along + y / tanV);
+    }
+  }
+  return need * margin;
+}
+
 function StackedModulesCameraRig({ modules }: { modules: StackedModule3D[] }) {
-  const { camera } = useThree();
+  const { camera, size } = useThree();
   const controlsRef = useRef<any>(null);
   const { w, h } = stackedBounds(modules);
   const sw = w * S;
   const sh = h * S;
   const sd = (modules.every((m) => m.mini) ? MINI.depth : RACK_DEPTH) * S;
-  const dist = Math.max(sw, sh, sd) * 2.2;
+  const fov = (camera as THREE.PerspectiveCamera).fov ?? 45;
+  const dist = fitBoxDistance(sw, sh, sd, fov, size.width / Math.max(size.height, 1));
 
   useEffect(() => {
     camera.position.set(dist * 0.6, dist * 0.6, -dist * 0.6);
@@ -2330,12 +2365,12 @@ export default function Rack3D(props: Rack3DProps) {
   const isCompound = props.presetUnits && props.presetUnits.length > 0;
   const isShelving = !!props.shelvingConfig;
   const isChair = !!props.chairConfig;
-  const wmText = props.watermarkText || "Storage-Network.app";
+  const wmText = props.watermarkText ?? "Storage-Network.app";
 
   return (
     <div className="absolute inset-0" style={{ touchAction: "none" }}>
       {/* Watermark overlay — behind 3D canvas interaction via pointer-events:none */}
-      <div
+      {wmText && <div
         style={{
           position: "absolute",
           inset: 0,
@@ -2360,7 +2395,7 @@ export default function Rack3D(props: Rack3DProps) {
         >
           {wmText}
         </span>
-      </div>
+      </div>}
       <Canvas
         shadows
         camera={{ fov: 45 }}

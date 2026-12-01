@@ -5,7 +5,7 @@
 import { setUnits, useUnits, type Units } from "@/lib/measure-units";
 import { trackPlanEvent } from "@/lib/plan-events";
 
-export default function UnitsToggle({ className = "" }: { className?: string }) {
+export default function UnitsToggle({ className = "", large = false }: { className?: string; /** 16px labels, 40px targets (the designer) */ large?: boolean }) {
   const units = useUnits();
   const pick = (u: Units) => {
     if (u === units) return;
@@ -18,7 +18,7 @@ export default function UnitsToggle({ className = "" }: { className?: string }) 
       role="radio"
       aria-checked={units === u}
       onClick={() => pick(u)}
-      className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+      className={`rounded-full font-bold transition ${large ? "min-h-10 px-4 text-base" : "px-2.5 py-1 text-[11px]"} ${
         units === u ? "bg-yellow-400 text-gray-950" : "text-stone-400 hover:text-white"
       }`}
     >
