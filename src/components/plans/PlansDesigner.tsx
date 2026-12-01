@@ -230,6 +230,9 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
     setStep(n);
     setFurthest((f) => (n > f ? n : f));
     trackPlanEvent("step", STEPS[n - 1]);
+    // Past the first step, the page headline has done its job: collapse it on
+    // phones (see .plans-intro on /plans) so the rack and steps get the room.
+    document.documentElement.dataset.planDesigning = "1";
     // The new step's controls start just below the pinned rack + progress
     // (phones); on desktop, only bring the panel back if its top scrolled away.
     requestAnimationFrame(() => {
@@ -714,85 +717,69 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
     >
       <div ref={viewerRef} className="sticky top-0 z-20 bg-[#EEF2F7] px-3 pb-2 pt-3 text-[#1B2A40] shadow-[0_10px_20px_-14px_rgba(0,0,0,0.6)] lg:static lg:px-5 lg:pb-4 lg:pt-5 lg:shadow-none">
         <div className="lg:sticky lg:top-5">
-            {/* ── Progress, at the top of the panel: tap a step you've reached to go back ── */}
-          <nav aria-label="Steps" className="mb-2">
-            <ol className="flex items-start">
+          {/* ── Progress: small circles (tap a done one to go back) and this step's name ── */}
+          <nav aria-label="Steps" className="flex items-center gap-3">
+            <ol className="flex shrink-0 items-center">
               {STEPS.map((label, i) => {
                 const n = (i + 1) as Step;
                 const reached = n <= furthest;
                 const current = n === step;
                 return (
-                  <li key={label} className="relative flex flex-1 flex-col items-center">
-                    {i > 0 && (
-                      <span
-                        className={`absolute right-1/2 top-[18px] h-1 w-full -translate-y-1/2 rounded-full ${n <= furthest ? "bg-[#F0B200]" : "bg-[#C9D3E0]"}`}
-                        aria-hidden
-                      />
-                    )}
+                  <li key={label} className="flex items-center">
+                    {i > 0 && <span className={`h-0.5 w-4 sm:w-6 ${n <= furthest ? "bg-[#F0B200]" : "bg-[#C9D3E0]"}`} aria-hidden />}
                     <button
                       type="button"
                       onClick={() => goTo(n)}
                       disabled={!reached}
                       aria-current={current ? "step" : undefined}
-                      aria-label={`Step ${n}: ${label}${current ? " (this step)" : ""}`}
-                      className={`relative z-10 flex h-9 w-9 items-center justify-center rounded-full text-base font-extrabold transition ${
+                      aria-label={`Step ${n} of ${STEPS.length}: ${label}${current ? " (this step)" : ""}`}
+                      className={`flex h-8 w-8 items-center justify-center rounded-full text-base font-extrabold transition ${
                         current
-                          ? "bg-[#FFC42E] text-[#0E1A2B] ring-4 ring-[#FFC42E]/35"
+                          ? "bg-[#FFC42E] text-[#0E1A2B] ring-[3px] ring-[#FFC42E]/35"
                           : reached
-                            ? "bg-[#FFC42E] text-[#0E1A2B] hover:ring-4 hover:ring-[#FFC42E]/20"
+                            ? "bg-[#FFC42E] text-[#0E1A2B] hover:ring-[3px] hover:ring-[#FFC42E]/25"
                             : "border-2 border-[#B9C5D6] bg-white text-[#56657B]"
                       }`}
                     >
-                      {reached && !current ? <Check className="h-5 w-5" strokeWidth={3.5} aria-hidden /> : n}
+                      {reached && !current ? <Check className="h-4 w-4" strokeWidth={3.5} aria-hidden /> : n}
                     </button>
-                    <span className={`mt-1 text-base font-bold leading-none ${current ? "text-[#1B2A40]" : reached ? "text-[#3F5068]" : "text-[#56657B]"}`}>{label}</span>
                   </li>
                 );
               })}
             </ol>
-          </nav>
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 leading-tight">
-            <p className="truncate text-lg font-extrabold lg:text-xl">{totePlanName(design)}</p>
-            <p className="text-base text-[#3F5068]">
-              {formatLengthIn(size.depthIn, units)} deep
-              {multi ? `, ${design.units.length} racks` : ""}
+            <p className="min-w-0 truncate text-base font-bold" aria-live="polite">
+              <span className="font-semibold text-[#3F5068]">
+                <span className="hidden sm:inline">Step </span>
+                {step} of {STEPS.length}:
+              </span>{" "}
+              {STEPS[step - 1]}
             </p>
+          </nav>
+
+          {/* ── The rack, with all three measurements read the same way ── */}
+          <div className="relative mt-1 h-64 sm:h-80 lg:h-[460px]">
+            {/* A floor under the rack, so it reads as a thing in a room */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 top-[58%] rounded-b-2xl bg-gradient-to-b from-transparent via-[#E2E8F0] to-[#D3DBE6]" aria-hidden />
+            <div className="absolute inset-0">
+              {/* Every unit, built the way the plan builds it: 2×4 ripped rails, stacked tiers */}
+              <PlanRack3D design={design} />
+            </div>
           </div>
-          <UnitsToggle />
-        </div>
-        <div className="relative mt-1 h-48 sm:h-64 lg:h-[420px]">
-          {/* Tape-measure lines: the real outer size, updated as it changes */}
-          <div className="absolute inset-x-[6%] top-0 z-10 flex h-6 items-center justify-center border-x-[3px] border-[#1B2A40] lg:right-[16%]">
-            <span className="absolute inset-x-0 top-1/2 border-t-[3px] border-[#F0B200]" aria-hidden />
-            <span className="relative bg-[#EEF2F7] px-2 text-base font-extrabold tabular-nums">{formatLengthIn(size.widthIn, units)} wide</span>
-          </div>
-          <div className="absolute bottom-1 right-0 top-8 z-10 hidden w-16 flex-col items-center justify-center border-y-[3px] border-[#1B2A40] sm:flex">
-            <span className="absolute inset-y-0 left-1/2 border-l-[3px] border-[#F0B200]" aria-hidden />
-            <span className="relative bg-[#EEF2F7] py-1 text-center text-base font-extrabold leading-tight tabular-nums">
-              {formatLengthIn(size.heightIn, units)}
-              <br />
-              tall
-            </span>
-          </div>
-          <div className="absolute inset-0 top-7 sm:right-16">
-            {/* Every unit, built the way the plan builds it: 2×4 ripped rails, stacked tiers */}
-            <PlanRack3D design={design} />
-          </div>
-          <p className="absolute bottom-0 right-1 z-10 rounded-lg bg-[#EEF2F7]/90 px-1.5 text-base font-extrabold tabular-nums sm:hidden">
-            {formatLengthIn(size.heightIn, units)} tall
+          <p className="text-center text-base font-semibold tabular-nums text-[#3F5068]">
+            {formatLengthIn(size.widthIn, units)} wide, {formatLengthIn(size.heightIn, units)} tall, {formatLengthIn(size.depthIn, units)} deep
+            {multi ? ` (${design.units.length} racks)` : ""}
           </p>
-        </div>
         {/* Live cost, on every step: no surprise at the end */}
-        <p className="mt-1 flex items-center justify-center gap-2 border-t border-[#D5DDE8] pt-2 text-base text-[#3F5068] lg:text-lg" aria-live="polite">
+        <p className="mt-2 flex items-center justify-center gap-2 border-t border-[#D5DDE8] pt-2 text-base text-[#3F5068] lg:text-lg" aria-live="polite">
+          {/* "For this size", and flashed when it changes, so a new number reads
+              as "this size costs that", not as a glitch. */}
+          <style>{`@keyframes snCostFlash{0%{background:#FFE08A}100%{background:transparent}}.sn-cost-flash{animation:snCostFlash 1s ease-out;border-radius:6px;padding:0 2px}@media (prefers-reduced-motion:reduce){.sn-cost-flash{animation:none}}`}</style>
           <span>
-            Plans{" "}
-            {!plansIncluded && priceCents < regularCents && (
-              <s className="text-[#56657B]">{formatPlanPrice(regularCents)}</s>
-            )}{" "}
-            <strong className="text-[#1B2A40]">{plansIncluded ? "included" : formatPlanPrice(priceCents)}</strong>
-            {" + materials "}
-            <strong className="text-[#1B2A40]">{needs ? `≈ ${dollars(needs.materialsTotal)}` : "…"}</strong>
+            Plans <strong className="text-[#1B2A40]">{plansIncluded ? "included" : formatPlanPrice(priceCents)}</strong>, materials{" "}
+            <strong key={needs ? Math.round(needs.materialsTotal) : "loading"} className={`text-[#1B2A40] ${needs ? "sn-cost-flash" : ""}`}>
+              {needs ? `≈ ${dollars(needs.materialsTotal)}` : "…"}
+            </strong>{" "}
+            for this size
           </span>
           {needsLoading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
         </p>
@@ -849,7 +836,10 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
           {/* ── 2. Size ── */}
           {step === 2 && (
             <section aria-label="Size">
-              <h2 className="mb-3 text-2xl font-extrabold">How many totes?</h2>
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <h2 className="text-2xl font-extrabold">How many totes?</h2>
+                <UnitsToggle large />
+              </div>
               {multi && (
                 <div className="mb-4 rounded-2xl bg-[#15243A] p-3">
                   <div className="flex items-center justify-between gap-2">

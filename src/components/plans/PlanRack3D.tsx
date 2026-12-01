@@ -61,6 +61,8 @@ export default function PlanRack3D({ design }: { design: TotePlanDesign }) {
         hasTop={first.hasTop}
         use2x4Rails
         stackedModules={modules}
+        // The rack is the subject here: no diagonal watermark over it
+        watermarkText=""
       />
     </Suspense>
   );

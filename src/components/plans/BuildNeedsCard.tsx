@@ -110,7 +110,7 @@ export default function BuildNeedsCard({
           <span className="truncate text-base leading-snug text-[#C3CEDD]">
             {needs
               ? planCents === undefined
-                ? "Lumber and hardware"
+                ? "Store prices"
                 : planCents > 0
                   ? `≈ ${dollars(needs.materialsTotal + planCents / 100)} with ${formatPlanPrice(planCents)} plans`
                   : "Your plans are included"
