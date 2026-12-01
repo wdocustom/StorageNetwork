@@ -169,7 +169,7 @@ export default async function PlansPage() {
         <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
       ))}
 
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
+      <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-2 sm:px-6 sm:py-4">
         <Link href="/" aria-label="Storage Network home" className="flex min-h-12 items-center">
           <Image src="/landing_page_logo.png" alt="Storage Network" width={96} height={36} className="h-9 w-auto" priority />
         </Link>
@@ -186,9 +186,9 @@ export default async function PlansPage() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="pb-5 pt-2 sm:pb-7">
-          <h1 className="max-w-3xl text-[34px] font-extrabold leading-[1.1] sm:text-5xl">Design a tote rack that fits your wall.</h1>
-          <p className="mt-2 max-w-2xl text-lg text-[#C3CEDD] sm:text-[21px]">
+        <div className="pb-4 sm:pb-6">
+          <h1 className="max-w-3xl text-[26px] font-extrabold leading-tight sm:text-[40px]">Design a tote rack that fits your wall.</h1>
+          <p className="mt-1 max-w-2xl text-base text-[#C3CEDD] sm:text-xl">
             Free to design, no account needed. Pay only when you want the plans.
           </p>
         </div>

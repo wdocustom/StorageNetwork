@@ -222,21 +222,27 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   );
   const [step, setStep] = useState<Step>(startStep);
   const [furthest, setFurthest] = useState<Step>(startStep);
-  const trackerRef = useRef<HTMLElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<HTMLDivElement>(null);
+  const controlsRef = useRef<HTMLDivElement>(null);
   const goTo = (n: Step) => {
     if (n === step) return;
     setStep(n);
     setFurthest((f) => (n > f ? n : f));
     trackPlanEvent("step", STEPS[n - 1]);
-    // Bring the tracker (and the new step under it) up to just below the
-    // pinned 3D view, so "go back" stays in sight. Desktop: the 3D is beside it.
+    // The new step's controls start just below the pinned rack + progress
+    // (phones); on desktop, only bring the panel back if its top scrolled away.
     requestAnimationFrame(() => {
-      const nav = trackerRef.current;
-      if (!nav) return;
       const beside = window.matchMedia("(min-width: 1024px)").matches;
-      const offset = beside ? 24 : (viewerRef.current?.offsetHeight ?? 0) + 8;
-      window.scrollTo({ top: nav.getBoundingClientRect().top + window.scrollY - offset, behavior: "smooth" });
+      if (beside) {
+        const top = panelRef.current?.getBoundingClientRect().top ?? 0;
+        if (top < 0) window.scrollTo({ top: top + window.scrollY - 24, behavior: "smooth" });
+        return;
+      }
+      const el = controlsRef.current;
+      if (!el) return;
+      const offset = viewerRef.current?.offsetHeight ?? 0;
+      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - offset, behavior: "smooth" });
     });
   };
   const [design, setDesign] = useState<TotePlanDesign>(
@@ -700,9 +706,51 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   const dollars = (n: number) => `$${Math.round(n).toLocaleString()}`;
 
   return (
-    <div className="lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start lg:gap-10">
-      {/* ── The rack: pinned while you design, with the live size and cost ── */}
-      <div ref={viewerRef} className="sticky top-0 z-20 -mx-4 rounded-b-3xl bg-[#EEF2F7] px-3 pb-2 pt-3 text-[#1B2A40] shadow-[0_12px_28px_-14px_rgba(0,0,0,0.75)] sm:-mx-6 lg:top-5 lg:mx-0 lg:rounded-3xl lg:p-5 lg:shadow-none">
+    // One raised panel: progress and the rack (pinned) on top, the current
+    // step's controls and Next underneath (beside it on desktop).
+    <div
+      ref={panelRef}
+      className="overflow-clip rounded-3xl border border-[#2A3D5E] bg-[#15243A] shadow-[0_24px_60px_-30px_rgba(0,0,0,0.9)] lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]"
+    >
+      <div ref={viewerRef} className="sticky top-0 z-20 bg-[#EEF2F7] px-3 pb-2 pt-3 text-[#1B2A40] shadow-[0_10px_20px_-14px_rgba(0,0,0,0.6)] lg:static lg:px-5 lg:pb-4 lg:pt-5 lg:shadow-none">
+        <div className="lg:sticky lg:top-5">
+            {/* ── Progress, at the top of the panel: tap a step you've reached to go back ── */}
+          <nav aria-label="Steps" className="mb-2">
+            <ol className="flex items-start">
+              {STEPS.map((label, i) => {
+                const n = (i + 1) as Step;
+                const reached = n <= furthest;
+                const current = n === step;
+                return (
+                  <li key={label} className="relative flex flex-1 flex-col items-center">
+                    {i > 0 && (
+                      <span
+                        className={`absolute right-1/2 top-[18px] h-1 w-full -translate-y-1/2 rounded-full ${n <= furthest ? "bg-[#F0B200]" : "bg-[#C9D3E0]"}`}
+                        aria-hidden
+                      />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => goTo(n)}
+                      disabled={!reached}
+                      aria-current={current ? "step" : undefined}
+                      aria-label={`Step ${n}: ${label}${current ? " (this step)" : ""}`}
+                      className={`relative z-10 flex h-9 w-9 items-center justify-center rounded-full text-base font-extrabold transition ${
+                        current
+                          ? "bg-[#FFC42E] text-[#0E1A2B] ring-4 ring-[#FFC42E]/35"
+                          : reached
+                            ? "bg-[#FFC42E] text-[#0E1A2B] hover:ring-4 hover:ring-[#FFC42E]/20"
+                            : "border-2 border-[#B9C5D6] bg-white text-[#56657B]"
+                      }`}
+                    >
+                      {reached && !current ? <Check className="h-5 w-5" strokeWidth={3.5} aria-hidden /> : n}
+                    </button>
+                    <span className={`mt-1 text-base font-bold leading-none ${current ? "text-[#1B2A40]" : reached ? "text-[#3F5068]" : "text-[#56657B]"}`}>{label}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 leading-tight">
             <p className="truncate text-lg font-extrabold lg:text-xl">{totePlanName(design)}</p>
@@ -713,7 +761,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
           </div>
           <UnitsToggle />
         </div>
-        <div className="relative mt-1 h-40 sm:h-64 lg:h-[440px]">
+        <div className="relative mt-1 h-48 sm:h-64 lg:h-[420px]">
           {/* Tape-measure lines: the real outer size, updated as it changes */}
           <div className="absolute inset-x-[6%] top-0 z-10 flex h-6 items-center justify-center border-x-[3px] border-[#1B2A40] lg:right-[16%]">
             <span className="absolute inset-x-0 top-1/2 border-t-[3px] border-[#F0B200]" aria-hidden />
@@ -738,52 +786,20 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
         {/* Live cost, on every step: no surprise at the end */}
         <p className="mt-1 flex items-center justify-center gap-2 border-t border-[#D5DDE8] pt-2 text-base text-[#3F5068] lg:text-lg" aria-live="polite">
           <span>
-            Plans <strong className="text-[#1B2A40]">{plansIncluded ? "included" : formatPlanPrice(priceCents)}</strong>
+            Plans{" "}
+            {!plansIncluded && priceCents < regularCents && (
+              <s className="text-[#56657B]">{formatPlanPrice(regularCents)}</s>
+            )}{" "}
+            <strong className="text-[#1B2A40]">{plansIncluded ? "included" : formatPlanPrice(priceCents)}</strong>
             {" + materials "}
             <strong className="text-[#1B2A40]">{needs ? `≈ ${dollars(needs.materialsTotal)}` : "…"}</strong>
           </span>
           {needsLoading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
         </p>
+        </div>
       </div>
 
-      <div className="pt-5 lg:pt-0">
-        {/* ── Progress: tap a step you've reached to go back to it ── */}
-        <nav ref={trackerRef} aria-label="Steps" className="mb-5">
-          <ol className="flex items-start">
-            {STEPS.map((label, i) => {
-              const n = (i + 1) as Step;
-              const reached = n <= furthest;
-              const current = n === step;
-              return (
-                <li key={label} className="relative flex flex-1 flex-col items-center">
-                  {i > 0 && (
-                    <span
-                      className={`absolute right-1/2 top-5 h-1 w-full -translate-y-1/2 rounded-full ${n <= furthest ? "bg-[#FFC42E]" : "bg-[#2A3D5E]"}`}
-                      aria-hidden
-                    />
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => goTo(n)}
-                    disabled={!reached}
-                    aria-current={current ? "step" : undefined}
-                    aria-label={`Step ${n}: ${label}${current ? " (this step)" : ""}`}
-                    className={`relative z-10 flex h-10 w-10 items-center justify-center rounded-full text-lg font-extrabold transition ${
-                      current
-                        ? "bg-[#FFC42E] text-[#0E1A2B] ring-4 ring-[#FFC42E]/30"
-                        : reached
-                          ? "bg-[#FFC42E] text-[#0E1A2B] hover:ring-4 hover:ring-[#FFC42E]/20"
-                          : "border-2 border-[#2A3D5E] bg-[#0E1A2B] text-[#8A9AB3]"
-                    }`}
-                  >
-                    {reached && !current ? <Check className="h-5 w-5" strokeWidth={3.5} aria-hidden /> : n}
-                  </button>
-                  <span className={`mt-1.5 text-base font-bold ${current ? "text-white" : reached ? "text-[#C3CEDD]" : "text-[#8A9AB3]"}`}>{label}</span>
-                </li>
-              );
-            })}
-          </ol>
-        </nav>
+      <div ref={controlsRef} className="flex flex-col px-4 pt-5 sm:px-5 lg:px-6 lg:pb-6 lg:pt-6">
 
         <div>
           {cancelled && step === 4 && (
@@ -1110,7 +1126,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
                   </>
                 )}
               </div>
-              <div className="mt-6">
+              <div className="mb-5 mt-6 lg:mb-0">
               {/* Back to an installer: the referring one, or a local pro by ZIP */}
               <BuildItForMe
                 design={design}
@@ -1124,7 +1140,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
 
         {/* ── Next: pinned to the bottom on phones so it's always in reach ── */}
         {step < 4 && (
-          <div className="sticky bottom-0 z-30 -mx-4 mt-5 border-t border-[#2A3D5E] bg-[#0E1A2B]/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+          <div className="sticky bottom-0 z-30 -mx-4 mt-5 border-t border-[#2A3D5E] bg-[#15243A]/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:-mx-5 sm:px-5 lg:static lg:mx-0 lg:mt-6 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
             <button
               type="button"
               onClick={() => goTo((step + 1) as Step)}
@@ -1281,7 +1297,7 @@ function ToteCard({
       role="radio"
       aria-checked={checked}
       onClick={onPick}
-      className={`relative flex flex-col items-start rounded-2xl p-4 text-left transition ${
+      className={`relative flex flex-col items-start rounded-2xl p-3 text-left transition sm:p-4 ${
         checked ? "border-[3px] border-[#FFC42E] bg-[#1B2D48]" : "border-2 border-[#2A3D5E] bg-[#15243A] hover:border-[#4A6087]"
       }`}
     >
@@ -1291,7 +1307,7 @@ function ToteCard({
       >
         {checked && <Check className="h-4 w-4 text-[#0E1A2B]" strokeWidth={4} />}
       </span>
-      <span className="pr-8 text-xl font-extrabold leading-tight">{title}</span>
+      <span className="whitespace-nowrap pr-8 text-lg font-extrabold leading-tight sm:text-xl">{title}</span>
       <span className="mt-1 text-base leading-snug text-[#C3CEDD]">{fit}</span>
       <span className="mt-auto pt-3 text-3xl font-extrabold leading-none">
         {included ? (
@@ -1323,15 +1339,15 @@ function BigStepper({
   onChange: (n: number) => void;
 }) {
   const btn =
-    "flex h-14 w-14 items-center justify-center rounded-xl border-2 border-[#2A3D5E] bg-[#1B2D48] text-white transition hover:border-[#FFC42E] disabled:opacity-30 sm:h-14 sm:w-14";
+    "flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-[#2A3D5E] bg-[#1B2D48] text-white transition hover:border-[#FFC42E] disabled:opacity-30 sm:h-14 sm:w-14";
   return (
-    <div className="rounded-2xl bg-[#15243A] p-3">
+    <div className="rounded-2xl bg-[#0E1A2B]/60 p-2.5 sm:p-3">
       <p className="text-center text-lg font-bold">{label}</p>
       <div className="mt-2 flex items-center justify-between">
         <button type="button" aria-label={`Fewer: ${label}`} onClick={() => onChange(Math.max(min, value - 1))} disabled={value <= min} className={btn}>
           <Minus className="h-6 w-6" aria-hidden />
         </button>
-        <output className="text-3xl font-extrabold tabular-nums" aria-live="polite">
+        <output className="min-w-[2ch] text-center text-3xl font-extrabold tabular-nums" aria-live="polite">
           {value}
         </output>
         <button type="button" aria-label={`More: ${label}`} onClick={() => onChange(Math.min(max, value + 1))} disabled={value >= max} className={btn}>
