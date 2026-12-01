@@ -107,17 +107,24 @@ import {
 
 // ── Controls ─────────────────────────────────────────────────────────────
 
+/** A wall the customer fit a rack to (inches). The designer remembers it per
+ *  rack and refits whenever an option that changes the rack's size changes. */
+type Wall = { w: number; h: number };
+
 function WallFit({
   unit,
+  wall,
   onFit,
 }: {
   unit: TotePlanUnit;
-  onFit: (size: { cols: number; rows: number }) => void;
+  /** The wall this rack is fit to, if any (kept by the designer across steps) */
+  wall?: Wall;
+  onFit: (wall: Wall, size: { cols: number; rows: number }) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [w, setW] = useState("");
-  const [h, setH] = useState("");
-  const [msg, setMsg] = useState("");
+  const [open, setOpen] = useState(!!wall);
+  const [w, setW] = useState(wall ? String(wall.w) : "");
+  const [h, setH] = useState(wall ? String(wall.h) : "");
+  const [msg, setMsg] = useState(wall ? `Fits ${unit.cols} wide × ${unit.rows} tall.` : "");
 
   const fit = () => {
     const result = fitTotePlanToWall(Number(w), Number(h), unit);
@@ -125,7 +132,7 @@ function WallFit({
       setMsg("That space is too small for even one tote.");
       return;
     }
-    onFit(result);
+    onFit({ w: Number(w), h: Number(h) }, result);
     trackPlanEvent("wall_fit");
     setMsg(`Fits ${result.cols} wide × ${result.rows} tall.`);
   };
@@ -252,6 +259,10 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
     () => designFromSearchParams(searchParams) ?? DEFAULT_TOTE_PLAN_DESIGN,
   );
   const [selected, setSelected] = useState(0);
+  // Walls the customer fit racks to, by rack index. Options that change a
+  // rack's footprint (tote direction, brand, wheels) refit it to its wall;
+  // sizing it by hand lets the wall go.
+  const [walls, setWalls] = useState<Record<number, Wall>>({});
   // Materials and tools for this design, live: shown under the 3D on every step.
   const { needs, loading: needsLoading } = useBuildNeeds(design);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -471,11 +482,32 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
       const mini = isMiniUnit({ toteType });
       const maxRows = mini ? TOTE_PLAN_LIMITS.maxRowsMini : TOTE_PLAN_LIMITS.maxRows;
       setDesign((d) => ({
-        units: d.units.map(({ bestseller: _b, ...u }) => ({ ...u, toteType, rows: Math.min(u.rows, maxRows), hasWheels: mini ? false : u.hasWheels })),
+        units: d.units.map(({ bestseller: _b, ...u }, i) =>
+          refit(i, { ...u, toteType, rows: Math.min(u.rows, maxRows), hasWheels: mini ? false : u.hasWheels }),
+        ),
       }));
       return;
     }
-    setDesign((d) => ({ units: normalizeBestsellers(d.units.map((u, i) => (i === unitIndex ? { ...u, ...patch } : u))) }));
+    if ("cols" in patch || "rows" in patch) {
+      // Sized by hand: it's no longer fit to a wall.
+      setWalls(({ [unitIndex]: _gone, ...rest }) => rest);
+      setDesign((d) => ({ units: normalizeBestsellers(d.units.map((u, i) => (i === unitIndex ? { ...u, ...patch } : u))) }));
+      return;
+    }
+    setDesign((d) => ({ units: normalizeBestsellers(d.units.map((u, i) => (i === unitIndex ? refit(i, { ...u, ...patch }) : u))) }));
+  };
+  /** The rack, resized to the wall it was fit to (if any) for its current options */
+  const refit = (i: number, u: TotePlanUnit): TotePlanUnit => {
+    const wall = walls[i];
+    const size = wall && fitTotePlanToWall(wall.w, wall.h, u);
+    return size ? { ...u, ...size } : u;
+  };
+  const fitToWall = (wall: Wall, size: { cols: number; rows: number }) => {
+    lastEditAt.current = Date.now();
+    trackPlanEvent("edit_size", "cols");
+    trackPlanEvent("edit_size", "rows");
+    setWalls((ws) => ({ ...ws, [unitIndex]: wall }));
+    setDesign((d) => ({ units: normalizeBestsellers(d.units.map((u, i) => (i === unitIndex ? { ...u, ...size } : u))) }));
   };
   const addUnit = () => {
     lastEditAt.current = Date.now();
@@ -488,6 +520,14 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   };
   const removeUnit = () => {
     setDesign((d) => ({ units: normalizeBestsellers(d.units.filter((_, i) => i !== unitIndex)) }));
+    // Racks after the removed one move up a place, and their walls with them.
+    setWalls((ws) =>
+      Object.fromEntries(
+        Object.entries(ws)
+          .filter(([i]) => Number(i) !== unitIndex)
+          .map(([i, w]) => [Number(i) > unitIndex ? Number(i) - 1 : Number(i), w]),
+      ),
+    );
     setSelected(Math.max(0, unitIndex - 1));
   };
   const pickBestseller = (picked: TotePlanDesign, mode: "replace" | "add") => {
@@ -496,6 +536,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
       setDesign((d) => ({ units: normalizeBestsellers([...d.units, ...picked.units]) }));
     } else {
       setDesign(picked);
+      setWalls({});
       setSelected(0);
     }
     setPickerOpen(false);
@@ -882,7 +923,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
               </div>
               {note && <p className="mt-3 rounded-2xl bg-[#FFC42E]/10 px-4 py-3 text-base leading-snug text-[#FDE7A6]">{note}</p>}
               <div className="mt-2">
-                <WallFit unit={unit} onFit={updateUnit} />
+                <WallFit key={unitIndex} unit={unit} wall={walls[unitIndex]} onFit={fitToWall} />
               </div>
               <div className="flex flex-wrap gap-x-6">
                 {design.units.length < TOTE_PLAN_LIMITS.maxUnits && (
@@ -909,6 +950,12 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
           {/* ── 3. Options ── */}
           {step === 3 && (
             <section aria-label="Options" className="space-y-5">
+              {walls[unitIndex] && (
+                <p className="rounded-2xl bg-[#FFC42E]/10 px-4 py-3 text-base leading-snug text-[#FDE7A6]" aria-live="polite">
+                  Fit to your {walls[unitIndex].w}&quot; × {walls[unitIndex].h}&quot; wall: {unit.cols} wide × {unit.rows} tall. It refits as
+                  you change these.
+                </p>
+              )}
               <Choice
                 question="Which way do the totes face?"
                 value={unit.sideways === true}
