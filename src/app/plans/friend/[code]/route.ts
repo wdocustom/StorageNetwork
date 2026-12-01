@@ -6,7 +6,7 @@ import { cleanFriendCode } from "@/lib/plan-friend";
 // Unknown or malformed codes still land on the designer, at the regular price.
 export function GET(req: NextRequest, { params }: { params: Promise<{ code: string }> }) {
   return params.then(({ code }) => {
-    const url = new URL("/plans/checkout", req.nextUrl.origin);
+    const url = new URL("/plans", req.nextUrl.origin);
     const clean = cleanFriendCode(code);
     if (clean) url.searchParams.set("friend", clean);
     url.searchParams.set("utm_source", "friend");

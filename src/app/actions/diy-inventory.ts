@@ -107,7 +107,7 @@ async function homeFor(key: DiyInventoryKey, buyer: Extract<Buyer, { ok: true }>
     .maybeSingle();
   if (data?.access_token) return { href: `/plans/library?token=${encodeURIComponent(data.access_token as string)}`, label: "My Plans" };
   if ("rack" in key && (await checkDIYPlanAccess().catch(() => null))?.hasFreeAccess) return { href: "/dashboard", label: "Dashboard" };
-  return { href: "/plans/checkout", label: "Rack designer" };
+  return { href: "/plans", label: "Rack designer" };
 }
 
 export interface DiyRackSummary {

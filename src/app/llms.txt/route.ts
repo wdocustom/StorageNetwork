@@ -33,7 +33,7 @@ function body(): string {
 Custom-size build plans for a 2×4 tote storage rack (tote organizer / tote shelf) that holds 27-gallon totes. Customers size the rack in a free 3D designer, then buy a plan generated for exactly that build.
 
 - [DIY Tote Rack Plans](${BASE}/plans): overview, pricing, what's included, FAQ
-- [Design your tote rack and get plans](${BASE}/plans/checkout): free 3D sizing; buy the PDF or interactive guide
+- [Design your tote rack and get plans](${BASE}/plans): free 3D sizing, then the plans with the 3D guide and PDF
 - [${LADDER_JIG_NAME} Plans](${BASE}/plans/jig): ${LADDER_JIG_TAGLINE} ${PLANS_PRICES.jig}, or ${PLANS_PRICES.jigOwner} for tote plan owners
 
 Key facts:

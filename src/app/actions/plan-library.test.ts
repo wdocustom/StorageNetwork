@@ -43,7 +43,7 @@ describe("My Builds", () => {
     ]);
     // Past PDF buyers were upgraded to All-Access, so they can build more plans.
     expect(res.items[0]).toMatchObject({ kind: "tote", title: "4×4 Tote Organizer", badge: "All-Access" });
-    expect(res.buildAnotherHref).toBe("/plans/checkout?member=11111111-1111-4111-8111-111111111111");
+    expect(res.buildAnotherHref).toBe("/plans?member=11111111-1111-4111-8111-111111111111");
     expect(res.jigOffer).toEqual({ href: "/plans/jig?owner=11111111-1111-4111-8111-111111111111", price: 500 });
     // Buyer activity: opening My Builds is recorded against the link used.
     expect(activity.at(-1)).toEqual({ token: "22222222-2222-4222-8222-222222222222", event: "library_open", detail: undefined });

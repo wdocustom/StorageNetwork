@@ -18,5 +18,5 @@ export default async function MiniPlansLink({ searchParams }: { searchParams: Pr
   }
   if (!query.has("design")) query.set("design", MINI_DESIGNER_DEFAULT);
   if (!query.has("utm_source")) query.set("utm_source", "mini_link");
-  redirect(`/plans/checkout?${query.toString()}`);
+  redirect(`/plans?${query.toString()}`);
 }

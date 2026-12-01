@@ -275,10 +275,23 @@ export function summarizeDeviceSharing(
     .sort((a, b) => b.devices - a.devices || b.unusedCodes - a.unusedCodes);
 }
 
-/** Which part of the plans area a path belongs to. */
-export function plansPageKind(path: string): PlansPageKind {
+/**
+ * When /plans became the designer (it was a storefront in front of
+ * /plans/checkout, which now forwards to it). A /plans view from then on is
+ * a designer view as well as a landing; before it, only a landing.
+ */
+export const PLANS_IS_DESIGNER_SINCE = "2026-12-02T06:00:00Z";
+
+/** Did this page view open the designer? */
+export function isDesignerView(path: string, createdAt: string = ""): boolean {
   const p = path.split("?")[0].replace(/\/+$/, "") || "/";
-  if (p === "/plans/checkout") return "designer";
+  return p === "/plans/checkout" || (p === "/plans" && createdAt >= PLANS_IS_DESIGNER_SINCE);
+}
+
+/** Which part of the plans area a path belongs to (`createdAt`: when it was viewed). */
+export function plansPageKind(path: string, createdAt: string = ""): PlansPageKind {
+  const p = path.split("?")[0].replace(/\/+$/, "") || "/";
+  if (isDesignerView(p, createdAt)) return "designer";
   if (/^\/plans\/(build|library|access|gift\/(sent|open))(\/|$)/.test(p)) return "owner";
   return "storefront";
 }
@@ -377,9 +390,10 @@ export function summarizePlansAnalytics(
   for (const v of [...views].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     const id = who(v);
     const path = v.page_path.split("?")[0];
-    const kind = plansPageKind(path);
+    const kind = plansPageKind(path, v.created_at);
     all.add(id);
-    if (kind === "storefront") storefront.add(id);
+    // /plans is the landing page either way, designer or not
+    if (kind === "storefront" || path.replace(/\/+$/, "") === "/plans") storefront.add(id);
     if (kind === "designer") designer.add(id);
     const page = pageMap.get(path) ?? { views: 0, visitors: new Set<string>() };
     page.views++;

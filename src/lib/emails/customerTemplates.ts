@@ -693,7 +693,7 @@ export interface QuoteEmailData {
   estimatedTax?: { amount: number; rate: number; stateCode: string } | null;
   deliveryFee?: number;
   buildSnapshotUrl?: string;
-  /** /plans/checkout link for this exact build (DIY plans footer) */
+  /** /plans link for this exact build (DIY plans footer) */
   diyPlansUrl?: string | null;
 }
 

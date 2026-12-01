@@ -19,7 +19,6 @@ export const PAGE_UPDATED = {
   "/installer-network": "2026-06-11",
   "/invite": "2026-06-11",
   "/plans": PLANS_UPDATED,
-  "/plans/checkout": PLANS_UPDATED,
   "/plans/jig": PLANS_UPDATED,
   /** /plans/[slug] pages (plan-pages.ts) */
   "/plans/[slug]": PLANS_UPDATED,

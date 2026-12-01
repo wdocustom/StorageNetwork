@@ -163,7 +163,7 @@ function PdfCard({ data }: { data: Ready }) {
         const links = data.token
           ? {
               guideUrl: `${origin}/plans/build?token=${data.token}&guide=1`,
-              buildAnotherUrl: `${origin}/plans/checkout?member=${data.token}`,
+              buildAnotherUrl: `${origin}/plans?member=${data.token}`,
               libraryUrl: `${origin}${libraryHref(data.token)}`,
               ...(data.jig ? { jigUrl: `${origin}${data.jig.href}`, jigOwned: data.jig.owned } : {}),
             }
@@ -314,7 +314,7 @@ function BuildAnotherCard({ token, mini = false }: { token: string; mini?: boole
       </div>
       <div className="flex shrink-0 flex-col gap-2 sm:items-end">
         <Link
-          href={`/plans/checkout?member=${token}`}
+          href={`/plans?member=${token}`}
           onClick={() => trackPlanActivity(token, "build_another")}
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-black uppercase tracking-wider text-white transition hover:bg-emerald-500"
         >

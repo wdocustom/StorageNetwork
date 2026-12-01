@@ -71,7 +71,7 @@ describe("designSaleRecipients", () => {
     expect(r.map((x) => x.email).sort()).toEqual(["amy@x.com", "bob@x.com"]);
     const amy = r.find((x) => x.email === "amy@x.com")!;
     expect(amy.email_data.design.units[0]).toMatchObject({ cols: 5, rows: 4 });
-    expect(amy.email_data.link).toMatch(/^https:\/\/x\.test\/plans\/checkout\?design=.*utm_source=design_sale/);
+    expect(amy.email_data.link).toMatch(/^https:\/\/x\.test\/plans\?design=.*utm_source=design_sale/);
     expect(r.find((x) => x.email === "bob@x.com")!.email_data.design.units[0]).toMatchObject({ cols: 2, rows: 4 });
   });
 });

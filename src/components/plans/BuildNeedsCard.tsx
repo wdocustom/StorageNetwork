@@ -71,7 +71,7 @@ export default function BuildNeedsCard({
 
   return (
     <section className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/10 to-slate-900 px-2 pb-1.5 pt-2">
-      <p className="mb-0.5 flex items-center gap-2 px-2 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+      <p className="mb-0.5 flex items-center gap-2 px-2 text-base font-bold text-emerald-300">
         Needed for this build
         {loading && <Loader2 className="h-3 w-3 animate-spin text-stone-500" aria-hidden />}
       </p>
@@ -85,13 +85,13 @@ export default function BuildNeedsCard({
           aria-controls="build-needs-materials"
           className={`${tile} ${open.materials ? "bg-white/[0.04]" : ""}`}
         >
-          <span className="flex items-center gap-1.5 text-[11px] font-bold text-stone-300">
+          <span className="flex items-center gap-1.5 text-base font-bold text-stone-200">
             <ShoppingCart className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden />
             Materials
             <ChevronDown className={`ml-auto h-3.5 w-3.5 shrink-0 text-stone-500 transition ${open.materials ? "rotate-180" : ""}`} aria-hidden />
           </span>
-          <span className="text-xl font-black leading-tight text-white">{needs ? `≈ ${dollars(needs.materialsTotal)}` : "…"}</span>
-          <span className="truncate text-[11px] leading-snug text-stone-400">
+          <span className="text-2xl font-black leading-tight text-white">{needs ? `≈ ${dollars(needs.materialsTotal)}` : "…"}</span>
+          <span className="truncate text-base leading-snug text-[#C3CEDD]">
             {needs
               ? planCents > 0
                 ? `≈ ${dollars(needs.materialsTotal + planCents / 100)} with ${formatPlanPrice(planCents)} plans`
@@ -108,20 +108,20 @@ export default function BuildNeedsCard({
           aria-controls="build-needs-tools"
           className={`${tile} ${open.tools ? "bg-white/[0.04]" : ""}`}
         >
-          <span className="flex items-center gap-1.5 text-[11px] font-bold text-stone-300">
+          <span className="flex items-center gap-1.5 text-base font-bold text-stone-200">
             <Wrench className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden />
             Tools
             <ChevronDown className={`ml-auto h-3.5 w-3.5 shrink-0 text-stone-500 transition ${open.tools ? "rotate-180" : ""}`} aria-hidden />
           </span>
-          <span className="text-xl font-black leading-tight text-white">{needs ? `${needs.tools.length} tools` : "…"}</span>
-          <span className="truncate text-[11px] leading-snug text-stone-400">{toolsPreview}</span>
+          <span className="text-2xl font-black leading-tight text-white">{needs ? `${needs.tools.length} tools` : "…"}</span>
+          <span className="truncate text-base leading-snug text-[#C3CEDD]">{toolsPreview}</span>
         </button>
       </div>
 
       {open.materials && needs && (
         <div id="build-needs-materials" className="mt-2 rounded-xl border border-slate-800 bg-slate-950/60">
-          <p className="border-b border-slate-800 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-stone-500">Materials</p>
-          <ul className="divide-y divide-slate-800 text-xs">
+          <p className="border-b border-slate-800 px-3 py-2 text-base font-bold text-stone-300">Materials</p>
+          <ul className="divide-y divide-slate-800 text-base">
             {needs.lines.map((l) => (
               <li key={l.label} className="flex items-center gap-2 px-3 py-2">
                 <span className="min-w-0 flex-1 text-stone-300">{l.label}</span>
@@ -156,7 +156,7 @@ export default function BuildNeedsCard({
               </span>
             </li>
           </ul>
-          <p className="border-t border-slate-800 px-3 py-2 text-[10px] text-stone-600">
+          <p className="border-t border-slate-800 px-3 py-2 text-base text-[#C3CEDD]">
             Full boards, sheets, packs and boxes at typical home-center prices ({RETAIL_PRICES_CHECKED}). Prices vary by store and region.
           </p>
         </div>
@@ -164,8 +164,8 @@ export default function BuildNeedsCard({
 
       {open.tools && needs && (
         <div id="build-needs-tools" className="mt-2 rounded-xl border border-slate-800 bg-slate-950/60">
-          <p className="border-b border-slate-800 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-stone-500">Tools</p>
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5 px-3 py-2.5 text-xs">
+          <p className="border-b border-slate-800 px-3 py-2 text-base font-bold text-stone-300">Tools</p>
+          <ul className="grid grid-cols-1 gap-x-3 gap-y-2 px-3 py-3 text-base sm:grid-cols-2">
             {needs.tools.map((t, i) => (
               <li key={t} className="flex items-center gap-1.5 text-stone-300">
                 <Check className={`h-3 w-3 shrink-0 ${i < needs.powerTools ? "text-yellow-400" : "text-emerald-400"}`} aria-hidden />
@@ -173,7 +173,7 @@ export default function BuildNeedsCard({
               </li>
             ))}
           </ul>
-          <p className="border-t border-slate-800 px-3 py-2 text-[10px] text-stone-600">
+          <p className="border-t border-slate-800 px-3 py-2 text-base text-[#C3CEDD]">
             The plan&apos;s own checklist for this build. Power tools first. The guide shows where each one is used.
           </p>
         </div>
