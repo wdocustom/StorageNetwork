@@ -121,7 +121,7 @@ export async function getAdminPlansAnalytics(
     if (!profile?.is_admin) return { success: false, error: "Not authorized." };
 
     const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
-    const purchaseCols = "plan_id, tier, email, purchased_at, upgraded_at, stripe_session_id";
+    const purchaseCols = "plan_id, tier, email, purchased_at, upgraded_at, stripe_session_id, build_config";
 
     // Staff markers look back further than the period: the owner's phone may
     // not have opened the dashboard this week.
