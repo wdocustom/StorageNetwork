@@ -17,30 +17,29 @@ import { estimatePlanMaterials, type BuildNeeds } from "@/app/actions/plan-mater
 import { RETAIL_PRICES_CHECKED } from "@/lib/plan-retail-prices";
 import { encodeTotePlanDesign, formatPlanPrice, type TotePlanDesign } from "@/lib/tote-plans";
 
+export type { BuildNeeds };
+
 const dollars = (n: number) => `$${n.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 
 /** "Table Saw" → "table saw"; "Drill/Driver" → "drill" (for the one-line preview) */
 const shortTool = (t: string) => (t === "Drill/Driver" ? "drill" : t.toLowerCase());
 
-export default function BuildNeedsCard({
-  design,
-  planCents,
-}: {
-  design: TotePlanDesign;
-  /** What the plans cost this visitor right now (sale, offer…), in cents; 0 = they have them */
-  planCents: number;
-}) {
+/**
+ * The build's materials estimate and tools, re-fetched (debounced) on every
+ * design change. One fetch feeds both the live line under the 3D view and
+ * this card.
+ */
+export function useBuildNeeds(design: TotePlanDesign): { needs: BuildNeeds | null; loading: boolean } {
   const [needs, setNeeds] = useState<BuildNeeds | null>(null);
   const [loading, setLoading] = useState(true);
-  const [open, setOpen] = useState<{ materials: boolean; tools: boolean }>({ materials: false, tools: false });
   const key = encodeTotePlanDesign(design);
-
   useEffect(() => {
     let live = true;
     setLoading(true);
     const t = setTimeout(() => {
       estimatePlanMaterials(design)
         .then((e) => live && setNeeds(e))
+        .catch(() => undefined)
         .finally(() => live && setLoading(false));
     }, 250);
     return () => {
@@ -49,6 +48,23 @@ export default function BuildNeedsCard({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+  return { needs, loading };
+}
+
+export default function BuildNeedsCard({
+  needs,
+  loading,
+  planCents,
+}: {
+  needs: BuildNeeds | null;
+  loading: boolean;
+  /**
+   * What the plans cost this visitor right now (sale, offer…), in cents;
+   * 0 = they have them. Omit when the total is shown elsewhere (the buy card).
+   */
+  planCents?: number;
+}) {
+  const [open, setOpen] = useState<{ materials: boolean; tools: boolean }>({ materials: false, tools: false });
 
   if (!needs && !loading) return null;
 
@@ -93,9 +109,11 @@ export default function BuildNeedsCard({
           <span className="text-2xl font-black leading-tight text-white">{needs ? `≈ ${dollars(needs.materialsTotal)}` : "…"}</span>
           <span className="truncate text-base leading-snug text-[#C3CEDD]">
             {needs
-              ? planCents > 0
-                ? `≈ ${dollars(needs.materialsTotal + planCents / 100)} with ${formatPlanPrice(planCents)} plans`
-                : "Your plans are included"
+              ? planCents === undefined
+                ? "Lumber and hardware"
+                : planCents > 0
+                  ? `≈ ${dollars(needs.materialsTotal + planCents / 100)} with ${formatPlanPrice(planCents)} plans`
+                  : "Your plans are included"
               : "\u00a0"}
           </span>
         </button>

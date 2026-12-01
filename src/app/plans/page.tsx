@@ -4,8 +4,8 @@ import type { Metadata } from "next";
 import { Atkinson_Hyperlegible_Next } from "next/font/google";
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronDown, Star } from "lucide-react";
-import PlansDesignerSection from "@/components/plans/PlansDesigner";
+import { ChevronDown } from "lucide-react";
+import PlansDesignerSection, { type DesignerProof } from "@/components/plans/PlansDesigner";
 import { PUBLIC_PLANS } from "@/lib/plans-config";
 import { BAY_OPENING_IN, MODULE_MAX_COLS, MODULE_MAX_ROWS, TOTE_PLAN_LIMITS, UNIT_DEPTH_IN } from "@/lib/tote-plans";
 import { MINI } from "@/lib/mini-rack";
@@ -35,12 +35,13 @@ import GiftSection from "@/components/plans/GiftSection";
 // sans serif made for legibility (Atkinson Hyperlegible Next), body text at
 // 18–20px, 48px+ tap targets, navy with tote-lid yellow for actions only.
 //
-// Every choice and price appears once: the designer's three steps (Your
-// totes → Size and options → Get the plans) are also "how it works"; the
-// buy card holds what's included and the samples. Below it: real reviews
-// and plain facts, the questions the page doesn't already answer, gifts
-// (closed until asked for), and "already bought?". Server-rendered for SEO;
-// every FAQ stays in the structured data and on the page.
+// The designer shows one step at a time (Totes → Size → Options → Plans)
+// under a delivery-tracker progress bar, with the 3D rack, its live size
+// and the plans + materials cost always in view. A real review and the
+// buyer counts sit beside the price, where people decide. Below: the
+// questions the page doesn't already answer, gifts (closed until asked
+// for), and "already bought?". Server-rendered for SEO; every FAQ stays in
+// the structured data and on the page.
 // ═══════════════════════════════════════════════════════════════════════════
 
 // No size-adjusted fallback: Next.js has no metrics for this face yet (it warns at build).
@@ -117,6 +118,13 @@ const TOP_FAQ_QUESTIONS = [
   "How do I get my plans after I buy?",
 ];
 
+/** "A long review… that goes on" → at most `max` characters, cut at a word. */
+function shorten(text: string, max: number): string {
+  const t = text.trim();
+  if (t.length <= max) return t;
+  return `${t.slice(0, t.lastIndexOf(" ", max - 1)).replace(/[,;:.\s]+$/, "")}…`;
+}
+
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export default async function PlansPage() {
@@ -143,11 +151,16 @@ export default async function PlansPage() {
     (f): f is (typeof PLANS_FAQS)[number] => !!f
   );
   const moreFaqs = PLANS_FAQS.filter((f) => !TOP_FAQ_QUESTIONS.includes(f.question));
-  // Photo reviews first, then newest. Up to three, quoted in full.
-  const quotes = [...reviews.reviews]
-    .filter((r) => r.comment || r.headline)
-    .sort((a, b) => Number(b.photos.length > 0) - Number(a.photos.length > 0))
-    .slice(0, 3);
+  // One real review beside the price, where people decide: the best-rated,
+  // newest written one, kept short.
+  const best = [...reviews.reviews].filter((r) => r.comment || r.headline).sort((a, b) => b.rating - a.rating)[0];
+  const proof: DesignerProof = {
+    quote: best
+      ? { text: shorten(best.comment ?? best.headline ?? "", 160), name: best.name, meta: best.meta, rating: best.rating }
+      : null,
+    buyers: PLAN_BUYERS,
+    proInstalls: PRO_INSTALLS,
+  };
   const h2 = "text-[28px] font-extrabold leading-tight sm:text-[32px]";
 
   return (
@@ -180,45 +193,7 @@ export default async function PlansPage() {
           </p>
         </div>
 
-        <PlansDesignerSection />
-
-        {/* ── Trust: real reviews and plain facts ─────────────────────── */}
-        <section id="reviews" aria-labelledby="trust" className="mt-16 scroll-mt-6 border-t border-[#2A3D5E] pt-12 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-10">
-          <h2 id="trust" className="sr-only">From people who built it</h2>
-          <div className="space-y-4">
-            {quotes.map((r) => (
-              <figure key={r.id} className="m-0 rounded-3xl bg-[#15243A] p-6 sm:p-7">
-                <div className="flex gap-1" role="img" aria-label={`${r.rating} out of 5 stars`}>
-                  {Array.from({ length: 5 }, (_, i) => (
-                    <Star key={i} className={`h-6 w-6 ${i < r.rating ? "fill-[#FFC42E] text-[#FFC42E]" : "text-[#2A3D5E]"}`} aria-hidden />
-                  ))}
-                </div>
-                <blockquote className="mt-3 text-[21px] font-semibold leading-snug sm:text-2xl">
-                  &ldquo;{r.comment ?? r.headline}&rdquo;
-                </blockquote>
-                <figcaption className="mt-3 text-lg text-[#C3CEDD]">
-                  <strong className="text-white">{r.name}</strong>, verified plan buyer{r.meta ? `. ${r.meta}` : ""}
-                </figcaption>
-              </figure>
-            ))}
-            {reviews.summary.total >= 3 && (
-              <p className="text-lg text-[#C3CEDD]">
-                {reviews.summary.average.toFixed(1)} out of 5 from {reviews.summary.total} verified plan buyers.
-              </p>
-            )}
-          </div>
-          <ul className="mt-8 space-y-5 lg:mt-0">
-            <li className="text-lg leading-snug text-[#C3CEDD]">
-              <strong className="block text-2xl text-white">{PLAN_BUYERS} homeowners</strong>have bought these plans
-            </li>
-            <li className="text-lg leading-snug text-[#C3CEDD]">
-              <strong className="block text-2xl text-white">{PRO_INSTALLS} racks</strong>built by our pro installers from the same plans
-            </li>
-            <li className="text-lg leading-snug text-[#C3CEDD]">
-              <strong className="block text-2xl text-white">Veteran-owned</strong>in Omaha, Nebraska
-            </li>
-          </ul>
-        </section>
+        <PlansDesignerSection proof={proof} />
 
         {/* ── Questions the page doesn't already answer ─────────────────── */}
         <section aria-labelledby="questions" className="mt-16 max-w-3xl">

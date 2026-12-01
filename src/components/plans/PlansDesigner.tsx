@@ -29,7 +29,7 @@ import {
 import { useSearchParams } from "next/navigation";
 import { useState, useMemo, useEffect, useCallback, useRef, Suspense } from "react";
 import Link from "next/link";
-import { Check, Crown, Gift, Loader2, Minus, Plus, Ruler, Star, Trash2 } from "lucide-react";
+import { Check, ChevronRight, Crown, Gift, Loader2, Minus, Plus, Ruler, Star, Trash2 } from "lucide-react";
 import Stars from "@/components/reviews/Stars";
 import { DIY_INVENTORY } from "@/lib/diy-inventory";
 import { createDIYPlanCheckout, checkDIYPlanAccess, checkPlanPromo, checkFriendCode, getMiniPlanPrice } from "@/app/actions/diy-plan-checkout";
@@ -37,11 +37,10 @@ import SystemMap from "@/components/plans/SystemMap";
 import UnitsToggle from "@/components/plans/UnitsToggle";
 import { formatLengthIn, useUnits } from "@/lib/measure-units";
 import PlanRack3D from "@/components/plans/PlanRack3D";
-import BuildNeedsCard from "@/components/plans/BuildNeedsCard";
+import BuildNeedsCard, { useBuildNeeds } from "@/components/plans/BuildNeedsCard";
 import BuildItForMe from "@/components/plans/BuildItForMe";
 import EmbeddedCheckoutPanel from "@/components/payments/EmbeddedCheckoutPanel";
 import { IncludedPlanCard, PromoCode } from "@/components/plans/AllAccessOffer";
-import StickyPlanCta from "@/components/plans/StickyPlanCta";
 import { checkAllAccess, createIncludedPlan } from "@/app/actions/tote-plan-access";
 import { PlanSampleLightbox } from "@/components/plans/PlanSample";
 import { BestsellersLightbox } from "@/components/plans/PlanBestsellers";
@@ -189,17 +188,63 @@ function moduleNote(unit: TotePlanUnit): string | null {
   return `Built as ${parts.join(" and ")} so every part fits an 8' board. Your plan walks you through each module.`;
 }
 
+/** The designer's steps, in order: the biggest choice first, the buy last. */
+const STEPS = ["Totes", "Size", "Options", "Plans"] as const;
+type Step = 1 | 2 | 3 | 4;
+/** Links that bring back a design someone already made: open on the Plans step. */
+const RETURNING_SOURCES = new Set(["design_email", "design_sale", "design_comeback", "quote_page", "quote_email"]);
+
+/** Proof shown beside the price (from the server: real reviews, floor counts). */
+export interface DesignerProof {
+  quote: { text: string; name: string; meta: string | null; rating: number } | null;
+  buyers: string;
+  proInstalls: string;
+}
+
 /** This device's All-Access plan link, once the buyer has used it here. */
 const MEMBER_KEY = "sn_plan_member";
 
 // ── Page ─────────────────────────────────────────────────────────────────
 
-function PlansDesigner() {
+function PlansDesigner({ proof }: { proof: DesignerProof }) {
   const searchParams = useSearchParams();
+  // One step at a time. Arriving to pay (wallet hand-off, an offer or code
+  // link, a cancelled checkout) or with a design made earlier (emailed,
+  // quoted) opens on the Plans step; everyone else starts with their totes.
+  const [startStep] = useState<Step>(() =>
+    searchParams.get("pay") === "1" ||
+    searchParams.get("cancelled") === "1" ||
+    isRetentionOffer(searchParams.get("offer")) ||
+    !!searchParams.get("promo") ||
+    RETURNING_SOURCES.has(searchParams.get("utm_source") ?? "")
+      ? 4
+      : 1,
+  );
+  const [step, setStep] = useState<Step>(startStep);
+  const [furthest, setFurthest] = useState<Step>(startStep);
+  const trackerRef = useRef<HTMLElement>(null);
+  const viewerRef = useRef<HTMLDivElement>(null);
+  const goTo = (n: Step) => {
+    if (n === step) return;
+    setStep(n);
+    setFurthest((f) => (n > f ? n : f));
+    trackPlanEvent("step", STEPS[n - 1]);
+    // Bring the tracker (and the new step under it) up to just below the
+    // pinned 3D view, so "go back" stays in sight. Desktop: the 3D is beside it.
+    requestAnimationFrame(() => {
+      const nav = trackerRef.current;
+      if (!nav) return;
+      const beside = window.matchMedia("(min-width: 1024px)").matches;
+      const offset = beside ? 24 : (viewerRef.current?.offsetHeight ?? 0) + 8;
+      window.scrollTo({ top: nav.getBoundingClientRect().top + window.scrollY - offset, behavior: "smooth" });
+    });
+  };
   const [design, setDesign] = useState<TotePlanDesign>(
     () => designFromSearchParams(searchParams) ?? DEFAULT_TOTE_PLAN_DESIGN,
   );
   const [selected, setSelected] = useState(0);
+  // Materials and tools for this design, live: shown under the 3D on every step.
+  const { needs, loading: needsLoading } = useBuildNeeds(design);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [buying, setBuying] = useState(false);
   // Open checkout panel: Stripe's form, embedded in this page.
@@ -607,7 +652,7 @@ function PlansDesigner() {
     );
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [step]);
 
   // All-Access owners: generate this design's plan at no charge and open it.
   const handleIncluded = async () => {
@@ -633,29 +678,31 @@ function PlansDesigner() {
   const miniCardCents = saleOn ? TOTE_PLAN_FLASH_SALE.price : isMini ? priceCents : miniPrice.price;
   const regularCents = isMini ? miniPrice.regularPrice : TOTE_PLAN_ALL_ACCESS.price;
   const priceTag = saleOn
-    ? `Cyber Monday · ${formatPlanPrice(regularCents - priceCents)} off`
+    ? `Cyber Monday price. Regular ${formatPlanPrice(regularCents)}.`
     : friendApplied
-      ? `From ${friend!.name} · ${formatPlanPrice(FRIEND_DISCOUNT_CENTS)} off`
+      ? `From ${friend!.name}: ${formatPlanPrice(FRIEND_DISCOUNT_CENTS)} off`
       : isMini
         ? miniPrice.ownerDiscount
           ? "All-Access owner price"
           : undefined
         : promo
-          ? `${promo.label} · ${offerOffLabel(promo.price)}`
+          ? `${promo.label}: ${offerOffLabel(promo.price)}`
           : offer
             ? offerIncludesInventory(offer.code)
-              ? `${offerOffLabel(priceCents)} + ${DIY_INVENTORY.name} free`
+              ? `${offerOffLabel(priceCents)}, plus ${DIY_INVENTORY.name} free`
               : offerIncludesLadderJig(offer.code)
-                ? `${offerOffLabel(priceCents)} + jig plans free`
-                : `${offerOffLabel(priceCents)} · 24 hours`
+                ? `${offerOffLabel(priceCents)}, plus the jig plans free`
+                : `${offerOffLabel(priceCents)} for 24 hours`
             : undefined;
   const includedFull = hasFree || !!member;
   const includedMini = hasFree || !!memberMini;
+  const plansIncluded = hasFree || !!activeMember;
+  const dollars = (n: number) => `$${Math.round(n).toLocaleString()}`;
 
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start lg:gap-10">
-      {/* ── The rack: pinned while you design (a strip on phones, a panel on desktop) ── */}
-      <div className="sticky top-0 z-20 -mx-4 rounded-b-3xl bg-[#EEF2F7] px-3 pb-2 pt-3 text-[#1B2A40] shadow-[0_12px_28px_-14px_rgba(0,0,0,0.75)] sm:-mx-6 lg:top-5 lg:mx-0 lg:rounded-3xl lg:p-5 lg:shadow-none">
+      {/* ── The rack: pinned while you design, with the live size and cost ── */}
+      <div ref={viewerRef} className="sticky top-0 z-20 -mx-4 rounded-b-3xl bg-[#EEF2F7] px-3 pb-2 pt-3 text-[#1B2A40] shadow-[0_12px_28px_-14px_rgba(0,0,0,0.75)] sm:-mx-6 lg:top-5 lg:mx-0 lg:rounded-3xl lg:p-5 lg:shadow-none">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 leading-tight">
             <p className="truncate text-lg font-extrabold lg:text-xl">{totePlanName(design)}</p>
@@ -666,7 +713,7 @@ function PlansDesigner() {
           </div>
           <UnitsToggle />
         </div>
-        <div className="relative mt-1 h-48 sm:h-64 lg:h-[460px]">
+        <div className="relative mt-1 h-40 sm:h-64 lg:h-[440px]">
           {/* Tape-measure lines: the real outer size, updated as it changes */}
           <div className="absolute inset-x-[6%] top-0 z-10 flex h-6 items-center justify-center border-x-[3px] border-[#1B2A40] lg:right-[16%]">
             <span className="absolute inset-x-0 top-1/2 border-t-[3px] border-[#F0B200]" aria-hidden />
@@ -684,182 +731,410 @@ function PlansDesigner() {
             {/* Every unit, built the way the plan builds it: 2×4 ripped rails, stacked tiers */}
             <PlanRack3D design={design} />
           </div>
-          <p className="absolute bottom-0 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap text-sm font-semibold text-[#3F5068] sm:hidden">
-            {formatLengthIn(size.heightIn, units)} tall · drag to turn
+          <p className="absolute bottom-0 right-1 z-10 rounded-lg bg-[#EEF2F7]/90 px-1.5 text-base font-extrabold tabular-nums sm:hidden">
+            {formatLengthIn(size.heightIn, units)} tall
           </p>
         </div>
-        <p className="mt-1 hidden text-center text-base text-[#3F5068] sm:block">Drag to turn it.</p>
+        {/* Live cost, on every step: no surprise at the end */}
+        <p className="mt-1 flex items-center justify-center gap-2 border-t border-[#D5DDE8] pt-2 text-base text-[#3F5068] lg:text-lg" aria-live="polite">
+          <span>
+            Plans <strong className="text-[#1B2A40]">{plansIncluded ? "included" : formatPlanPrice(priceCents)}</strong>
+            {" + materials "}
+            <strong className="text-[#1B2A40]">{needs ? `≈ ${dollars(needs.materialsTotal)}` : "…"}</strong>
+          </span>
+          {needsLoading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+        </p>
       </div>
 
-      <div className="pt-6 lg:pt-0">
-        {cancelled && (
-          <p className="mb-5 rounded-2xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-lg text-amber-200">
-            Checkout was cancelled. Your design is still here.
-          </p>
-        )}
+      <div className="pt-5 lg:pt-0">
+        {/* ── Progress: tap a step you've reached to go back to it ── */}
+        <nav ref={trackerRef} aria-label="Steps" className="mb-5">
+          <ol className="flex items-start">
+            {STEPS.map((label, i) => {
+              const n = (i + 1) as Step;
+              const reached = n <= furthest;
+              const current = n === step;
+              return (
+                <li key={label} className="relative flex flex-1 flex-col items-center">
+                  {i > 0 && (
+                    <span
+                      className={`absolute right-1/2 top-5 h-1 w-full -translate-y-1/2 rounded-full ${n <= furthest ? "bg-[#FFC42E]" : "bg-[#2A3D5E]"}`}
+                      aria-hidden
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => goTo(n)}
+                    disabled={!reached}
+                    aria-current={current ? "step" : undefined}
+                    aria-label={`Step ${n}: ${label}${current ? " (this step)" : ""}`}
+                    className={`relative z-10 flex h-10 w-10 items-center justify-center rounded-full text-lg font-extrabold transition ${
+                      current
+                        ? "bg-[#FFC42E] text-[#0E1A2B] ring-4 ring-[#FFC42E]/30"
+                        : reached
+                          ? "bg-[#FFC42E] text-[#0E1A2B] hover:ring-4 hover:ring-[#FFC42E]/20"
+                          : "border-2 border-[#2A3D5E] bg-[#0E1A2B] text-[#8A9AB3]"
+                    }`}
+                  >
+                    {reached && !current ? <Check className="h-5 w-5" strokeWidth={3.5} aria-hidden /> : n}
+                  </button>
+                  <span className={`mt-1.5 text-base font-bold ${current ? "text-white" : reached ? "text-[#C3CEDD]" : "text-[#8A9AB3]"}`}>{label}</span>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
 
-        {/* ── 1. Your totes: the only tote choice on the page, with its price ── */}
-        <section aria-labelledby="step-totes" className="pb-8">
-          <StepHeading id="step-totes" n={1}>Your totes</StepHeading>
-          <div role="radiogroup" aria-labelledby="step-totes" className="grid grid-cols-2 gap-3">
-            <ToteCard
-              checked={!isMiniUnit(unit)}
-              onPick={() => {
-                if (!isMiniUnit(unit)) return;
-                updateUnit({ toteType: "HDX" });
-              }}
-              title="27-gallon"
-              fit="HDX, Greenmade and most brands"
-              priceCents={fullCardCents}
-              regularCents={TOTE_PLAN_ALL_ACCESS.price}
-              included={includedFull}
-            />
-            <ToteCard
-              checked={isMiniUnit(unit)}
-              onPick={() => {
-                if (isMiniUnit(unit)) return;
-                updateUnit({ toteType: "MINI" });
-              }}
-              title="Mini 6.5 qt"
-              fit="HDX 6.5 qt clear totes"
-              priceCents={miniCardCents}
-              regularCents={miniPrice.regularPrice}
-              included={includedMini}
-            />
-          </div>
-          <p className="mt-3 text-base leading-snug text-[#C3CEDD]">
-            {isMiniUnit(unit)
-              ? `Bays are ${toFraction(MINI.opening)}" between uprights, sized for HDX 6.5 qt totes. Measure one of yours before you build.`
-              : 'The 21" bay fits most 27-gallon totes. Measure one of yours before you build.'}
-          </p>
-        </section>
-
-        {/* ── 2. Size and options ── */}
-        <section aria-labelledby="step-size" className="border-t border-[#2A3D5E] py-8">
-          <StepHeading id="step-size" n={2}>Size and options</StepHeading>
-
-          {multi && (
-            <div className="mb-5 rounded-2xl bg-[#15243A] p-3">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-lg font-bold">
-                  Editing rack <span className="text-[#FFC42E]">{letter}</span>
-                </p>
-                <button
-                  type="button"
-                  onClick={removeUnit}
-                  className="flex min-h-12 items-center gap-1.5 rounded-xl px-3 text-base font-semibold text-[#C3CEDD] hover:text-red-300"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden /> Remove it
-                </button>
-              </div>
-              <SystemMap
-                design={design}
-                highlight={(m) => m.unitIndex === unitIndex}
-                onSelectUnit={setSelected}
-                className="mx-auto mt-2 h-24 min-w-0 max-w-full"
-                title="Your racks: tap one to edit it"
-              />
-              <p className="mt-1 text-center text-base text-[#C3CEDD]">Tap a rack to edit it</p>
-            </div>
+        <div>
+          {cancelled && step === 4 && (
+            <p className="mb-4 rounded-2xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-lg text-amber-200">
+              Checkout was cancelled. Your design is still here.
+            </p>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <BigStepper
-              label="Totes across"
-              value={unit.cols}
-              min={TOTE_PLAN_LIMITS.minCols}
-              max={TOTE_PLAN_LIMITS.maxCols}
-              onChange={(cols) => updateUnit({ cols })}
-            />
-            <BigStepper
-              label="Totes high"
-              value={unit.rows}
-              min={TOTE_PLAN_LIMITS.minRows}
-              max={isMiniUnit(unit) ? TOTE_PLAN_LIMITS.maxRowsMini : TOTE_PLAN_LIMITS.maxRows}
-              onChange={(rows) => updateUnit({ rows })}
-            />
-          </div>
-          {note && <p className="mt-3 rounded-2xl bg-[#FFC42E]/10 px-4 py-3 text-base leading-snug text-[#FDE7A6]">{note}</p>}
-          <div className="mt-3">
-            <WallFit unit={unit} onFit={updateUnit} />
-          </div>
-
-          <div className="mt-6 space-y-5">
-            <Choice
-              question="Which way do the totes face?"
-              value={unit.sideways === true}
-              onChange={(sideways) => updateUnit({ sideways: sideways || undefined })}
-              options={[
-                { value: false, label: "Short end out", hint: `${unitDepthIn(false, isMiniUnit(unit))}" deep` },
-                { value: true, label: "Long side out", hint: `${unitDepthIn(true, isMiniUnit(unit))}" deep` },
-              ]}
-            />
-            {!isMiniUnit(unit) && unit.sideways && (
-              <>
-                {/* Sideways bays span the tote's long side, which differs by brand
-                    more than the rails absorb — the plan is cut for one (@/lib/rails2x4). */}
-                <Choice
-                  question="Which brand of totes? (long side out)"
-                  value={unit.toteType === "GM" ? "GM" : "HDX"}
-                  onChange={(toteType) => updateUnit({ toteType })}
-                  options={[
-                    { value: "HDX", label: "HDX size", hint: `HDX, Performax: ${toFraction(bayOpeningSidewaysIn("HDX"))}" bays` },
-                    { value: "GM", label: "Greenmade size", hint: `Greenmade, Project Source, Hyper Tough: ${toFraction(bayOpeningSidewaysIn("GM"))}" bays` },
-                  ]}
+          {/* ── 1. Totes: the biggest choice first, with its price ── */}
+          {step === 1 && (
+            <section aria-label="Your totes">
+              <h2 className="mb-3 text-2xl font-extrabold">Which totes do you have?</h2>
+              <div role="radiogroup" aria-label="Your totes" className="grid grid-cols-2 gap-3">
+                <ToteCard
+                  checked={!isMiniUnit(unit)}
+                  onPick={() => {
+                    if (!isMiniUnit(unit)) return;
+                    updateUnit({ toteType: "HDX" });
+                  }}
+                  title="27-gallon"
+                  fit="HDX, Greenmade and most brands"
+                  priceCents={fullCardCents}
+                  regularCents={TOTE_PLAN_ALL_ACCESS.price}
+                  included={includedFull}
                 />
-                <p className="rounded-2xl bg-amber-400/10 px-4 py-3 text-base leading-snug text-amber-200">
-                  Long-side-out bays are cut for one brand. A Greenmade-size tote won&apos;t drop into an HDX bay, and an HDX
-                  tote falls through a Greenmade bay. Pick the totes you&apos;ll actually use.
-                </p>
-              </>
-            )}
-            {!isMiniUnit(unit) && (
+                <ToteCard
+                  checked={isMiniUnit(unit)}
+                  onPick={() => {
+                    if (isMiniUnit(unit)) return;
+                    updateUnit({ toteType: "MINI" });
+                  }}
+                  title="Mini 6.5 qt"
+                  fit="HDX 6.5 qt clear totes"
+                  priceCents={miniCardCents}
+                  regularCents={miniPrice.regularPrice}
+                  included={includedMini}
+                />
+              </div>
+              <p className="mt-3 text-base leading-snug text-[#C3CEDD]">
+                {isMiniUnit(unit)
+                  ? `Bays are ${toFraction(MINI.opening)}" between uprights, sized for HDX 6.5 qt totes. Measure one of yours before you build.`
+                  : 'The 21" bay fits most 27-gallon totes. Measure one of yours before you build.'}
+              </p>
+            </section>
+          )}
+
+          {/* ── 2. Size ── */}
+          {step === 2 && (
+            <section aria-label="Size">
+              <h2 className="mb-3 text-2xl font-extrabold">How many totes?</h2>
+              {multi && (
+                <div className="mb-4 rounded-2xl bg-[#15243A] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-lg font-bold">
+                      Editing rack <span className="text-[#FFC42E]">{letter}</span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={removeUnit}
+                      className="flex min-h-12 items-center gap-1.5 rounded-xl px-3 text-base font-semibold text-[#C3CEDD] hover:text-red-300"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden /> Remove it
+                    </button>
+                  </div>
+                  <SystemMap
+                    design={design}
+                    highlight={(m) => m.unitIndex === unitIndex}
+                    onSelectUnit={setSelected}
+                    className="mx-auto mt-2 h-24 min-w-0 max-w-full"
+                    title="Your racks: tap one to edit it"
+                  />
+                  <p className="mt-1 text-center text-base text-[#C3CEDD]">Tap a rack to edit it</p>
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-3">
+                <BigStepper
+                  label="Across"
+                  value={unit.cols}
+                  min={TOTE_PLAN_LIMITS.minCols}
+                  max={TOTE_PLAN_LIMITS.maxCols}
+                  onChange={(cols) => updateUnit({ cols })}
+                />
+                <BigStepper
+                  label="High"
+                  value={unit.rows}
+                  min={TOTE_PLAN_LIMITS.minRows}
+                  max={isMiniUnit(unit) ? TOTE_PLAN_LIMITS.maxRowsMini : TOTE_PLAN_LIMITS.maxRows}
+                  onChange={(rows) => updateUnit({ rows })}
+                />
+              </div>
+              {note && <p className="mt-3 rounded-2xl bg-[#FFC42E]/10 px-4 py-3 text-base leading-snug text-[#FDE7A6]">{note}</p>}
+              <div className="mt-2">
+                <WallFit unit={unit} onFit={updateUnit} />
+              </div>
+              <div className="flex flex-wrap gap-x-6">
+                {design.units.length < TOTE_PLAN_LIMITS.maxUnits && (
+                  <button type="button" onClick={addUnit} className="flex min-h-12 items-center gap-2 text-lg font-bold text-[#C3CEDD] underline underline-offset-4 hover:text-white">
+                    <Plus className="h-5 w-5" aria-hidden /> Add another rack
+                  </button>
+                )}
+                {!isMini && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      trackPlanEvent("bestsellers");
+                      setPickerOpen(true);
+                    }}
+                    className="flex min-h-12 items-center gap-2 text-lg font-bold text-[#C3CEDD] underline underline-offset-4 hover:text-white"
+                  >
+                    <Star className="h-5 w-5" aria-hidden /> Start from a bestseller
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* ── 3. Options ── */}
+          {step === 3 && (
+            <section aria-label="Options" className="space-y-5">
               <Choice
-                question="Wheels"
-                value={unit.hasWheels}
-                onChange={(hasWheels) => updateUnit({ hasWheels })}
+                question="Which way do the totes face?"
+                value={unit.sideways === true}
+                onChange={(sideways) => updateUnit({ sideways: sideways || undefined })}
                 options={[
-                  { value: true, label: "Rolling" },
-                  { value: false, label: "Stays put" },
+                  { value: false, label: "Short end out", hint: `${unitDepthIn(false, isMiniUnit(unit))}" deep` },
+                  { value: true, label: "Long side out", hint: `${unitDepthIn(true, isMiniUnit(unit))}" deep` },
                 ]}
               />
-            )}
-            <Choice
-              question="Top"
-              value={unit.hasTop}
-              onChange={(hasTop) => updateUnit({ hasTop })}
-              options={[
-                { value: true, label: "Plywood worktop" },
-                { value: false, label: "Open" },
-              ]}
-            />
-          </div>
+              {!isMiniUnit(unit) && unit.sideways && (
+                <>
+                  {/* Sideways bays span the tote's long side, which differs by brand
+                      more than the rails absorb — the plan is cut for one (@/lib/rails2x4). */}
+                  <Choice
+                    question="Which brand of totes? (long side out)"
+                    value={unit.toteType === "GM" ? "GM" : "HDX"}
+                    onChange={(toteType) => updateUnit({ toteType })}
+                    options={[
+                      { value: "HDX", label: "HDX size", hint: `HDX, Performax: ${toFraction(bayOpeningSidewaysIn("HDX"))}" bays` },
+                      { value: "GM", label: "Greenmade size", hint: `Greenmade, Project Source, Hyper Tough: ${toFraction(bayOpeningSidewaysIn("GM"))}" bays` },
+                    ]}
+                  />
+                  <p className="rounded-2xl bg-amber-400/10 px-4 py-3 text-base leading-snug text-amber-200">
+                    Long-side-out bays are cut for one brand. A Greenmade-size tote won&apos;t drop into an HDX bay, and an HDX
+                    tote falls through a Greenmade bay. Pick the totes you&apos;ll actually use.
+                  </p>
+                </>
+              )}
+              {!isMiniUnit(unit) && (
+                <Choice
+                  question="Wheels"
+                  value={unit.hasWheels}
+                  onChange={(hasWheels) => updateUnit({ hasWheels })}
+                  options={[
+                    { value: true, label: "Rolling" },
+                    { value: false, label: "Stays put" },
+                  ]}
+                />
+              )}
+              <Choice
+                question="Top"
+                value={unit.hasTop}
+                onChange={(hasTop) => updateUnit({ hasTop })}
+                options={[
+                  { value: true, label: "Plywood worktop" },
+                  { value: false, label: "Open" },
+                ]}
+              />
+            </section>
+          )}
 
-          <div className="mt-5 flex flex-wrap gap-x-6 gap-y-1">
-            {design.units.length < TOTE_PLAN_LIMITS.maxUnits && (
-              <button type="button" onClick={addUnit} className="flex min-h-12 items-center gap-2 text-lg font-bold text-[#C3CEDD] underline underline-offset-4 hover:text-white">
-                <Plus className="h-5 w-5" aria-hidden /> Add another rack
-              </button>
-            )}
-            {!isMini && (
-              <button
-                type="button"
-                onClick={() => {
-                  trackPlanEvent("bestsellers");
-                  setPickerOpen(true);
-                }}
-                className="flex min-h-12 items-center gap-2 text-lg font-bold text-[#C3CEDD] underline underline-offset-4 hover:text-white"
-              >
-                <Star className="h-5 w-5" aria-hidden /> Start from a bestseller
-              </button>
-            )}
-          </div>
+          {/* ── 4. Plans: what it takes, then the one buy card ── */}
+          {step === 4 && (
+            <section aria-label="Get the plans">
+              <BuildNeedsCard needs={needs} loading={needsLoading} />
+              {error && (
+                <p role="alert" className="mt-4 rounded-2xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-lg text-red-300">
+                  {error}
+                </p>
+              )}
+              <div id="plan-tiers" className="mt-4 scroll-mt-60 lg:scroll-mt-6">
+                {hasFree ? (
+                  <div className="rounded-3xl border-[3px] border-emerald-500/60 bg-emerald-500/5 p-6 text-center">
+                    <p className="flex items-center justify-center gap-2 text-lg font-bold text-emerald-300">
+                      <Crown className="h-5 w-5" aria-hidden />
+                      {freeAccess?.reason === "admin" ? "Admin access" : "Included with Pro"}
+                    </p>
+                    <p className="mb-5 mt-1 text-lg text-[#C3CEDD]">Every plan, with the PDF and the 3D guide, at no charge.</p>
+                    <Link
+                      href={`/plans/build?access=pro&design=${encodeTotePlanDesign(design)}${design.name ? `&name=${encodeURIComponent(design.name)}` : ""}`}
+                      className="flex min-h-16 w-full items-center justify-center rounded-2xl bg-emerald-600 text-xl font-extrabold text-white transition hover:bg-emerald-500"
+                    >
+                      Open my build plan
+                    </Link>
+                  </div>
+                ) : activeMember ? (
+                  <IncludedPlanCard emailHint={activeMember.emailHint} loading={buying} onGenerate={handleIncluded} mini={isMini} />
+                ) : (
+                  <>
+                    {memberNote && (
+                      <p className="mb-4 rounded-2xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-lg text-amber-200">
+                        {memberNote.text}{" "}
+                        {memberNote.href && (
+                          <a href={memberNote.href} className="font-bold underline">
+                            Confirm now
+                          </a>
+                        )}
+                      </p>
+                    )}
+                    <div className="rounded-3xl border-[3px] border-[#FFC42E] bg-[#1B2D48] p-5 sm:p-6">
+                      {/* The value first: lifetime, every size. A sale is a footnote to it. */}
+                      <div className="flex items-end justify-between gap-3">
+                        <div>
+                          <p className="text-2xl font-extrabold leading-tight">Lifetime access</p>
+                          <p className="text-lg text-[#C3CEDD]">Every {isMini ? "mini rack" : "size"} you design, for life</p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          {priceCents < regularCents && (
+                            <p className="text-lg font-bold leading-none text-[#C3CEDD] line-through">{formatPlanPrice(regularCents)}</p>
+                          )}
+                          <p className="text-5xl font-extrabold leading-none">{formatPlanPrice(priceCents)}</p>
+                        </div>
+                      </div>
+                      {priceTag && <p className="mt-2 text-base font-semibold text-[#FFC42E]">{priceTag}</p>}
+                      {needs && (
+                        <p className="mt-3 flex items-baseline justify-between gap-3 rounded-xl bg-[#0E1A2B]/60 px-4 py-2.5 text-lg">
+                          <span>Plans + materials</span>
+                          <strong className="shrink-0 text-xl">≈ {dollars(needs.materialsTotal + priceCents / 100)}</strong>
+                        </p>
+                      )}
+                      <ul className="my-4 space-y-2">
+                        {[
+                          "Cut list and shopping list",
+                          "3D step-by-step guide on your phone",
+                          "Printable PDF",
+                          `Plans for any other ${isMini ? "mini rack" : "size"}, free`,
+                        ].map((item) => (
+                          <li key={item} className="flex items-start gap-3 text-lg leading-snug">
+                            <Check className="mt-0.5 h-6 w-6 shrink-0 text-[#FFC42E]" strokeWidth={3} aria-hidden />
+                            {item}
+                          </li>
+                        ))}
+                      </ul>
+                      {inApp && inApp.os !== "other" && (
+                        <div className="mb-4">
+                          <WalletEscape inApp={inApp} buildUrl={escapeUrl} />
+                          <p className="mt-3 text-center text-base text-[#C3CEDD]">or pay here</p>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleBuy("offer")}
+                        disabled={buying}
+                        className="flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl bg-[#FFC42E] px-3 text-xl font-extrabold text-[#0E1A2B] shadow-[0_2px_0_#F0B200] transition hover:bg-[#FFD35C] active:translate-y-px disabled:opacity-60"
+                      >
+                        {buying && <Loader2 className="h-5 w-5 animate-spin" aria-hidden />}
+                        {buying ? "Opening checkout…" : `Get lifetime access — ${formatPlanPrice(priceCents)}`}
+                      </button>
+                      <p className="mt-2 text-center text-base text-[#C3CEDD]">Opens right away. Email and payment only. All sales final.</p>
 
-          <div className="mt-5">
-            {/* What the build takes: materials (cost at the store) and tools */}
-            <BuildNeedsCard design={design} planCents={hasFree || activeMember ? 0 : priceCents} />
+                      {/* Proof, at the moment of deciding */}
+                      <div className="mt-4 border-t border-[#2A3D5E] pt-4">
+                        {proof.quote && (
+                          <figure className="m-0">
+                            <div className="flex gap-0.5" role="img" aria-label={`${proof.quote.rating} out of 5 stars`}>
+                              {Array.from({ length: 5 }, (_, i) => (
+                                <Star key={i} className={`h-5 w-5 ${i < proof.quote!.rating ? "fill-[#FFC42E] text-[#FFC42E]" : "text-[#2A3D5E]"}`} aria-hidden />
+                              ))}
+                            </div>
+                            <blockquote className="mt-1.5 text-lg leading-snug">&ldquo;{proof.quote.text}&rdquo;</blockquote>
+                            <figcaption className="mt-1 text-base text-[#C3CEDD]">
+                              {proof.quote.name}, verified buyer{proof.quote.meta ? `. ${proof.quote.meta}` : ""}
+                            </figcaption>
+                          </figure>
+                        )}
+                        <p className={`${proof.quote ? "mt-3" : ""} text-base text-[#C3CEDD]`}>
+                          <strong className="text-white">{proof.buyers} homeowners</strong> bought these plans.{" "}
+                          <strong className="text-white">{proof.proInstalls} racks</strong> built by our pros.
+                          {ratings && (isMini ? ratings.mini : ratings.tote).total >= 3 && (
+                            <>
+                              {" "}
+                              <strong className="text-white">{(isMini ? ratings.mini : ratings.tote).average.toFixed(1)} of 5</strong> from{" "}
+                              {(isMini ? ratings.mini : ratings.tote).total} verified builders.
+                            </>
+                          )}
+                        </p>
+                      </div>
+
+                      <div className="mt-3 grid gap-1 border-t border-[#2A3D5E] pt-3 text-lg">
+                        <div className="flex flex-wrap gap-x-6">
+                          <button type="button" onClick={() => { trackPlanEvent("sample", "interactive"); setSampleTier("interactive"); }} className="min-h-12 font-bold underline underline-offset-4 hover:text-[#FFC42E]">
+                            See a sample guide
+                          </button>
+                          <button type="button" onClick={() => { trackPlanEvent("sample", "pdf"); setSampleTier("pdf"); }} className="min-h-12 font-bold underline underline-offset-4 hover:text-[#FFC42E]">
+                            See a sample PDF
+                          </button>
+                        </div>
+                        {!isMini && !saleOn && (
+                          <PromoCode
+                            promo={promo}
+                            retentionActive={!!offer}
+                            onApply={applyPromo}
+                            onRemove={removePromo}
+                            prefillCode={prefillPromo}
+                          />
+                        )}
+                      </div>
+                    </div>
+                    <EmailDesignLink
+                      onSend={async (email) => {
+                        let visitorId: string | null = null;
+                        try {
+                          visitorId = localStorage.getItem("sn_vid");
+                        } catch {
+                          /* storage blocked */
+                        }
+                        const r = await emailMyDesign({ email, design, offer: isMini ? null : readOffer()?.code ?? null, visitorId });
+                        if (r.ok) trackPlanEvent("email_design");
+                        return r;
+                      }}
+                    />
+                    <p className="mt-3 text-base text-[#C3CEDD]">
+                      Already own the plans? Open any of your plans and tap &ldquo;Build another plan&rdquo;.
+                    </p>
+                  </>
+                )}
+              </div>
+              <div className="mt-6">
+              {/* Back to an installer: the referring one, or a local pro by ZIP */}
+              <BuildItForMe
+                design={design}
+                referral={ref}
+                onBackToPlans={() => document.getElementById("plan-tiers")?.scrollIntoView({ behavior: "smooth" })}
+              />
+              </div>
+            </section>
+          )}
+        </div>
+
+        {/* ── Next: pinned to the bottom on phones so it's always in reach ── */}
+        {step < 4 && (
+          <div className="sticky bottom-0 z-30 -mx-4 mt-5 border-t border-[#2A3D5E] bg-[#0E1A2B]/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+            <button
+              type="button"
+              onClick={() => goTo((step + 1) as Step)}
+              className="flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl bg-[#FFC42E] text-xl font-extrabold text-[#0E1A2B] shadow-[0_2px_0_#F0B200] transition hover:bg-[#FFD35C] active:translate-y-px"
+            >
+              Next: {STEPS[step as 1 | 2 | 3]}
+              <ChevronRight className="h-6 w-6" aria-hidden />
+            </button>
           </div>
-        </section>
+        )}
 
         <BestsellersLightbox
           open={pickerOpen}
@@ -868,141 +1143,6 @@ function PlansDesigner() {
           onClose={() => setPickerOpen(false)}
           onPick={pickBestseller}
         />
-
-        {/* ── 3. Get the plans: the only price-and-button block ── */}
-        <section aria-labelledby="step-buy" className="border-t border-[#2A3D5E] pt-8">
-          <StepHeading id="step-buy" n={3}>{hasFree || activeMember ? "Your plans" : "Get the plans"}</StepHeading>
-          {error && (
-            <p role="alert" className="mb-4 rounded-2xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-lg text-red-300">
-              {error}
-            </p>
-          )}
-          <div id="plan-tiers" className="scroll-mt-56 lg:scroll-mt-6">
-            {hasFree ? (
-              <div className="rounded-3xl border-[3px] border-emerald-500/60 bg-emerald-500/5 p-6 text-center">
-                <p className="flex items-center justify-center gap-2 text-lg font-bold text-emerald-300">
-                  <Crown className="h-5 w-5" aria-hidden />
-                  {freeAccess?.reason === "admin" ? "Admin access" : "Included with Pro"}
-                </p>
-                <p className="mb-5 mt-1 text-lg text-[#C3CEDD]">Every plan, with the PDF and the 3D guide, at no charge.</p>
-                <Link
-                  href={`/plans/build?access=pro&design=${encodeTotePlanDesign(design)}${design.name ? `&name=${encodeURIComponent(design.name)}` : ""}`}
-                  className="flex min-h-16 w-full items-center justify-center rounded-2xl bg-emerald-600 text-xl font-extrabold text-white transition hover:bg-emerald-500"
-                >
-                  Open my build plan
-                </Link>
-              </div>
-            ) : activeMember ? (
-              <IncludedPlanCard emailHint={activeMember.emailHint} loading={buying} onGenerate={handleIncluded} mini={isMini} />
-            ) : (
-              <>
-                {memberNote && (
-                  <p className="mb-4 rounded-2xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-lg text-amber-200">
-                    {memberNote.text}{" "}
-                    {memberNote.href && (
-                      <a href={memberNote.href} className="font-bold underline">
-                        Confirm now
-                      </a>
-                    )}
-                  </p>
-                )}
-                <div className="rounded-3xl border-[3px] border-[#FFC42E] bg-[#1B2D48] p-5 sm:p-6">
-                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <span className="text-5xl font-extrabold leading-none">{formatPlanPrice(priceCents)}</span>
-                    {priceCents < regularCents && (
-                      <span className="text-2xl font-bold text-[#C3CEDD] line-through">{formatPlanPrice(regularCents)}</span>
-                    )}
-                    <span className="text-lg text-[#C3CEDD]">once, for every {isMini ? "mini rack" : "size"} you design</span>
-                  </div>
-                  {priceTag && <p className="mt-2 text-lg font-bold text-[#FFC42E]">{priceTag}</p>}
-                  <ul className="my-5 space-y-2.5">
-                    {[
-                      "Cut list and shopping list for this rack",
-                      "3D step-by-step guide on your phone",
-                      "Printable PDF",
-                      `Plans for any other ${isMini ? "mini rack" : "size"}, free, for life`,
-                    ].map((item) => (
-                      <li key={item} className="flex items-start gap-3 text-lg leading-snug">
-                        <Check className="mt-0.5 h-6 w-6 shrink-0 text-[#FFC42E]" strokeWidth={3} aria-hidden />
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                  {inApp && inApp.os !== "other" && (
-                    <div className="mb-4">
-                      <WalletEscape inApp={inApp} buildUrl={escapeUrl} />
-                      <p className="mt-3 text-center text-base text-[#C3CEDD]">or pay here</p>
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => handleBuy("offer")}
-                    disabled={buying}
-                    className="flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl bg-[#FFC42E] text-xl font-extrabold text-[#0E1A2B] shadow-[0_2px_0_#F0B200] transition hover:bg-[#FFD35C] active:translate-y-px disabled:opacity-60"
-                  >
-                    {buying && <Loader2 className="h-5 w-5 animate-spin" aria-hidden />}
-                    {buying ? "Opening checkout…" : `Get my plans — ${formatPlanPrice(priceCents)}`}
-                  </button>
-                  <p className="mt-3 text-center text-base text-[#C3CEDD]">Opens right away. We email you the link too. All sales final.</p>
-                  {ratings && (isMini ? ratings.mini : ratings.tote).total >= 3 && (
-                    <a href="#reviews" className="mt-2 flex items-center justify-center gap-2 text-base text-[#C3CEDD] hover:text-white">
-                      <Stars rating={(isMini ? ratings.mini : ratings.tote).average} size="xs" />
-                      <span>
-                        <strong className="text-white">{(isMini ? ratings.mini : ratings.tote).average.toFixed(1)}</strong> from{" "}
-                        {(isMini ? ratings.mini : ratings.tote).total} verified builders
-                      </span>
-                    </a>
-                  )}
-                  <div className="mt-5 grid gap-1 border-t border-[#2A3D5E] pt-4 text-lg">
-                    <div className="flex flex-wrap gap-x-6">
-                      <button type="button" onClick={() => { trackPlanEvent("sample", "interactive"); setSampleTier("interactive"); }} className="min-h-12 font-bold underline underline-offset-4 hover:text-[#FFC42E]">
-                        See a sample guide
-                      </button>
-                      <button type="button" onClick={() => { trackPlanEvent("sample", "pdf"); setSampleTier("pdf"); }} className="min-h-12 font-bold underline underline-offset-4 hover:text-[#FFC42E]">
-                        See a sample PDF
-                      </button>
-                    </div>
-                    {!isMini && !saleOn && (
-                      <PromoCode
-                        promo={promo}
-                        retentionActive={!!offer}
-                        onApply={applyPromo}
-                        onRemove={removePromo}
-                        prefillCode={prefillPromo}
-                      />
-                    )}
-                  </div>
-                </div>
-                <EmailDesignLink
-                  onSend={async (email) => {
-                    let visitorId: string | null = null;
-                    try {
-                      visitorId = localStorage.getItem("sn_vid");
-                    } catch {
-                      /* storage blocked */
-                    }
-                    const r = await emailMyDesign({ email, design, offer: isMini ? null : readOffer()?.code ?? null, visitorId });
-                    if (r.ok) trackPlanEvent("email_design");
-                    return r;
-                  }}
-                />
-                <p className="mt-3 text-base text-[#C3CEDD]">
-                  Already own the plans? Open any of your plans and tap &ldquo;Build another plan&rdquo;.
-                </p>
-              </>
-            )}
-          </div>
-        </section>
-
-        <div className="mt-8">
-        {/* Back to an installer: the referring one, or a local pro by ZIP */}
-        <BuildItForMe
-          design={design}
-          referral={ref}
-          onBackToPlans={() => document.getElementById("plan-tiers")?.scrollIntoView({ behavior: "smooth" })}
-        />
-
-        </div>
 
         {sampleTier && <PlanSampleLightbox tier={sampleTier} onClose={() => setSampleTier(null)} />}
         {exitOpen && (
@@ -1097,25 +1237,6 @@ function PlansDesigner() {
                 {inApp && inApp.os !== "other" && <WalletEscape inApp={inApp} buildUrl={escapeUrl} variant="bar" />}
               </>
             }
-          />
-        )}
-
-        {/* Buy from anywhere on this long page; hides while the offer itself is on screen. */}
-        {!hasFree && (
-          <StickyPlanCta
-            watchId="plan-tiers"
-            price={activeMember ? "Included" : `${formatPlanPrice(priceCents)} for life`}
-            note={activeMember ? (isMini ? "with your Mini Tote Rack Plans" : "with your All-Access plans") : isMini ? "Every mini rack you design" : "This plan + every one after"}
-            label={activeMember ? "Generate free" : "Get my plans"}
-            onClick={
-              activeMember
-                ? handleIncluded
-                : inApp && inApp.os !== "other"
-                  ? // In Facebook / Instagram: go to the offer, where Apple / Google Pay leads
-                    () => document.getElementById("plan-tiers")?.scrollIntoView({ behavior: "smooth", block: "center" })
-                  : () => handleBuy("sticky")
-            }
-            loading={buying}
           />
         )}
 
@@ -1259,7 +1380,7 @@ function Choice<T extends string | boolean>({
 }
 
 /** The designer, for /plans. Reads the URL (?design=, ?offer=…), so it renders in the browser. */
-export default function PlansDesignerSection() {
+export default function PlansDesignerSection({ proof }: { proof: DesignerProof }) {
   return (
     <Suspense
       fallback={
@@ -1268,7 +1389,7 @@ export default function PlansDesignerSection() {
         </div>
       }
     >
-      <PlansDesigner />
+      <PlansDesigner proof={proof} />
     </Suspense>
   );
 }

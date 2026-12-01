@@ -20,7 +20,7 @@ export default function EmailDesignLink({
 
   if (sent) {
     return (
-      <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-emerald-300">
+      <p className="mt-3 flex items-center justify-center gap-1.5 text-base text-emerald-300">
         <Check className="h-3.5 w-3.5" /> Sent — open it on any device to pick up where you left off.
       </p>
     );
@@ -30,9 +30,9 @@ export default function EmailDesignLink({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="mx-auto mt-3 flex items-center gap-1.5 text-xs font-semibold text-stone-400 underline-offset-2 hover:text-yellow-300 hover:underline"
+        className="mx-auto mt-3 flex min-h-12 items-center gap-2 text-lg font-semibold text-[#C3CEDD] underline underline-offset-4 hover:text-white"
       >
-        <Mail className="h-3.5 w-3.5" /> Finish on your computer? Email this design to yourself
+        <Mail className="h-5 w-5" aria-hidden /> Not ready? Email this design to yourself
       </button>
     );
   }
@@ -60,17 +60,17 @@ export default function EmailDesignLink({
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@email.com"
           aria-label="Email address"
-          className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none placeholder:text-stone-600 focus:border-yellow-400"
+          className="min-h-14 min-w-0 flex-1 rounded-xl border-2 border-[#2A3D5E] bg-[#0E1A2B] px-4 text-lg text-white outline-none placeholder:text-[#8A9AB3] focus:border-[#FFC42E]"
         />
         <button
           type="submit"
           disabled={busy || !email}
-          className="shrink-0 rounded-xl border border-slate-600 px-4 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+          className="min-h-14 shrink-0 rounded-xl border-2 border-[#4A6087] px-5 text-lg font-bold text-white hover:bg-[#1B2D48] disabled:opacity-50"
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Send"}
         </button>
       </div>
-      {error && <p className="mt-1.5 text-xs text-amber-400">{error}</p>}
+      {error && <p className="mt-2 text-base text-amber-300">{error}</p>}
     </form>
   );
 }
