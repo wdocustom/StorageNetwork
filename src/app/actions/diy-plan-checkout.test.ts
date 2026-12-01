@@ -78,6 +78,15 @@ describe("retention offer", () => {
   });
 });
 
+describe("Stripe payment description", () => {
+  it("names the design and tote brand", async () => {
+    await createDIYPlanCheckout({ units: [{ cols: 2, rows: 3, toteType: "HDX", hasWheels: true, hasTop: true, sideways: true }] }, "t");
+    expect(sessions.at(-1)!.payment_intent_data?.description).toBe("All-Access Build Plans: 2×3 Sideways Tote Organizer · HDX · 6 totes");
+    await createDIYPlanCheckout({ units: [{ cols: 3, rows: 3, toteType: "MINI", hasWheels: false, hasTop: true }] }, "t");
+    expect(sessions.at(-1)!.payment_intent_data?.description).toBe("Mini Tote Rack Plans: 3×3 Mini Tote Rack · HDX 6.5 qt · 9 totes");
+  });
+});
+
 describe("FRIDAY", () => {
   it("checks the code (any case) and the email", async () => {
     expect(await checkPlanPromo(" Friday ", "Jo@Example.com")).toMatchObject({ ok: true, code: "friday", price: 1400, email: "jo@example.com" });

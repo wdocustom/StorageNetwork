@@ -955,6 +955,26 @@ export function totePlanName(design: TotePlanDesign): string {
   return `${design.units.length}-Unit ${product} System`;
 }
 
+/** Tote brand / size each unit was designed with, as the buyer picked it. */
+const TOTE_TYPE_LABEL: Record<TotePlanToteType, string> = {
+  HDX: "HDX",
+  GM: "Greenmade",
+  [MINI_TOTE_TYPE]: MINI.tote.name,
+};
+
+/**
+ * What a buyer bought, for our records (Stripe payment description, admin):
+ * "2×3 Sideways Tote Organizer · HDX · 6 totes". Unlike totePlanSummary,
+ * it names the tote brand they designed with (the plan itself fits any
+ * 27-gal brand); a multi-unit system lists each unit.
+ */
+export function totePlanPurchaseLabel(design: TotePlanDesign): string {
+  const totes = design.units.reduce((s, u) => s + u.cols * u.rows, 0);
+  const brands = [...new Set(design.units.map((u) => TOTE_TYPE_LABEL[u.toteType] ?? u.toteType))].join(" + ");
+  const units = design.units.length > 1 ? ` (${design.units.map(totePlanUnitLabel).join(" + ")})` : "";
+  return `${totePlanName(design)}${units} · ${brands} · ${totes} totes`;
+}
+
 export function totePlanSummary(design: TotePlanDesign): string {
   const totes = design.units.reduce((s, u) => s + u.cols * u.rows, 0);
   const brands = new Set(design.units.map((u) => u.toteType));

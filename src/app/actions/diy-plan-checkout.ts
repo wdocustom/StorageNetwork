@@ -24,6 +24,7 @@ import {
   parseTotePlanDesign,
   totePlanName,
   totePlanSummary,
+  totePlanPurchaseLabel,
   TOTE_PLAN_FRIDAY,
   formatPlanPrice,
   isRetentionOffer,
@@ -357,6 +358,9 @@ export async function createDIYPlanCheckout(
         },
       ],
       return_url: `${baseUrl}/plans/build?session_id={CHECKOUT_SESSION_ID}`,
+      // The payment's description in the Stripe dashboard: what they bought,
+      // with the tote brand they designed for.
+      payment_intent_data: { description: `${product.name}: ${totePlanPurchaseLabel(design)}`.slice(0, 500) },
       metadata: {
         type: "diy_plan",
         plan_id: TOTE_PLAN_ID,
@@ -448,6 +452,7 @@ async function createMiniPlanCheckout(
         },
       ],
       return_url: `${baseUrl}/plans/build?session_id={CHECKOUT_SESSION_ID}`,
+      payment_intent_data: { description: `${TOTE_PLAN_MINI.name}: ${totePlanPurchaseLabel(design)}`.slice(0, 500) },
       metadata: {
         type: "mini_plan",
         plan_id: TOTE_PLAN_MINI.id,

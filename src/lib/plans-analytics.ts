@@ -20,6 +20,8 @@ import { TOTE_PLAN_MINI,
   TOTE_PLAN_UPGRADE_PRICE,
   totePlanPricePaid,
   planFlashSaleOn,
+  parseTotePlanDesign,
+  totePlanPurchaseLabel,
 } from "@/lib/tote-plans";
 import { getPlanById } from "@/lib/plans-config";
 import { LADDER_JIG_OWNER_PRICE, LADDER_JIG_PLAN_ID, LADDER_JIG_PRICE } from "@/lib/ladder-jig";
@@ -42,6 +44,8 @@ export interface PlansPurchaseRow {
   upgraded_at: string | null;
   /** Stripe Checkout Session that paid for it — matches plan_checkout_starts. */
   stripe_session_id?: string | null;
+  /** The design bought (tote plans) */
+  build_config?: unknown;
 }
 
 /** One click on "Buy" that sent the buyer to Stripe (plan_checkout_starts). */
@@ -94,7 +98,14 @@ export interface PlansAnalytics {
   pages: { page: string; kind: PlansPageKind; views: number; visitors: number }[];
   sources: { source: string; visitors: number }[];
   byPlan: { plan: string; purchases: number; revenue: number }[];
-  recentPurchases: { plan: string; email: string; purchasedAt: string; upgradedAt: string | null }[];
+  recentPurchases: {
+    plan: string;
+    /** Tote plans: "2×3 Sideways Tote Organizer · HDX · 6 totes" */
+    design: string | null;
+    email: string;
+    purchasedAt: string;
+    upgradedAt: string | null;
+  }[];
   splits: { recipient: string; reason: string; amount: number; status: string; createdAt: string }[];
   /** Buyers whose plan links look shared (see summarizeDeviceSharing) */
   sharing?: SharingFlag[];
@@ -482,7 +493,16 @@ export function summarizePlansAnalytics(
     recentPurchases: [...purchases]
       .sort((a, b) => b.purchased_at.localeCompare(a.purchased_at))
       .slice(0, 20)
-      .map((p) => ({ plan: planLabel(p), email: p.email, purchasedAt: p.purchased_at, upgradedAt: p.upgraded_at })),
+      .map((p) => {
+        const design = p.build_config ? parseTotePlanDesign(p.build_config) : null;
+        return {
+          plan: planLabel(p),
+          design: design ? totePlanPurchaseLabel(design) : null,
+          email: p.email,
+          purchasedAt: p.purchased_at,
+          upgradedAt: p.upgraded_at,
+        };
+      }),
     splits: [...splits]
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .slice(0, 20)

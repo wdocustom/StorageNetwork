@@ -165,6 +165,28 @@ describe("deviceKind", () => {
   });
 });
 
+describe("recent purchases", () => {
+  it("shows the design and tote brand for tote plans", () => {
+    const r = summarizePlansAnalytics(
+      [],
+      [
+        {
+          plan_id: "tote-organizer",
+          tier: "interactive",
+          email: "a@x.com",
+          purchased_at: "2026-12-01T01:16:18Z",
+          upgraded_at: null,
+          build_config: { units: [{ cols: 2, rows: 3, hasTop: true, sideways: true, toteType: "HDX", hasWheels: true }] },
+        },
+        { plan_id: "ladder-jig", tier: null, email: "b@x.com", purchased_at: "2026-11-30T01:00:00Z", upgraded_at: null },
+      ],
+      [],
+      [],
+    );
+    expect(r.recentPurchases.map((p) => p.design)).toEqual(["2×3 Sideways Tote Organizer · HDX · 6 totes", null]);
+  });
+});
+
 describe("summarizeDeviceSharing", () => {
   const UA = {
     android: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",

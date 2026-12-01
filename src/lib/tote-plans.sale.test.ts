@@ -35,3 +35,18 @@ describe("Cyber Monday flash sale window", () => {
     expect(planFlashSaleOn(Date.parse("2026-12-02T06:00:00Z"))).toBe(false);
   });
 });
+
+describe("totePlanPurchaseLabel", () => {
+  it("names the design and the tote brand it was designed for", async () => {
+    const { parseTotePlanDesign, totePlanPurchaseLabel } = await import("./tote-plans");
+    // As stored on a real purchase (build_config)
+    const stored = { units: [{ cols: 2, rows: 3, hasTop: true, sideways: true, toteType: "HDX", hasWheels: true }] };
+    expect(totePlanPurchaseLabel(parseTotePlanDesign(stored)!)).toBe("2×3 Sideways Tote Organizer · HDX · 6 totes");
+    const gm = { units: [{ cols: 4, rows: 4, toteType: "GM", hasWheels: true, hasTop: true }] };
+    expect(totePlanPurchaseLabel(parseTotePlanDesign(gm)!)).toBe("4×4 Tote Organizer · Greenmade · 16 totes");
+    const system = { units: [{ cols: 4, rows: 4, toteType: "HDX" }, { cols: 3, rows: 4, toteType: "GM" }] };
+    expect(totePlanPurchaseLabel(parseTotePlanDesign(system)!)).toBe("2-Unit Tote Organizer System (4×4 + 3×4) · HDX + Greenmade · 28 totes");
+    const mini = { units: [{ cols: 3, rows: 3, toteType: "MINI", hasTop: true }] };
+    expect(totePlanPurchaseLabel(parseTotePlanDesign(mini)!)).toBe("3×3 Mini Tote Rack · HDX 6.5 qt · 9 totes");
+  });
+});

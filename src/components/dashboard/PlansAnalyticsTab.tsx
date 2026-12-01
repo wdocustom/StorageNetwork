@@ -388,7 +388,10 @@ export function PlansAnalyticsView({ data }: { data: PlansAnalytics }) {
           <ul className="divide-y divide-slate-800 text-xs">
             {data.recentPurchases.map((p, i) => (
               <li key={`${p.purchasedAt}-${i}`} className="flex flex-wrap justify-between gap-x-3 py-1.5">
-                <span className="text-stone-200">{p.plan}</span>
+                <span className="text-stone-200">
+                  {p.plan}
+                  {p.design && <span className="block text-stone-400">{p.design}</span>}
+                </span>
                 <span className="text-stone-500">
                   {p.email} · {shortDate(p.purchasedAt)}
                 </span>
