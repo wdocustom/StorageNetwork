@@ -59,6 +59,7 @@ import {
 import { siteConfig } from "@/config/site";
 import ProPill from "@/components/dashboard/ProPill";
 import PlanSplitsAdmin from "@/components/dashboard/PlanSplitsAdmin";
+import GiveInventoryCard from "@/components/dashboard/GiveInventoryCard";
 import InstallerOutreachModal from "@/components/admin/InstallerOutreachModal";
 import { useCurrency, CurrencySymbol, UsdSymbol } from "@/components/currency/CurrencyContext";
 
@@ -556,6 +557,8 @@ export default function PartnerDashboardPage() {
             </p>
           </div>
         </div>
+
+        <GiveInventoryCard />
 
         {/* ═══════════════════════════════════════════════════════════════
             TIER BREAKDOWN

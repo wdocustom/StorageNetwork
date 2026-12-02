@@ -91,7 +91,7 @@ export interface InventoryRack {
   customer_email: string | null;
   lead_id: string | null;
   installer_id: string | null;
-  /** 'diy' = a plan buyer added it (Smart Inventory); null = an installer's job */
+  /** 'diy' = a plan buyer added it (Smart Inventory); 'partner' = a partner gave it free; null = an installer's job */
   source?: string | null;
   created_at: string;
 }
