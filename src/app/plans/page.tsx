@@ -1,7 +1,7 @@
 import { getPlanReviews, type PlanReviewsData } from "@/app/actions/plan-reviews";
 import { summarizeRatings } from "@/lib/reviews";
 import type { Metadata } from "next";
-import { Atkinson_Hyperlegible_Next } from "next/font/google";
+import { legible } from "@/app/fonts/legible";
 import Image from "next/image";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
@@ -45,7 +45,6 @@ import GiftSection from "@/components/plans/GiftSection";
 // ═══════════════════════════════════════════════════════════════════════════
 
 // No size-adjusted fallback: Next.js has no metrics for this face yet (it warns at build).
-const legible = Atkinson_Hyperlegible_Next({ subsets: ["latin"], weight: ["400", "600", "700", "800"], display: "swap", adjustFontFallback: false });
 
 const TITLE = "DIY Tote Rack Plans for 27-Gallon & 6.5 Qt Mini Totes | Storage Network";
 const DESCRIPTION = `Design a tote rack that fits your wall, free in 3D, then get the plans: full-size 2×4 racks for 27-gallon totes (${PLANS_PRICES.allAccess}) or Mini racks for HDX 6.5 qt totes (${PLANS_PRICES.mini}). Cut list, shopping list and every step in 3D, plus a printable PDF. Pay once: every size of your rack, for life.`;
