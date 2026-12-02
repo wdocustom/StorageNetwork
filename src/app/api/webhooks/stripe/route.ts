@@ -652,6 +652,22 @@ export async function POST(request: NextRequest) {
     // Handled here BEFORE the leadId-required guard below, because gift
     // sessions don't carry a leadId (they're keyed on gift_id in metadata).
     // ═════════════════════════════════════════════════════════════════════
+    // Tote rental business subscription checkout (no lead): record the
+    // subscription now so the dashboard can go live without waiting on the
+    // customer.subscription.* event.
+    if (metadata.type === "tote_business_subscription") {
+      const subId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
+      if (subId && stripe) {
+        try {
+          const { syncToteBusinessSubscription } = await import("@/lib/server/tote-business-billing");
+          await syncToteBusinessSubscription(await stripe.subscriptions.retrieve(subId));
+        } catch (err) {
+          console.error("[Webhook] tote business subscription sync failed:", err);
+        }
+      }
+      return NextResponse.json({ received: true });
+    }
+
     if (metadata.type === "tote_rental_gift") {
       try {
         const { finalizeGiftPurchase } = await import("@/app/actions/realtor-gifts");
@@ -1245,6 +1261,18 @@ export async function POST(request: NextRequest) {
     }
 
     console.log(`[Webhook] checkout.session.completed fully processed for lead ${leadId}`);
+  }
+
+  // ── Tote rental business subscriptions (metadata.toteBusinessId, no userId) ──
+  if (
+    (event.type === "customer.subscription.created" ||
+      event.type === "customer.subscription.updated" ||
+      event.type === "customer.subscription.deleted") &&
+    (event.data.object as Stripe.Subscription).metadata?.toteBusinessId
+  ) {
+    const { syncToteBusinessSubscription } = await import("@/lib/server/tote-business-billing");
+    await syncToteBusinessSubscription(event.data.object as Stripe.Subscription);
+    return NextResponse.json({ received: true });
   }
 
   // ── Handle Pro subscription events ──────────────────────────────────────

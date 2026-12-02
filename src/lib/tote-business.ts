@@ -57,6 +57,50 @@ export function storefrontUrl(slug: string): string {
   return `https://${slug}.${TOTE_BUSINESS_ROOT_DOMAIN}`;
 }
 
+// ── Plans ─────────────────────────────────────────────────────────────────
+
+export type ToteBusinessPlan = "network" | "own_brand";
+
+export const TOTE_BUSINESS_PLANS: Record<ToteBusinessPlan, { name: string; priceCents: number; pitch: string; points: string[] }> = {
+  network: {
+    name: "Storage Network city site",
+    priceCents: 11900,
+    pitch: "Run under the Storage Network name in your city. No branding to set up.",
+    points: ["yourcity.storage-network.app", "Branded “Storage Network <City>”", "Built-in trust from the network name"],
+  },
+  own_brand: {
+    name: "Your own brand",
+    priceCents: 8900,
+    pitch: "Your business name, logo and colors on your own booking site.",
+    points: ["yourname.storage-network.app", "Your logo and brand color", "Link your own website"],
+  },
+};
+
+/** Storage Network's own colors, used for city sites. */
+export const NETWORK_BRAND = { color: "#FFC42E", navy: "#0E1A2B" } as const;
+
+/** "dallas" → "Dallas"; "san antonio" → "San Antonio" */
+export function titleCase(s: string): string {
+  return s.trim().toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase());
+}
+
+/** What customers see as the business's name: "Storage Network Dallas" on a city site. */
+export function displayName(b: { plan: ToteBusinessPlan; name: string; city: string | null }): string {
+  return b.plan === "network" ? `Storage Network${b.city ? ` ${titleCase(b.city)}` : ""}` : b.name;
+}
+
+/** Subdomain ideas for a city site: "dallas", then "dallas-tx". */
+export function citySlugSuggestions(city: string, state: string): string[] {
+  const c = suggestSlug(city);
+  const st = suggestSlug(state).slice(0, 2);
+  return [c, st ? `${c}-${st}` : "", st ? `${c}-${st}-totes` : ""].filter((x, i, a) => x && a.indexOf(x) === i && !slugProblem(x));
+}
+
+/** Can this business go live / show its storefront on its subscription? */
+export function subscriptionAllowsLive(status: string): boolean {
+  return status === "active" || status === "trialing" || status === "past_due";
+}
+
 export interface PricingTier {
   duration_days: number;
   price_cents: number;

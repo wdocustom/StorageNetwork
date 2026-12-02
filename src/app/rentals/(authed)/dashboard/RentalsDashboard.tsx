@@ -1,18 +1,33 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, Check, Copy, ExternalLink, Loader2, Mail, Package, Phone, Plus, Store, Trash2, Truck } from "lucide-react";
+import { CalendarDays, Check, Copy, CreditCard, ExternalLink, Loader2, Mail, Package, Phone, Plus, Store, Trash2, Truck, Upload } from "lucide-react";
 import {
+  openToteBusinessBillingPortal,
   saveMyPackages,
   setBookingStatus,
   setToteBusinessLive,
+  setToteBusinessPlan,
+  startToteBusinessSubscription,
   updateToteBusiness,
+  uploadToteBusinessLogo,
   type ToteBusiness,
   type ToteBusinessBooking,
   type ToteBusinessPackage,
 } from "@/app/actions/tote-business";
-import { NEXT_BOOKING_STATUSES, TOTE_BUSINESS_ROOT_DOMAIN, formatCents, type BookingStatus, type PricingTier } from "@/lib/tote-business";
+import {
+  NETWORK_BRAND,
+  NEXT_BOOKING_STATUSES,
+  TOTE_BUSINESS_PLANS,
+  TOTE_BUSINESS_ROOT_DOMAIN,
+  displayName,
+  formatCents,
+  subscriptionAllowsLive,
+  type BookingStatus,
+  type PricingTier,
+  type ToteBusinessPlan,
+} from "@/lib/tote-business";
 
 const input =
   "w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-500 focus:border-yellow-400";
@@ -86,7 +101,9 @@ export default function RentalsDashboard({
     }
   };
 
+  const subscribed = subscriptionAllowsLive(biz.subscription_status);
   const checklist = [
+    { done: subscribed, label: "Subscription active" },
     { done: !!biz.contact_email, label: "Contact email for booking requests" },
     { done: packages.some((p) => p.active), label: "At least one active package" },
     { done: biz.service_zips.length > 0, label: "Delivery ZIP codes (optional)" },
@@ -97,13 +114,22 @@ export default function RentalsDashboard({
       <header className="border-b border-slate-800 bg-slate-950/90">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-4">
           <div
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-lg font-black text-slate-950"
-            style={{ background: biz.brand_color }}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-lg font-black"
+            style={
+              biz.plan === "network"
+                ? { background: NETWORK_BRAND.color, color: NETWORK_BRAND.navy }
+                : { background: biz.brand_color, color: "#0F172A" }
+            }
           >
-            {biz.name.charAt(0).toUpperCase()}
+            {biz.plan === "own_brand" && biz.logo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={biz.logo_url} alt="" className="h-10 w-10 rounded-lg bg-white object-contain" />
+            ) : (
+              displayName(biz).replace(/^Storage Network /, "").charAt(0).toUpperCase()
+            )}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-lg font-extrabold">{biz.name}</p>
+            <p className="truncate text-lg font-extrabold">{displayName(biz)}</p>
             <p className="truncate text-xs text-slate-400">Rental dashboard</p>
           </div>
           <span className={`rounded-full px-3 py-1 text-xs font-bold ${live ? "bg-emerald-400/15 text-emerald-300" : "bg-slate-800 text-slate-300"}`}>
@@ -149,7 +175,7 @@ export default function RentalsDashboard({
           </div>
           {liveError && <p className="mt-2 text-sm text-red-400" role="alert">{liveError}</p>}
           {!live && (
-            <ul className="mt-3 grid gap-1.5 text-sm sm:grid-cols-3">
+            <ul className="mt-3 grid gap-1.5 text-sm sm:grid-cols-2">
               {checklist.map((c) => (
                 <li key={c.label} className={`flex items-center gap-1.5 ${c.done ? "text-emerald-300" : "text-slate-400"}`}>
                   <Check className={`h-4 w-4 ${c.done ? "" : "opacity-30"}`} /> {c.label}
@@ -158,6 +184,8 @@ export default function RentalsDashboard({
             </ul>
           )}
         </section>
+
+        <BillingCard biz={biz} setBiz={setBiz} />
 
         {/* Tabs */}
         <nav className="flex gap-1 rounded-xl bg-slate-900 p-1" aria-label="Dashboard sections">
@@ -476,7 +504,25 @@ function BusinessPanel({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBus
     serviceZips: biz.service_zips.join(", "),
     minNoticeDays: biz.min_notice_days,
     realtorGiftsOptIn: biz.realtor_gifts_opt_in,
+    websiteUrl: biz.website_url ?? "",
   });
+  const isCity = biz.plan === "network";
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const upload = async (file: File) => {
+    setUploading(true);
+    setMsg(null);
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await uploadToteBusinessLogo(fd).catch(() => ({ ok: false as const, error: "Upload failed." }));
+    setUploading(false);
+    if (!res.ok) setMsg({ ok: false, text: res.error });
+    else {
+      setF((x) => ({ ...x, logoUrl: res.url }));
+      setBiz({ ...biz, logo_url: res.url });
+      setMsg({ ok: true, text: "Logo uploaded." });
+    }
+  };
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -501,7 +547,7 @@ function BusinessPanel({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBus
     <form onSubmit={save} className={`${card} space-y-4`}>
       <div className="grid gap-4 sm:grid-cols-2">
         <label>
-          <span className={label}>Business name</span>
+          <span className={label}>{isCity ? "Business name (invoices only)" : "Business name"}</span>
           <input className={input} value={f.name} onChange={set("name")} required />
         </label>
         <label>
@@ -520,17 +566,62 @@ function BusinessPanel({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBus
           <span className={label}>Tagline</span>
           <input className={input} value={f.tagline} onChange={set("tagline")} placeholder="Sturdy moving totes, delivered and picked up across Dallas." maxLength={140} />
         </label>
-        <label>
-          <span className={label}>Logo image link</span>
-          <input className={input} value={f.logoUrl} onChange={set("logoUrl")} placeholder="https://…" />
-        </label>
-        <label>
-          <span className={label}>Brand color</span>
-          <div className="flex items-center gap-2">
-            <input type="color" value={f.brandColor} onChange={set("brandColor")} className="h-10 w-14 cursor-pointer rounded border border-slate-700 bg-slate-900" aria-label="Brand color" />
-            <input className={input} value={f.brandColor} onChange={set("brandColor")} aria-label="Brand color hex" />
-          </div>
-        </label>
+        {isCity ? (
+          <p className="rounded-xl bg-slate-950/60 p-3 text-sm text-slate-300 sm:col-span-2">
+            Your site is branded <strong className="text-yellow-400">{displayName({ ...biz, city: f.city || biz.city })}</strong> with the Storage Network logo and
+            colors. Customers see the city name, not a business name.
+          </p>
+        ) : (
+          <>
+            <div>
+              <span className={label}>Logo</span>
+              <div className="flex items-center gap-3">
+                {f.logoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={f.logoUrl} alt="Your logo" className="h-12 w-12 rounded-lg bg-white object-contain" />
+                ) : (
+                  <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-dashed border-slate-600 text-xs text-slate-500">None</div>
+                )}
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) upload(file);
+                    e.target.value = "";
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  disabled={uploading}
+                  className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700 disabled:opacity-60"
+                >
+                  {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                  {f.logoUrl ? "Replace" : "Upload"}
+                </button>
+                {f.logoUrl && (
+                  <button type="button" onClick={() => setF((x) => ({ ...x, logoUrl: "" }))} className="text-sm text-slate-500 hover:text-red-400">
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+            <label>
+              <span className={label}>Brand color</span>
+              <div className="flex items-center gap-2">
+                <input type="color" value={f.brandColor} onChange={set("brandColor")} className="h-10 w-14 cursor-pointer rounded border border-slate-700 bg-slate-900" aria-label="Brand color" />
+                <input className={input} value={f.brandColor} onChange={set("brandColor")} aria-label="Brand color hex" />
+              </div>
+            </label>
+            <label className="sm:col-span-2">
+              <span className={label}>Your website (linked from your booking site)</span>
+              <input className={input} value={f.websiteUrl} onChange={set("websiteUrl")} placeholder="https://yourbusiness.com" />
+            </label>
+          </>
+        )}
         <label>
           <span className={label}>Contact email (gets booking requests)</span>
           <input className={input} type="email" value={f.contactEmail} onChange={set("contactEmail")} />
@@ -569,5 +660,98 @@ function BusinessPanel({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBus
         {msg && <p className={`text-sm ${msg.ok ? "text-emerald-400" : "text-red-400"}`} role={msg.ok ? "status" : "alert"}>{msg.text}</p>}
       </div>
     </form>
+  );
+}
+
+// ── Billing ──────────────────────────────────────────────────────────────
+
+const SUB_LABEL: Record<string, string> = {
+  none: "Not subscribed",
+  trialing: "Trial",
+  active: "Active",
+  past_due: "Payment due",
+  canceled: "Canceled",
+};
+
+function BillingCard({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBusiness) => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [returned, setReturned] = useState<"success" | "cancelled" | null>(null);
+  const plan = TOTE_BUSINESS_PLANS[biz.plan];
+  const subscribed = subscriptionAllowsLive(biz.subscription_status);
+  const canSwitch = biz.subscription_status === "none" || biz.subscription_status === "canceled";
+
+  useEffect(() => {
+    const b = new URLSearchParams(window.location.search).get("billing");
+    if (b === "success" || b === "cancelled") setReturned(b);
+  }, []);
+
+  const go = async (kind: "start" | "portal") => {
+    setBusy(kind);
+    setError("");
+    const res = await (kind === "start" ? startToteBusinessSubscription() : openToteBusinessBillingPortal()).catch(() => ({
+      ok: false as const,
+      error: "Something went wrong.",
+    }));
+    if (!res.ok) {
+      setBusy(null);
+      setError(res.error);
+      return;
+    }
+    window.location.href = res.url;
+  };
+  const switchPlan = async (p: ToteBusinessPlan) => {
+    setBusy(p);
+    setError("");
+    const res = await setToteBusinessPlan(p).catch(() => ({ ok: false as const, error: "Something went wrong." }));
+    setBusy(null);
+    if (!res.ok) setError(res.error);
+    else setBiz(res.business);
+  };
+
+  return (
+    <section className={card}>
+      <div className="flex flex-wrap items-center gap-3">
+        <CreditCard className="h-5 w-5 shrink-0 text-yellow-400" />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Plan</p>
+          <p className="font-bold">
+            {plan.name} · {formatCents(plan.priceCents)}/month
+          </p>
+          <span className={`mt-1 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold ${subscribed ? "bg-emerald-400/15 text-emerald-300" : "bg-slate-800 text-slate-300"}`}>
+            {SUB_LABEL[biz.subscription_status] ?? biz.subscription_status}
+          </span>
+        </div>
+        {subscribed || biz.subscription_status === "canceled" ? (
+          <button type="button" onClick={() => go("portal")} disabled={!!busy} className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700 disabled:opacity-60">
+            {busy === "portal" && <Loader2 className="h-4 w-4 animate-spin" />} Manage billing
+          </button>
+        ) : null}
+        {!subscribed && (
+          <button type="button" onClick={() => go("start")} disabled={!!busy} className="flex items-center gap-1.5 rounded-lg bg-yellow-400 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-yellow-300 disabled:opacity-60">
+            {busy === "start" && <Loader2 className="h-4 w-4 animate-spin" />} Subscribe
+          </button>
+        )}
+      </div>
+      {canSwitch && (
+        <p className="mt-3 text-sm text-slate-400">
+          {biz.plan === "network" ? "Want your own name and logo instead? " : "Rather run as Storage Network in your city? "}
+          <button
+            type="button"
+            onClick={() => switchPlan(biz.plan === "network" ? "own_brand" : "network")}
+            disabled={!!busy}
+            className="font-semibold text-yellow-400 underline disabled:opacity-60"
+          >
+            Switch to {TOTE_BUSINESS_PLANS[biz.plan === "network" ? "own_brand" : "network"].name} (
+            {formatCents(TOTE_BUSINESS_PLANS[biz.plan === "network" ? "own_brand" : "network"].priceCents)}/mo)
+          </button>
+        </p>
+      )}
+      {returned === "success" && !subscribed && (
+        <p className="mt-2 text-sm text-emerald-300" role="status">Payment received. Your plan activates in a moment; refresh if it still says not subscribed.</p>
+      )}
+      {returned === "cancelled" && !subscribed && <p className="mt-2 text-sm text-slate-400">Checkout cancelled. Subscribe whenever you&apos;re ready.</p>}
+      {error && <p className="mt-2 text-sm text-red-400" role="alert">{error}</p>}
+    </section>
   );
 }

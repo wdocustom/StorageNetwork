@@ -49,7 +49,8 @@ export async function middleware(request: NextRequest) {
   const tenant = slugFromHost(request.headers.get("host"));
   if (tenant) {
     const url = request.nextUrl.clone();
-    if (!pathname.startsWith("/api/")) {
+    // /api and the platform's own static files (logo, icons) pass through.
+    if (!pathname.startsWith("/api/") && !/\.[a-z0-9]+$/i.test(pathname)) {
       url.pathname = pathname === "/" ? `/t/${tenant}` : pathname.startsWith(`/t/${tenant}`) ? pathname : `/t/${tenant}${pathname}`;
       return NextResponse.rewrite(url);
     }

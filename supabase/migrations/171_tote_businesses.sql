@@ -6,8 +6,10 @@
 -- (<slug>.storage-network.app; /t/<slug> also works), sets its own packages
 -- and prices, and takes booking requests from its own customers.
 --
--- The platform earns a monthly subscription (billing lands in a follow-up;
--- subscription_status is here so the gate needs no schema change).
+-- Two monthly plans (Stripe subscription; going live needs an active one):
+--   network   — a Storage Network-branded city site (dallas.storage-network.app,
+--               "Storage Network Dallas"); no business branding needed. $119/mo
+--   own_brand — the business's own name, logo and colors. $89/mo
 -- Bookings pay the business directly, so nothing here holds a platform fee.
 --
 -- All access goes through server actions with the service role; RLS is on
@@ -20,12 +22,15 @@ ALTER TABLE public.profiles
 CREATE TABLE IF NOT EXISTS public.tote_businesses (
   id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id             uuid NOT NULL UNIQUE REFERENCES public.profiles(id) ON DELETE CASCADE,
+  plan                 text NOT NULL DEFAULT 'own_brand' CHECK (plan IN ('network', 'own_brand')),
   name                 text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 80),
   -- Subdomain: lowercase letters, digits, single hyphens; 3–40 chars.
   slug                 text NOT NULL UNIQUE
     CHECK (slug ~ '^[a-z0-9](?:[a-z0-9-]{1,38})[a-z0-9]$' AND slug !~ '--'),
   tagline              text,
   logo_url             text,
+  -- Own-brand businesses can link their own website from the storefront
+  website_url          text,
   brand_color          text NOT NULL DEFAULT '#FACC15' CHECK (brand_color ~ '^#[0-9A-Fa-f]{6}$'),
   contact_email        text,
   contact_phone        text,
@@ -37,7 +42,7 @@ CREATE TABLE IF NOT EXISTS public.tote_businesses (
   min_notice_days      int  NOT NULL DEFAULT 2 CHECK (min_notice_days BETWEEN 0 AND 30),
   -- draft: only the owner sees the storefront; live: public
   status               text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'live')),
-  -- Platform subscription (follow-up PR wires Stripe Billing)
+  -- Platform subscription (Stripe Billing; synced by the webhook)
   subscription_status  text NOT NULL DEFAULT 'none'
     CHECK (subscription_status IN ('none', 'trialing', 'active', 'past_due', 'canceled')),
   stripe_customer_id      text,

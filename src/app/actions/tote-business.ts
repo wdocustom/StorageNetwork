@@ -10,9 +10,15 @@ import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 import { getBlockedEmailDomain } from "@/lib/disposable-emails";
 import { escapeHtml } from "@/lib/emails/giftTemplates";
+import Stripe from "stripe";
+import { stripeConfig } from "@/lib/stripe/http";
 import {
   NEXT_BOOKING_STATUSES,
   STARTER_PACKAGES,
+  TOTE_BUSINESS_PLANS,
+  displayName,
+  subscriptionAllowsLive,
+  type ToteBusinessPlan,
   TOTE_BUSINESS_LIMITS,
   formatCents,
   normalizeTiers,
@@ -31,6 +37,8 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface ToteBusiness {
   id: string;
+  plan: ToteBusinessPlan;
+  website_url: string | null;
   name: string;
   slug: string;
   tagline: string | null;
@@ -77,7 +85,7 @@ export interface ToteBusinessBooking {
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const BUSINESS_COLUMNS =
-  "id, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, min_notice_days, status, subscription_status, realtor_gifts_opt_in";
+  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, min_notice_days, status, subscription_status, realtor_gifts_opt_in";
 const PACKAGE_COLUMNS = "id, name, description, tote_count, pricing_tiers, active";
 
 async function limit(action: string, n: number, window: "1 h" | "60 s", identify: "ip" | "user-or-ip"): Promise<string | null> {
@@ -120,6 +128,7 @@ export async function checkToteBusinessSlug(slug: string): Promise<{ ok: boolean
  * attaches the business to the current account.
  */
 export async function onboardToteBusiness(input: {
+  plan: ToteBusinessPlan;
   businessName: string;
   slug: string;
   ownerName?: string;
@@ -131,7 +140,14 @@ export async function onboardToteBusiness(input: {
   const limited = await limit("onboard-tote-business", 5, "1 h", "ip");
   if (limited) return { ok: false, error: limited };
 
-  const name = (input.businessName ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const plan: ToteBusinessPlan = input.plan === "network" ? "network" : "own_brand";
+  const city = (input.city ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  const state = (input.state ?? "").trim().slice(0, 30);
+  if (plan === "network" && (!city || !state)) return { ok: false, error: "Enter your city and state: your site is named after your city." };
+  // City sites don't show a business name; keep one for invoices and emails.
+  const name =
+    (input.businessName ?? "").replace(/\s+/g, " ").trim().slice(0, 80) ||
+    (plan === "network" ? (input.ownerName ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || `Storage Network ${city}` : "");
   const slug = (input.slug ?? "").trim().toLowerCase();
   if (!name) return { ok: false, error: "Enter your business name." };
   const problem = slugProblem(slug);
@@ -183,11 +199,12 @@ export async function onboardToteBusiness(input: {
     .from("tote_businesses")
     .insert({
       owner_id: userId,
+      plan,
       name,
       slug,
       contact_email: ownerEmail || null,
-      city: input.city?.trim().slice(0, 60) || null,
-      state: input.state?.trim().slice(0, 30) || null,
+      city: city || null,
+      state: state || null,
     })
     .select("id")
     .single();
@@ -232,6 +249,7 @@ export async function updateToteBusiness(input: {
   serviceZips: string;
   minNoticeDays: number;
   realtorGiftsOptIn: boolean;
+  websiteUrl?: string;
 }): Promise<Result<{ business: ToteBusiness }>> {
   const id = await myBusinessId();
   if (!id) return { ok: false, error: "Sign in to your rental business account." };
@@ -246,8 +264,14 @@ export async function updateToteBusiness(input: {
   if (!brandColor) return { ok: false, error: "Pick a brand color." };
   const logoUrl = (input.logoUrl ?? "").trim();
   if (logoUrl && !/^https:\/\/\S+$/i.test(logoUrl)) return { ok: false, error: "The logo link must start with https://" };
+  const websiteUrl = (input.websiteUrl ?? "").trim();
+  if (websiteUrl && !/^https?:\/\/[^\s/]+\.\S+$/i.test(websiteUrl)) return { ok: false, error: "Enter your website as https://…" };
   const contactEmail = (input.contactEmail ?? "").trim().toLowerCase();
   if (contactEmail && !EMAIL_RE.test(contactEmail)) return { ok: false, error: "Enter a valid contact email." };
+  const { data: cur } = await db().from("tote_businesses").select("plan").eq("id", id).single();
+  if (cur?.plan === "network" && (!(input.city ?? "").trim() || !(input.state ?? "").trim())) {
+    return { ok: false, error: "City sites need a city and state." };
+  }
   const notice = Math.round(Number(input.minNoticeDays));
   if (!(notice >= 0 && notice <= 30)) return { ok: false, error: "Notice must be 0–30 days." };
 
@@ -258,6 +282,7 @@ export async function updateToteBusiness(input: {
       slug,
       tagline: (input.tagline ?? "").trim().slice(0, 140) || null,
       logo_url: logoUrl || null,
+      website_url: websiteUrl || null,
       brand_color: brandColor,
       contact_email: contactEmail || null,
       contact_phone: (input.contactPhone ?? "").trim().slice(0, 30) || null,
@@ -282,7 +307,10 @@ export async function setToteBusinessLive(live: boolean): Promise<Result<{ statu
   const id = await myBusinessId();
   if (!id) return { ok: false, error: "Sign in to your rental business account." };
   if (live) {
-    const { data: biz } = await db().from("tote_businesses").select("contact_email").eq("id", id).single();
+    const { data: biz } = await db().from("tote_businesses").select("contact_email, subscription_status").eq("id", id).single();
+    if (!subscriptionAllowsLive((biz?.subscription_status as string) ?? "none")) {
+      return { ok: false, error: "Start your subscription to go live." };
+    }
     if (!biz?.contact_email) return { ok: false, error: "Add a contact email first: booking requests go there." };
     const { count } = await db()
       .from("tote_business_packages")
@@ -400,9 +428,9 @@ export async function setBookingStatus(bookingId: string, next: BookingStatus): 
   if (error) return { ok: false, error: "Couldn't update the booking." };
 
   if (next === "confirmed" || next === "cancelled") {
-    const { data: biz } = await supabase.from("tote_businesses").select("name, contact_email, contact_phone").eq("id", id).single();
+    const { data: biz } = await supabase.from("tote_businesses").select("plan, name, city, contact_email, contact_phone").eq("id", id).single();
     if (biz) {
-      await emailCustomerStatus(biz, b, next).catch((err: unknown) => console.error("[ToteBusiness] status email failed:", err));
+      await emailCustomerStatus({ ...biz, name: displayName(biz) }, b, next).catch((err: unknown) => console.error("[ToteBusiness] status email failed:", err));
     }
   }
   return { ok: true, status: next };
@@ -411,7 +439,7 @@ export async function setBookingStatus(bookingId: string, next: BookingStatus): 
 // ── Public: storefront + booking request ─────────────────────────────────
 
 export interface Storefront {
-  business: Pick<ToteBusiness, "name" | "slug" | "tagline" | "logo_url" | "brand_color" | "contact_email" | "contact_phone" | "city" | "state" | "min_notice_days" | "status"> & {
+  business: Pick<ToteBusiness, "plan" | "website_url" | "name" | "slug" | "tagline" | "logo_url" | "brand_color" | "contact_email" | "contact_phone" | "city" | "state" | "min_notice_days" | "status"> & {
     servesZips: boolean;
   };
   packages: ToteBusinessPackage[];
@@ -430,7 +458,7 @@ export async function getStorefront(slug: string): Promise<Storefront | null> {
     .maybeSingle();
   if (!biz) return null;
   let preview = false;
-  if (biz.status !== "live") {
+  if (biz.status !== "live" || !subscriptionAllowsLive(biz.subscription_status as string)) {
     const user = await getAuthenticatedUser().catch(() => null);
     if (!user || user.id !== biz.owner_id) return null;
     preview = true;
@@ -443,7 +471,9 @@ export async function getStorefront(slug: string): Promise<Storefront | null> {
     .order("sort_order");
   return {
     business: {
-      name: biz.name,
+      plan: biz.plan,
+      website_url: biz.plan === "own_brand" ? biz.website_url : null,
+      name: displayName(biz),
       slug: biz.slug,
       tagline: biz.tagline,
       logo_url: biz.logo_url,
@@ -485,11 +515,11 @@ export async function requestToteBooking(input: {
   const supabase = db();
   const { data: biz } = await supabase
     .from("tote_businesses")
-    .select("id, name, slug, status, service_zips, min_notice_days, contact_email, contact_phone, owner_id")
+    .select("id, plan, name, city, slug, status, subscription_status, service_zips, min_notice_days, contact_email, contact_phone, owner_id")
     .eq("slug", (input.slug ?? "").toLowerCase())
     .maybeSingle();
   if (!biz) return { ok: false, error: "This business isn't taking bookings right now." };
-  if (biz.status !== "live") {
+  if (biz.status !== "live" || !subscriptionAllowsLive(biz.subscription_status as string)) {
     const user = await getAuthenticatedUser().catch(() => null);
     if (!user || user.id !== biz.owner_id) return { ok: false, error: "This business isn't taking bookings right now." };
   }
@@ -513,7 +543,7 @@ export async function requestToteBooking(input: {
   if (!address) return { ok: false, error: "Enter the delivery address." };
   if (!/^\d{5}$/.test(zip)) return { ok: false, error: "Enter a 5-digit ZIP code." };
   const zips = (biz.service_zips ?? []) as string[];
-  if (zips.length && !zips.includes(zip)) return { ok: false, error: `${biz.name} doesn't deliver to ${zip} yet.` };
+  if (zips.length && !zips.includes(zip)) return { ok: false, error: `${displayName(biz)} doesn't deliver to ${zip} yet.` };
 
   if (!DATE_RE.test(input.deliveryDate ?? "")) return { ok: false, error: "Pick a delivery date." };
   const earliest = addDays(new Date().toISOString().slice(0, 10), biz.min_notice_days as number);
@@ -543,7 +573,7 @@ export async function requestToteBooking(input: {
     return { ok: false, error: "We couldn't send your request. Please try again." };
   }
 
-  await emailNewBooking(biz, row).catch((err: unknown) => console.error("[ToteBusiness] booking emails failed:", err));
+  await emailNewBooking({ ...biz, name: displayName(biz) }, row).catch((err: unknown) => console.error("[ToteBusiness] booking emails failed:", err));
   return { ok: true, pickupDate };
 }
 
@@ -654,4 +684,121 @@ async function emailCustomerStatus(biz: BizRow, b: BookingRow, status: "confirme
 export async function getStorefrontLinks(slug: string): Promise<{ subdomain: string; path: string }> {
   const { getAppUrl } = await import("@/lib/url-helper");
   return { subdomain: storefrontUrl(slug), path: `${getAppUrl()}/t/${slug}` };
+}
+
+// ── Owner: plan, billing, logo ───────────────────────────────────────────
+
+let _stripe: Stripe | null = null;
+function getStripe(): Stripe | null {
+  if (!process.env.STRIPE_SECRET_KEY) return null;
+  _stripe ??= new Stripe(process.env.STRIPE_SECRET_KEY, stripeConfig());
+  return _stripe;
+}
+
+/** Switch plans before subscribing (afterwards it goes through support, as the price changes). */
+export async function setToteBusinessPlan(plan: ToteBusinessPlan): Promise<Result<{ business: ToteBusiness }>> {
+  const user = await getAuthenticatedUser();
+  if (!user) return { ok: false, error: "Sign in to your rental business account." };
+  if (plan !== "network" && plan !== "own_brand") return { ok: false, error: "Pick a plan." };
+  const { data: biz } = await db().from("tote_businesses").select("id, subscription_status, city, state").eq("owner_id", user.id).maybeSingle();
+  if (!biz) return { ok: false, error: "Sign in to your rental business account." };
+  if (biz.subscription_status !== "none" && biz.subscription_status !== "canceled") {
+    return { ok: false, error: "To change plans on an active subscription, contact support." };
+  }
+  if (plan === "network" && (!biz.city || !biz.state)) return { ok: false, error: "Add your city and state on the Business tab first." };
+  const { data, error } = await db()
+    .from("tote_businesses")
+    .update({ plan, updated_at: new Date().toISOString() })
+    .eq("id", biz.id)
+    .select(BUSINESS_COLUMNS)
+    .single();
+  if (error || !data) return { ok: false, error: "Couldn't change the plan." };
+  return { ok: true, business: data as ToteBusiness };
+}
+
+/** Stripe Checkout for the monthly subscription on the business's plan. */
+export async function startToteBusinessSubscription(): Promise<Result<{ url: string }>> {
+  const user = await getAuthenticatedUser();
+  if (!user) return { ok: false, error: "Sign in to your rental business account." };
+  const stripe = getStripe();
+  if (!stripe) return { ok: false, error: "Billing isn't set up yet. Please contact support." };
+  const { data: biz } = await db()
+    .from("tote_businesses")
+    .select("id, plan, name, city, slug, subscription_status, stripe_customer_id, contact_email")
+    .eq("owner_id", user.id)
+    .maybeSingle();
+  if (!biz) return { ok: false, error: "Sign in to your rental business account." };
+  if (subscriptionAllowsLive(biz.subscription_status as string)) return { ok: false, error: "Your subscription is already active." };
+
+  const plan = TOTE_BUSINESS_PLANS[biz.plan as ToteBusinessPlan];
+  const { getAppUrl } = await import("@/lib/url-helper");
+  const base = getAppUrl();
+  const session = await stripe.checkout.sessions.create({
+    mode: "subscription",
+    ...(biz.stripe_customer_id ? { customer: biz.stripe_customer_id as string } : { customer_email: (biz.contact_email as string) || user.email }),
+    line_items: [
+      {
+        price_data: {
+          currency: "usd",
+          product_data: { name: `Storage Network — ${plan.name}`, description: `${displayName(biz)} · ${biz.slug}.storage-network.app` },
+          unit_amount: plan.priceCents,
+          recurring: { interval: "month" },
+        },
+        quantity: 1,
+      },
+    ],
+    metadata: { type: "tote_business_subscription", toteBusinessId: biz.id as string, plan: biz.plan as string },
+    subscription_data: { metadata: { toteBusinessId: biz.id as string, plan: biz.plan as string } },
+    success_url: `${base}/rentals/dashboard?billing=success`,
+    cancel_url: `${base}/rentals/dashboard?billing=cancelled`,
+  });
+  if (!session.url) return { ok: false, error: "Couldn't open checkout. Please try again." };
+  return { ok: true, url: session.url };
+}
+
+/** Stripe's billing portal: card, invoices, cancel. */
+export async function openToteBusinessBillingPortal(): Promise<Result<{ url: string }>> {
+  const user = await getAuthenticatedUser();
+  if (!user) return { ok: false, error: "Sign in to your rental business account." };
+  const stripe = getStripe();
+  if (!stripe) return { ok: false, error: "Billing isn't set up yet. Please contact support." };
+  const { data: biz } = await db().from("tote_businesses").select("stripe_customer_id").eq("owner_id", user.id).maybeSingle();
+  if (!biz?.stripe_customer_id) return { ok: false, error: "No subscription yet." };
+  const { getAppUrl } = await import("@/lib/url-helper");
+  const portal = await stripe.billingPortal.sessions.create({
+    customer: biz.stripe_customer_id as string,
+    return_url: `${getAppUrl()}/rentals/dashboard`,
+  });
+  return { ok: true, url: portal.url };
+}
+
+const LOGO_BUCKET = "tote-business-branding";
+const LOGO_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg" };
+
+/** Upload a logo (PNG, JPG, WebP or SVG, up to 2 MB) for an own-brand storefront. */
+export async function uploadToteBusinessLogo(formData: FormData): Promise<Result<{ url: string }>> {
+  const user = await getAuthenticatedUser();
+  if (!user) return { ok: false, error: "Sign in to your rental business account." };
+  const limited = await limit("tote-business-logo", 10, "1 h", "user-or-ip");
+  if (limited) return { ok: false, error: limited };
+  const file = formData.get("file");
+  if (!(file instanceof File)) return { ok: false, error: "Choose an image." };
+  const ext = LOGO_TYPES[file.type];
+  if (!ext) return { ok: false, error: "Use a PNG, JPG, WebP or SVG image." };
+  if (file.size > 2 * 1024 * 1024) return { ok: false, error: "Keep the logo under 2 MB." };
+  const { data: biz } = await db().from("tote_businesses").select("id").eq("owner_id", user.id).maybeSingle();
+  if (!biz) return { ok: false, error: "Sign in to your rental business account." };
+
+  const storage = db().storage;
+  const { data: bucket } = await storage.getBucket(LOGO_BUCKET);
+  if (!bucket) await storage.createBucket(LOGO_BUCKET, { public: true, fileSizeLimit: 2 * 1024 * 1024 });
+  const path = `${biz.id}/logo-${Date.now()}.${ext}`;
+  const { error } = await storage.from(LOGO_BUCKET).upload(path, file, { contentType: file.type, upsert: false });
+  if (error) {
+    console.error("[ToteBusiness] logo upload failed:", error.message);
+    return { ok: false, error: "Upload failed. Please try again." };
+  }
+  const url = storage.from(LOGO_BUCKET).getPublicUrl(path).data.publicUrl;
+  await db().from("tote_businesses").update({ logo_url: url, updated_at: new Date().toISOString() }).eq("id", biz.id);
+  return { ok: true, url };
 }

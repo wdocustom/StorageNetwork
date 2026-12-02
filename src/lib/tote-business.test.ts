@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { brandInk, normalizeTiers, parseZips, slugFromHost, slugProblem, suggestSlug } from "./tote-business";
+import {
+  brandInk,
+  citySlugSuggestions,
+  displayName,
+  normalizeTiers,
+  parseZips,
+  slugFromHost,
+  slugProblem,
+  subscriptionAllowsLive,
+  suggestSlug,
+  titleCase,
+} from "./tote-business";
 
 describe("slugFromHost", () => {
   it("reads a business subdomain", () => {
@@ -57,5 +68,20 @@ describe("brandInk", () => {
     expect(brandInk("#FFFFFF")).toBe("#0F172A");
     expect(brandInk("#0E1A2B")).toBe("#FFFFFF");
     expect(brandInk("#1D4ED8")).toBe("#FFFFFF");
+  });
+});
+
+describe("plans", () => {
+  it("names city sites after Storage Network and the city", () => {
+    expect(displayName({ plan: "network", name: "Joe's LLC", city: "san antonio" })).toBe("Storage Network San Antonio");
+    expect(displayName({ plan: "own_brand", name: "Big D Totes", city: "Dallas" })).toBe("Big D Totes");
+    expect(titleCase("FORT worth")).toBe("Fort Worth");
+  });
+  it("suggests city subdomains, then city-state", () => {
+    expect(citySlugSuggestions("Fort Worth", "TX")).toEqual(["fort-worth", "fort-worth-tx", "fort-worth-tx-totes"]);
+  });
+  it("only paid-up subscriptions can be live", () => {
+    for (const s of ["active", "trialing", "past_due"]) expect(subscriptionAllowsLive(s)).toBe(true);
+    for (const s of ["none", "canceled"]) expect(subscriptionAllowsLive(s)).toBe(false);
   });
 });
