@@ -87,11 +87,16 @@ describe("giveRackInventory", () => {
     expect(state.inserted).toHaveLength(1);
   });
 
+  it("lets partners use their own email, past the per-customer cap", async () => {
+    state.existing = 30;
+    expect(await gift({ customerEmail: "JOE@elite.com" })).toMatchObject({ ok: true });
+    expect(state.inserted).toEqual([expect.objectContaining({ customer_email: "joe@elite.com", label: "Rack 31" })]);
+  });
+
   it("rejects bad input without creating anything", async () => {
     for (const bad of [
       { customerName: " " },
       { customerEmail: "not-an-email" },
-      { customerEmail: "JOE@elite.com" },
       { racks: [] },
       { racks: [{ cols: 0, rows: 4 }] },
       { racks: [{ cols: 5, rows: 11 }] },

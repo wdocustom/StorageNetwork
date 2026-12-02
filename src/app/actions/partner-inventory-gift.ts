@@ -75,7 +75,6 @@ export async function giveRackInventory(input: {
   const customerEmail = (input.customerEmail ?? "").trim().toLowerCase();
   if (!customerName) return { ok: false, error: "Enter the customer's name." };
   if (!EMAIL_RE.test(customerEmail) || customerEmail.length > 200) return { ok: false, error: "Enter a valid email for the customer." };
-  if (giver.email && customerEmail === giver.email) return { ok: false, error: "Use the customer's email, not your own." };
 
   const racks = Array.isArray(input.racks) ? input.racks : [];
   if (racks.length < 1 || racks.length > MAX_RACKS_PER_GIFT) {
@@ -93,7 +92,10 @@ export async function giveRackInventory(input: {
     .select("id", { count: "exact", head: true })
     .eq("customer_email", customerEmail);
   const existing = count ?? 0;
-  if (existing + sizes.length > L.maxRacks) {
+  // The per-customer cap doesn't apply to a partner's own email: partners
+  // can already have racks of their own (demos, their shop) under it.
+  const ownEmail = !!giver.email && customerEmail === giver.email;
+  if (!ownEmail && existing + sizes.length > L.maxRacks) {
     return { ok: false, error: `This customer can have up to ${L.maxRacks} racks (they have ${existing}).` };
   }
 
