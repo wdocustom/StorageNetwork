@@ -1,0 +1,45 @@
+import type Stripe from "stripe";
+import { getServiceClient } from "@/lib/supabase-server";
+import { subscriptionAllowsLive } from "@/lib/tote-business";
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Tote rental business subscriptions — Stripe → tote_businesses.
+// These subscriptions carry metadata.toteBusinessId (never userId), so the
+// Pro-subscription webhook handlers, which key on userId, never touch them.
+// ═══════════════════════════════════════════════════════════════════════════
+
+type OurStatus = "none" | "trialing" | "active" | "past_due" | "canceled";
+
+export function mapSubscriptionStatus(s: Stripe.Subscription.Status): OurStatus {
+  switch (s) {
+    case "active":
+      return "active";
+    case "trialing":
+      return "trialing";
+    case "past_due":
+    case "unpaid":
+      return "past_due";
+    case "canceled":
+    case "incomplete_expired":
+      return "canceled";
+    default:
+      // incomplete, paused: not paid for yet
+      return "none";
+  }
+}
+
+/** Record a subscription's state on its business; a lapsed one takes the storefront offline. */
+export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Promise<void> {
+  const businessId = sub.metadata?.toteBusinessId;
+  if (!businessId) return;
+  const status = mapSubscriptionStatus(sub.status);
+  const update: Record<string, unknown> = {
+    subscription_status: status,
+    stripe_subscription_id: sub.id,
+    stripe_customer_id: typeof sub.customer === "string" ? sub.customer : sub.customer?.id,
+    updated_at: new Date().toISOString(),
+  };
+  if (!subscriptionAllowsLive(status)) update.status = "draft";
+  const { error } = await getServiceClient().from("tote_businesses").update(update).eq("id", businessId);
+  if (error) console.error("[ToteBusinessBilling] sync failed:", businessId, error.message);
+}

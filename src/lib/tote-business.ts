@@ -1,0 +1,172 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// Tote rental businesses — shared rules (client + server safe).
+// A business has a subdomain storefront: <slug>.storage-network.app, also
+// reachable at /t/<slug> (previews and before the wildcard DNS is set up).
+// ═══════════════════════════════════════════════════════════════════════════
+
+export const TOTE_BUSINESS_ROOT_DOMAIN = "storage-network.app";
+
+/** Subdomains a business can't take (ours, or confusable with ours). */
+const RESERVED_SLUGS = new Set([
+  "www", "app", "api", "admin", "dashboard", "mail", "email", "smtp", "ftp", "cdn", "static", "assets",
+  "help", "support", "status", "blog", "docs", "dev", "staging", "preview", "test", "demo", "beta",
+  "login", "signup", "join", "account", "billing", "pay", "payments", "checkout", "stripe",
+  "storage", "storagenetwork", "storage-network", "network", "official", "team", "staff", "security",
+  "rentals", "rental", "totes", "tote", "plans", "partners", "partner", "realtors", "installers",
+]);
+
+const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38})[a-z0-9]$/;
+
+/** "Acme Tote Co." → "acme-tote-co" (a starting suggestion; may still be taken). */
+export function suggestSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/-{2,}/g, "-")
+    .slice(0, 40)
+    .replace(/-+$/g, "");
+}
+
+/** Null when the subdomain is usable (format-wise), else why not. */
+export function slugProblem(slug: string): string | null {
+  if (!SLUG_RE.test(slug) || slug.includes("--")) {
+    return "Use 3–40 lowercase letters, numbers and single hyphens (not at the start or end).";
+  }
+  if (RESERVED_SLUGS.has(slug)) return "That name is reserved. Try another.";
+  return null;
+}
+
+/**
+ * The business slug a request host points at, or null for the main site.
+ * "acme.storage-network.app" → "acme"; "www.…", the apex, other hosts → null.
+ */
+export function slugFromHost(host: string | null | undefined): string | null {
+  if (!host) return null;
+  const h = host.toLowerCase().split(":")[0];
+  const suffix = `.${TOTE_BUSINESS_ROOT_DOMAIN}`;
+  if (!h.endsWith(suffix)) return null;
+  const sub = h.slice(0, -suffix.length);
+  if (!sub || sub.includes(".") || sub === "www") return null;
+  return SLUG_RE.test(sub) ? sub : null;
+}
+
+/** The storefront's public URL. */
+export function storefrontUrl(slug: string): string {
+  return `https://${slug}.${TOTE_BUSINESS_ROOT_DOMAIN}`;
+}
+
+// ── Plans ─────────────────────────────────────────────────────────────────
+
+export type ToteBusinessPlan = "network" | "own_brand";
+
+export const TOTE_BUSINESS_PLANS: Record<ToteBusinessPlan, { name: string; priceCents: number; pitch: string; points: string[] }> = {
+  network: {
+    name: "Storage Network city site",
+    priceCents: 11900,
+    pitch: "Run under the Storage Network name in your city. No branding to set up.",
+    points: ["yourcity.storage-network.app", "Branded “Storage Network <City>”", "Built-in trust from the network name"],
+  },
+  own_brand: {
+    name: "Your own brand",
+    priceCents: 8900,
+    pitch: "Your business name, logo and colors on your own booking site.",
+    points: ["yourname.storage-network.app", "Your logo and brand color", "Link your own website"],
+  },
+};
+
+/** Storage Network's own colors, used for city sites. */
+export const NETWORK_BRAND = { color: "#FFC42E", navy: "#0E1A2B" } as const;
+
+/** "dallas" → "Dallas"; "san antonio" → "San Antonio" */
+export function titleCase(s: string): string {
+  return s.trim().toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase());
+}
+
+/** What customers see as the business's name: "Storage Network Dallas" on a city site. */
+export function displayName(b: { plan: ToteBusinessPlan; name: string; city: string | null }): string {
+  return b.plan === "network" ? `Storage Network${b.city ? ` ${titleCase(b.city)}` : ""}` : b.name;
+}
+
+/** Subdomain ideas for a city site: "dallas", then "dallas-tx". */
+export function citySlugSuggestions(city: string, state: string): string[] {
+  const c = suggestSlug(city);
+  const st = suggestSlug(state).slice(0, 2);
+  return [c, st ? `${c}-${st}` : "", st ? `${c}-${st}-totes` : ""].filter((x, i, a) => x && a.indexOf(x) === i && !slugProblem(x));
+}
+
+/** Can this business go live / show its storefront on its subscription? */
+export function subscriptionAllowsLive(status: string): boolean {
+  return status === "active" || status === "trialing" || status === "past_due";
+}
+
+export interface PricingTier {
+  duration_days: number;
+  price_cents: number;
+}
+
+export const TOTE_BUSINESS_LIMITS = {
+  maxPackages: 12,
+  maxTiers: 6,
+  maxDurationDays: 90,
+  maxPriceCents: 1_000_000,
+  maxToteCount: 500,
+  maxServiceZips: 300,
+} as const;
+
+/** Clean and validate pricing tiers: whole days, whole cents, unique durations, sorted. */
+export function normalizeTiers(raw: unknown): PricingTier[] | null {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > TOTE_BUSINESS_LIMITS.maxTiers) return null;
+  const tiers: PricingTier[] = [];
+  for (const t of raw) {
+    const d = Math.round(Number((t as PricingTier)?.duration_days));
+    const p = Math.round(Number((t as PricingTier)?.price_cents));
+    if (!(d >= 1 && d <= TOTE_BUSINESS_LIMITS.maxDurationDays)) return null;
+    if (!(p >= 0 && p <= TOTE_BUSINESS_LIMITS.maxPriceCents)) return null;
+    if (tiers.some((x) => x.duration_days === d)) return null;
+    tiers.push({ duration_days: d, price_cents: p });
+  }
+  return tiers.sort((a, b) => a.duration_days - b.duration_days);
+}
+
+/** "75201, 75202 75203" → ["75201","75202","75203"] (unique, 5-digit only). */
+export function parseZips(raw: string): string[] {
+  return Array.from(new Set(raw.match(/\b\d{5}\b/g) ?? [])).slice(0, TOTE_BUSINESS_LIMITS.maxServiceZips);
+}
+
+export const formatCents = (c: number) =>
+  `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+
+export const BOOKING_STATUSES = ["requested", "confirmed", "delivered", "returned", "cancelled"] as const;
+export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+
+/** Which status changes a business may make from each status. */
+export const NEXT_BOOKING_STATUSES: Record<BookingStatus, BookingStatus[]> = {
+  requested: ["confirmed", "cancelled"],
+  confirmed: ["delivered", "cancelled"],
+  delivered: ["returned"],
+  returned: [],
+  cancelled: [],
+};
+
+/** A starter catalog so a new business isn't empty (they edit prices). */
+export const STARTER_PACKAGES: { name: string; description: string; tote_count: number; pricing_tiers: PricingTier[] }[] = [
+  { name: "Studio", description: "Studio or 1-bedroom move", tote_count: 15, pricing_tiers: [{ duration_days: 7, price_cents: 7900 }, { duration_days: 14, price_cents: 9900 }] },
+  { name: "Home", description: "2–3 bedroom home", tote_count: 30, pricing_tiers: [{ duration_days: 7, price_cents: 12900 }, { duration_days: 14, price_cents: 15900 }] },
+  { name: "Large home", description: "4+ bedrooms", tote_count: 50, pricing_tiers: [{ duration_days: 7, price_cents: 18900 }, { duration_days: 14, price_cents: 22900 }] },
+];
+
+/** Readable text color on a brand-colored background (dark on light colors, white on dark). */
+export function brandInk(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return "#FFFFFF";
+  const n = parseInt(m[1], 16);
+  const lin = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  // Contrast vs white (1.05/(L+0.05)) against contrast vs near-black #0F172A (L≈0.0089)
+  return 1.05 / (L + 0.05) >= (L + 0.05) / 0.0589 ? "#FFFFFF" : "#0F172A";
+}
