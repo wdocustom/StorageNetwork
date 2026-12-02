@@ -185,12 +185,15 @@ export default function BrandingKit({
   // ?sheet=totes from the tote manager's "Print labels"
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("sheet");
-    if (q === "labels" || q === "totes") setSheet(q);
+    if (q === "labels" || (q === "totes" && totes)) setSheet(q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Per-tote QR labels come with the tote manager; without it the kit is
+  // the flyer and the branded labels.
   const tabs: [Sheet, string][] = [
     ["flyer", "Flyer"],
     ["labels", "Tote labels"],
-    ["totes", "Tote QR labels"],
+    ...(totes ? ([["totes", "Tote QR labels"]] as [Sheet, string][]) : []),
   ];
 
   return (

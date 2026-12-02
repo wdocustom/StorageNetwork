@@ -15,6 +15,9 @@ import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate
 import { normalizeToteCode } from "@/lib/tote-codes";
 import { MOVE_INVENTORY_PRICE_CENTS, displayName, storefrontUrl, titleCase, type ToteBusinessPlan } from "@/lib/tote-business";
 import {
+  SESSION_COOKIE,
+  SIGNIN_LINK_TTL_MS,
+  emailMoveSignIn,
   MOVE_COOKIE,
   MOVE_COOKIE_MAX_AGE,
   finalizeToteMove,
@@ -64,12 +67,52 @@ async function limit(action: string, n = 30): Promise<string | null> {
   }
 }
 
-/** The paid move this device holds (cookie), if any. */
+/**
+ * Who is looking: the move this device holds (its private-link cookie) and
+ * the email they signed in with (sign-in link), either or both.
+ */
+async function viewer(): Promise<{ moveId: string | null; email: string | null }> {
+  const jar = await cookies();
+  const moveToken = jar.get(MOVE_COOKIE)?.value;
+  const sessionToken = jar.get(SESSION_COOKIE)?.value;
+  const [move, session] = await Promise.all([
+    isMoveToken(moveToken)
+      ? db().from("tote_moves").select("id, paid_at").eq("access_token_hash", hashMoveToken(moveToken)).maybeSingle()
+      : Promise.resolve({ data: null }),
+    isMoveToken(sessionToken)
+      ? db().from("tote_customer_sessions").select("email, expires_at, used_at").eq("token_hash", hashMoveToken(sessionToken)).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  const live = session.data && session.data.used_at && new Date(session.data.expires_at as string) > new Date();
+  return {
+    moveId: move.data?.paid_at ? (move.data.id as string) : null,
+    email: live ? (session.data!.email as string) : null,
+  };
+}
+
+/** Can this visitor see (and edit) this move? Its private link, or the email it was paid with. */
+async function canAccessMove(moveId: string, v?: { moveId: string | null; email: string | null }): Promise<boolean> {
+  const who = v ?? (await viewer());
+  if (who.moveId === moveId) return true;
+  if (!who.email) return false;
+  const { data } = await db().from("tote_moves").select("email, paid_at").eq("id", moveId).maybeSingle();
+  return !!data?.paid_at && (data.email as string) === who.email;
+}
+
+/** The move new totes go into: this device's, else the signed-in customer's latest. */
 async function myMove(): Promise<{ id: string } | null> {
-  const token = (await cookies()).get(MOVE_COOKIE)?.value;
-  if (!isMoveToken(token)) return null;
-  const { data } = await db().from("tote_moves").select("id, paid_at").eq("access_token_hash", hashMoveToken(token)).maybeSingle();
-  return data?.paid_at ? { id: data.id as string } : null;
+  const v = await viewer();
+  if (v.moveId) return { id: v.moveId };
+  if (!v.email) return null;
+  const { data } = await db()
+    .from("tote_moves")
+    .select("id")
+    .eq("email", v.email)
+    .not("paid_at", "is", null)
+    .order("paid_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data ? { id: data.id as string } : null;
 }
 
 function brandOf(b: Record<string, unknown>): ScanBrand {
@@ -110,16 +153,13 @@ export async function getToteScan(rawCode: string): Promise<ToteScan> {
   const brand = brandOf(tote.tote_businesses as unknown as Record<string, unknown>);
   if (tote.status === "retired") return { kind: "retired", code, brand };
 
-  const [{ data: link }, move] = await Promise.all([
-    db().from("tote_move_totes").select("id, move_id, nickname, room").eq("tote_id", tote.id).is("released_at", null).maybeSingle(),
-    myMove(),
-  ]);
+  const { data: link } = await db().from("tote_move_totes").select("id, move_id, nickname, room").eq("tote_id", tote.id).is("released_at", null).maybeSingle();
   if (!link) {
     return offersInventory(tote.tote_businesses as unknown as Record<string, unknown>)
-      ? { kind: "open", code, brand, hasMove: !!move }
+      ? { kind: "open", code, brand, hasMove: !!(await myMove()) }
       : { kind: "rental", code, brand };
   }
-  if (!move || move.id !== link.move_id) return { kind: "private", code, brand };
+  if (!(await canAccessMove(link.move_id as string))) return { kind: "private", code, brand };
   const { data: items } = await db()
     .from("tote_move_items")
     .select("id, name, quantity, category")
@@ -218,11 +258,10 @@ export async function addToteToMove(rawCode: string): Promise<Result> {
   return { ok: true };
 }
 
+/** A tote still out in one of this visitor's moves (returned totes are read-only). */
 async function ownedMoveTote(moveToteId: string): Promise<boolean> {
-  const move = await myMove();
-  if (!move) return false;
-  const { data } = await db().from("tote_move_totes").select("id").eq("id", moveToteId).eq("move_id", move.id).is("released_at", null).maybeSingle();
-  return !!data;
+  const { data } = await db().from("tote_move_totes").select("move_id").eq("id", moveToteId).is("released_at", null).maybeSingle();
+  return !!data && (await canAccessMove(data.move_id as string));
 }
 
 export async function updateMoveTote(moveToteId: string, input: { nickname?: string; room?: string }): Promise<Result> {
@@ -254,11 +293,9 @@ export async function addMoveItems(moveToteId: string, items: { name: string; qu
 }
 
 export async function deleteMoveItem(itemId: string): Promise<Result> {
-  const move = await myMove();
-  if (!move) return { ok: false, error: "Start your move inventory first." };
   const { data: item } = await db().from("tote_move_items").select("id, move_tote_id, tote_move_totes!inner ( move_id, released_at )").eq("id", itemId).maybeSingle();
   const link = item?.tote_move_totes as unknown as { move_id: string; released_at: string | null } | null;
-  if (!item || !link || link.move_id !== move.id || link.released_at) return { ok: false, error: "Item not found." };
+  if (!item || !link || link.released_at || !(await canAccessMove(link.move_id))) return { ok: false, error: "Item not found." };
   await db().from("tote_move_items").delete().eq("id", itemId);
   return { ok: true };
 }
@@ -269,27 +306,91 @@ export interface MoveTote {
   nickname: string | null;
   room: string | null;
   items: MoveItem[];
+  /** Back with the rental business: the list is kept, read-only */
+  returned: boolean;
 }
 
-/** Everything in this device's move, for search. Null when there's no move here. */
-export async function getMyMove(): Promise<{ totes: MoveTote[] } | null> {
-  const move = await myMove();
-  if (!move) return null;
+export interface MoveSummary {
+  id: string;
+  startedAt: string;
+  totes: number;
+  /** Totes still out with the customer */
+  active: number;
+}
+
+/**
+ * The moves this visitor can open: every move paid with their signed-in
+ * email, plus the one on this device. Newest first.
+ */
+export async function listMyMoves(): Promise<{ signedIn: boolean; email: string | null; moves: MoveSummary[] }> {
+  const v = await viewer();
+  const ids = new Set<string>();
+  if (v.moveId) ids.add(v.moveId);
+  if (v.email) {
+    const { data } = await db().from("tote_moves").select("id").eq("email", v.email).not("paid_at", "is", null).limit(200);
+    for (const m of data ?? []) ids.add(m.id as string);
+  }
+  if (!ids.size) return { signedIn: !!v.email, email: v.email, moves: [] };
+  const { data } = await db()
+    .from("tote_moves")
+    .select("id, paid_at, tote_move_totes ( released_at )")
+    .in("id", [...ids])
+    .order("paid_at", { ascending: false });
+  return {
+    signedIn: !!v.email,
+    email: v.email,
+    moves: (data ?? []).map((m) => {
+      const links = (m.tote_move_totes as unknown as { released_at: string | null }[]) ?? [];
+      return { id: m.id as string, startedAt: m.paid_at as string, totes: links.length, active: links.filter((l) => !l.released_at).length };
+    }),
+  };
+}
+
+/** Everything in one move (this device's when no id is given): totes out now, then returned ones. */
+export async function getMyMove(moveId?: string): Promise<{ id: string; totes: MoveTote[] } | null> {
+  const v = await viewer();
+  const id = moveId ?? v.moveId ?? (await myMove())?.id;
+  if (!id || !(await canAccessMove(id, v))) return null;
   const { data } = await db()
     .from("tote_move_totes")
-    .select("id, nickname, room, totes ( code ), tote_move_items ( id, name, quantity, category )")
-    .eq("move_id", move.id)
-    .is("released_at", null)
+    .select("id, nickname, room, released_at, totes ( code ), tote_move_items ( id, name, quantity, category )")
+    .eq("move_id", id)
     .order("claimed_at");
-  return {
-    totes: (data ?? []).map((t) => ({
-      moveToteId: t.id as string,
-      code: (t.totes as unknown as { code: string }).code,
-      nickname: (t.nickname as string | null) ?? null,
-      room: (t.room as string | null) ?? null,
-      items: (t.tote_move_items ?? []) as MoveItem[],
-    })),
-  };
+  const totes = (data ?? []).map((t) => ({
+    moveToteId: t.id as string,
+    code: (t.totes as unknown as { code: string }).code,
+    nickname: (t.nickname as string | null) ?? null,
+    room: (t.room as string | null) ?? null,
+    items: (t.tote_move_items ?? []) as MoveItem[],
+    returned: !!t.released_at,
+  }));
+  return { id, totes: [...totes.filter((t) => !t.returned), ...totes.filter((t) => t.returned)] };
+}
+
+/**
+ * Email a sign-in link that opens every move paid with this email. Says
+ * the same thing either way, so it can't be used to find out who moved.
+ */
+export async function requestMoveSignIn(emailIn: string): Promise<Result> {
+  const rl = await limit("tote-move-signin", 5);
+  if (rl) return { ok: false, error: rl };
+  const email = (emailIn ?? "").trim().toLowerCase();
+  if (!EMAIL_RE.test(email) || email.length > 200) return { ok: false, error: "Enter the email you used for your move." };
+  const { count } = await db().from("tote_moves").select("id", { count: "exact", head: true }).eq("email", email).not("paid_at", "is", null);
+  if (count) {
+    const token = newMoveToken();
+    await db()
+      .from("tote_customer_sessions")
+      .insert({ token_hash: hashMoveToken(token), email, expires_at: new Date(Date.now() + SIGNIN_LINK_TTL_MS).toISOString() });
+    await emailMoveSignIn(email, token).catch((err: unknown) => console.error("[ToteMoves] sign-in email failed:", err));
+  }
+  return { ok: true };
+}
+
+export async function signOutOfMoves(): Promise<void> {
+  const jar = await cookies();
+  jar.delete(SESSION_COOKIE);
+  jar.delete(MOVE_COOKIE);
 }
 
 // ── AI photo scan (adapted from the rack inventory scan, /api/inventory/scan) ──
@@ -321,16 +422,14 @@ export async function scanToteContents(
 ): Promise<Result<{ items: MoveItem[]; nickname: string | null; room: string | null }>> {
   const rl = await limit("tote-move-ai-scan", 40);
   if (rl) return { ok: false, error: rl };
-  const move = await myMove();
-  if (!move) return { ok: false, error: "Start your move inventory first." };
   const { data: link } = await db()
     .from("tote_move_totes")
-    .select("id, nickname, room")
+    .select("id, move_id, nickname, room")
     .eq("id", moveToteId)
-    .eq("move_id", move.id)
     .is("released_at", null)
     .maybeSingle();
-  if (!link) return { ok: false, error: "This tote isn't in your move." };
+  if (!link || !(await canAccessMove(link.move_id as string))) return { ok: false, error: "This tote isn't in your move." };
+  const move = { id: link.move_id as string };
   if (typeof imageBase64 !== "string" || imageBase64.length < 100 || imageBase64.length > 8_000_000) return { ok: false, error: "That photo didn't come through. Try again." };
   const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   if (!apiKey) return { ok: false, error: "Photo scanning isn't available right now. Add items by typing them." };

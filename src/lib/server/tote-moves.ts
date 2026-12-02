@@ -15,6 +15,10 @@ import { getServiceClient } from "@/lib/supabase-server";
 
 export const MOVE_COOKIE = "sn_move";
 export const MOVE_COOKIE_MAX_AGE = 60 * 60 * 24 * 400; // browsers cap at 400 days
+/** Signed in by email: every move paid with that email (migration 174). */
+export const SESSION_COOKIE = "sn_mover";
+export const SESSION_MAX_AGE = 60 * 60 * 24 * 90;
+export const SIGNIN_LINK_TTL_MS = 60 * 60 * 1000;
 
 export function newMoveToken(): string {
   return randomBytes(32).toString("hex");
@@ -87,6 +91,23 @@ async function emailMoveAccess(email: string, token: string) {
       `<p style="margin:0 0 16px;color:#e2e8f0;font-size:16px;">You're all set. Scan any tote to list what's inside, then search your whole move for anything.</p>
       <p style="margin:0 0 24px;color:#94a3b8;font-size:15px;">This link opens your inventory on any phone or computer. Keep it to yourself: anyone with it can see your list.</p>
       <div style="text-align:center;margin:24px 0;"><a href="${link}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:14px 32px;border-radius:10px;text-decoration:none;font-weight:700;">Open my move &rarr;</a></div>`,
+    ),
+  });
+}
+
+/** The sign-in link: opens every move paid with this email, on this device. */
+export async function emailMoveSignIn(email: string, token: string) {
+  const { getAppUrl } = await import("@/lib/url-helper");
+  const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
+  const link = `${getAppUrl()}/q/signin?t=${token}`;
+  await sendTransactionalEmail({
+    to: email,
+    subject: "Sign in to your moves",
+    html: emailShell(
+      "Your moves",
+      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:16px;">Tap below to see every move you've inventoried, and what was in each tote.</p>
+      <div style="text-align:center;margin:24px 0;"><a href="${link}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:14px 32px;border-radius:10px;text-decoration:none;font-weight:700;">Open my moves &rarr;</a></div>
+      <p style="margin:0;color:#94a3b8;font-size:13px;">The link works once and expires in an hour. Didn't ask for it? Ignore this email.</p>`,
     ),
   });
 }

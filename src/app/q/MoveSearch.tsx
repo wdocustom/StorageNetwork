@@ -8,6 +8,17 @@ import { formatToteCode } from "@/lib/tote-codes";
 
 const NO_ROOM = "No room yet";
 
+/** Totes still out open their page; returned ones (now someone else's) don't. */
+function ToteLink({ tote, className, children }: { tote: MoveTote; className: string; children: React.ReactNode }) {
+  return tote.returned ? (
+    <div className={className}>{children}</div>
+  ) : (
+    <Link href={`/q/${tote.code}`} className={className}>
+      {children}
+    </Link>
+  );
+}
+
 /**
  * The whole move: search items, tote names, rooms and categories; filter
  * by room or category; totes grouped by the room they're going to.
@@ -55,7 +66,8 @@ export default function MoveSearch({ totes }: { totes: MoveTote[] }) {
     <>
       <h1 className="text-3xl font-black">My move</h1>
       <p className="mt-1 text-stone-600">
-        {totes.length} {totes.length === 1 ? "tote" : "totes"}, {count} items listed. Scan another tote to add it.
+        {totes.length} {totes.length === 1 ? "tote" : "totes"}, {count} items listed.
+        {totes.some((t) => !t.returned) ? " Scan another tote to add it." : " These totes went back to the rental company; your lists are kept here."}
       </p>
       <label className="mt-5 flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-3.5 focus-within:border-slate-900">
         <Search className="h-5 w-5 shrink-0 text-stone-400" />
@@ -96,7 +108,7 @@ export default function MoveSearch({ totes }: { totes: MoveTote[] }) {
           <ul className="mt-4 divide-y divide-stone-200 rounded-2xl bg-white ring-1 ring-stone-200">
             {hits.map(({ tote, item }) => (
               <li key={item.id}>
-                <Link href={`/q/${tote.code}`} className="flex items-center gap-3 px-4 py-3 hover:bg-stone-50">
+                <ToteLink tote={tote} className="flex items-center gap-3 px-4 py-3 hover:bg-stone-50">
                   <span className="min-w-0 flex-1">
                     <span className="font-semibold">
                       {item.name}
@@ -106,8 +118,8 @@ export default function MoveSearch({ totes }: { totes: MoveTote[] }) {
                       {[tote.nickname ?? `Tote ${formatToteCode(tote.code)}`, tote.room, item.category].filter(Boolean).join(" · ")}
                     </span>
                   </span>
-                  <span className="shrink-0 font-mono text-sm font-bold">{formatToteCode(tote.code)}</span>
-                </Link>
+                  <span className="shrink-0 font-mono text-sm font-bold">{tote.returned ? "returned" : formatToteCode(tote.code)}</span>
+                </ToteLink>
               </li>
             ))}
           </ul>
@@ -121,15 +133,15 @@ export default function MoveSearch({ totes }: { totes: MoveTote[] }) {
             <ul className="mt-2 space-y-2">
               {list.map((t) => (
                 <li key={t.moveToteId}>
-                  <Link href={`/q/${t.code}`} className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3 ring-1 ring-stone-200 hover:ring-stone-400">
+                  <ToteLink tote={t} className={`flex items-center gap-3 rounded-2xl px-4 py-3 ring-1 ${t.returned ? "bg-stone-100 ring-stone-200" : "bg-white ring-stone-200 hover:ring-stone-400"}`}>
                     <span className="min-w-0 flex-1">
                       <span className="font-semibold">{t.nickname ?? "Unnamed tote"}</span>
                       <span className="block truncate text-sm text-stone-500">
                         {t.items.length ? t.items.slice(0, 4).map((i) => i.name).join(", ") + (t.items.length > 4 ? ` +${t.items.length - 4}` : "") : "Nothing listed yet"}
                       </span>
                     </span>
-                    <span className="shrink-0 font-mono text-sm font-bold">{formatToteCode(t.code)}</span>
-                  </Link>
+                    <span className="shrink-0 font-mono text-sm font-bold">{t.returned ? "returned" : formatToteCode(t.code)}</span>
+                  </ToteLink>
                 </li>
               ))}
             </ul>
