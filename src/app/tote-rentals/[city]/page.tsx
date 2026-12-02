@@ -1,0 +1,190 @@
+// /tote-rentals/<city-st> — moving tote rentals in a city, generated from the
+// rental businesses that deliver there. With businesses: who to book (each
+// links to its own booking site), and the network's other services for
+// people moving in. Without: a recruiting page for that city, kept out of
+// search results until someone serves it.
+
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Check } from "lucide-react";
+import { legible } from "@/app/fonts/legible";
+import { brandInk, formatCents } from "@/lib/tote-business";
+import { businessesForCity, resolveToteRentalCity } from "@/lib/server/tote-rental-cities";
+import { getInstallersForRegionSlug } from "@/lib/server/region-pages";
+
+export const revalidate = 3600;
+export const dynamicParams = true;
+
+type Props = { params: Promise<{ city: string }> };
+
+async function load(slug: string) {
+  const city = resolveToteRentalCity(slug);
+  if (!city) return null;
+  const [businesses, installers] = await Promise.all([
+    businessesForCity(city).catch(() => []),
+    getInstallersForRegionSlug(city.slug).catch(() => []),
+  ]);
+  return { city, businesses, hasInstallers: installers.length > 0 };
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { city: slug } = await params;
+  const data = await load(slug);
+  if (!data) return { title: "Not found", robots: { index: false } };
+  const { city, businesses } = data;
+  const where = `${city.city}, ${city.stateCode}`;
+  if (!businesses.length) {
+    return {
+      title: `Start a tote rental business in ${where} | Storage Network`,
+      description: `No one rents moving totes in ${city.city} on Storage Network yet. Start the first: booking site, payments and scheduling, ready today.`,
+      robots: { index: false },
+    };
+  }
+  return {
+    title: `Moving tote rentals in ${where} | Storage Network`,
+    description: `Rent sturdy, stackable moving totes in ${city.city}, ${city.stateName}: delivered to your door and picked up when you're done. Book online from local rental businesses.`,
+    alternates: { canonical: `/tote-rentals/${city.slug}` },
+  };
+}
+
+const steps = ["Pick a package and your dates", "Totes delivered to your door", "Pack, move, unpack", "Picked up when you're done, empty"];
+
+export default async function ToteRentalCityPage({ params }: Props) {
+  const { city: slug } = await params;
+  const data = await load(slug);
+  if (!data) notFound();
+  const { city, businesses, hasInstallers } = data;
+  const served = businesses.length > 0;
+
+  return (
+    <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`}>
+      <header className="bg-[#0E1A2B] text-white">
+        <div className="mx-auto max-w-4xl px-4 pb-14 pt-5 sm:pb-20">
+          <nav className="flex items-center justify-between">
+            <Link href="/" aria-label="Storage Network home">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand-wordmark.png" alt="Storage Network" className="h-11 w-auto" />
+            </Link>
+            <span className="rounded-full bg-[#FFC42E] px-3 py-1 text-sm font-extrabold text-[#0E1A2B]">{city.city}</span>
+          </nav>
+          {served ? (
+            <>
+              <h1 className="mt-12 max-w-2xl text-[40px] font-extrabold leading-[1.05] tracking-tight sm:text-[56px]">
+                Moving totes in {city.city}, delivered.
+              </h1>
+              <p className="mt-4 max-w-xl text-xl leading-relaxed text-[#C3CEDD]">
+                Sturdy, stackable totes dropped at your door in {city.city}, {city.stateCode}, and picked up when you&apos;re done. No boxes, no tape.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="mt-12 max-w-2xl text-[40px] font-extrabold leading-[1.05] tracking-tight sm:text-[56px]">
+                {city.city} needs a tote rental business.
+              </h1>
+              <p className="mt-4 max-w-xl text-xl leading-relaxed text-[#C3CEDD]">
+                No one rents moving totes in {city.city} on Storage Network yet. Be the first: your booking site, payments and scheduling are ready
+                today.
+              </p>
+              <Link
+                href={`/rentals/join?city=${encodeURIComponent(city.city)}`}
+                className="mt-8 inline-flex min-h-14 items-center rounded-xl bg-[#FFC42E] px-7 text-xl font-extrabold text-[#0E1A2B] hover:bg-[#FFD35C]"
+              >
+                Start renting totes in {city.city}
+              </Link>
+            </>
+          )}
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-4xl px-4 py-12 sm:py-16">
+        {served ? (
+          <>
+            <h2 className="text-[28px] font-extrabold leading-tight">
+              Book in {city.city}
+            </h2>
+            <ul className="mt-6 space-y-3">
+              {businesses.map((b) => (
+                <li key={b.slug}>
+                  <a href={b.url} className="flex items-center gap-4 rounded-2xl bg-white p-4 ring-1 ring-[#DCE3EC] hover:ring-[#0E1A2B] sm:p-5">
+                    {b.plan === "network" ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src="/Header_avatar_logo.png" alt="" className="h-14 w-14 shrink-0 rounded-full" />
+                    ) : b.logoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={b.logoUrl} alt="" className="h-14 w-14 shrink-0 rounded-xl object-contain" />
+                    ) : (
+                      <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-2xl font-black" style={{ background: b.color, color: brandInk(b.color) }}>
+                        {b.name.charAt(0)}
+                      </span>
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xl font-extrabold">{b.name}</span>
+                      <span className="block text-[#3F5068]">
+                        {b.tagline ?? (b.homeCity && b.homeCity.toLowerCase() !== city.city.toLowerCase() ? `Based in ${b.homeCity}, delivering to ${city.city}` : `Delivering across ${city.city}`)}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right">
+                      {b.fromCents !== null && <span className="block text-sm text-[#56657B]">from</span>}
+                      {b.fromCents !== null && <span className="block text-xl font-extrabold">{formatCents(b.fromCents)}</span>}
+                      <span className="mt-1 inline-block rounded-lg bg-[#FFC42E] px-3 py-1.5 text-sm font-extrabold">Book</span>
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+
+            <h2 className="mt-14 text-[28px] font-extrabold leading-tight">How it works</h2>
+            <ol className="mt-5 grid gap-3 sm:grid-cols-2">
+              {steps.map((s, i) => (
+                <li key={s} className="flex items-center gap-3 text-lg">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0E1A2B] font-extrabold text-[#FFC42E]">{i + 1}</span>
+                  {s}
+                </li>
+              ))}
+            </ol>
+
+            {/* The network's other services, for people moving in */}
+            <section className="mt-14 rounded-2xl bg-[#0E1A2B] p-6 text-white sm:p-8">
+              <h2 className="text-2xl font-extrabold">Moving in? Get organized for good.</h2>
+              <p className="mt-2 max-w-xl text-lg text-[#C3CEDD]">
+                When the moving totes go back, keep your own in a custom tote rack: garage, basement or closet.
+              </p>
+              <div className="mt-5 flex flex-wrap gap-3">
+                {hasInstallers && (
+                  <Link href={`/installers/${city.slug}`} className="inline-flex min-h-12 items-center rounded-xl bg-[#FFC42E] px-5 font-extrabold text-[#0E1A2B]">
+                    Tote rack installers in {city.city}
+                  </Link>
+                )}
+                <Link href="/plans" className="inline-flex min-h-12 items-center rounded-xl px-5 font-extrabold ring-2 ring-white/30 hover:ring-white">
+                  Build your own rack
+                </Link>
+              </div>
+            </section>
+          </>
+        ) : (
+          <>
+            <h2 className="text-[28px] font-extrabold leading-tight">Everything but the totes and the truck</h2>
+            <ul className="mt-5 grid gap-2.5 text-lg sm:grid-cols-2">
+              {[
+                `Your booking site: ${city.slug.replace(/-[a-z]{2}$/, "")}.storage-network.app`,
+                "Card payments straight to you",
+                "Every drop-off and pickup on one dashboard",
+                "Customer emails sent for you",
+                "Printable flyers and tote labels",
+                "Realtor closing-gift jobs in your area",
+              ].map((x) => (
+                <li key={x} className="flex items-start gap-2.5">
+                  <Check className="mt-1 h-5 w-5 shrink-0" strokeWidth={3} aria-hidden /> {x}
+                </li>
+              ))}
+            </ul>
+            <Link href="/rentals" className="mt-8 inline-block text-lg font-bold underline">
+              See how it works
+            </Link>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

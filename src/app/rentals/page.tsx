@@ -1,88 +1,76 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Check, Minus } from "lucide-react";
+import QRCode from "react-qr-code";
 import { legible } from "@/app/fonts/legible";
 import { TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, formatCents } from "@/lib/tote-business";
 import { INSTALLER_FEE_BASE_CENTS, INSTALLER_FEE_PER_TOTE_CENTS } from "@/lib/realtor-fulfillment-payout";
-import QRCode from "react-qr-code";
 import { encodeToteSerial, formatToteCode, toteQrUrl } from "@/lib/tote-codes";
+import { Flyer, RentLabel, type KitBrand } from "./(authed)/kit/BrandingKit";
 import AddressBuilder from "./AddressBuilder";
 import StickyStart from "./StickyStart";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// /rentals — sells the tote rental "business in a box". The hero is the box
-// itself: a packing slip of everything Storage Network ships (checked off)
-// and the two things the owner brings (totes and a vehicle). Then where the
-// work comes from, the admin it replaces, four steps to start, the plans,
-// the tote manager add-on, a word to tote rack installers, questions.
+// /rentals — sells the tote rental business in a box, and gets out of the
+// way. One idea per section, a headline and a line or two each:
+//   the box (packing slip) → the network that feeds itself (loop) → the
+//   back office it replaces → the marketing kit, printed for real → four
+//   steps → plans → the tote manager → questions → start.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const city = TOTE_BUSINESS_PLANS.network;
 const own = TOTE_BUSINESS_PLANS.own_brand;
-const GIFT_EXAMPLE_TOTES = 30;
+const giftPay = INSTALLER_FEE_BASE_CENTS + INSTALLER_FEE_PER_TOTE_CENTS * 30;
 // A sample label (top of the code space, far from any code issued soon)
 const SAMPLE_CODE = encodeToteSerial(1_000_000_000);
-const giftPay = INSTALLER_FEE_BASE_CENTS + INSTALLER_FEE_PER_TOTE_CENTS * GIFT_EXAMPLE_TOTES;
+const SAMPLE_BRAND: KitBrand = {
+  plan: "network",
+  name: "Storage Network Omaha",
+  city: "Omaha",
+  logoUrl: null,
+  color: "#FFC42E",
+  phone: null,
+  bookingUrl: "https://omaha.storage-network.app",
+};
 
 export const metadata: Metadata = {
   title: "Start a tote rental business | Storage Network",
-  description: `A tote rental business in a box: your booking site, payments, scheduling, customer emails, branding kit and work sent your way. Bring the totes and a vehicle. From ${formatCents(own.priceCents)}/month.`,
+  description: `A tote rental business in a box: booking site, payments, scheduling, customer emails, printed marketing and a network that sends you customers. Bring the totes and a vehicle. From ${formatCents(own.priceCents)}/month.`,
   alternates: { canonical: "/rentals" },
 };
 
 const IN_THE_BOX = [
   "Your booking site, live today",
-  "Packages and prices, set your way",
   "Card payments, straight to you",
-  "Every drop-off and pickup on one dashboard",
+  "Bookings, drop-offs and pickups on one dashboard",
   "Customer emails sent for you",
-  "Service area by radius",
-  "Printable flyers and tote labels",
-  "Realtor closing-gift jobs in your area",
+  "Flyers, tote labels and QR codes",
+  "Customers from the whole network",
 ];
 
 const CHORES: [string, string][] = [
-  ["Building a website and a booking form", "Your booking site is live the minute you sign up, under the Storage Network name in your city or your own."],
-  ["Chasing payments and deposits", "Customers pay by card when they book, into your own Stripe account. Cancel a booking and the refund goes out for you."],
-  ["Juggling dates in texts and a notebook", "Every request lands on one dashboard with the address, dates and notes. Confirm, mark delivered, mark picked up."],
-  ["Writing confirmations and follow-ups", "Customers get their booking, confirmation and cancellation emails automatically, from your name."],
-  ["Figuring out who's in range", "Set a home ZIP and a radius. Customers outside it are told before they book."],
-  ["Designing flyers and stickers", "Your branding kit prints itself: a flyer with your booking QR code and labels for your totes."],
-  ["Finding customers from scratch", "Storage Network markets to homeowners, realtors, installers and moving companies, and routes work to you."],
-];
-
-const CHANNELS: [string, string][] = [
-  ["Homeowners", "People moving find tote rentals through the network and book on your site."],
-  ["Realtors", `Realtors send clients tote rentals as closing gifts. Jobs in your area come to you: a ${GIFT_EXAMPLE_TOTES}-tote gift pays ${formatCents(giftPay)}.`],
-  ["Tote rack installers", "Installers already working with homeowners across the network point moving customers your way."],
-  ["Moving companies", "Movers whose customers need totes before the truck arrives."],
-];
-
-const STEPS: [string, string][] = [
-  ["Claim your city", "Pick your plan and your web address. Two minutes."],
-  ["Set your packages", "Starter packages are already filled in. Change the tote counts and prices to yours."],
-  ["Connect Stripe and go live", "Subscribe, connect payouts, and your booking site is open for business."],
-  ["Print your kit and share your link", "Flyers, tote labels and a QR code for your truck. Then take bookings."],
+  ["Build a website", "Live the minute you sign up"],
+  ["Chase payments", "Paid by card when they book"],
+  ["Juggle dates in texts", "One dashboard for every drop-off and pickup"],
+  ["Write confirmations", "Sent automatically, in your name"],
+  ["Design flyers", "Your kit prints itself"],
 ];
 
 type Cell = string | boolean;
 const COMPARE: [string, Cell, Cell][] = [
   ["Your booking site", "yourcity.storage-network.app", "yourname.storage-network.app"],
-  ["Name your customers see", "Storage Network + your city", "Your business name"],
+  ["Name customers see", "Storage Network + your city", "Your business name"],
   ["Logo and colors", "Storage Network's", "Yours"],
   ["Link to your own website", false, true],
   ["Bookings, payments, dashboard", true, true],
-  ["Service area, branding kit", true, true],
-  ["Realtor closing-gift jobs", true, true],
+  ["Network referrals and realtor jobs", true, true],
 ];
 
 const FAQ: [string, string][] = [
-  ["What do I need to start?", "Totes and a vehicle to deliver them. Storage Network is everything else: the booking site, payments, scheduling, customer emails and marketing material."],
-  ["Who gets the money?", "You do. Customers pay into your own Stripe account, and Storage Network takes no cut of your bookings. Stripe's standard card fee applies."],
-  ["What does it cost?", `${formatCents(city.priceCents)} a month for a Storage Network city site, or ${formatCents(own.priceCents)} a month under your own name. The tote manager is ${formatCents(TOTES_ADDON_PRICE_CENTS)} a month on top, if you want it. Month to month, no setup fee; cancel from your dashboard.`],
-  ["Can I try it before paying?", "Yes. Create your site, set your packages and preview it. You subscribe when you're ready to take bookings."],
-  ["I already install tote racks on Storage Network.", "Sign in with the same account and add your rental business. Your service area carries over, and if Stripe is connected you can take payments right away."],
-  ["I already have a website.", "Pick the own-brand plan: your logo and colors on your booking site, linked from your website. Point your site's booking button at it."],
+  ["What do I need to start?", "Totes and a vehicle. Everything else is here."],
+  ["Who gets the money?", "You. Payments go to your own Stripe account; we take no cut of your bookings (Stripe's card fee applies)."],
+  ["Is there a contract?", `No. ${formatCents(city.priceCents)} or ${formatCents(own.priceCents)} a month, cancel from your dashboard. No setup fee.`],
+  ["Can I set it up before paying?", "Yes. Build your site and preview it; subscribe when you're ready for bookings."],
 ];
 
 function Mark({ v }: { v: Cell }) {
@@ -91,13 +79,66 @@ function Mark({ v }: { v: Cell }) {
   return <span>{v}</span>;
 }
 
+/** The network as a loop: every business sends customers around to the next. */
+function Loop() {
+  const nodes: [string, string, number, number][] = [
+    ["Homeowners", "moving in and out", 160, 34],
+    ["Rack installers", "organize the new place", 300, 160],
+    ["Realtors", "gift totes at closing", 160, 286],
+    ["Tote rentals", "you", 20, 160],
+  ];
+  return (
+    <svg viewBox="-60 0 440 320" className="mx-auto w-full max-w-md" role="img" aria-label="Homeowners, rack installers, realtors and tote rental businesses send customers to each other in a loop">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#FFC42E" />
+        </marker>
+        <clipPath id="hub">
+          <circle cx="160" cy="160" r="42" />
+        </clipPath>
+      </defs>
+      <circle cx="160" cy="160" r="118" fill="none" stroke="#2A3D5E" strokeWidth="2" strokeDasharray="6 8" />
+      {[
+        "M 236 70 A 118 118 0 0 1 270 112",
+        "M 270 208 A 118 118 0 0 1 236 250",
+        "M 84 250 A 118 118 0 0 1 50 208",
+        "M 50 112 A 118 118 0 0 1 84 70",
+      ].map((d) => (
+        <path key={d} d={d} fill="none" stroke="#FFC42E" strokeWidth="4" markerEnd="url(#arrow)" />
+      ))}
+      <image href="/Header_avatar_logo.png" x="118" y="118" width="84" height="84" clipPath="url(#hub)" />
+      {nodes.map(([label, sub, x, y]) => {
+        const you = sub === "you";
+        return (
+          <g key={label}>
+            <rect x={x - 68} y={y - 26} width="136" height="52" rx="12" fill={you ? "#FFC42E" : "#15243A"} stroke={you ? "#FFC42E" : "#2A3D5E"} strokeWidth="2" />
+            <text x={x} y={y - 3} textAnchor="middle" fontSize="15" fontWeight="800" fill={you ? "#0E1A2B" : "#FFFFFF"}>
+              {label}
+            </text>
+            <text x={x} y={y + 15} textAnchor="middle" fontSize="11.5" fill={you ? "#0E1A2B" : "#C3CEDD"}>
+              {you ? "that's you" : sub}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 const cta =
   "inline-flex min-h-14 items-center justify-center rounded-xl bg-[#FFC42E] px-7 text-xl font-extrabold text-[#0E1A2B] hover:bg-[#FFD35C] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FFC42E]/40";
-const h2 = "text-[30px] font-extrabold leading-tight tracking-tight sm:text-[42px]";
+const h2 = "text-[32px] font-extrabold leading-[1.08] tracking-tight sm:text-[44px]";
+const lede = "mt-3 max-w-xl text-xl leading-relaxed";
 
 export default function RentalsSalesPage() {
   return (
     <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`}>
+      {/* The kit sheets are sized in inches; here they're previews */}
+      <style>{`
+        .kit-page { width: 8.5in; height: 11in; background: #fff; box-sizing: border-box; overflow: hidden; }
+        .kit-label { box-sizing: border-box; overflow: hidden; background: #fff; }
+      `}</style>
+
       {/* ── Hero: the box ── */}
       <header className="bg-[#0E1A2B] text-white">
         <div className="mx-auto max-w-6xl px-4 pb-16 pt-5 sm:pb-24">
@@ -118,18 +159,12 @@ export default function RentalsSalesPage() {
 
           <div className="mt-12 grid gap-12 lg:mt-16 lg:grid-cols-[1.1fr_1fr] lg:items-start">
             <div>
-              <h1 className="text-[42px] font-extrabold leading-[1.02] tracking-tight sm:text-[64px]">
-                A tote rental business, ready to take bookings today.
-              </h1>
-              <p className="mt-5 max-w-xl text-xl leading-relaxed text-[#C3CEDD]">
-                Not a guide or a PDF. The booking site, payments, scheduling, customer emails, marketing and the work itself. Bring the totes and a
-                vehicle; we run the rest.
-              </p>
+              <h1 className="text-[44px] font-extrabold leading-[1.02] tracking-tight sm:text-[66px]">Your tote rental business, ready today.</h1>
+              <p className={`${lede} text-[#C3CEDD]`}>Not a guide. The whole system. Bring the totes and a vehicle; we run the rest.</p>
               <AddressBuilder />
             </div>
 
-            {/* The packing slip */}
-            <figure className="relative rotate-0 rounded-2xl bg-white p-6 text-[#0E1A2B] shadow-[0_30px_60px_-20px_rgba(0,0,0,0.55)] sm:p-8 lg:rotate-[1.2deg]">
+            <figure className="rounded-2xl bg-white p-6 text-[#0E1A2B] shadow-[0_30px_60px_-20px_rgba(0,0,0,0.55)] sm:p-8 lg:rotate-[1.2deg]">
               <div className="flex items-start justify-between gap-4 border-b-2 border-dashed border-[#C9D3E0] pb-4">
                 <div>
                   <p className="text-sm font-semibold text-[#56657B]">Packing slip</p>
@@ -138,8 +173,7 @@ export default function RentalsSalesPage() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src="/Header_avatar_logo.png" alt="" className="h-14 w-14 shrink-0 rounded-full" />
               </div>
-              <p className="mt-4 font-bold">In the box</p>
-              <ul className="mt-2 space-y-2.5">
+              <ul className="mt-4 space-y-2.5">
                 {IN_THE_BOX.map((item) => (
                   <li key={item} className="flex items-start gap-3 text-lg leading-snug">
                     <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#FFC42E]">
@@ -151,7 +185,7 @@ export default function RentalsSalesPage() {
               </ul>
               <div className="mt-5 rounded-xl bg-[#0E1A2B] p-4 text-white">
                 <p className="font-bold">You bring</p>
-                <p className="mt-1 text-lg text-[#C3CEDD]">Moving totes and a vehicle to deliver them.</p>
+                <p className="mt-1 text-lg text-[#C3CEDD]">Moving totes and a vehicle.</p>
               </div>
             </figure>
           </div>
@@ -159,51 +193,66 @@ export default function RentalsSalesPage() {
       </header>
 
       <main>
-        {/* ── Where the work comes from ── */}
-        <section className="mx-auto max-w-6xl px-4 py-16 sm:py-24" aria-labelledby="work">
-          <div className="grid gap-10 lg:grid-cols-[1fr_1.3fr]">
+        {/* ── The network that feeds itself ── */}
+        <section className="border-t border-[#2A3D5E] bg-[#0E1A2B] text-white" aria-labelledby="loop">
+          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:py-24 lg:grid-cols-2 lg:items-center">
             <div>
-              <h2 id="work" className={h2}>
-                Work comes to you.
+              <h2 id="loop" className={h2}>
+                A network that feeds itself.
               </h2>
-              <p className="mt-4 max-w-md text-lg leading-relaxed text-[#3F5068]">
-                Storage Network is already in front of the people who send moving business: homeowners, realtors, installers and moving companies. We
-                market the network and route bookings to the rental business in each area.
+              <p className={`${lede} text-[#C3CEDD]`}>
+                Homeowners, rack installers, realtors and tote rentals all serve the same moves. Every customer one of them helps is offered the others,
+                and keeps being offered them after the job.
+              </p>
+              <p className="mt-5 max-w-xl text-lg text-[#C3CEDD]">
+                Realtor closing gifts in your area come straight to you: a 30-tote gift pays <strong className="text-white">{formatCents(giftPay)}</strong>.
               </p>
             </div>
-            <dl className="grid gap-x-8 gap-y-7 sm:grid-cols-2">
-              {CHANNELS.map(([who, what]) => (
-                <div key={who} className="border-t-4 border-[#FFC42E] pt-4">
-                  <dt className="text-xl font-extrabold">{who}</dt>
-                  <dd className="mt-1 text-lg leading-relaxed text-[#3F5068]">{what}</dd>
-                </div>
-              ))}
-            </dl>
+            <Loop />
           </div>
         </section>
 
-        {/* ── The admin it replaces ── */}
-        <section className="bg-white" aria-labelledby="office">
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:py-24">
-            <h2 id="office" className={`${h2} max-w-3xl`}>
-              The back office runs itself, so you can drive.
-            </h2>
-            <div className="mt-10 overflow-hidden rounded-2xl border-2 border-[#0E1A2B]">
-              <div className="hidden grid-cols-[1fr_1.4fr] bg-[#0E1A2B] text-white sm:grid">
-                <p className="p-4 text-lg font-bold text-[#C3CEDD]">The usual way</p>
-                <p className="p-4 text-lg font-bold">With Storage Network</p>
+        {/* ── The back office ── */}
+        <section className="mx-auto max-w-6xl px-4 py-16 sm:py-24" aria-labelledby="office">
+          <h2 id="office" className={`${h2} max-w-2xl`}>
+            The back office runs itself.
+          </h2>
+          <ul className="mt-10 grid gap-x-10 sm:grid-cols-2">
+            {CHORES.map(([chore, done]) => (
+              <li key={chore} className="flex items-baseline gap-4 border-b border-[#DCE3EC] py-4 text-lg">
+                <span className="w-40 shrink-0 text-[#56657B] line-through decoration-[#C9D3E0] decoration-2 sm:w-44">{chore}</span>
+                <span className="font-semibold">{done}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* ── The kit, printed for real ── */}
+        <section className="bg-white" aria-labelledby="kit">
+          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:py-24 lg:grid-cols-[1fr_1.3fr] lg:items-center">
+            <div>
+              <h2 id="kit" className={h2}>
+                Your marketing, printed on day one.
+              </h2>
+              <p className={`${lede} text-[#3F5068]`}>A flyer with your booking QR code and labels for every tote, generated from your business. Print and go.</p>
+            </div>
+            <div className="flex flex-col items-center justify-center gap-5 sm:flex-row sm:items-end sm:gap-6" aria-label="Sample flyer and tote labels for Storage Network Omaha">
+              {/* Flyer: 8.5×11in shown at 30% */}
+              <div className="shrink-0 overflow-hidden rounded-md shadow-[0_20px_40px_-12px_rgba(14,26,43,0.35)] ring-1 ring-[#DCE3EC]" style={{ width: "2.55in", height: "3.3in" }}>
+                <div style={{ transform: "scale(0.3)", transformOrigin: "top left" }} aria-hidden>
+                  <Flyer brand={SAMPLE_BRAND} />
+                </div>
               </div>
-              <ul className="divide-y divide-[#DCE3EC]">
-                {CHORES.map(([chore, done]) => (
-                  <li key={chore} className="grid sm:grid-cols-[1fr_1.4fr]">
-                    <p className="px-4 pt-4 text-lg font-semibold text-[#56657B] line-through decoration-[#C9D3E0] decoration-2 sm:py-5">{chore}</p>
-                    <p className="flex items-start gap-3 px-4 pb-4 pt-2 text-lg leading-relaxed sm:py-5">
-                      <Check className="mt-1 h-5 w-5 shrink-0 text-[#0E1A2B]" strokeWidth={3} aria-hidden />
-                      {done}
-                    </p>
-                  </li>
+              {/* Two labels: 4×2in at 55% */}
+              <div className="flex flex-col gap-3">
+                {[0, 1].map((i) => (
+                  <div key={i} className={`${i ? "hidden sm:block" : ""} overflow-hidden rounded-md shadow-[0_12px_24px_-10px_rgba(14,26,43,0.35)] ring-1 ring-[#DCE3EC]`} style={{ width: "2.2in", height: "1.1in" }}>
+                    <div style={{ transform: "scale(0.55)", transformOrigin: "top left", width: "4in", height: "2in" }} aria-hidden>
+                      <RentLabel brand={SAMPLE_BRAND} />
+                    </div>
+                  </div>
                 ))}
-              </ul>
+              </div>
             </div>
           </div>
         </section>
@@ -211,16 +260,15 @@ export default function RentalsSalesPage() {
         {/* ── Four steps (a real sequence) ── */}
         <section className="mx-auto max-w-6xl px-4 py-16 sm:py-24" aria-labelledby="start">
           <h2 id="start" className={h2}>
-            Open for business in an afternoon.
+            Open in an afternoon.
           </h2>
-          <ol className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-            {STEPS.map(([title, body], i) => (
-              <li key={title}>
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#0E1A2B] text-xl font-extrabold text-[#FFC42E] tabular-nums" aria-hidden>
+          <ol className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {["Claim your city", "Set your prices", "Connect Stripe and go live", "Print your kit, share your link"].map((title, i) => (
+              <li key={title} className="flex items-center gap-4 lg:block">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#0E1A2B] text-xl font-extrabold text-[#FFC42E] tabular-nums" aria-hidden>
                   {i + 1}
                 </span>
-                <h3 className="mt-4 text-xl font-extrabold">{title}</h3>
-                <p className="mt-1 text-lg leading-relaxed text-[#3F5068]">{body}</p>
+                <p className="text-xl font-extrabold lg:mt-4">{title}</p>
               </li>
             ))}
           </ol>
@@ -233,13 +281,9 @@ export default function RentalsSalesPage() {
         <section className="border-y border-[#DCE3EC] bg-white" aria-labelledby="plans">
           <div className="mx-auto max-w-6xl px-4 py-16 sm:py-24">
             <h2 id="plans" className={h2}>
-              Pick how you show up.
+              Two plans. Month to month.
             </h2>
-            <p className="mt-3 max-w-2xl text-lg leading-relaxed text-[#3F5068]">
-              Run as Storage Network in your city, or under your own name. Same software, same work sent your way. Month to month.
-            </p>
 
-            {/* Phones: one plan above the other */}
             <div className="mt-10 space-y-5 sm:hidden">
               {(
                 [
@@ -263,9 +307,7 @@ export default function RentalsSalesPage() {
                   </ul>
                   <Link
                     href={href}
-                    className={`mt-5 flex min-h-12 items-center justify-center rounded-xl text-lg font-extrabold ${
-                      col === 1 ? "bg-[#FFC42E] text-[#0E1A2B]" : "border-2 border-[#0E1A2B]"
-                    }`}
+                    className={`mt-5 flex min-h-12 items-center justify-center rounded-xl text-lg font-extrabold ${col === 1 ? "bg-[#FFC42E] text-[#0E1A2B]" : "border-2 border-[#0E1A2B]"}`}
                   >
                     {label}
                   </Link>
@@ -328,69 +370,43 @@ export default function RentalsSalesPage() {
         </section>
 
         {/* ── Tote manager add-on ── */}
-        <section className="bg-[#0E1A2B] text-white" aria-labelledby="totes">
-          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:py-24 lg:grid-cols-[1.2fr_1fr] lg:items-center">
-            <div>
-              <h2 id="totes" className={h2}>
-                Give every customer a move they can search.
-              </h2>
-              <p className="mt-4 max-w-xl text-lg leading-relaxed text-[#C3CEDD]">
-                Add the tote manager and every tote you own gets its own QR label. Scan totes out as you load an order, and always know which are on the
-                shelf and who has the rest.
-              </p>
-              <p className="mt-4 max-w-xl text-lg leading-relaxed text-[#C3CEDD]">
-                Your customers scan the same labels to catalog their move: snap a photo of what&apos;s inside and the list writes itself, sorted by room.
-                Unpacking, they search &ldquo;coffee maker&rdquo; and see exactly which tote it&apos;s in. It&apos;s the reason they rent from you again.
-              </p>
-              <p className="mt-6 text-lg font-bold">
-                Tote manager: {formatCents(TOTES_ADDON_PRICE_CENTS)}/month on either plan. Customer cataloging is available once it&apos;s on.
-              </p>
-            </div>
-            {/* A tote label, as it prints */}
-            <div className="mx-auto w-full max-w-sm rounded-2xl bg-white p-5 text-[#0E1A2B] shadow-[0_30px_60px_-20px_rgba(0,0,0,0.6)]" aria-hidden>
-              <div className="flex items-center gap-4">
-                <div className="h-28 w-28 shrink-0">
-                  <QRCode value={toteQrUrl(SAMPLE_CODE)} size={256} level="M" style={{ width: "100%", height: "auto" }} />
-                </div>
-                <div>
-                  <p className="text-2xl font-black tracking-wider">{formatToteCode(SAMPLE_CODE)}</p>
-                  <p className="font-semibold">Large 27-gal</p>
-                  <p className="text-sm text-[#56657B]">Scan to track what&apos;s inside</p>
-                </div>
-              </div>
-              <div className="mt-4 rounded-xl bg-[#F5F7FA] p-3">
-                <p className="text-sm font-bold text-[#56657B]">Kitchen: baking supplies</p>
-                <p className="mt-1">Mixing bowls ×3, stand mixer, measuring cups</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ── For installers ── */}
-        <section className="mx-auto max-w-6xl px-4 py-16 sm:py-20" aria-labelledby="installers">
-          <div className="rounded-2xl border-2 border-[#0E1A2B] bg-[#FFC42E] p-6 sm:p-10">
-            <h2 id="installers" className="text-[26px] font-extrabold leading-tight sm:text-[34px]">
-              Already install tote racks? Rent the totes too.
+        <section className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:py-24 lg:grid-cols-[1.2fr_1fr] lg:items-center" aria-labelledby="totes">
+          <div>
+            <h2 id="totes" className={h2}>
+              Give customers a move they can search.
             </h2>
-            <p className="mt-3 max-w-2xl text-lg leading-relaxed">
-              Moving customers become rack customers, and rack customers move. Add a rental business to your Storage Network account: your service area
-              and Stripe payouts carry over.
+            <p className={`${lede} text-[#3F5068]`}>
+              With the tote manager, every tote gets a QR label. You track where each one is; your customers photo what&apos;s inside and search
+              their whole move.
             </p>
-            <Link href="/rentals/join" className="mt-6 inline-flex min-h-12 items-center rounded-xl bg-[#0E1A2B] px-6 text-lg font-extrabold text-white hover:bg-[#15243A]">
-              Add tote rentals to my account
-            </Link>
+            <p className="mt-4 text-lg font-bold">Add it for {formatCents(TOTES_ADDON_PRICE_CENTS)}/month, on either plan.</p>
+          </div>
+          <div className="mx-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-[0_24px_48px_-16px_rgba(14,26,43,0.35)] ring-1 ring-[#DCE3EC]" aria-hidden>
+            <div className="flex items-center gap-4">
+              <div className="h-24 w-24 shrink-0">
+                <QRCode value={toteQrUrl(SAMPLE_CODE)} size={256} level="M" style={{ width: "100%", height: "auto" }} />
+              </div>
+              <div>
+                <p className="text-2xl font-black tracking-wider">{formatToteCode(SAMPLE_CODE)}</p>
+                <p className="text-[#56657B]">Kitchen: baking supplies</p>
+              </div>
+            </div>
+            <div className="mt-4 flex items-center gap-2 rounded-xl bg-[#F5F7FA] px-3 py-2.5 text-[#56657B]">
+              <span aria-hidden>⌕</span> coffee maker
+              <span className="ml-auto rounded-md bg-[#FFC42E] px-2 py-0.5 text-sm font-bold text-[#0E1A2B]">found</span>
+            </div>
           </div>
         </section>
 
         {/* ── Questions ── */}
         <section className="mx-auto max-w-3xl px-4 pb-16 sm:pb-24" aria-labelledby="faq">
-          <h2 id="faq" className={h2}>
-            Questions owners ask
+          <h2 id="faq" className="text-[28px] font-extrabold leading-tight">
+            Quick answers
           </h2>
-          <div className="mt-8 divide-y divide-[#DCE3EC] border-y border-[#DCE3EC]">
+          <div className="mt-6 divide-y divide-[#DCE3EC] border-y border-[#DCE3EC]">
             {FAQ.map(([q, a]) => (
               <details key={q} className="group">
-                <summary className="flex min-h-[68px] cursor-pointer list-none items-center justify-between gap-4 py-3 text-xl font-bold focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FFC42E]/50">
+                <summary className="flex min-h-[64px] cursor-pointer list-none items-center justify-between gap-4 py-3 text-xl font-bold focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FFC42E]/50">
                   {q}
                   <span className="text-2xl font-normal text-[#56657B] transition group-open:rotate-45" aria-hidden>
                     +
@@ -402,11 +418,10 @@ export default function RentalsSalesPage() {
           </div>
         </section>
 
-        {/* ── Close ── */}
+        {/* ── Start ── */}
         <section className="bg-[#0E1A2B] text-white">
           <div className="mx-auto max-w-6xl px-4 pb-28 pt-16 sm:py-24">
             <h2 className={`${h2} max-w-3xl`}>Your totes. Your truck. Our whole system.</h2>
-            <p className="mt-4 max-w-xl text-lg text-[#C3CEDD]">Set up your site free. Subscribe when you&apos;re ready to take bookings.</p>
             <Link href="/rentals/join" className={`${cta} mt-8`}>
               Start my tote business
             </Link>

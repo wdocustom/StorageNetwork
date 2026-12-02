@@ -13,7 +13,7 @@ import { ArrowLeft, Printer } from "lucide-react";
 import { NETWORK_BRAND, brandInk, type ToteBusinessPlan } from "@/lib/tote-business";
 import { formatToteCode, toteQrUrl } from "@/lib/tote-codes";
 
-type Brand = {
+export type KitBrand = {
   plan: ToteBusinessPlan;
   name: string;
   city: string;
@@ -26,7 +26,7 @@ type Brand = {
 type Sheet = "flyer" | "labels" | "totes";
 
 /** Logo or the Storage Network wordmark + city, on its brand color. */
-function BrandMark({ brand, size }: { brand: Brand; size: "lg" | "sm" }) {
+function BrandMark({ brand, size }: { brand: KitBrand; size: "lg" | "sm" }) {
   const lg = size === "lg";
   if (brand.plan === "network") {
     return (
@@ -66,7 +66,7 @@ function BrandMark({ brand, size }: { brand: Brand; size: "lg" | "sm" }) {
 
 const pretty = (url: string) => url.replace(/^https?:\/\//, "");
 
-function Flyer({ brand }: { brand: Brand }) {
+export function Flyer({ brand }: { brand: KitBrand }) {
   return (
     <section className="kit-page flex flex-col" style={{ padding: "0.6in" }}>
       <BrandMark brand={brand} size="lg" />
@@ -122,7 +122,7 @@ function LabelSheet({ children }: { children: React.ReactNode[] }) {
   );
 }
 
-function RentLabel({ brand }: { brand: Brand }) {
+export function RentLabel({ brand }: { brand: KitBrand }) {
   return (
     <div className="kit-label flex items-center gap-[0.12in]" style={{ padding: "0.15in 0.2in" }}>
       <div className="min-w-0 flex-1">
@@ -141,7 +141,7 @@ function RentLabel({ brand }: { brand: Brand }) {
   );
 }
 
-function ToteLabel({ brand, code, label, appUrl }: { brand: Brand; code: string; label: string | null; appUrl: string }) {
+function ToteLabel({ brand, code, label, appUrl }: { brand: KitBrand; code: string; label: string | null; appUrl: string }) {
   return (
     <div className="kit-label flex items-center gap-[0.12in]" style={{ padding: "0.12in 0.18in" }}>
       <div style={{ width: "1.6in" }}>
@@ -176,7 +176,7 @@ export default function BrandingKit({
   totes,
   appUrl,
 }: {
-  brand: Brand;
+  brand: KitBrand;
   /** The business's totes (tote manager on), else null */
   totes: { code: string; label: string | null }[] | null;
   appUrl: string;

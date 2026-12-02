@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { createClient } from "@supabase/supabase-js";
 import { planPageSlugs } from "@/lib/plan-pages";
+import { toteRentalCitySlugs } from "@/lib/server/tote-rental-cities";
 import { PAGE_UPDATED, type DatedPage } from "@/lib/sitemap-dates";
 import {
   getInstallerDerivedRegions,
@@ -105,6 +106,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
     // DIY plans storefront (build / library / access are token-gated + noindex)
     { url: `${BASE}/plans`, lastModified: updated("/plans"), changeFrequency: "weekly", priority: 0.9 },
+    // Recruiting tote rental businesses (no lastmod recorded yet)
+    { url: `${BASE}/rentals`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${BASE}/plans/jig`, lastModified: updated("/plans/jig"), changeFrequency: "monthly", priority: 0.6 },
     ...planPageSlugs().map((slug) => ({
       url: `${BASE}/plans/${slug}`,
@@ -217,5 +220,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.error("[sitemap] Failed to fetch installer profiles:", err);
   }
 
-  return [...staticPages, ...installerPages, ...becomeInstallerPages, ...portfolioPages];
+  // ── Tote rental city pages ───────────────────────────────────────────
+  // Only cities a live rental business delivers to: an empty city's page is
+  // a recruiting page and stays out of search (noindex).
+  const toteRentalPages: MetadataRoute.Sitemap = (
+    await toteRentalCitySlugs().catch((err) => {
+      console.error("[sitemap] Failed to load tote rental cities:", err);
+      return [] as string[];
+    })
+  ).map((slug) => ({ url: `${BASE}/tote-rentals/${slug}`, changeFrequency: "weekly" as const, priority: 0.7 }));
+
+  return [...staticPages, ...installerPages, ...becomeInstallerPages, ...toteRentalPages, ...portfolioPages];
 }
