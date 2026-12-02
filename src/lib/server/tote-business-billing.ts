@@ -33,6 +33,15 @@ export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Pr
   const businessId = sub.metadata?.toteBusinessId;
   if (!businessId) return;
   const status = mapSubscriptionStatus(sub.status);
+  // The tote manager add-on is its own subscription; it never touches the plan.
+  if (sub.metadata?.addon === "totes") {
+    const { error } = await getServiceClient()
+      .from("tote_businesses")
+      .update({ totes_addon_status: status, totes_subscription_id: sub.id, updated_at: new Date().toISOString() })
+      .eq("id", businessId);
+    if (error) console.error("[ToteBusinessBilling] add-on sync failed:", businessId, error.message);
+    return;
+  }
   const update: Record<string, unknown> = {
     subscription_status: status,
     stripe_subscription_id: sub.id,

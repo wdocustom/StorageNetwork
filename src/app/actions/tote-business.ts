@@ -9,20 +9,23 @@ import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 import { getBlockedEmailDomain } from "@/lib/disposable-emails";
-import { escapeHtml } from "@/lib/emails/giftTemplates";
+import { emailCustomerStatus, emailNewBooking } from "@/lib/server/tote-business-emails";
+import { bookingStripe, businessStripeAccount, finalizeToteBookingPayment } from "@/lib/server/tote-booking-payments";
 import Stripe from "stripe";
+import zipcodes from "zipcodes";
+import { sameCountryRadius } from "@/lib/geo/territory-tiers";
 import { stripeConfig } from "@/lib/stripe/http";
 import {
   NEXT_BOOKING_STATUSES,
   STARTER_PACKAGES,
   TOTE_BUSINESS_PLANS,
+  TOTE_BUSINESS_ROOT_DOMAIN,
   displayName,
   subscriptionAllowsLive,
   type ToteBusinessPlan,
   TOTE_BUSINESS_LIMITS,
   formatCents,
   normalizeTiers,
-  parseZips,
   slugProblem,
   storefrontUrl,
   type BookingStatus,
@@ -49,6 +52,11 @@ export interface ToteBusiness {
   city: string | null;
   state: string | null;
   service_zips: string[];
+  home_zip: string | null;
+  service_radius_miles: number;
+  payments_enabled: boolean;
+  gift_tote_stock: number;
+  gift_capacity: number;
   min_notice_days: number;
   status: "draft" | "live";
   subscription_status: string;
@@ -79,13 +87,14 @@ export interface ToteBusinessBooking {
   pickup_date: string;
   notes: string | null;
   status: BookingStatus;
+  payment_status: "unpaid" | "pending" | "paid" | "refunded";
   created_at: string;
 }
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const BUSINESS_COLUMNS =
-  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, min_notice_days, status, subscription_status, realtor_gifts_opt_in";
+  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, status, subscription_status, realtor_gifts_opt_in";
 const PACKAGE_COLUMNS = "id, name, description, tote_count, pricing_tiers, active";
 
 async function limit(action: string, n: number, window: "1 h" | "60 s", identify: "ip" | "user-or-ip"): Promise<string | null> {
@@ -194,6 +203,8 @@ export async function onboardToteBusiness(input: {
   }
 
   if (!created) await supabase.from("profiles").update({ is_tote_business: true }).eq("id", userId);
+  // A builder (installer) already has a service area: start from it.
+  const builderArea = created ? null : await builderServiceArea(userId);
 
   const { data: biz, error: bizError } = await supabase
     .from("tote_businesses")
@@ -205,6 +216,9 @@ export async function onboardToteBusiness(input: {
       contact_email: ownerEmail || null,
       city: city || null,
       state: state || null,
+      ...(builderArea
+        ? { home_zip: builderArea.homeZip, service_radius_miles: builderArea.radius, service_zips: zipsInRadius(builderArea.homeZip, builderArea.radius) }
+        : {}),
     })
     .select("id")
     .single();
@@ -246,9 +260,7 @@ export async function updateToteBusiness(input: {
   contactPhone: string;
   city: string;
   state: string;
-  serviceZips: string;
   minNoticeDays: number;
-  realtorGiftsOptIn: boolean;
   websiteUrl?: string;
 }): Promise<Result<{ business: ToteBusiness }>> {
   const id = await myBusinessId();
@@ -288,9 +300,7 @@ export async function updateToteBusiness(input: {
       contact_phone: (input.contactPhone ?? "").trim().slice(0, 30) || null,
       city: (input.city ?? "").trim().slice(0, 60) || null,
       state: (input.state ?? "").trim().slice(0, 30) || null,
-      service_zips: parseZips(input.serviceZips ?? ""),
       min_notice_days: notice,
-      realtor_gifts_opt_in: input.realtorGiftsOptIn === true,
       updated_at: new Date().toISOString(),
     })
     .eq("id", id)
@@ -395,9 +405,11 @@ export async function listMyBookings(): Promise<ToteBusinessBooking[]> {
   const { data } = await db()
     .from("tote_business_bookings")
     .select(
-      "id, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, status, created_at",
+      "id, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, status, payment_status, created_at",
     )
     .eq("business_id", id)
+    // A checkout the customer never finished isn't a booking.
+    .neq("payment_status", "pending")
     .order("delivery_date", { ascending: true })
     .limit(500);
   return (data ?? []) as ToteBusinessBooking[];
@@ -409,23 +421,68 @@ export async function setBookingStatus(bookingId: string, next: BookingStatus): 
   const supabase = db();
   const { data: b } = await supabase
     .from("tote_business_bookings")
-    .select("status, customer_name, customer_email, package_name, tote_count, delivery_date, pickup_date")
+    .select("status, payment_status, stripe_payment_intent_id, customer_name, customer_email, package_name, tote_count, delivery_date, pickup_date")
     .eq("id", bookingId)
     .eq("business_id", id)
     .maybeSingle();
   if (!b) return { ok: false, error: "Booking not found." };
   const current = b.status as BookingStatus;
+  // With the tote manager on, an order goes out only once every tote it
+  // needs has been scanned onto it.
+  const { data: addon } = await supabase.from("tote_businesses").select("totes_addon_status").eq("id", id).single();
+  const tracksTotes = subscriptionAllowsLive((addon?.totes_addon_status as string) ?? "none");
+  if (next === "delivered" && tracksTotes && NEXT_BOOKING_STATUSES[current].includes(next)) {
+    const { count } = await supabase.from("totes").select("id", { count: "exact", head: true }).eq("booking_id", bookingId).neq("status", "retired");
+    if ((count ?? 0) < (b.tote_count as number)) {
+      return { ok: false, error: `Scan all ${b.tote_count} totes onto this order first (${count ?? 0}/${b.tote_count} so far).` };
+    }
+  }
+  // Cancelling a paid booking refunds it in full, from the business's Stripe balance.
+  let refunded = false;
+  if (next === "cancelled" && b.payment_status === "paid" && NEXT_BOOKING_STATUSES[current].includes(next)) {
+    const stripe = bookingStripe();
+    const account = await businessStripeAccount(id);
+    if (!stripe || !account || !b.stripe_payment_intent_id) return { ok: false, error: "Couldn't refund this booking. Refund it in Stripe, then cancel." };
+    try {
+      await stripe.refunds.create(
+        { payment_intent: b.stripe_payment_intent_id as string, reason: "requested_by_customer" },
+        { stripeAccount: account, idempotencyKey: `tote-booking-refund-${bookingId}` },
+      );
+      refunded = true;
+    } catch (err) {
+      console.error("[ToteBusiness] refund failed:", err);
+      return { ok: false, error: "The refund didn't go through, so the booking is still open. Check your Stripe account." };
+    }
+  }
   if (!NEXT_BOOKING_STATUSES[current].includes(next)) return { ok: false, error: `A ${current} booking can't be marked ${next}.` };
 
   const now = new Date().toISOString();
   const stamp = { confirmed: "confirmed_at", delivered: "delivered_at", returned: "returned_at", cancelled: "cancelled_at" } as const;
   const { error } = await supabase
     .from("tote_business_bookings")
-    .update({ status: next, updated_at: now, ...(next !== "requested" ? { [stamp[next]]: now } : {}) })
+    .update({
+      status: next,
+      updated_at: now,
+      ...(next !== "requested" ? { [stamp[next]]: now } : {}),
+      ...(refunded ? { payment_status: "refunded", refunded_at: now } : {}),
+    })
     .eq("id", bookingId)
     .eq("business_id", id)
     .eq("status", current);
   if (error) return { ok: false, error: "Couldn't update the booking." };
+
+  // Picked up or cancelled: its totes are back on the shelf, and out of the
+  // customer's move inventory.
+  if (tracksTotes && (next === "returned" || next === "cancelled")) {
+    const { data: back } = await supabase
+      .from("totes")
+      .update({ booking_id: null, status: "available", updated_at: now })
+      .eq("booking_id", bookingId)
+      .neq("status", "retired")
+      .select("id");
+    const ids = (back ?? []).map((t) => t.id as string);
+    if (ids.length) await supabase.from("tote_move_totes").update({ released_at: now }).in("tote_id", ids).is("released_at", null);
+  }
 
   if (next === "confirmed" || next === "cancelled") {
     const { data: biz } = await supabase.from("tote_businesses").select("plan, name, city, contact_email, contact_phone").eq("id", id).single();
@@ -441,6 +498,8 @@ export async function setBookingStatus(bookingId: string, next: BookingStatus): 
 export interface Storefront {
   business: Pick<ToteBusiness, "plan" | "website_url" | "name" | "slug" | "tagline" | "logo_url" | "brand_color" | "contact_email" | "contact_phone" | "city" | "state" | "min_notice_days" | "status"> & {
     servesZips: boolean;
+    /** Customers pay by card when they book */
+    paysOnline: boolean;
   };
   packages: ToteBusinessPackage[];
   /** The owner is looking at their own draft storefront */
@@ -485,6 +544,7 @@ export async function getStorefront(slug: string): Promise<Storefront | null> {
       min_notice_days: biz.min_notice_days,
       status: biz.status,
       servesZips: (biz.service_zips ?? []).length > 0,
+      paysOnline: biz.payments_enabled === true,
     },
     packages: (pkgs ?? []) as ToteBusinessPackage[],
     preview,
@@ -508,14 +568,14 @@ export async function requestToteBooking(input: {
   zip: string;
   deliveryDate: string;
   notes?: string;
-}): Promise<Result<{ pickupDate: string }>> {
+}): Promise<Result<{ pickupDate: string; checkoutUrl?: string }>> {
   const limited = await limit("tote-booking-request", 5, "1 h", "ip");
   if (limited) return { ok: false, error: limited };
 
   const supabase = db();
   const { data: biz } = await supabase
     .from("tote_businesses")
-    .select("id, plan, name, city, slug, status, subscription_status, service_zips, min_notice_days, contact_email, contact_phone, owner_id")
+    .select("id, plan, name, city, slug, status, subscription_status, service_zips, min_notice_days, contact_email, contact_phone, owner_id, payments_enabled")
     .eq("slug", (input.slug ?? "").toLowerCase())
     .maybeSingle();
   if (!biz) return { ok: false, error: "This business isn't taking bookings right now." };
@@ -567,117 +627,86 @@ export async function requestToteBooking(input: {
     pickup_date: pickupDate,
     notes: (input.notes ?? "").trim().slice(0, 500) || null,
   };
-  const { error } = await supabase.from("tote_business_bookings").insert(row);
-  if (error) {
-    console.error("[ToteBusiness] booking insert failed:", error.message);
+  // Online payment: the customer pays now, into the business's own Stripe
+  // account. The booking (and its emails) wait for the payment to land.
+  const stripe = biz.payments_enabled ? bookingStripe() : null;
+  const account = stripe && tier.price_cents >= 50 ? await businessStripeAccount(biz.id as string) : null;
+  const payOnline = !!(stripe && account);
+
+  const { data: inserted, error } = await supabase
+    .from("tote_business_bookings")
+    .insert({ ...row, payment_status: payOnline ? "pending" : "unpaid" })
+    .select("id")
+    .single();
+  if (error || !inserted) {
+    console.error("[ToteBusiness] booking insert failed:", error?.message);
     return { ok: false, error: "We couldn't send your request. Please try again." };
+  }
+
+  if (payOnline) {
+    const back = await storefrontReturnBase(biz.slug as string);
+    try {
+      const session = await stripe!.checkout.sessions.create(
+        {
+          mode: "payment",
+          customer_email: email,
+          line_items: [
+            {
+              quantity: 1,
+              price_data: {
+                currency: "usd",
+                unit_amount: tier.price_cents,
+                product_data: {
+                  name: `${pkg.name}: ${pkg.tote_count} totes, ${tier.duration_days} days`,
+                  description: `Drop-off ${input.deliveryDate}, pickup ${pickupDate}. ${address}, ${zip}`.slice(0, 300),
+                },
+              },
+            },
+          ],
+          payment_intent_data: { description: `${displayName(biz)} tote rental — ${name}`.slice(0, 200), metadata: { type: "tote_booking", bookingId: inserted.id as string } },
+          metadata: { type: "tote_booking", bookingId: inserted.id as string, businessId: biz.id as string },
+          success_url: `${back}?paid={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${back}?unpaid=1`,
+        },
+        { stripeAccount: account! },
+      );
+      await supabase.from("tote_business_bookings").update({ stripe_checkout_session_id: session.id }).eq("id", inserted.id);
+      if (!session.url) throw new Error("no checkout url");
+      return { ok: true, pickupDate, checkoutUrl: session.url };
+    } catch (err) {
+      console.error("[ToteBusiness] booking checkout failed:", err);
+      await supabase.from("tote_business_bookings").delete().eq("id", inserted.id).eq("payment_status", "pending");
+      return { ok: false, error: "We couldn't open payment. Please try again." };
+    }
   }
 
   await emailNewBooking({ ...biz, name: displayName(biz) }, row).catch((err: unknown) => console.error("[ToteBusiness] booking emails failed:", err));
   return { ok: true, pickupDate };
 }
 
-// ── Emails ───────────────────────────────────────────────────────────────
-
-const fmtDate = (d: string) =>
-  new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-
-function detailsTable(rows: [string, string][]): string {
-  return `<table style="width:100%;font-size:14px;color:#cbd5e1;border-collapse:collapse;">${rows
-    .map(
-      ([k, v]) =>
-        `<tr style="border-top:1px solid #1e293b;"><td style="padding:8px 0;color:#94a3b8;">${k}</td><td style="padding:8px 0;text-align:right;color:#e2e8f0;">${v}</td></tr>`,
-    )
-    .join("")}</table>`;
-}
-
-type BookingRow = {
-  package_name: string;
-  tote_count: number;
-  duration_days?: number;
-  price_cents?: number;
-  customer_name: string;
-  customer_email: string;
-  customer_phone?: string | null;
-  delivery_address?: string;
-  delivery_date: string;
-  pickup_date: string;
-  notes?: string | null;
-};
-type BizRow = { name: string; slug?: string; contact_email: string | null; contact_phone: string | null };
-
-async function emailNewBooking(biz: BizRow, b: BookingRow) {
-  const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
+/** Where Stripe sends the customer back: the storefront they booked on. */
+async function storefrontReturnBase(slug: string): Promise<string> {
+  const { headers } = await import("next/headers");
+  const host = (await headers()).get("host")?.toLowerCase() ?? "";
+  if (host === `${slug}.${TOTE_BUSINESS_ROOT_DOMAIN}`) return `https://${host}`;
   const { getAppUrl } = await import("@/lib/url-helper");
-  const rows: [string, string][] = [
-    ["Package", `${escapeHtml(b.package_name)} (${b.tote_count} totes)`],
-    ["Delivery", fmtDate(b.delivery_date)],
-    ["Pickup", fmtDate(b.pickup_date)],
-    ["Price", formatCents(b.price_cents ?? 0)],
-  ];
-  const sends = [];
-  if (biz.contact_email) {
-    sends.push(
-      sendTransactionalEmail({
-        to: biz.contact_email,
-        subject: `New booking request: ${b.customer_name}, ${fmtDate(b.delivery_date)}`,
-        html: emailShell(
-          "New booking request",
-          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> requested a rental.</p>
-          ${detailsTable([
-            ...rows,
-            ["Address", escapeHtml(b.delivery_address ?? "")],
-            ["Email", escapeHtml(b.customer_email)],
-            ...(b.customer_phone ? ([["Phone", escapeHtml(b.customer_phone)]] as [string, string][]) : []),
-            ...(b.notes ? ([["Notes", escapeHtml(b.notes)]] as [string, string][]) : []),
-          ])}
-          <div style="text-align:center;margin:24px 0;"><a href="${getAppUrl()}/rentals/dashboard" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:12px 28px;border-radius:10px;text-decoration:none;font-weight:700;">Confirm it in your dashboard &rarr;</a></div>`,
-        ),
-        replyTo: b.customer_email,
-      }),
-    );
-  }
-  sends.push(
-    sendTransactionalEmail({
-      to: b.customer_email,
-      toName: b.customer_name,
-      senderName: biz.name,
-      replyTo: biz.contact_email ?? undefined,
-      subject: `We got your tote rental request — ${biz.name}`,
-      html: emailShell(
-        "Request received",
-        `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${escapeHtml(b.customer_name)}, thanks for booking with <strong>${escapeHtml(biz.name)}</strong>. We'll confirm your dates shortly.</p>
-        ${detailsTable(rows)}
-        ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
-      ),
-    }),
-  );
-  await Promise.all(sends);
+  return `${getAppUrl()}/t/${slug}`;
 }
 
-async function emailCustomerStatus(biz: BizRow, b: BookingRow, status: "confirmed" | "cancelled") {
-  const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
-  const confirmed = status === "confirmed";
-  await sendTransactionalEmail({
-    to: b.customer_email,
-    toName: b.customer_name,
-    senderName: biz.name,
-    replyTo: biz.contact_email ?? undefined,
-    subject: confirmed ? `Your tote rental is confirmed — ${biz.name}` : `Your tote rental was cancelled — ${biz.name}`,
-    html: emailShell(
-      confirmed ? "You're booked" : "Booking cancelled",
-      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${escapeHtml(b.customer_name)}, ${
-        confirmed
-          ? `<strong>${escapeHtml(biz.name)}</strong> confirmed your rental.`
-          : `<strong>${escapeHtml(biz.name)}</strong> cancelled your rental request. Reply to this email if you have questions.`
-      }</p>
-      ${detailsTable([
-        ["Package", `${escapeHtml(b.package_name)} (${b.tote_count} totes)`],
-        ["Delivery", fmtDate(b.delivery_date)],
-        ["Pickup", fmtDate(b.pickup_date)],
-      ])}`,
-    ),
-  });
+/** The storefront calls this when the customer returns from Stripe. */
+export async function confirmToteBookingPayment(slug: string, sessionId: string): Promise<{ status: "paid" | "pending" | "unknown"; pickupDate?: string; deliveryDate?: string; totes?: number }> {
+  if (!/^cs_[A-Za-z0-9_]+$/.test(sessionId ?? "")) return { status: "unknown" };
+  const { data: booking } = await db()
+    .from("tote_business_bookings")
+    .select("business_id, delivery_date, pickup_date, tote_count, tote_businesses!inner ( slug )")
+    .eq("stripe_checkout_session_id", sessionId)
+    .maybeSingle();
+  const bizSlug = (booking?.tote_businesses as unknown as { slug: string } | null)?.slug;
+  if (!booking || bizSlug !== (slug ?? "").toLowerCase()) return { status: "unknown" };
+  const account = await businessStripeAccount(booking.business_id as string);
+  if (!account) return { status: "unknown" };
+  const status = await finalizeToteBookingPayment(sessionId, account).catch(() => "unknown" as const);
+  return { status, pickupDate: booking.pickup_date as string, deliveryDate: booking.delivery_date as string, totes: booking.tote_count as number };
 }
 
 /** The storefront link for the dashboard (subdomain, plus the path fallback). */
@@ -801,4 +830,153 @@ export async function uploadToteBusinessLogo(formData: FormData): Promise<Result
   const url = storage.from(LOGO_BUCKET).getPublicUrl(path).data.publicUrl;
   await db().from("tote_businesses").update({ logo_url: url, updated_at: new Date().toISOString() }).eq("id", biz.id);
   return { ok: true, url };
+}
+
+// ── Owner: service area ──────────────────────────────────────────────────
+
+/** ZIPs within `radius` miles of `homeZip` (US), the home ZIP first. */
+function zipsInRadius(homeZip: string, radius: number): string[] {
+  const zips = sameCountryRadius(homeZip, radius).filter((z) => /^\d{5}$/.test(z));
+  return [homeZip, ...zips.filter((z) => z !== homeZip)].slice(0, 5000);
+}
+
+function clampRadius(r: number): number {
+  return Math.max(5, Math.min(85, Math.round(Number(r) / 5) * 5 || 25));
+}
+
+/** The owner's builder (installer) service area, when they have one. */
+async function builderServiceArea(userId: string): Promise<{ homeZip: string; radius: number } | null> {
+  const { data } = await db().from("profiles").select("service_zip, service_radius_miles").eq("id", userId).maybeSingle();
+  const zip = (data?.service_zip as string | null)?.trim();
+  if (!zip || !/^\d{5}$/.test(zip)) return null;
+  return { homeZip: zip, radius: clampRadius((data?.service_radius_miles as number | null) ?? 25) };
+}
+
+/** For the Business tab: the builder area this owner could copy (null if not a builder). */
+export async function getMyBuilderServiceArea(): Promise<{ homeZip: string; radius: number } | null> {
+  const user = await getAuthenticatedUser();
+  if (!user) return null;
+  return builderServiceArea(user.id);
+}
+
+/** Save the delivery area: home ZIP + radius; covered ZIPs are computed. */
+export async function setToteBusinessServiceArea(input: { homeZip: string; radius: number }): Promise<Result<{ business: ToteBusiness }>> {
+  const id = await myBusinessId();
+  if (!id) return { ok: false, error: "Sign in to your rental business account." };
+  const homeZip = (input.homeZip ?? "").trim();
+  if (!/^\d{5}$/.test(homeZip)) return { ok: false, error: "Enter a 5-digit home ZIP code." };
+  const radius = clampRadius(input.radius);
+  if (!zipcodes.lookup(homeZip)) return { ok: false, error: "We don't recognize that ZIP code." };
+  const zips = zipsInRadius(homeZip, radius);
+  const { data, error } = await db()
+    .from("tote_businesses")
+    .update({ home_zip: homeZip, service_radius_miles: radius, service_zips: zips, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .select(BUSINESS_COLUMNS)
+    .single();
+  if (error || !data) return { ok: false, error: "Couldn't save the service area." };
+  return { ok: true, business: data as ToteBusiness };
+}
+
+// ── Owner: getting paid (Stripe Connect) ─────────────────────────────────
+
+/**
+ * Stripe onboarding for taking booking payments. Uses the owner's Connect
+ * account (profiles.stripe_account_id, shared with the installer side, so a
+ * builder who already connected skips straight through).
+ */
+export async function connectToteBusinessStripe(): Promise<Result<{ url: string }>> {
+  const user = await getAuthenticatedUser();
+  if (!user) return { ok: false, error: "Sign in to your rental business account." };
+  const stripe = getStripe();
+  if (!stripe) return { ok: false, error: "Payments aren't set up yet. Please contact support." };
+  const id = await myBusinessId();
+  if (!id) return { ok: false, error: "Sign in to your rental business account." };
+  const { data: profile } = await db().from("profiles").select("stripe_account_id, email").eq("id", user.id).single();
+  let account = profile?.stripe_account_id as string | null;
+  if (!account) {
+    const created = await stripe.accounts.create({
+      type: "standard",
+      country: "US",
+      email: (profile?.email as string | null) || user.email || undefined,
+      metadata: { supabase_user_id: user.id, tote_business_id: id },
+    });
+    account = created.id;
+    await db().from("profiles").update({ stripe_account_id: account, stripe_details_submitted: false }).eq("id", user.id);
+  }
+  const { getAppUrl } = await import("@/lib/url-helper");
+  const base = getAppUrl();
+  const link = await stripe.accountLinks.create({
+    account,
+    type: "account_onboarding",
+    refresh_url: `${base}/rentals/dashboard?stripe=refresh`,
+    return_url: `${base}/rentals/dashboard?stripe=return`,
+  });
+  return { ok: true, url: link.url };
+}
+
+/** Whether the owner's Stripe account can take card payments yet. */
+export async function getToteBusinessPaymentStatus(): Promise<{ connected: boolean; chargesEnabled: boolean }> {
+  const user = await getAuthenticatedUser();
+  if (!user) return { connected: false, chargesEnabled: false };
+  const { data: profile } = await db().from("profiles").select("stripe_account_id").eq("id", user.id).single();
+  const stripe = getStripe();
+  if (!profile?.stripe_account_id || !stripe) return { connected: false, chargesEnabled: false };
+  try {
+    const acct = await stripe.accounts.retrieve(profile.stripe_account_id as string);
+    if (acct.details_submitted) await db().from("profiles").update({ stripe_details_submitted: true }).eq("id", user.id);
+    return { connected: true, chargesEnabled: acct.charges_enabled === true };
+  } catch (err) {
+    console.error("[ToteBusiness] stripe status failed:", err);
+    return { connected: true, chargesEnabled: false };
+  }
+}
+
+/** Turn online booking payments on (Stripe must be able to take charges) or off. */
+export async function setToteBusinessPayments(enabled: boolean): Promise<Result<{ business: ToteBusiness }>> {
+  const id = await myBusinessId();
+  if (!id) return { ok: false, error: "Sign in to your rental business account." };
+  if (enabled && !(await getToteBusinessPaymentStatus()).chargesEnabled) {
+    return { ok: false, error: "Finish setting up Stripe first: it isn't ready to take card payments yet." };
+  }
+  const { data, error } = await db()
+    .from("tote_businesses")
+    .update({ payments_enabled: enabled === true, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .select(BUSINESS_COLUMNS)
+    .single();
+  if (error || !data) return { ok: false, error: "Couldn't save." };
+  return { ok: true, business: data as ToteBusiness };
+}
+
+// ── Owner: realtor closing-gift jobs ─────────────────────────────────────
+
+/**
+ * Join (or leave) the realtor closing-gift routing pool. Jobs inside the
+ * service area are routed here when there are enough gift totes on hand and
+ * fewer than `capacity` jobs in progress; each pays per completed rental, to
+ * the owner's Stripe account.
+ */
+export async function setToteBusinessGiftSettings(input: { optIn: boolean; stock: number; capacity: number }): Promise<Result<{ business: ToteBusiness }>> {
+  const user = await getAuthenticatedUser();
+  if (!user) return { ok: false, error: "Sign in to your rental business account." };
+  const { data: biz } = await db().from("tote_businesses").select("id, home_zip").eq("owner_id", user.id).maybeSingle();
+  if (!biz) return { ok: false, error: "Sign in to your rental business account." };
+  const stock = Math.round(Number(input.stock));
+  const capacity = Math.round(Number(input.capacity));
+  if (!(stock >= 0 && stock <= 100_000)) return { ok: false, error: "Enter how many totes you have for gift jobs." };
+  if (!(capacity >= 0 && capacity <= 100)) return { ok: false, error: "Jobs at once must be 0–100." };
+  if (input.optIn) {
+    if (!biz.home_zip) return { ok: false, error: "Set your service area first (Business tab): gift jobs are matched inside it." };
+    const { data: profile } = await db().from("profiles").select("stripe_account_id").eq("id", user.id).single();
+    if (!profile?.stripe_account_id) return { ok: false, error: "Connect Stripe first (Business tab): that's how gift jobs pay you." };
+  }
+  const { data, error } = await db()
+    .from("tote_businesses")
+    .update({ realtor_gifts_opt_in: input.optIn === true, gift_tote_stock: stock, gift_capacity: capacity, updated_at: new Date().toISOString() })
+    .eq("id", biz.id)
+    .select(BUSINESS_COLUMNS)
+    .single();
+  if (error || !data) return { ok: false, error: "Couldn't save." };
+  return { ok: true, business: data as ToteBusiness };
 }

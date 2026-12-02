@@ -45,6 +45,7 @@ import {
 // exported in a 'use server' file"). Callers that need the helper should
 // import it directly from "@/lib/realtor-fulfillment-payout".
 import { calcInstallerPayoutCents } from "@/lib/realtor-fulfillment-payout";
+import { displayName, type ToteBusinessPlan } from "@/lib/tote-business";
 import { checkTransferEligibility } from "@/lib/stripe/cross-border";
 
 // ── Eligible-installer query (shared by assign + capacity preview) ───────
@@ -59,6 +60,8 @@ interface EligibleInstaller {
   tote_fulfillment_stock: number;
   tote_fulfillment_capacity: number;
   active_gifts: number;
+  /** A tote rental business (migration 172) rather than an installer */
+  kind?: "installer" | "tote_business";
 }
 
 async function findEligibleInstaller(
@@ -100,19 +103,34 @@ async function findEligibleInstaller(
     .order("current_month_leads", { ascending: true })
     .limit(20);
 
-  if (!candidates || candidates.length === 0) return null;
-
-  // 2. Within the candidate set, filter by concurrent-job capacity. We do
-  //    this in JS (rather than a single SQL join) because the per-row
-  //    "active_gifts" count is small and the candidate list is bounded.
-  for (const candidate of candidates) {
+  const activeGifts = async (profileId: string) => {
     const { count } = await db
       .from("tote_rental_gifts")
       .select("id", { count: "exact", head: true })
-      .eq("installer_id", candidate.id)
+      .eq("installer_id", profileId)
       .in("status", ["assigned", "delivered"]);
+    return count ?? 0;
+  };
 
-    const active = count ?? 0;
+  // Tote rental businesses that opted into realtor gifts (migration 172)
+  // sit beside installers: the first of each with room is compared, and the
+  // one with fewer gifts in progress gets the job (a tie goes to the rental
+  // business, renting totes is their whole business).
+  const business = await findEligibleToteBusiness(requiredZips, toteCount, activeGifts);
+  const installer = await firstInstallerWithRoom(candidates ?? [], activeGifts);
+  if (business && (!installer || business.active_gifts <= installer.active_gifts)) return business;
+  return installer;
+}
+
+async function firstInstallerWithRoom(
+  candidates: Record<string, unknown>[],
+  activeGifts: (profileId: string) => Promise<number>
+): Promise<EligibleInstaller | null> {
+  // Within the candidate set, filter by concurrent-job capacity. We do
+  // this in JS (rather than a single SQL join) because the per-row
+  // "active_gifts" count is small and the candidate list is bounded.
+  for (const candidate of candidates) {
+    const active = await activeGifts(candidate.id as string);
     if (active < (candidate.tote_fulfillment_capacity as number)) {
       return {
         id: candidate.id as string,
@@ -124,10 +142,54 @@ async function findEligibleInstaller(
         tote_fulfillment_stock: candidate.tote_fulfillment_stock as number,
         tote_fulfillment_capacity: candidate.tote_fulfillment_capacity as number,
         active_gifts: active,
+        kind: "installer",
       };
     }
   }
 
+  return null;
+}
+
+/**
+ * The first opted-in tote rental business that covers every required ZIP,
+ * has the totes, room for another job, a paid-up subscription and a Stripe
+ * account to be paid into. Its owner's profile id is what gets assigned, so
+ * payouts and the milestone guards work exactly as for installers.
+ */
+async function findEligibleToteBusiness(
+  requiredZips: string[],
+  toteCount: number,
+  activeGifts: (profileId: string) => Promise<number>
+): Promise<EligibleInstaller | null> {
+  const db = getServiceClient();
+  const { data: businesses } = await db
+    .from("tote_businesses")
+    .select("owner_id, plan, name, city, contact_email, gift_tote_stock, gift_capacity, profiles!tote_businesses_owner_id_fkey ( first_name, last_name, email, stripe_account_id )")
+    .eq("realtor_gifts_opt_in", true)
+    .in("subscription_status", ["active", "trialing", "past_due"])
+    .gte("gift_tote_stock", toteCount)
+    .contains("service_zips", requiredZips)
+    .order("created_at", { ascending: true })
+    .limit(20);
+
+  for (const b of businesses ?? []) {
+    const owner = b.profiles as unknown as { first_name: string | null; last_name: string | null; email: string | null; stripe_account_id: string | null } | null;
+    if (!owner?.stripe_account_id) continue;
+    const active = await activeGifts(b.owner_id as string);
+    if (active >= (b.gift_capacity as number)) continue;
+    return {
+      id: b.owner_id as string,
+      first_name: owner.first_name,
+      last_name: owner.last_name,
+      business_name: displayName({ plan: b.plan as ToteBusinessPlan, name: b.name as string, city: b.city as string | null }),
+      slug: null,
+      email: ((b.contact_email as string | null) || owner.email || "") as string,
+      tote_fulfillment_stock: b.gift_tote_stock as number,
+      tote_fulfillment_capacity: b.gift_capacity as number,
+      active_gifts: active,
+      kind: "tote_business",
+    };
+  }
   return null;
 }
 
@@ -225,7 +287,7 @@ export async function assignFulfillmentInstaller(
     [installer.first_name, installer.last_name].filter(Boolean).join(" ") ||
     "Your installer";
 
-  const installerJobsUrl = `/dashboard/tote-rentals`;
+  const installerJobsUrl = installer.kind === "tote_business" ? `/rentals/dashboard?tab=gifts` : `/dashboard/tote-rentals`;
   const recipientGiftUrl = `/gift/${gift.gift_token}`;
   const realtorGiftsUrl = `/realtors/dashboard/gifts`;
 
@@ -543,11 +605,19 @@ async function flipMilestone(
   const installer = updated.profiles as unknown as
     | { first_name: string | null; last_name: string | null; business_name: string | null; slug: string | null }
     | null;
+  // A tote rental business goes by its storefront name ("Storage Network Dallas").
+  const { data: rentalBiz } = await db
+    .from("tote_businesses")
+    .select("plan, name, city")
+    .eq("owner_id", updated.installer_id as string)
+    .eq("realtor_gifts_opt_in", true)
+    .maybeSingle();
   const installerName =
+    (rentalBiz ? displayName({ plan: rentalBiz.plan as ToteBusinessPlan, name: rentalBiz.name as string, city: rentalBiz.city as string | null }) : null) ||
     installer?.business_name ||
     [installer?.first_name, installer?.last_name].filter(Boolean).join(" ") ||
     "Your installer";
-  const installerSlug = installer?.slug ?? null;
+  const installerSlug = rentalBiz ? null : (installer?.slug ?? null);
 
   if (toStatus === "delivered") {
     sendGiftDeliveredRecipient(updated.recipient_email as string, {

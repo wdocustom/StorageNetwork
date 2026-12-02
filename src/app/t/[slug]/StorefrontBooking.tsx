@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
-import { requestToteBooking, type ToteBusinessPackage } from "@/app/actions/tote-business";
+import { confirmToteBookingPayment, requestToteBooking, type ToteBusinessPackage } from "@/app/actions/tote-business";
 import { formatCents } from "@/lib/tote-business";
 
 const field =
@@ -25,12 +25,14 @@ export default function StorefrontBooking({
   minNoticeDays,
   servesZips,
   businessName,
+  paysOnline,
 }: {
   slug: string;
   packages: ToteBusinessPackage[];
   minNoticeDays: number;
   servesZips: boolean;
   businessName: string;
+  paysOnline: boolean;
 }) {
   const [pkgId, setPkgId] = useState(packages[0].id);
   const pkg = packages.find((p) => p.id === pkgId) ?? packages[0];
@@ -40,7 +42,32 @@ export default function StorefrontBooking({
   const [form, setForm] = useState({ date: "", name: "", email: "", phone: "", address: "", zip: "", notes: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ pickup: string } | null>(null);
+  const [done, setDone] = useState<{ pickup: string; delivery: string; totes: number; paid: boolean } | null>(null);
+  const [returnNote, setReturnNote] = useState("");
+
+  // Back from Stripe: ?paid=<session> (record it) or ?unpaid=1 (they backed out).
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const session = q.get("paid");
+    const clean = () => window.history.replaceState(null, "", window.location.pathname);
+    if (session) {
+      setBusy(true);
+      confirmToteBookingPayment(slug, session)
+        .then((r) => {
+          if ((r.status === "paid" || r.status === "pending") && r.deliveryDate && r.pickupDate) {
+            setDone({ pickup: r.pickupDate, delivery: r.deliveryDate, totes: r.totes ?? 0, paid: r.status === "paid" });
+          } else setReturnNote("We couldn't find that payment. If you were charged, contact us and we'll sort it out.");
+        })
+        .catch(() => setReturnNote("We couldn't check your payment. If you were charged, contact us and we'll sort it out."))
+        .finally(() => {
+          setBusy(false);
+          clean();
+        });
+    } else if (q.get("unpaid")) {
+      setReturnNote("Payment wasn't completed, so your booking wasn't placed. You can try again below.");
+      clean();
+    }
+  }, [slug]);
 
   const pick = (p: ToteBusinessPackage) => {
     setPkgId(p.id);
@@ -64,9 +91,13 @@ export default function StorefrontBooking({
       deliveryDate: form.date,
       notes: form.notes,
     }).catch(() => ({ ok: false as const, error: "Something went wrong. Please try again." }));
+    if (res.ok && res.checkoutUrl) {
+      window.location.href = res.checkoutUrl;
+      return;
+    }
     setBusy(false);
     if (!res.ok) setError(res.error);
-    else setDone({ pickup: res.pickupDate });
+    else setDone({ pickup: res.pickupDate, delivery: form.date, totes: pkg.tote_count, paid: false });
   };
 
   if (done) {
@@ -75,9 +106,9 @@ export default function StorefrontBooking({
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
           <Check className="h-6 w-6" />
         </div>
-        <h2 className="mt-3 text-2xl font-black">Request sent</h2>
+        <h2 className="mt-3 text-2xl font-black">{done.paid ? "You're booked and paid" : "Request sent"}</h2>
         <p className="mx-auto mt-2 max-w-md text-stone-600">
-          {businessName} will confirm your {pkg.tote_count} totes for {nice(form.date)}, with pickup {nice(done.pickup)}. We emailed you a copy.
+          {businessName} will confirm your {done.totes} totes for {nice(done.delivery)}, with pickup {nice(done.pickup)}. We emailed you a copy.
         </p>
       </section>
     );
@@ -85,6 +116,11 @@ export default function StorefrontBooking({
 
   return (
     <form onSubmit={submit} className="mt-10 space-y-8">
+      {returnNote && (
+        <p className="rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-900 ring-1 ring-amber-200" role="status">
+          {returnNote}
+        </p>
+      )}
       <section>
         <h2 className="mb-3 text-xl font-extrabold">1. Pick a package</h2>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -192,9 +228,13 @@ export default function StorefrontBooking({
           style={{ background: "var(--brand)", color: "var(--brand-ink)" }}
         >
           {busy && <Loader2 className="h-5 w-5 animate-spin" />}
-          Request booking
+          {paysOnline ? `Book and pay ${formatCents(tier.price_cents)}` : "Request booking"}
         </button>
-        <p className="w-full text-sm text-stone-500">No payment now. {businessName} confirms your dates and how to pay.</p>
+        <p className="w-full text-sm text-stone-500">
+          {paysOnline
+            ? `Secure card payment. If ${businessName} can't take your dates, you're refunded in full.`
+            : `No payment now. ${businessName} confirms your dates and how to pay.`}
+        </p>
         {error && (
           <p className="w-full text-sm font-semibold text-red-600" role="alert">
             {error}
