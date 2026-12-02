@@ -27,6 +27,15 @@ export default function RentalsJoinClient({ signedIn }: { signedIn: boolean }) {
   const [error, setError] = useState("");
   const isCity = plan === "network";
 
+  // From the sales page: ?plan=network|own_brand and ?city=…
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const p = q.get("plan");
+    if (p === "network" || p === "own_brand") setPlan(p);
+    const c = q.get("city")?.slice(0, 60);
+    if (c) setF((x) => ({ ...x, city: c }));
+  }, []);
+
   // The subdomain follows the city (city site) or the business name (own brand) until edited by hand.
   useEffect(() => {
     if (slugEdited) return;

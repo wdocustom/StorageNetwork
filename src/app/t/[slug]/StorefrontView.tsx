@@ -83,7 +83,7 @@ export default function StorefrontView({ storefront: s }: { storefront: Storefro
         {packages.length === 0 ? (
           <p className="mt-10 rounded-2xl bg-white p-6 text-stone-600 ring-1 ring-stone-200">No packages are available right now. Please check back soon.</p>
         ) : (
-          <StorefrontBooking slug={b.slug} packages={packages} minNoticeDays={b.min_notice_days} servesZips={b.servesZips} businessName={b.name} />
+          <StorefrontBooking slug={b.slug} packages={packages} minNoticeDays={b.min_notice_days} servesZips={b.servesZips} businessName={b.name} paysOnline={b.paysOnline} />
         )}
       </main>
 

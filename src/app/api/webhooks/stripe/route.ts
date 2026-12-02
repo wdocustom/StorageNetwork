@@ -655,6 +655,20 @@ export async function POST(request: NextRequest) {
     // Tote rental business subscription checkout (no lead): record the
     // subscription now so the dashboard can go live without waiting on the
     // customer.subscription.* event.
+    // A storefront booking paid on a tote rental business's own Stripe account
+    // (a Connect event: event.account is that business's account).
+    if (metadata.type === "tote_booking") {
+      if (eventAccount && session.id) {
+        try {
+          const { finalizeToteBookingPayment } = await import("@/lib/server/tote-booking-payments");
+          await finalizeToteBookingPayment(session.id, eventAccount);
+        } catch (err) {
+          console.error("[Webhook] tote booking payment failed:", err);
+        }
+      }
+      return NextResponse.json({ received: true });
+    }
+
     if (metadata.type === "tote_business_subscription") {
       const subId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
       if (subId && stripe) {
