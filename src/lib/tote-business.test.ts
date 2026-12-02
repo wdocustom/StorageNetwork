@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { brandInk, normalizeTiers, parseZips, slugFromHost, slugProblem, suggestSlug } from "./tote-business";
+
+describe("slugFromHost", () => {
+  it("reads a business subdomain", () => {
+    expect(slugFromHost("acme-totes.storage-network.app")).toBe("acme-totes");
+    expect(slugFromHost("ACME.storage-network.app:443")).toBe("acme");
+  });
+  it("ignores the main site and anything else", () => {
+    for (const h of ["storage-network.app", "www.storage-network.app", "a.b.storage-network.app", "acme.example.com", "storage-network.app.evil.com", "", null]) {
+      expect(slugFromHost(h)).toBeNull();
+    }
+  });
+});
+
+describe("slugProblem", () => {
+  it("accepts normal names", () => {
+    expect(slugProblem("acme-totes")).toBeNull();
+    expect(slugProblem("dfw123")).toBeNull();
+  });
+  it("rejects bad formats and reserved names", () => {
+    for (const s of ["ab", "-acme", "acme-", "ac--me", "Acme", "acme_totes", "a".repeat(41), "www", "admin", "dashboard", "api"]) {
+      expect(slugProblem(s)).not.toBeNull();
+    }
+  });
+  it("suggests a usable slug from a business name", () => {
+    expect(suggestSlug("Acme Tote Co.")).toBe("acme-tote-co");
+    expect(slugProblem(suggestSlug("  Bob's  Moving & Totes!! "))).toBeNull();
+  });
+});
+
+describe("normalizeTiers", () => {
+  it("rounds, sorts and keeps valid tiers", () => {
+    expect(normalizeTiers([{ duration_days: 14, price_cents: 15900 }, { duration_days: 7, price_cents: 12900.4 }])).toEqual([
+      { duration_days: 7, price_cents: 12900 },
+      { duration_days: 14, price_cents: 15900 },
+    ]);
+  });
+  it("rejects empty, duplicate or out-of-range tiers", () => {
+    expect(normalizeTiers([])).toBeNull();
+    expect(normalizeTiers([{ duration_days: 7, price_cents: 1 }, { duration_days: 7, price_cents: 2 }])).toBeNull();
+    expect(normalizeTiers([{ duration_days: 0, price_cents: 100 }])).toBeNull();
+    expect(normalizeTiers([{ duration_days: 7, price_cents: -1 }])).toBeNull();
+    expect(normalizeTiers([{ duration_days: 7, price_cents: Number.NaN }])).toBeNull();
+  });
+});
+
+describe("parseZips", () => {
+  it("pulls unique 5-digit ZIPs from free text", () => {
+    expect(parseZips("75201, 75202\n75201 7520 752011 75203")).toEqual(["75201", "75202", "75203"]);
+  });
+});
+
+describe("brandInk", () => {
+  it("uses dark text on light brand colors and white on dark ones", () => {
+    expect(brandInk("#FACC15")).toBe("#0F172A");
+    expect(brandInk("#FFFFFF")).toBe("#0F172A");
+    expect(brandInk("#0E1A2B")).toBe("#FFFFFF");
+    expect(brandInk("#1D4ED8")).toBe("#FFFFFF");
+  });
+});

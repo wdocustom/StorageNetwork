@@ -5,6 +5,7 @@ import { siteConfig } from "@/config/site";
 import { rateLimit } from "@/lib/rate-limit";
 import { getCacheConfig, buildCacheHeader } from "@/lib/edge-config";
 import { getClientIp } from "@/lib/request-meta";
+import { slugFromHost } from "@/lib/tote-business";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Middleware — Auth Guard + Rate Limiting + Cache Control + Affiliate Cookies
@@ -39,6 +40,19 @@ export async function middleware(request: NextRequest) {
         "X-RateLimit-Remaining": "0",
       },
     });
+  }
+
+  // ── Tote rental business subdomains ──────────────────────────────────
+  // <slug>.storage-network.app serves that business's storefront (/t/<slug>).
+  // Every path on a business subdomain stays inside its storefront, so the
+  // platform's own pages (dashboard, plans…) never render under a business's name.
+  const tenant = slugFromHost(request.headers.get("host"));
+  if (tenant) {
+    const url = request.nextUrl.clone();
+    if (!pathname.startsWith("/api/")) {
+      url.pathname = pathname === "/" ? `/t/${tenant}` : pathname.startsWith(`/t/${tenant}`) ? pathname : `/t/${tenant}${pathname}`;
+      return NextResponse.rewrite(url);
+    }
   }
 
   // ── Dashboard Auth Guard ─────────────────────────────────────────────
@@ -196,5 +210,10 @@ export const config = {
     "/api/:path*",
     // Dashboard (auth-guarded)
     "/dashboard/:path*",
+    // Tote rental business subdomains (<slug>.storage-network.app), any page
+    {
+      source: "/((?!_next/|favicon\\.ico).*)",
+      has: [{ type: "host", value: "(?!www\\.)[a-z0-9-]+\\.storage-network\\.app" }],
+    },
   ],
 };
