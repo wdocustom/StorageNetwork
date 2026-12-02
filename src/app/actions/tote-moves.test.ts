@@ -22,7 +22,7 @@ vi.mock("@/lib/supabase-server", () => ({
       const result = () => {
         if (table === "totes") {
           return filters.code === CODE
-            ? { id: "t1", code: CODE, status: "out", tote_businesses: { plan: "network", name: "Joe", city: "dallas", slug: "dallas", logo_url: null, brand_color: "#FFC42E", contact_phone: null } }
+            ? { id: "t1", code: CODE, status: "out", tote_businesses: { plan: "network", name: "Joe", city: "dallas", slug: "dallas", logo_url: null, brand_color: "#FFC42E", contact_phone: null, totes_addon_status: "active" } }
             : null;
         }
         if (table === "tote_moves") return state.moves.find((m) => m.access_token_hash === filters.access_token_hash) ?? null;

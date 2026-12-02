@@ -427,6 +427,16 @@ export async function setBookingStatus(bookingId: string, next: BookingStatus): 
     .maybeSingle();
   if (!b) return { ok: false, error: "Booking not found." };
   const current = b.status as BookingStatus;
+  // With the tote manager on, an order goes out only once every tote it
+  // needs has been scanned onto it.
+  const { data: addon } = await supabase.from("tote_businesses").select("totes_addon_status").eq("id", id).single();
+  const tracksTotes = subscriptionAllowsLive((addon?.totes_addon_status as string) ?? "none");
+  if (next === "delivered" && tracksTotes && NEXT_BOOKING_STATUSES[current].includes(next)) {
+    const { count } = await supabase.from("totes").select("id", { count: "exact", head: true }).eq("booking_id", bookingId).neq("status", "retired");
+    if ((count ?? 0) < (b.tote_count as number)) {
+      return { ok: false, error: `Scan all ${b.tote_count} totes onto this order first (${count ?? 0}/${b.tote_count} so far).` };
+    }
+  }
   // Cancelling a paid booking refunds it in full, from the business's Stripe balance.
   let refunded = false;
   if (next === "cancelled" && b.payment_status === "paid" && NEXT_BOOKING_STATUSES[current].includes(next)) {
@@ -460,6 +470,19 @@ export async function setBookingStatus(bookingId: string, next: BookingStatus): 
     .eq("business_id", id)
     .eq("status", current);
   if (error) return { ok: false, error: "Couldn't update the booking." };
+
+  // Picked up or cancelled: its totes are back on the shelf, and out of the
+  // customer's move inventory.
+  if (tracksTotes && (next === "returned" || next === "cancelled")) {
+    const { data: back } = await supabase
+      .from("totes")
+      .update({ booking_id: null, status: "available", updated_at: now })
+      .eq("booking_id", bookingId)
+      .neq("status", "retired")
+      .select("id");
+    const ids = (back ?? []).map((t) => t.id as string);
+    if (ids.length) await supabase.from("tote_move_totes").update({ released_at: now }).in("tote_id", ids).is("released_at", null);
+  }
 
   if (next === "confirmed" || next === "cancelled") {
     const { data: biz } = await supabase.from("tote_businesses").select("plan, name, city, contact_email, contact_phone").eq("id", id).single();

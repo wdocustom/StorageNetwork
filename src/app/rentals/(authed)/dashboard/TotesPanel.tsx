@@ -17,7 +17,7 @@ import {
   updateTote,
   type ManagedTote,
 } from "@/app/actions/tote-manager";
-import { MOVE_INVENTORY_PRICE_CENTS, TOTES_ADDON_PRICE_CENTS, formatCents } from "@/lib/tote-business";
+import { TOTES_ADDON_PRICE_CENTS, formatCents } from "@/lib/tote-business";
 import { formatToteCode, toteQrUrl } from "@/lib/tote-codes";
 import QrLightbox from "@/components/qr/QrLightbox";
 
@@ -76,11 +76,8 @@ function SneakPeek() {
       <section className={card}>
         <h2 className="text-xl font-extrabold">Know where every tote is</h2>
         <ul className="mt-3 space-y-2 text-sm text-slate-300">
-          <li>Every tote gets its own QR label and ID, unique across the whole network, so you know which totes are on the shelf, out, and with whom.</li>
-          <li>
-            Your customers scan a tote to list what&apos;s inside, by photo or by hand, then search their move for any item. They pay{" "}
-            {formatCents(MOVE_INVENTORY_PRICE_CENTS)} once per move; once they start, only they can see the contents.
-          </li>
+          <li>Every tote gets its own QR label and ID, unique across the whole network, so you know which totes are on the shelf, which are out, and with whom.</li>
+          <li>Scan totes out with your phone as you load an order. The order shows 1/20, 2/20… until every tote it needs is accounted for.</li>
           <li>Retire a worn-out tote or swap a damaged label for a new code at any time. Codes are never reused.</li>
         </ul>
         <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -109,7 +106,6 @@ function ToteRow({ tote, actions }: { tote: ManagedTote; actions?: React.ReactNo
     <li className={`${card} flex flex-wrap items-center gap-3`}>
       <span className="font-mono text-lg font-black tracking-wider">{formatToteCode(tote.code)}</span>
       <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${STATUS_STYLE[tote.status]}`}>{STATUS_LABEL[tote.status]}</span>
-      {tote.in_move && <span className="rounded-full bg-yellow-400/15 px-2 py-0.5 text-xs font-bold text-yellow-300">customer inventory</span>}
       <span className="min-w-0 flex-1 truncate text-sm text-slate-400">
         {[tote.label, tote.booking_customer ? `with ${tote.booking_customer}` : null].filter(Boolean).join(" · ")}
       </span>
@@ -236,7 +232,7 @@ function Manager({ totes, reload, appUrl, slug }: { totes: ManagedTote[]; reload
 
       {qr && (
         <QrLightbox value={toteQrUrl(qr.code, appUrl)} title={qr.label ?? "Tote"} caption={formatToteCode(qr.code)} filename={`tote-${qr.code}`} onClose={() => setQr(null)}>
-          <p className="mt-2 text-center text-xs text-slate-500">Scanning opens this tote&apos;s page: your customer can inventory it for their move.</p>
+          <p className="mt-2 text-center text-xs text-slate-500">Print it on the tote. Scan it to load this tote onto an order.</p>
         </QrLightbox>
       )}
       {editing && (
@@ -318,9 +314,6 @@ function EditTote({
               ))}
             </select>
           </label>
-        )}
-        {f.status === "available" && tote.in_move && (
-          <p className="text-xs text-yellow-300">Putting it back on the shelf ends the last customer&apos;s inventory for this tote.</p>
         )}
         <button
           type="button"

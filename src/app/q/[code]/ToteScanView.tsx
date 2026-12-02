@@ -9,6 +9,7 @@ import {
   addToteToMove,
   confirmToteMove,
   deleteMoveItem,
+  scanToteContents,
   startToteMove,
   updateMoveTote,
   type MoveItem,
@@ -101,6 +102,15 @@ export default function ToteScanView({ scan }: { scan: ToteScan }) {
         </>
       )}
       {scan.kind === "open" && <Open code={scan.code} hasMove={scan.hasMove} />}
+      {scan.kind === "rental" && (
+        <>
+          <h1 className="mt-2 text-3xl font-black">A rental tote from {scan.brand.name}</h1>
+          <p className="mt-2 text-lg text-stone-600">Moving soon? Rent sturdy totes delivered to your door and picked up when you&apos;re done.</p>
+          <a href={scan.brand.bookingUrl} className={`${btn} mt-5`}>
+            Rent totes
+          </a>
+        </>
+      )}
       {scan.kind === "mine" && <Mine scan={scan} />}
     </Shell>
   );
@@ -211,17 +221,25 @@ async function photoBase64(file: File): Promise<string> {
   }
 }
 
+const ROOMS = ["Kitchen", "Living Room", "Dining Room", "Primary Bedroom", "Kids Bedroom", "Guest Bedroom", "Bathroom", "Office", "Garage", "Laundry", "Basement", "Attic", "Outdoor"];
+
 function Mine({ scan }: { scan: Extract<ToteScan, { kind: "mine" }> }) {
   const [items, setItems] = useState<MoveItem[]>(scan.items);
   const [meta, setMeta] = useState({ nickname: scan.nickname ?? "", room: scan.room ?? "" });
-  const [savedMeta, setSavedMeta] = useState(false);
+  const [savedMeta, setSavedMeta] = useState({ nickname: scan.nickname ?? "", room: scan.room ?? "" });
   const [name, setName] = useState("");
   const [qty, setQty] = useState("1");
-  const [scanning, setScanning] = useState(false);
-  const [found, setFound] = useState<{ name: string; quantity: number; category: string; keep: boolean }[] | null>(null);
+  const [scanning, setScanning] = useState<{ done: number; total: number } | null>(null);
+  const [added, setAdded] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const metaDirty = meta.nickname !== savedMeta.nickname || meta.room !== savedMeta.room;
+
+  const saveMeta = async () => {
+    const r = await updateMoveTote(scan.moveToteId, meta).catch(() => ({ ok: false as const, error: "" }));
+    if (r.ok) setSavedMeta(meta);
+  };
 
   const add = async (rows: { name: string; quantity?: number; category?: string }[]) => {
     setBusy(true);
@@ -235,82 +253,79 @@ function Mine({ scan }: { scan: Extract<ToteScan, { kind: "mine" }> }) {
     setItems((x) => [...x, ...res.items]);
     return true;
   };
-  const photo = async (file: File) => {
-    setScanning(true);
+
+  // One or more photos: each one's items are saved straight away; the
+  // room / name typed above steer the categories, so save those first.
+  const photos = async (files: File[]) => {
+    if (metaDirty) await saveMeta();
     setError("");
-    setFound(null);
-    try {
-      const res = await fetch("/api/inventory/scan", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageBase64: await photoBase64(file) }),
-      });
-      const data = await res.json();
-      if (!res.ok || !Array.isArray(data.items)) throw new Error(data.error || "scan failed");
-      if (data.items.length === 0) setError("Nothing recognizable in that photo. Try again with the lid off and good light, or type items in.");
-      else setFound(data.items.map((i: { name: string; quantity: number; category: string }) => ({ ...i, keep: true })));
-      if (data.toteDescription && !meta.nickname) setMeta((m) => ({ ...m, nickname: String(data.toteDescription).slice(0, 40) }));
-    } catch {
-      setError("The photo scan didn't work. Try again, or type items in.");
-    } finally {
-      setScanning(false);
+    setAdded(0);
+    let total = 0;
+    for (let i = 0; i < files.length; i++) {
+      setScanning({ done: i, total: files.length });
+      const res = await scanToteContents(scan.moveToteId, await photoBase64(files[i])).catch(() => ({
+        ok: false as const,
+        error: "The photo scan didn't work. Try again, or type items in.",
+      }));
+      if (!res.ok) {
+        setError(res.error);
+        continue;
+      }
+      total += res.items.length;
+      setItems((x) => [...x, ...res.items]);
+      const next = { nickname: res.nickname ?? meta.nickname, room: res.room ?? meta.room };
+      setMeta(next);
+      setSavedMeta(next);
     }
+    setScanning(null);
+    setAdded(total);
   };
+
+  // Grouped by category for reading; search lives on /q.
+  const groups = items.reduce<Record<string, MoveItem[]>>((acc, i) => {
+    (acc[i.category || "Other"] ??= []).push(i);
+    return acc;
+  }, {});
 
   return (
     <>
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <input className={field} value={meta.nickname} onChange={(e) => { setMeta((m) => ({ ...m, nickname: e.target.value })); setSavedMeta(false); }} placeholder="Name, e.g. Kitchen stuff" aria-label="Tote name" maxLength={40} />
-        <input className={field} value={meta.room} onChange={(e) => { setMeta((m) => ({ ...m, room: e.target.value })); setSavedMeta(false); }} placeholder="Room it goes to" aria-label="Room" maxLength={40} />
+        <input className={field} value={meta.nickname} onChange={(e) => setMeta((m) => ({ ...m, nickname: e.target.value }))} onBlur={() => metaDirty && saveMeta()} placeholder="Tote name, e.g. Emma's toys" aria-label="Tote name" maxLength={40} />
+        <input className={field} value={meta.room} onChange={(e) => setMeta((m) => ({ ...m, room: e.target.value }))} onBlur={() => metaDirty && saveMeta()} placeholder="Room, e.g. Emma's room" aria-label="Room" list="tote-rooms" maxLength={40} />
+        <datalist id="tote-rooms">
+          {ROOMS.map((r) => (
+            <option key={r} value={r} />
+          ))}
+        </datalist>
       </div>
-      {(meta.nickname !== (scan.nickname ?? "") || meta.room !== (scan.room ?? "")) && !savedMeta && (
-        <button type="button" onClick={() => updateMoveTote(scan.moveToteId, meta).then(() => setSavedMeta(true))} className="mt-2 text-sm font-semibold underline">
-          Save name and room
-        </button>
-      )}
+      <p className="mt-2 text-sm text-stone-500">Say whose room it&apos;s for and the photo scan sorts things to fit, like Toys and Kids Clothing for a kid&apos;s room.</p>
 
-      <div className="mt-5 flex gap-2">
+      <div className="mt-4 flex gap-2">
         <input
           ref={fileRef}
           type="file"
           accept="image/*"
           capture="environment"
+          multiple
           className="hidden"
           onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) photo(f);
+            const fs = Array.from(e.target.files ?? []).slice(0, 8);
+            if (fs.length) photos(fs);
             e.target.value = "";
           }}
         />
-        <button type="button" onClick={() => fileRef.current?.click()} disabled={scanning} className={`${btn} flex-1`}>
-          {scanning ? <Loader2 className="h-5 w-5 animate-spin" /> : <Camera className="h-5 w-5" />} {scanning ? "Looking…" : "Photo of what's inside"}
+        <button type="button" onClick={() => fileRef.current?.click()} disabled={!!scanning} className={`${btn} flex-1`}>
+          {scanning ? <Loader2 className="h-5 w-5 animate-spin" /> : <Camera className="h-5 w-5" />}
+          {scanning ? (scanning.total > 1 ? `Reading photo ${scanning.done + 1} of ${scanning.total}…` : "Reading your photo…") : "Photo of what's inside"}
         </button>
         <Link href="/q" className="flex min-h-12 items-center gap-1.5 rounded-xl px-4 font-bold ring-1 ring-stone-300 hover:bg-white" aria-label="Search my move">
           <Search className="h-5 w-5" />
         </Link>
       </div>
-
-      {found && (
-        <div className="mt-4 rounded-2xl bg-white p-4 ring-1 ring-stone-200">
-          <p className="font-bold">Found in the photo</p>
-          <ul className="mt-2 divide-y divide-stone-100">
-            {found.map((f, i) => (
-              <li key={i} className="flex items-center gap-3 py-2">
-                <input type="checkbox" checked={f.keep} onChange={(e) => setFound((x) => x!.map((y, j) => (j === i ? { ...y, keep: e.target.checked } : y)))} aria-label={`Keep ${f.name}`} className="h-5 w-5" />
-                <span className="flex-1">{f.name}</span>
-                <span className="text-stone-500">×{f.quantity}</span>
-              </li>
-            ))}
-          </ul>
-          <button
-            type="button"
-            disabled={busy || !found.some((f) => f.keep)}
-            onClick={async () => (await add(found.filter((f) => f.keep))) && setFound(null)}
-            className={`${btn} mt-3 w-full`}
-          >
-            {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" />} Add {found.filter((f) => f.keep).length} items
-          </button>
-        </div>
+      {added > 0 && (
+        <p className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-900 ring-1 ring-emerald-200" role="status">
+          <Check className="h-4 w-4 shrink-0" /> Added {added} items from your photo. Remove anything it got wrong below.
+        </p>
       )}
 
       <form
@@ -335,25 +350,32 @@ function Mine({ scan }: { scan: Extract<ToteScan, { kind: "mine" }> }) {
       {items.length === 0 ? (
         <p className="mt-2 text-stone-500">Nothing listed yet. Take a photo of what&apos;s inside, or add items above.</p>
       ) : (
-        <ul className="mt-2 divide-y divide-stone-200 rounded-2xl bg-white ring-1 ring-stone-200">
-          {items.map((i) => (
-            <li key={i.id} className="flex items-center gap-3 px-4 py-3">
-              <span className="flex-1">{i.name}</span>
-              <span className="text-stone-500">×{i.quantity}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${i.name}`}
-                onClick={async () => {
-                  const r = await deleteMoveItem(i.id);
-                  if (r.ok) setItems((x) => x.filter((y) => y.id !== i.id));
-                }}
-                className="text-stone-400 hover:text-red-600"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </li>
-          ))}
-        </ul>
+        Object.entries(groups)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([cat, list]) => (
+            <section key={cat} className="mt-3">
+              <h3 className="text-sm font-bold text-stone-500">{cat}</h3>
+              <ul className="mt-1 divide-y divide-stone-200 rounded-2xl bg-white ring-1 ring-stone-200">
+                {list.map((i) => (
+                  <li key={i.id} className="flex items-center gap-3 px-4 py-3">
+                    <span className="flex-1">{i.name}</span>
+                    <span className="text-stone-500">×{i.quantity}</span>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${i.name}`}
+                      onClick={async () => {
+                        const r = await deleteMoveItem(i.id);
+                        if (r.ok) setItems((x) => x.filter((y) => y.id !== i.id));
+                      }}
+                      className="text-stone-400 hover:text-red-600"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
       )}
     </>
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TOTE_SERIAL, TOTE_CODE_ALPHABET, encodeToteSerial, formatToteCode, normalizeToteCode } from "./tote-codes";
+import { MAX_TOTE_SERIAL, TOTE_CODE_ALPHABET, codeFromScan, encodeToteSerial, formatToteCode, normalizeToteCode, toteQrUrl } from "./tote-codes";
 
 describe("tote codes", () => {
   it("gives every serial its own code (first 200k, plus the top of the range)", () => {
@@ -55,5 +55,19 @@ describe("tote codes", () => {
     }
     // Only the 0↔Z pair (values 0 and 31, ≡ mod 31) slips through
     expect(caught / tried).toBeGreaterThan(0.99);
+  });
+});
+
+describe("codeFromScan", () => {
+  it("reads a label's QR URL or a typed code", () => {
+    const code = encodeToteSerial(31337);
+    expect(codeFromScan(toteQrUrl(code))).toBe(code);
+    expect(codeFromScan(`${toteQrUrl(code)}?x=1`)).toBe(code);
+    expect(codeFromScan(formatToteCode(code).toLowerCase())).toBe(code);
+  });
+  it("ignores other QR codes", () => {
+    expect(codeFromScan("https://dallas.storage-network.app")).toBeNull();
+    expect(codeFromScan("hello")).toBeNull();
+    expect(codeFromScan("")).toBeNull();
   });
 });

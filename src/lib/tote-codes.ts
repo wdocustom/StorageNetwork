@@ -71,3 +71,10 @@ export function formatToteCode(code: string): string {
 export function toteQrUrl(code: string, appUrl = "https://storage-network.app"): string {
   return `${appUrl.replace(/\/$/, "")}/q/${code}`;
 }
+
+/** What a scanner read (a label's URL, or a typed code) → the tote code, or null. */
+export function codeFromScan(scanned: string | null | undefined): string | null {
+  const raw = (scanned ?? "").trim();
+  const fromUrl = raw.match(/\/q\/([0-9A-Za-z-]{7,9})(?:[/?#]|$)/)?.[1];
+  return normalizeToteCode(fromUrl ?? raw);
+}

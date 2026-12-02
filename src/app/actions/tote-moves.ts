@@ -6,6 +6,10 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { cookies } from "next/headers";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { generateObject } from "ai";
+import { z } from "zod";
+import { GEMINI_MODEL, describeAIError } from "@/lib/ai-provider";
 import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 import { normalizeToteCode } from "@/lib/tote-codes";
@@ -45,6 +49,8 @@ export type ToteScan =
   | { kind: "invalid" }
   | { kind: "retired"; code: string; brand: ScanBrand }
   | { kind: "open"; code: string; brand: ScanBrand; hasMove: boolean }
+  /** A tote whose business doesn't offer move inventory (tote manager off) */
+  | { kind: "rental"; code: string; brand: ScanBrand }
   | { kind: "private"; code: string; brand: ScanBrand }
   | { kind: "mine"; code: string; brand: ScanBrand; moveToteId: string; nickname: string | null; room: string | null; items: MoveItem[] };
 
@@ -79,7 +85,8 @@ function brandOf(b: Record<string, unknown>): ScanBrand {
   };
 }
 
-const BIZ_COLS = "plan, name, city, slug, logo_url, brand_color, contact_phone";
+const BIZ_COLS = "plan, name, city, slug, logo_url, brand_color, contact_phone, totes_addon_status";
+const offersInventory = (b: Record<string, unknown>) => ["active", "trialing", "past_due"].includes(b.totes_addon_status as string);
 
 /** What scanning a tote shows this visitor. Contents only to the move that holds it. */
 export async function getToteScan(rawCode: string): Promise<ToteScan> {
@@ -107,7 +114,11 @@ export async function getToteScan(rawCode: string): Promise<ToteScan> {
     db().from("tote_move_totes").select("id, move_id, nickname, room").eq("tote_id", tote.id).is("released_at", null).maybeSingle(),
     myMove(),
   ]);
-  if (!link) return { kind: "open", code, brand, hasMove: !!move };
+  if (!link) {
+    return offersInventory(tote.tote_businesses as unknown as Record<string, unknown>)
+      ? { kind: "open", code, brand, hasMove: !!move }
+      : { kind: "rental", code, brand };
+  }
   if (!move || move.id !== link.move_id) return { kind: "private", code, brand };
   const { data: items } = await db()
     .from("tote_move_items")
@@ -136,8 +147,13 @@ export async function startToteMove(rawCode: string, emailIn: string): Promise<R
   const email = (emailIn ?? "").trim().toLowerCase();
   if (!code) return { ok: false, error: "That tote code isn't valid." };
   if (!EMAIL_RE.test(email) || email.length > 200) return { ok: false, error: "Enter your email: we send your private link there." };
-  const { data: tote } = await db().from("totes").select("id, status, business_id").eq("code", code).maybeSingle();
+  const { data: tote } = await db()
+    .from("totes")
+    .select("id, status, business_id, tote_businesses ( totes_addon_status )")
+    .eq("code", code)
+    .maybeSingle();
   if (!tote || tote.status === "retired") return { ok: false, error: "This tote can't be used." };
+  if (!offersInventory(tote.tote_businesses as unknown as Record<string, unknown>)) return { ok: false, error: "Move inventory isn't available for this tote." };
   const { data: taken } = await db().from("tote_move_totes").select("id").eq("tote_id", tote.id).is("released_at", null).maybeSingle();
   if (taken) return { ok: false, error: "This tote is already in someone's move." };
   const stripe = movesStripe();
@@ -194,8 +210,9 @@ export async function addToteToMove(rawCode: string): Promise<Result> {
   if (!move) return { ok: false, error: "Start your move inventory first." };
   const code = normalizeToteCode(rawCode);
   if (!code) return { ok: false, error: "That tote code isn't valid." };
-  const { data: tote } = await db().from("totes").select("id, status").eq("code", code).maybeSingle();
+  const { data: tote } = await db().from("totes").select("id, status, tote_businesses ( totes_addon_status )").eq("code", code).maybeSingle();
   if (!tote || tote.status === "retired") return { ok: false, error: "This tote can't be used." };
+  if (!offersInventory(tote.tote_businesses as unknown as Record<string, unknown>)) return { ok: false, error: "Move inventory isn't available for this tote." };
   const { error } = await db().from("tote_move_totes").insert({ move_id: move.id, tote_id: tote.id });
   if (error) return { ok: false, error: error.code === "23505" ? "This tote is already in someone's move." : "Couldn't add the tote." };
   return { ok: true };
@@ -273,4 +290,109 @@ export async function getMyMove(): Promise<{ totes: MoveTote[] } | null> {
       items: (t.tote_move_items ?? []) as MoveItem[],
     })),
   };
+}
+
+// ── AI photo scan (adapted from the rack inventory scan, /api/inventory/scan) ──
+
+const ScanSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        name: z.string().describe("Short, specific name people would search for later (2–4 words), e.g. 'cordless drill', 'red Christmas ornaments'"),
+        quantity: z.number().int().min(1).describe("Estimated count visible"),
+        category: z.string().describe("1–3 word category in Title Case, fitted to the room/owner given, e.g. Toys, Kids Clothing, Baking, Bedding"),
+      }),
+    )
+    .describe("Every identifiable item visible"),
+  toteName: z.string().describe("A short label a person would write on this tote, e.g. 'Emma's toys', 'Baking supplies'"),
+  room: z.string().describe("The room these items most likely belong in, e.g. Kitchen, Kids Bedroom, Garage. Use the room given if one was given."),
+});
+
+/**
+ * Photo of a tote's contents → its items, saved straight to the tote.
+ * The room / tote name the customer gave steer the categories (a tote for
+ * "Emma's room" gets Toys, Kids Clothing…); categories already used in the
+ * move are reused so search and sorting stay consistent. Fills in the
+ * tote's name and room when they're empty.
+ */
+export async function scanToteContents(
+  moveToteId: string,
+  imageBase64: string,
+): Promise<Result<{ items: MoveItem[]; nickname: string | null; room: string | null }>> {
+  const rl = await limit("tote-move-ai-scan", 40);
+  if (rl) return { ok: false, error: rl };
+  const move = await myMove();
+  if (!move) return { ok: false, error: "Start your move inventory first." };
+  const { data: link } = await db()
+    .from("tote_move_totes")
+    .select("id, nickname, room")
+    .eq("id", moveToteId)
+    .eq("move_id", move.id)
+    .is("released_at", null)
+    .maybeSingle();
+  if (!link) return { ok: false, error: "This tote isn't in your move." };
+  if (typeof imageBase64 !== "string" || imageBase64.length < 100 || imageBase64.length > 8_000_000) return { ok: false, error: "That photo didn't come through. Try again." };
+  const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+  if (!apiKey) return { ok: false, error: "Photo scanning isn't available right now. Add items by typing them." };
+
+  // Categories already in this move, so the AI reuses them.
+  const { data: used } = await db()
+    .from("tote_move_items")
+    .select("category, tote_move_totes!inner ( move_id )")
+    .eq("tote_move_totes.move_id", move.id)
+    .not("category", "is", null)
+    .limit(500);
+  const known = Array.from(new Set((used ?? []).map((r) => r.category as string))).slice(0, 40);
+  const room = (link.room as string | null)?.trim() || "";
+  const name = (link.nickname as string | null)?.trim() || "";
+
+  let result: z.infer<typeof ScanSchema>;
+  try {
+    const google = createGoogleGenerativeAI({ apiKey });
+    ({ object: result } = await generateObject({
+      model: google(GEMINI_MODEL),
+      schema: ScanSchema,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "image", image: imageBase64 },
+            {
+              type: "text",
+              text: `You are a moving inventory assistant. This photo shows the inside of a moving tote. List every item you can see so the family can find things after the move without unpacking everything.
+${room ? `This tote is for: ${room}.` : ""}${name ? ` The family calls it: "${name}".` : ""}
+Rules:
+- List EVERY visible item, even partly visible ones. Estimate quantities.
+- Use specific, everyday names people would search for (2–4 words): "kids rain boots", not "footwear".
+- Categories: 1–3 words, Title Case, chosen for ${room ? `the room/person above (e.g. a child's bedroom → Toys, Kids Clothing, Books, Bedding)` : "where these items are used"}.${known.length ? ` Reuse one of these existing categories whenever it fits: ${known.join(", ")}.` : ""}
+- toteName: a short label for this tote. room: ${room ? `"${room}"` : "the room these items most likely belong in"}.
+- If the photo is blurry, still do your best.`,
+            },
+          ],
+        },
+      ],
+    }));
+  } catch (err) {
+    console.error("[ToteMoves] AI scan failed:", describeAIError(err));
+    return { ok: false, error: "The photo scan didn't work. Try again with the lid off and good light, or type items in." };
+  }
+
+  const rows = result.items
+    .slice(0, 60)
+    .map((i) => ({
+      move_tote_id: link.id,
+      name: i.name.replace(/\s+/g, " ").trim().slice(0, 80),
+      quantity: Math.min(999, Math.max(1, Math.round(i.quantity) || 1)),
+      category: i.category.replace(/\s+/g, " ").trim().slice(0, 30) || null,
+    }))
+    .filter((r) => r.name);
+  if (!rows.length) return { ok: false, error: "Nothing recognizable in that photo. Try again with the lid off and good light, or type items in." };
+  const { data: saved, error } = await db().from("tote_move_items").insert(rows).select("id, name, quantity, category");
+  if (error) return { ok: false, error: "Couldn't save the items." };
+
+  const patch: Record<string, string> = {};
+  if (!name && result.toteName.trim()) patch.nickname = result.toteName.trim().slice(0, 40);
+  if (!room && result.room.trim()) patch.room = result.room.trim().slice(0, 40);
+  if (Object.keys(patch).length) await db().from("tote_move_totes").update(patch).eq("id", link.id);
+  return { ok: true, items: (saved ?? []) as MoveItem[], nickname: patch.nickname ?? (name || null), room: patch.room ?? (room || null) };
 }

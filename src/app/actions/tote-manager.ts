@@ -11,7 +11,7 @@ import { stripeConfig } from "@/lib/stripe/http";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
-import { encodeToteSerial } from "@/lib/tote-codes";
+import { codeFromScan, encodeToteSerial, formatToteCode } from "@/lib/tote-codes";
 import { TOTES_ADDON_PRICE_CENTS, subscriptionAllowsLive } from "@/lib/tote-business";
 
 const db = () => getServiceClient();
@@ -262,4 +262,98 @@ export async function startTotesAddon(): Promise<Result<{ url: string }>> {
   });
   if (!session.url) return { ok: false, error: "Couldn't open checkout." };
   return { ok: true, url: session.url };
+}
+
+// ── Loading an order: scan each tote out ─────────────────────────────────
+
+export interface OrderTotes {
+  required: number;
+  scanned: { id: string; code: string; label: string | null }[];
+}
+
+async function orderFor(businessId: string, bookingId: string) {
+  const { data } = await db()
+    .from("tote_business_bookings")
+    .select("id, tote_count, customer_name, status")
+    .eq("id", bookingId)
+    .eq("business_id", businessId)
+    .maybeSingle();
+  return data;
+}
+
+async function scannedFor(bookingId: string) {
+  const { data } = await db().from("totes").select("id, code, label").eq("booking_id", bookingId).neq("status", "retired").order("updated_at");
+  return (data ?? []) as OrderTotes["scanned"];
+}
+
+/** The add-on's status and how many totes each open order has scanned. */
+export async function getOrderScanCounts(): Promise<{ addonActive: boolean; counts: Record<string, number> }> {
+  const biz = await myBusiness();
+  if (!biz || !subscriptionAllowsLive(biz.totes_addon_status)) return { addonActive: false, counts: {} };
+  const { data } = await db().from("totes").select("booking_id").eq("business_id", biz.id).not("booking_id", "is", null).neq("status", "retired");
+  const counts: Record<string, number> = {};
+  for (const r of data ?? []) counts[r.booking_id as string] = (counts[r.booking_id as string] ?? 0) + 1;
+  return { addonActive: true, counts };
+}
+
+export async function getOrderTotes(bookingId: string): Promise<Result<OrderTotes>> {
+  const biz = await requireAddon();
+  if (typeof biz === "string") return { ok: false, error: biz };
+  const order = await orderFor(biz.id, bookingId);
+  if (!order) return { ok: false, error: "Order not found." };
+  return { ok: true, required: order.tote_count as number, scanned: await scannedFor(bookingId) };
+}
+
+/** A scanned QR (its URL or the code itself) → that tote goes out on this order. */
+export async function scanToteOut(bookingId: string, scanned: string): Promise<Result<OrderTotes & { code: string; already?: boolean }>> {
+  const biz = await requireAddon();
+  if (typeof biz === "string") return { ok: false, error: biz };
+  const order = await orderFor(biz.id, bookingId);
+  if (!order) return { ok: false, error: "Order not found." };
+  if (!["requested", "confirmed"].includes(order.status as string)) return { ok: false, error: "Totes are scanned out before delivery." };
+
+  // A QR holds https://…/q/<code>; people may also type the code.
+  const code = codeFromScan(scanned);
+  if (!code) return { ok: false, error: "That isn't a tote label." };
+
+  const { data: tote } = await db()
+    .from("totes")
+    .select("id, code, label, status, booking_id, tote_business_bookings ( customer_name )")
+    .eq("code", code)
+    .eq("business_id", biz.id)
+    .maybeSingle();
+  if (!tote) return { ok: false, error: `${formatToteCode(code)} isn't one of your totes.` };
+  if (tote.status === "retired") return { ok: false, error: `${formatToteCode(code)} is retired.` };
+  if (tote.booking_id === bookingId) return { ok: true, code, already: true, required: order.tote_count as number, scanned: await scannedFor(bookingId) };
+  if (tote.booking_id) {
+    const who = (tote.tote_business_bookings as unknown as { customer_name: string } | null)?.customer_name;
+    return { ok: false, error: `${formatToteCode(code)} is already out${who ? ` with ${who}` : ""}. Put it back on the shelf first.` };
+  }
+  const before = await scannedFor(bookingId);
+  if (before.length >= (order.tote_count as number)) return { ok: false, error: `This order already has all ${order.tote_count} totes.` };
+
+  const { error } = await db()
+    .from("totes")
+    .update({ booking_id: bookingId, status: "out", updated_at: new Date().toISOString() })
+    .eq("id", tote.id)
+    .is("booking_id", null);
+  if (error) return { ok: false, error: "Couldn't add the tote. Try again." };
+  // A tote leaving for a new customer can't still belong to the last one's move.
+  await releaseFromMove(tote.id as string);
+  return { ok: true, code, required: order.tote_count as number, scanned: await scannedFor(bookingId) };
+}
+
+/** Take a tote off an order (scanned by mistake): back on the shelf. */
+export async function removeToteFromOrder(bookingId: string, toteId: string): Promise<Result<OrderTotes>> {
+  const biz = await requireAddon();
+  if (typeof biz === "string") return { ok: false, error: biz };
+  const order = await orderFor(biz.id, bookingId);
+  if (!order) return { ok: false, error: "Order not found." };
+  await db()
+    .from("totes")
+    .update({ booking_id: null, status: "available", updated_at: new Date().toISOString() })
+    .eq("id", toteId)
+    .eq("business_id", biz.id)
+    .eq("booking_id", bookingId);
+  return { ok: true, required: order.tote_count as number, scanned: await scannedFor(bookingId) };
 }

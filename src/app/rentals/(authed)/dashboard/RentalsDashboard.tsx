@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Boxes, CalendarDays, Check, Copy, CreditCard, ExternalLink, Gift, Loader2, Mail, MapPin, Package, Phone, Plus, Printer, QrCode, Store, Target, Trash2, Truck, Upload } from "lucide-react";
 import QrLightbox from "@/components/qr/QrLightbox";
 import TotesPanel from "./TotesPanel";
+import DispatchScanner from "./DispatchScanner";
+import { getOrderScanCounts } from "@/app/actions/tote-manager";
 import {
   openToteBusinessBillingPortal,
   saveMyPackages,
@@ -283,6 +285,12 @@ function BookingsPanel({
   const [view, setView] = useState<"open" | "done">("open");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
+  // Tote manager on: each order's totes are scanned out before delivery.
+  const [scan, setScan] = useState<{ addonActive: boolean; counts: Record<string, number> }>({ addonActive: false, counts: {} });
+  const [loading, setLoading] = useState<ToteBusinessBooking | null>(null);
+  useEffect(() => {
+    getOrderScanCounts().then(setScan).catch(() => {});
+  }, []);
 
   const t = today();
   const week = inDays(7);
@@ -402,6 +410,20 @@ function BookingsPanel({
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  {scan.addonActive && (b.status === "requested" || b.status === "confirmed") && (
+                    <button
+                      type="button"
+                      onClick={() => setLoading(b)}
+                      className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-bold ${
+                        (scan.counts[b.id] ?? 0) >= b.tote_count
+                          ? "bg-emerald-400/15 text-emerald-300"
+                          : "bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/40"
+                      }`}
+                    >
+                      <QrCode className="h-4 w-4" />
+                      {(scan.counts[b.id] ?? 0) >= b.tote_count ? `Totes ${b.tote_count}/${b.tote_count}` : `Incomplete · ${scan.counts[b.id] ?? 0}/${b.tote_count} totes`}
+                    </button>
+                  )}
                   {NEXT_BOOKING_STATUSES[b.status].map((next) => (
                     <button
                       key={next}
@@ -421,6 +443,14 @@ function BookingsPanel({
             </li>
           ))}
         </ul>
+      )}
+      {loading && (
+        <DispatchScanner
+          bookingId={loading.id}
+          customer={loading.customer_name}
+          onClose={() => setLoading(null)}
+          onProgress={(n) => setScan((x) => ({ ...x, counts: { ...x.counts, [loading.id]: n } }))}
+        />
       )}
     </div>
   );
