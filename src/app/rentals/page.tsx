@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Atkinson_Hyperlegible_Next } from "next/font/google";
+import { legible } from "@/app/fonts/legible";
 import { Check, Minus } from "lucide-react";
 import { TOTE_BUSINESS_PLANS, formatCents } from "@/lib/tote-business";
 import { INSTALLER_FEE_BASE_CENTS, INSTALLER_FEE_PER_TOTE_CENTS } from "@/lib/realtor-fulfillment-payout";
@@ -13,7 +13,6 @@ import AddressBuilder from "./AddressBuilder";
 // realtor gift jobs pay, and the questions owners ask.
 // ═══════════════════════════════════════════════════════════════════════════
 
-const legible = Atkinson_Hyperlegible_Next({ subsets: ["latin"], weight: ["400", "600", "700", "800"], display: "swap", adjustFontFallback: false });
 
 const city = TOTE_BUSINESS_PLANS.network;
 const own = TOTE_BUSINESS_PLANS.own_brand;
