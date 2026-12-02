@@ -94,6 +94,35 @@ export async function businessesForCity(city: ToteRentalCity): Promise<CityRenta
     .sort((a, b) => Number(!!b.homeCity && b.homeCity.toLowerCase() === city.city.toLowerCase()) - Number(!!a.homeCity && a.homeCity.toLowerCase() === city.city.toLowerCase()));
 }
 
+export interface CityPageLink {
+  slug: string;
+  city: string;
+  stateCode: string;
+  /** How many of the business's service ZIPs are in this city */
+  zipCount: number;
+}
+
+/**
+ * The city pages a set of service ZIPs puts a business on: home city first,
+ * then the cities it covers most of.
+ */
+export function cityPagesForZips(zips: string[], homeZip?: string | null): CityPageLink[] {
+  const byCity = new Map<string, CityPageLink>();
+  for (const zip of zips) {
+    const info = zipcodes.lookup(zip);
+    if (!info) continue;
+    const slug = regionSlug(info.city, info.state);
+    const hit = byCity.get(slug);
+    if (hit) hit.zipCount++;
+    else byCity.set(slug, { slug, city: titleCase(info.city), stateCode: info.state, zipCount: 1 });
+  }
+  const home = homeZip ? zipcodes.lookup(homeZip) : undefined;
+  const homeSlug = home ? regionSlug(home.city, home.state) : null;
+  return [...byCity.values()].sort(
+    (a, b) => Number(b.slug === homeSlug) - Number(a.slug === homeSlug) || b.zipCount - a.zipCount || a.city.localeCompare(b.city),
+  );
+}
+
 /** Every city a live rental business delivers to (for the sitemap). */
 export async function toteRentalCitySlugs(): Promise<string[]> {
   const slugs = new Set<string>();

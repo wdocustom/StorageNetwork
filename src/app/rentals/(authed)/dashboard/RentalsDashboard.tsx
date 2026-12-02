@@ -7,6 +7,7 @@ import QrLightbox from "@/components/qr/QrLightbox";
 import TotesPanel from "./TotesPanel";
 import DispatchScanner from "./DispatchScanner";
 import { getOrderScanCounts } from "@/app/actions/tote-manager";
+import type { CityPageLink } from "@/lib/server/tote-rental-cities";
 import {
   openToteBusinessBillingPortal,
   saveMyPackages,
@@ -14,6 +15,7 @@ import {
   setToteBusinessLive,
   setToteBusinessServiceArea,
   connectToteBusinessStripe,
+  getMyCityPages,
   getToteBusinessPaymentStatus,
   setToteBusinessPayments,
   setToteBusinessGiftSettings,
@@ -76,6 +78,7 @@ export default function RentalsDashboard({
   initialBookings,
   links,
   builderArea,
+  initialCityPages,
 }: {
   initialBusiness: ToteBusiness;
   initialPackages: ToteBusinessPackage[];
@@ -83,8 +86,10 @@ export default function RentalsDashboard({
   links: { subdomain: string; path: string };
   /** The owner's installer service area, if they're a builder too */
   builderArea: { homeZip: string; radius: number } | null;
+  initialCityPages: CityPageLink[];
 }) {
   const [biz, setBiz] = useState(initialBusiness);
+  const [cityPages, setCityPages] = useState(initialCityPages);
   const [packages, setPackages] = useState(initialPackages);
   const [bookings, setBookings] = useState(initialBookings);
   const [tab, setTab] = useState<Tab>("bookings");
@@ -221,6 +226,8 @@ export default function RentalsDashboard({
           </QrLightbox>
         )}
 
+        <CityPagesCard pages={cityPages} listed={live && subscriptionAllowsLive(biz.subscription_status)} onSetArea={() => setTab("business")} />
+
         <BillingCard biz={biz} setBiz={setBiz} />
 
         {/* Tabs */}
@@ -257,7 +264,12 @@ export default function RentalsDashboard({
         {tab === "gifts" && <GiftsPanel biz={biz} setBiz={setBiz} />}
         {tab === "business" && (
           <div className="space-y-5">
-            <ServiceAreaCard biz={biz} setBiz={setBiz} builderArea={builderArea} />
+            <ServiceAreaCard
+              biz={biz}
+              setBiz={setBiz}
+              builderArea={builderArea}
+              onSaved={() => getMyCityPages().then(setCityPages).catch(() => {})}
+            />
             <PaymentsCard biz={biz} setBiz={setBiz} />
             <BusinessPanel biz={biz} setBiz={setBiz} />
           </div>
@@ -268,6 +280,76 @@ export default function RentalsDashboard({
         </p>
       </main>
     </div>
+  );
+}
+
+// ── City pages ───────────────────────────────────────────────────────────
+
+const CITY_CHIPS = 8;
+
+/** The /tote-rentals/<city> pages this business is listed on. */
+function CityPagesCard({ pages, listed, onSetArea }: { pages: CityPageLink[]; listed: boolean; onSetArea: () => void }) {
+  const [all, setAll] = useState(false);
+  const [home, ...rest] = pages;
+  const shown = all ? rest : rest.slice(0, CITY_CHIPS);
+  return (
+    <section className={card}>
+      <div className="flex items-center gap-2">
+        <MapPin className="h-4 w-4 text-yellow-400" />
+        <h2 className="text-sm font-bold uppercase tracking-wider text-white">Your city pages</h2>
+        {pages.length > 0 && <span className="ml-auto text-xs font-semibold text-slate-400">{pages.length.toLocaleString()} {pages.length === 1 ? "city" : "cities"}</span>}
+      </div>
+      {!home ? (
+        <p className="mt-2 text-sm text-slate-400">
+          Set your service area and you&apos;ll be listed on the moving-tote page for every city you deliver to.{" "}
+          <button type="button" onClick={onSetArea} className="font-semibold text-yellow-400 underline">
+            Set service area
+          </button>
+        </p>
+      ) : (
+        <>
+          <p className="mt-2 text-sm text-slate-400">
+            {listed
+              ? "People looking for moving totes in these cities find you here. Share them like your booking link."
+              : "You'll be listed on these pages once you're live with an active subscription."}
+          </p>
+          <a
+            href={`/tote-rentals/${home.slug}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-3 flex items-center gap-2 rounded-xl bg-slate-800 px-3 py-2.5 hover:bg-slate-700"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block font-bold">
+                Moving totes in {home.city}, {home.stateCode}
+              </span>
+              <span className="block truncate font-mono text-xs text-slate-400">storage-network.app/tote-rentals/{home.slug}</span>
+            </span>
+            <ExternalLink className="h-4 w-4 shrink-0 text-slate-400" />
+          </a>
+          {rest.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {shown.map((c) => (
+                <a
+                  key={c.slug}
+                  href={`/tote-rentals/${c.slug}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-full bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-300 hover:bg-slate-700 hover:text-white"
+                >
+                  {c.city}, {c.stateCode}
+                </a>
+              ))}
+              {rest.length > CITY_CHIPS && (
+                <button type="button" onClick={() => setAll(!all)} className="rounded-full px-3 py-1 text-xs font-semibold text-yellow-400 underline">
+                  {all ? "Show fewer" : `+${(rest.length - CITY_CHIPS).toLocaleString()} more`}
+                </button>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -840,10 +922,12 @@ function ServiceAreaCard({
   biz,
   setBiz,
   builderArea,
+  onSaved,
 }: {
   biz: ToteBusiness;
   setBiz: (b: ToteBusiness) => void;
   builderArea: { homeZip: string; radius: number } | null;
+  onSaved: () => void;
 }) {
   // Not set yet and the owner is a builder: start from their installer area.
   const prefill = !biz.home_zip && builderArea;
@@ -864,6 +948,7 @@ function ServiceAreaCard({
     if (!res.ok) setMsg({ ok: false, text: res.error });
     else {
       setBiz(res.business);
+      onSaved();
       setMsg({ ok: true, text: `Saved. Covering ${res.business.service_zips.length.toLocaleString()} ZIP codes.` });
     }
   };

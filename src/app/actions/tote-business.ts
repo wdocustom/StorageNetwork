@@ -13,6 +13,7 @@ import { emailCustomerStatus, emailNewBooking } from "@/lib/server/tote-business
 import { bookingStripe, businessStripeAccount, finalizeToteBookingPayment } from "@/lib/server/tote-booking-payments";
 import Stripe from "stripe";
 import zipcodes from "zipcodes";
+import { cityPagesForZips, type CityPageLink } from "@/lib/server/tote-rental-cities";
 import { sameCountryRadius } from "@/lib/geo/territory-tiers";
 import { stripeConfig } from "@/lib/stripe/http";
 import {
@@ -248,6 +249,13 @@ export async function getMyToteBusiness(): Promise<ToteBusiness | null> {
   if (!user) return null;
   const { data } = await db().from("tote_businesses").select(BUSINESS_COLUMNS).eq("owner_id", user.id).maybeSingle();
   return (data as ToteBusiness) ?? null;
+}
+
+/** The /tote-rentals city pages the owner's service area puts them on. */
+export async function getMyCityPages(): Promise<CityPageLink[]> {
+  const biz = await getMyToteBusiness();
+  if (!biz) return [];
+  return cityPagesForZips(biz.service_zips ?? [], biz.home_zip);
 }
 
 export async function updateToteBusiness(input: {
