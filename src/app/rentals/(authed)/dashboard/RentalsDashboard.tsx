@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, Check, Copy, CreditCard, ExternalLink, Gift, Loader2, Mail, MapPin, Package, Phone, Plus, Store, Target, Trash2, Truck, Upload } from "lucide-react";
+import { Boxes, CalendarDays, Check, Copy, CreditCard, ExternalLink, Gift, Loader2, Mail, MapPin, Package, Phone, Plus, Printer, QrCode, Store, Target, Trash2, Truck, Upload } from "lucide-react";
+import QrLightbox from "@/components/qr/QrLightbox";
+import TotesPanel from "./TotesPanel";
 import {
   openToteBusinessBillingPortal,
   saveMyPackages,
@@ -40,7 +42,7 @@ const input =
   "w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-500 focus:border-yellow-400";
 const card = "rounded-2xl border border-slate-800 bg-slate-900/60 p-4";
 
-type Tab = "bookings" | "packages" | "gifts" | "business";
+type Tab = "bookings" | "packages" | "totes" | "gifts" | "business";
 
 const nice = (d: string) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
@@ -87,11 +89,12 @@ export default function RentalsDashboard({
   // Emails link straight to a tab (?tab=gifts)
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "packages" || t === "gifts" || t === "business") setTab(t);
+    if (t === "packages" || t === "totes" || t === "gifts" || t === "business") setTab(t);
   }, []);
   const [liveBusy, setLiveBusy] = useState(false);
   const [liveError, setLiveError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
 
   const pending = bookings.filter((b) => b.status === "requested").length;
   const live = biz.status === "live";
@@ -178,6 +181,16 @@ export default function RentalsDashboard({
             </a>
             <button
               type="button"
+              onClick={() => setQrOpen(true)}
+              className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700"
+            >
+              <QrCode className="h-4 w-4" /> QR code
+            </button>
+            <Link href="/rentals/kit" className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700">
+              <Printer className="h-4 w-4" /> Branding kit
+            </Link>
+            <button
+              type="button"
               onClick={toggleLive}
               disabled={liveBusy}
               className={`flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-bold disabled:opacity-60 ${
@@ -200,6 +213,12 @@ export default function RentalsDashboard({
           )}
         </section>
 
+        {qrOpen && (
+          <QrLightbox value={subdomainUrl} title="Your booking site QR code" filename={`${biz.slug}-booking-qr`} onClose={() => setQrOpen(false)}>
+            <p className="mt-3 text-center text-sm text-slate-600">Put it on your truck, flyers and business cards. It opens your booking site.</p>
+          </QrLightbox>
+        )}
+
         <BillingCard biz={biz} setBiz={setBiz} />
 
         {/* Tabs */}
@@ -208,6 +227,7 @@ export default function RentalsDashboard({
             [
               ["bookings", "Bookings", CalendarDays],
               ["packages", "Packages", Package],
+              ["totes", "Totes", Boxes],
               ["gifts", "Gifts", Gift],
               ["business", "Business", Store],
             ] as const
@@ -231,6 +251,7 @@ export default function RentalsDashboard({
 
         {tab === "bookings" && <BookingsPanel bookings={bookings} setBookings={setBookings} live={live} />}
         {tab === "packages" && <PackagesPanel packages={packages} setPackages={setPackages} />}
+        {tab === "totes" && <TotesPanel slug={biz.slug} />}
         {tab === "gifts" && <GiftsPanel biz={biz} setBiz={setBiz} />}
         {tab === "business" && (
           <div className="space-y-5">

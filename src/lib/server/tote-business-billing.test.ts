@@ -32,3 +32,12 @@ describe("tote business billing", () => {
     expect(updates.length).toBe(n);
   });
 });
+
+describe("tote manager add-on", () => {
+  it("syncs only the add-on status, never the plan or go-live", async () => {
+    await syncToteBusinessSubscription(sub("canceled", { toteBusinessId: "b2", addon: "totes" }));
+    expect(updates.at(-1)).toMatchObject({ id: "b2", values: { totes_addon_status: "canceled", totes_subscription_id: "sub_1" } });
+    expect(updates.at(-1)!.values.status).toBeUndefined();
+    expect(updates.at(-1)!.values.subscription_status).toBeUndefined();
+  });
+});

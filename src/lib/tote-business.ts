@@ -76,6 +76,11 @@ export const TOTE_BUSINESS_PLANS: Record<ToteBusinessPlan, { name: string; price
   },
 };
 
+/** The tote manager add-on (QR codes per tote, tracking, customer move inventory). */
+export const TOTES_ADDON_PRICE_CENTS = 2500;
+/** What a customer pays, once per move, to inventory their totes. */
+export const MOVE_INVENTORY_PRICE_CENTS = 500;
+
 /** Storage Network's own colors, used for city sites. */
 export const NETWORK_BRAND = { color: "#FFC42E", navy: "#0E1A2B" } as const;
 
