@@ -7,6 +7,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { stampLastLogin, checkSuspensionStatus } from "@/app/actions/profile";
 import { getPaymentRecoveryUrl } from "@/app/actions/pro-subscription";
 import { getAppUrl } from "@/lib/utils";
+import { ACCOUNT_ROLE_COLUMNS, homeFor } from "@/lib/account-home";
 import { Loader2, Mail, ArrowLeft, KeyRound, ShieldOff } from "lucide-react";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -21,6 +22,8 @@ const RECORD_PATH = /^\/dashboard\/(leads|tote-rentals|affiliate\/agreement|prom
 
 function landingFor(redirect: string | null): string {
   if (!redirect || !redirect.startsWith("/") || redirect.startsWith("//")) return "/dashboard";
+  // One sign-in for every dashboard: the account picks (see homeFor).
+  if (redirect === "/rentals/dashboard") return "/dashboard";
   if (!redirect.startsWith("/dashboard")) return redirect;
   return RECORD_PATH.test(redirect) ? redirect : "/dashboard";
 }
@@ -55,13 +58,11 @@ export default function LoginPage() {
       if (redirectTo === "/dashboard") {
         const { data: profile } = await supabase
           .from("profiles")
-          .select("is_realtor, is_pro")
+          .select(ACCOUNT_ROLE_COLUMNS)
           .eq("id", session.user.id)
           .single();
-        if (profile?.is_realtor && !profile?.is_pro) {
-          window.location.replace("/realtors/dashboard");
-          return;
-        }
+        window.location.replace(homeFor(profile));
+        return;
       }
       window.location.replace(redirectTo);
     });
@@ -135,30 +136,17 @@ export default function LoginPage() {
             }
             await stampLastLogin(signInData.user.id);
 
-            // Realtor-guard mirror: if this is a pure realtor account
-            // (is_realtor=true, is_pro=false) that's somehow landed at
-            // /login instead of /realtors/login — likely via a forgotten
-            // bookmark, a stale email link, or an older portal switcher —
-            // route them to /realtors/dashboard rather than dropping them
-            // at the empty installer dashboard.
-            //
-            // Dual-role users (is_realtor=true AND is_pro=true) explicitly
-            // chose /login and we honor that: they stay at /dashboard. The
-            // portal switcher in the header lets them hop over if they
-            // wanted realtor side.
-            //
-            // Skip the override entirely if the caller passed a ?redirect=
-            // we honor (see landingFor) — that intent always wins.
+            // One sign-in for every dashboard: the account picks where it
+            // lands (installer, tote rental business or realtor; see
+            // homeFor). A ?redirect= we honor (see landingFor) always wins.
             if (redirectTo === "/dashboard") {
               const { data: profile } = await supabase
                 .from("profiles")
-                .select("is_realtor, is_pro")
+                .select(ACCOUNT_ROLE_COLUMNS)
                 .eq("id", signInData.user.id)
                 .single();
-              if (profile?.is_realtor && !profile?.is_pro) {
-                window.location.href = "/realtors/dashboard";
-                return;
-              }
+              window.location.href = homeFor(profile);
+              return;
             }
           }
           window.location.href = redirectTo;

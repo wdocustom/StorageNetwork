@@ -196,7 +196,7 @@ export default function RentalsSalesPage() {
               <Link href="/blueprint" className="text-lg font-semibold text-[#C3CEDD] hover:text-white">
                 Blueprint
               </Link>
-              <Link href="/login?redirect=/rentals/dashboard" className="text-lg font-semibold text-[#C3CEDD] hover:text-white">
+              <Link href="/login" className="text-lg font-semibold text-[#C3CEDD] hover:text-white">
                 Sign in
               </Link>
               <Link href="/rentals/join" className="hidden rounded-xl bg-[#FFC42E] px-4 py-2.5 font-extrabold text-[#0E1A2B] hover:bg-[#FFD35C] sm:inline-flex">
