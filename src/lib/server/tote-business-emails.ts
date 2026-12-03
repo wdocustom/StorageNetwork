@@ -128,7 +128,7 @@ export function welcomeSteps(dashboard: string): { title: string; body: string; 
     { title: "Set your service area", body: "Your home ZIP and how far you drive. This also lists you on the city pages for every town you cover.", href: `${dashboard}?tab=business` },
     { title: "Check your packages", body: "We added three starter packages. Set your own tote counts and prices.", href: `${dashboard}?tab=packages` },
     { title: "Turn on card payments", body: "Connect Stripe so customers pay when they book, straight to you.", href: `${dashboard}?tab=business` },
-    { title: "Start your plan and go live", body: "Your booking site goes public the moment you press Go live.", href: dashboard },
+    { title: "Choose how you pay, then go live", body: "Monthly, or no monthly fee and 10% of each booking. Your site goes public the moment you press Go live.", href: dashboard },
   ];
 }
 
@@ -149,7 +149,11 @@ export function planComparison(picked: "network" | "own_brand", plans: Record<"n
   };
   return `<p style="margin:0 0 4px;color:#f8fafc;font-size:16px;font-weight:700;">Your plan</p>
     <p style="margin:0 0 12px;color:#94a3b8;font-size:14px;">Both plans include your booking site, unlimited bookings, card payments straight to you, city page listings and realtor gift deliveries. The difference is whose name customers see. You can switch in your dashboard until you start your plan.</p>
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:separate;border-spacing:8px 0;margin:0 -8px 32px;"><tr>${col("network")}${col("own_brand")}</tr></table>`;
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:separate;border-spacing:8px 0;margin:0 -8px 12px;"><tr>${col("network")}${col("own_brand")}</tr></table>
+    <div style="background-color:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px 16px;margin:0 0 32px;">
+      <div style="color:#f8fafc;font-weight:800;font-size:15px;">Or pay per booking: <span style="color:#facc15;">10%</span>, no monthly fee</div>
+      <div style="color:#94a3b8;font-size:13px;margin-top:4px;">Available on either plan. It comes out of each customer's card payment, so you only pay when you get booked. Choose in your dashboard.</div>
+    </div>`;
 }
 
 /** The welcome email's subject and HTML (split out so it can be previewed). */

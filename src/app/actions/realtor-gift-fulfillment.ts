@@ -166,7 +166,7 @@ async function findEligibleToteBusiness(
     .from("tote_businesses")
     .select("owner_id, plan, name, city, contact_email, gift_tote_stock, gift_capacity, profiles!tote_businesses_owner_id_fkey ( first_name, last_name, email, stripe_account_id )")
     .eq("realtor_gifts_opt_in", true)
-    .in("subscription_status", ["active", "trialing", "past_due"])
+    .or("subscription_status.in.(active,trialing,past_due),and(billing.eq.per_booking,payments_enabled.eq.true)")
     .gte("gift_tote_stock", toteCount)
     .contains("service_zips", requiredZips)
     .order("created_at", { ascending: true })

@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 const updates: { values: Record<string, unknown>; id: unknown }[] = [];
+/** Each business's current billing choice, as the sync reads it */
+const billing: Record<string, string> = {};
 vi.mock("@/lib/supabase-server", () => ({
   getServiceClient: () => ({
-    from: () => ({ update: (values: Record<string, unknown>) => ({ eq: async (_c: string, id: unknown) => (updates.push({ values, id }), { error: null }) }) }),
+    from: () => ({
+      update: (values: Record<string, unknown>) => ({ eq: async (_c: string, id: unknown) => (updates.push({ values, id }), { error: null }) }),
+      select: () => ({ eq: (_c: string, id: string) => ({ maybeSingle: async () => ({ data: { billing: billing[id] ?? "monthly" } }) }) }),
+    }),
   }),
 }));
 
@@ -25,6 +30,17 @@ describe("tote business billing", () => {
     expect(updates.at(-1)!.values.status).toBeUndefined();
     await syncToteBusinessSubscription(sub("canceled", { toteBusinessId: "b1" }));
     expect(updates.at(-1)!.values).toMatchObject({ subscription_status: "canceled", status: "draft" });
+  });
+  it("puts a business that starts a monthly plan on monthly billing", async () => {
+    billing.b3 = "per_booking";
+    await syncToteBusinessSubscription(sub("active", { toteBusinessId: "b3" }));
+    expect(updates.at(-1)!.values).toMatchObject({ subscription_status: "active", billing: "monthly" });
+  });
+  it("keeps a per-booking business live when an old monthly plan ends", async () => {
+    billing.b4 = "per_booking";
+    await syncToteBusinessSubscription(sub("canceled", { toteBusinessId: "b4" }));
+    expect(updates.at(-1)!.values.subscription_status).toBe("canceled");
+    expect(updates.at(-1)!.values.status).toBeUndefined();
   });
   it("ignores subscriptions that aren't a tote business's (e.g. Pro)", async () => {
     const n = updates.length;

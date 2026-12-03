@@ -41,8 +41,8 @@ const STEPS: Step[] = [
   },
   {
     target: "billing",
-    title: "Start your plan",
-    body: "Your site needs an active plan to go live. Manage your card and invoices here later.",
+    title: "Choose how you pay",
+    body: "A monthly plan, or no monthly fee and 10% of each booking. Pick one and your site can go live.",
   },
   {
     target: "golive",
