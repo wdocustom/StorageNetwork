@@ -4,10 +4,10 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import {
   ArrowLeft,
   Loader2,
-  Sparkles,
   Tag,
   AlertTriangle,
   X,
+  Tags,
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import {
@@ -306,7 +306,7 @@ export default function NewPostPage() {
         <div className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-4">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-1.5">
-              <Sparkles className="h-4 w-4 text-purple-400" />
+              <Tags className="h-4 w-4 text-purple-400" />
               <span className="text-xs font-bold uppercase tracking-wider text-purple-400">
                 AI Auto-Tag
               </span>

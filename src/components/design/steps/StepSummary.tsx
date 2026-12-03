@@ -3,7 +3,6 @@
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ShoppingCart,
-  Sparkles,
   Info,
   X,
   CheckCircle2,
@@ -16,6 +15,7 @@ import {
   Clock,
   CreditCard,
   Send,
+  Brush,
 } from "lucide-react";
 import NativeScheduler from "@/components/booking/NativeScheduler";
 import type { ConfiguratorSidebarProps } from "../configurator-types";
@@ -147,7 +147,7 @@ export default function StepSummary({
           <section className="relative rounded-xl border border-yellow-400/20 bg-zinc-900/60 px-3 py-2.5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
-                <Sparkles className="h-3 w-3 shrink-0 text-yellow-400" />
+                <Brush className="h-3 w-3 shrink-0 text-yellow-400" />
                 <div className="min-w-0 group/cleanout relative">
                   <span className="inline-flex cursor-help items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-yellow-400 border-b border-dashed border-yellow-400/30 transition-colors hover:border-yellow-400 hover:text-yellow-300">
                     Cleanout

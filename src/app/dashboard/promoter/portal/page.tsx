@@ -12,7 +12,7 @@ import {
   Link2,
   Loader2,
   Megaphone,
-  Sparkles,
+  FileText,
 } from "lucide-react";
 import {
   getMyPromoterPortalData,
@@ -123,7 +123,7 @@ export default function PromoterPortalPage() {
       <Shell>
         <div className="rounded-2xl border border-yellow-400/30 bg-yellow-400/5 p-6">
           <div className="mb-3 flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-yellow-400" />
+            <FileText className="h-4 w-4 text-yellow-400" />
             <h1 className="text-lg font-bold text-white">Your agreement is ready</h1>
           </div>
           <p className="mb-4 text-sm text-stone-300">

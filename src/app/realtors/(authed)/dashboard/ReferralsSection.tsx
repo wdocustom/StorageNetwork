@@ -6,7 +6,7 @@
 // AND credit the realtor 5 totes per converted lead (migration 119).
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { Link2, Sparkles } from "lucide-react";
+import { Link2, Users } from "lucide-react";
 import { getRealtorReferralStats } from "@/app/actions/realtor-referrals";
 import { CopyShareLinkButton } from "./CopyShareLinkButton";
 
@@ -31,7 +31,7 @@ export async function ReferralsSection() {
       <div className="mb-4 flex items-start justify-between gap-4">
         <div>
           <div className="mb-1 flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-yellow-400" />
+            <Users className="h-4 w-4 text-yellow-400" />
             <h2 className="text-lg font-bold">Referrals</h2>
           </div>
           <p className="text-sm leading-relaxed text-stone-400">

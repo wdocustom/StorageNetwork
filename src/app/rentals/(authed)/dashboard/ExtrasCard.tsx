@@ -5,7 +5,7 @@
 // the order. One tap adds a common one (extra week, 10 more totes…).
 
 import { useState } from "react";
-import { Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Loader2, Plus, Trash2, TrendingUp } from "lucide-react";
 import { saveMyExtras } from "@/app/actions/tote-business";
 import { EXTRA_LIMITS, EXTRA_SUGGESTIONS, type ToteExtra } from "@/lib/tote-extras";
 
@@ -111,7 +111,7 @@ export default function ExtrasCard({ extras, onSaved }: { extras: ToteExtra[]; o
       {unused.length > 0 && drafts.length < EXTRA_LIMITS.maxExtras && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="flex items-center gap-1 text-xs font-bold text-slate-400">
-            <Sparkles className="h-3.5 w-3.5" /> Popular:
+            <TrendingUp className="h-3.5 w-3.5" /> Popular:
           </span>
           {unused.map((s) => (
             <button key={s.name} type="button" onClick={() => setDrafts((d) => [...d, toDraft(s)])} className="rounded-full border border-slate-700 px-3 py-1.5 text-sm font-semibold hover:border-yellow-400">

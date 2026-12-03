@@ -6,11 +6,11 @@ import {
   CreditCard,
   Send,
   Loader2,
-  Sparkles,
   Clock,
   Hammer,
   Shield,
   RefreshCcw,
+  Brush,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
@@ -79,7 +79,7 @@ export default function ConfiguratorFooter({
             const label = svc.id === "cleanout_1car" ? "1-Car" : svc.id === "cleanout_2car" ? "2-Car" : "3+";
             return (
               <div className="flex items-center gap-1 text-[10px] text-zinc-500">
-                <Sparkles className="h-3 w-3 text-yellow-400" />
+                <Brush className="h-3 w-3 text-yellow-400" />
                 +<CurrencySymbol />{svc.price} cleanout ({label})
               </div>
             );
@@ -148,7 +148,7 @@ export default function ConfiguratorFooter({
             Secure checkout
           </span>
           <span className="flex items-center gap-1">
-            <Sparkles className="h-3 w-3 text-yellow-400" />
+            <Brush className="h-3 w-3 text-yellow-400" />
             Free 3D design
           </span>
           <span className="flex items-center gap-1">

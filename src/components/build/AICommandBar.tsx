@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Loader2, Sparkles, Plus, Check, Send, RotateCcw } from "lucide-react";
+import { Loader2, Plus, Check, Send, RotateCcw, Lightbulb } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { RAISED_BED_SIZES } from "@/lib/raised-beds";
 import { CurrencySymbol } from "@/components/currency/CurrencyContext";
@@ -232,7 +232,7 @@ export default function AICommandBar({
     <section className="rounded-xl border border-yellow-400/20 bg-slate-900 p-4">
       <div className="mb-2 flex items-center justify-between">
         <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-stone-500">
-          <Sparkles className="h-4 w-4 text-yellow-400" />
+          <Lightbulb className="h-4 w-4 text-yellow-400" />
           AI Command Center
         </h2>
         {messages.length > 0 && (

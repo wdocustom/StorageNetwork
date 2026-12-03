@@ -18,7 +18,6 @@ import {
   Banknote,
   Gift,
   ChevronDown,
-  Sparkles,
   DollarSign,
   BarChart3,
   Megaphone,
@@ -36,6 +35,7 @@ import {
   QrCode,
   Star,
   Rocket,
+  PenLine,
 } from "lucide-react";
 import Image from "next/image";
 import { onboardInstaller } from "@/app/actions/onboard-installer";
@@ -598,7 +598,7 @@ function PartnerJoinPageInner() {
                 />
                 <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-slate-800/80 to-transparent p-6">
                   <div className="inline-flex items-center gap-2 rounded-full bg-purple-400/15 px-3 py-1.5 text-[11px] font-bold text-purple-400">
-                    <Sparkles className="h-3 w-3" />
+                    <PenLine className="h-3 w-3" />
                     AI-Powered
                   </div>
                 </div>
@@ -627,7 +627,7 @@ function PartnerJoinPageInner() {
                   { icon: Megaphone, title: "Multi-Platform", desc: "Facebook, Instagram, TikTok, YouTube, Nextdoor, email — one click." },
                   { icon: BarChart3, title: "Conversion-Tuned", desc: "Scripts built around proven frameworks that drive calls and bookings." },
                   { icon: Share2, title: "Copy & Post", desc: "One-tap copy. Paste directly into any platform. No reformatting." },
-                  { icon: Sparkles, title: "Unlimited Scripts", desc: "Generate as many as you want. Different tones, hooks, and angles every time." },
+                  { icon: PenLine, title: "Unlimited Scripts", desc: "Generate as many as you want. Different tones, hooks, and angles every time." },
                 ].map((item) => (
                   <div key={item.title} className="rounded-xl border border-slate-700 bg-slate-800/50 p-4">
                     <item.icon className="mb-2 h-5 w-5 text-purple-400" />
@@ -977,7 +977,7 @@ function PartnerJoinPageInner() {
             <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-6">
               <div className="mb-4 flex items-center gap-3">
                 <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-yellow-400/10 ring-1 ring-yellow-400/20">
-                  <Sparkles className="h-5 w-5 text-yellow-400" />
+                  <PenLine className="h-5 w-5 text-yellow-400" />
                 </div>
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-widest text-yellow-400/60">New</span>

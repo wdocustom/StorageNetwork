@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import {
-  Sparkles,
   Coins,
   Loader2,
   Wand2,
@@ -21,6 +20,7 @@ import {
   Square,
   RectangleHorizontal,
   RectangleVertical,
+  Palette,
 } from "lucide-react";
 import {
   generateMarketingAsset,
@@ -182,7 +182,7 @@ export default function AssetForge() {
       <header className="flex items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/60 px-5 py-4">
         <div className="flex items-center gap-2">
           <div className="rounded-lg bg-yellow-400/10 p-1.5">
-            <Sparkles className="h-4 w-4 text-yellow-400" />
+            <Palette className="h-4 w-4 text-yellow-400" />
           </div>
           <div>
             <h2 className="text-sm font-bold uppercase tracking-wider text-white">AI Asset Forge</h2>
@@ -455,7 +455,7 @@ function ComingSoonOverlay() {
         </div>
 
         <div className="mb-3 flex items-center gap-2">
-          <Sparkles className="h-5 w-5 text-yellow-400" />
+          <Palette className="h-5 w-5 text-yellow-400" />
           <h3 className="text-xl font-black uppercase tracking-tight text-white sm:text-2xl">
             Custom AI for Your Builds
           </h3>

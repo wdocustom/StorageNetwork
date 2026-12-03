@@ -4,8 +4,14 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  MapPin, Loader2, ArrowRight, Check, Sparkles,
-  Paintbrush, Wrench, ShieldCheck,
+  MapPin,
+  Loader2,
+  ArrowRight,
+  Check,
+  Paintbrush,
+  Wrench,
+  ShieldCheck,
+  Lightbulb,
 } from "lucide-react";
 import { checkAvailability, type AvailabilityResult } from "@/app/actions/customer";
 import { POSTAL_INPUT_MAX_LENGTH, isValidPostalCode, sanitizePostalInput } from "@/lib/geo/postal";
@@ -253,7 +259,7 @@ export default function InlineConfigurator() {
               transition={{ delay: 0.05, type: "spring", stiffness: 400, damping: 20 }}
               className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-yellow-400/15"
             >
-              <Sparkles className="h-7 w-7 text-yellow-400" strokeWidth={2.5} />
+              <Lightbulb className="h-7 w-7 text-yellow-400" strokeWidth={2.5} />
             </motion.div>
 
             <motion.div

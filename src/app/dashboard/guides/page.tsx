@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, Suspense, useEffect } from "react";
-import { ArrowRight, ArrowUpRight, CheckSquare, Square, ClipboardList, Instagram, MessageSquare, Play, PlayCircle, Camera, Hash, Heart, Sparkles, TrendingUp, Users } from "lucide-react";
+import { ArrowRight, ArrowUpRight, CheckSquare, Square, ClipboardList, Instagram, MessageSquare, Play, PlayCircle, Camera, Hash, Heart, TrendingUp, Users, BadgeCheck } from "lucide-react";
 import LadderJigPlans from "@/components/dashboard/LadderJigPlans";
 import AdirondackChairPlans from "@/components/dashboard/AdirondackChairPlans";
 import Link from "next/link";
@@ -365,7 +365,7 @@ export default function GuidesPage() {
 
               <div className="flex items-start gap-2.5">
                 <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-emerald-500/10">
-                  <Sparkles className="h-3 w-3 text-emerald-400" />
+                  <BadgeCheck className="h-3 w-3 text-emerald-400" />
                 </div>
                 <p className="text-xs text-stone-400">
                   <span className="font-semibold text-stone-300">AI-powered summaries</span>{" "}

@@ -9,6 +9,7 @@ import { encodeToteSerial, formatToteCode, toteQrUrl } from "@/lib/tote-codes";
 import { Flyer, RentLabel, type KitBrand } from "./(authed)/kit/BrandingKit";
 import AddressBuilder from "./AddressBuilder";
 import StickyStart from "./StickyStart";
+import EarningsSlider from "./EarningsSlider";
 import Pyramid from "@/components/tote-blueprint/Pyramid";
 import { BLUEPRINT, BLUEPRINT_FREE_UNTIL_LABEL, BLUEPRINT_PRICE_CENTS, BLUEPRINT_STEPS, blueprintFreeForBusinesses } from "@/lib/tote-blueprint";
 
@@ -318,6 +319,17 @@ export default function RentalsSalesPage() {
           <Link href="/rentals/join" className={`${cta} mt-10`}>
             Start my tote business
           </Link>
+        </section>
+
+        {/* ── What you keep ── */}
+        <section className="bg-[#0E1A2B] text-white" aria-labelledby="earn">
+          <div className="mx-auto max-w-6xl px-4 py-16 sm:py-24">
+            <h2 id="earn" className={`${h2} max-w-2xl`}>
+              Slide to see what you keep.
+            </h2>
+            <p className={`${lede} mb-10 text-[#C3CEDD]`}>Start with 50 totes. Watch them pay for themselves.</p>
+            <EarningsSlider />
+          </div>
         </section>
 
         {/* ── Plans ── */}

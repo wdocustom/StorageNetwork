@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { logActivityClient } from "@/lib/activity-client";
-import { Copy, Check, ExternalLink, Sparkles } from "lucide-react";
+import { Copy, Check, ExternalLink, PenLine } from "lucide-react";
 import AIScriptGenerator from "@/components/dashboard/AIScriptGenerator";
 import { ASSET_FORGE_ENABLED } from "@/config/features";
 import dynamic from "next/dynamic";
@@ -73,7 +73,7 @@ export default function MarketingView({
         {/* ── AI Script Generator ─────────────────────────────── */}
         <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
           <div className="mb-1 flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-yellow-400" />
+            <PenLine className="h-4 w-4 text-yellow-400" />
             <h2 className="text-sm font-bold uppercase tracking-wider text-white">
               AI Script Generator
             </h2>

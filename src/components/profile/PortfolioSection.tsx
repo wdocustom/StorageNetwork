@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
   FileText,
-  Sparkles,
+  PenLine,
 } from "lucide-react";
 import {
   updatePortfolioSettings,
@@ -270,7 +270,7 @@ export default function PortfolioSection({
             {generatingBio ? (
               <Loader2 className="h-3 w-3 animate-spin" />
             ) : (
-              <Sparkles className="h-3 w-3" />
+              <PenLine className="h-3 w-3" />
             )}
             {generatingBio ? "Writing..." : "Write My Bio with AI"}
           </button>
