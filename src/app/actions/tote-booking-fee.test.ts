@@ -65,6 +65,8 @@ const input = {
   address: "1 Main St",
   zip: "68102",
   deliveryDate: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10),
+  agree: true,
+  signature: "Pat Doe",
 };
 
 beforeEach(() => {
@@ -86,6 +88,11 @@ beforeEach(() => {
     contact_phone: null,
     owner_id: "owner-1",
     payments_enabled: true,
+    state: "NE",
+    legal_name: "Demo Totes LLC",
+    legal_county: "Douglas",
+    agreement_terms: { extra_week_cents: 3900 },
+    created_at: "2026-11-01T00:00:00Z",
   };
 });
 
@@ -119,5 +126,31 @@ describe("booking a monthly business", () => {
     expect(res.ok).toBe(true);
     expect(inserted[0].platform_fee_cents).toBe(0);
     expect((sessions[0].payment_intent_data as Row).application_fee_amount).toBeUndefined();
+  });
+});
+
+describe("the rental agreement", () => {
+  it("won't book without the box checked and a typed name", async () => {
+    expect((await requestToteBooking({ ...input, agree: false })).ok).toBe(false);
+    expect((await requestToteBooking({ ...input, signature: " . " })).ok).toBe(false);
+    expect(inserted).toHaveLength(0);
+  });
+
+  it("keeps the signed document, filled in for this business, with the booking", async () => {
+    await requestToteBooking(input);
+    const row = inserted[0];
+    expect(row.agreement_signed_name).toBe("Pat Doe");
+    expect(row.agreement_signed_at).toBeTruthy();
+    const text = JSON.stringify(row.agreement_doc);
+    expect(text).toContain("Demo Totes LLC d/b/a Demo Totes");
+    expect(text).toContain("State of Nebraska");
+    expect(text).toContain("Douglas County, Nebraska");
+    expect(text).toContain("$39");
+  });
+
+  it("keeps the card on file for charges the agreement allows", async () => {
+    await requestToteBooking(input);
+    expect(sessions[0].customer_creation).toBe("always");
+    expect((sessions[0].payment_intent_data as Row).setup_future_usage).toBe("off_session");
   });
 });

@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, Loader2 } from "lucide-react";
+import { Check, ExternalLink, FileText, Loader2 } from "lucide-react";
 import { confirmToteBookingPayment, requestToteBooking, type ToteBusinessPackage } from "@/app/actions/tote-business";
 import { formatCents } from "@/lib/tote-business";
 import { IDLE_LID, ToteGrid } from "@/components/totes/ToteArt";
+import AgreementView from "@/components/totes/AgreementView";
+import { validSignature, type AgreementDoc } from "@/lib/tote-agreement";
 
 const field =
   "w-full rounded-xl border border-[#C9D3E0] bg-white px-3.5 py-3 text-base text-[#0E1A2B] outline-none placeholder:text-[#8593A6] focus:border-[#0E1A2B] focus:ring-2 focus:ring-[#0E1A2B]/15";
@@ -35,6 +37,7 @@ export default function StorefrontBooking({
   businessName,
   paysOnline,
   lid,
+  agreement,
 }: {
   slug: string;
   packages: ToteBusinessPackage[];
@@ -44,6 +47,8 @@ export default function StorefrontBooking({
   paysOnline: boolean;
   /** Lid color: the business's brand */
   lid: string;
+  /** The rental agreement they sign to book */
+  agreement: AgreementDoc;
 }) {
   const [pkgId, setPkgId] = useState(packages[0].id);
   const pkg = packages.find((p) => p.id === pkgId) ?? packages[0];
@@ -55,6 +60,12 @@ export default function StorefrontBooking({
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ pickup: string; delivery: string; totes: number; paid: boolean } | null>(null);
   const [returnNote, setReturnNote] = useState("");
+  const [agree, setAgree] = useState(false);
+  const [signature, setSignature] = useState("");
+  // The full agreement sits next to the storefront: /agreement on the
+  // business's subdomain, /t/<slug>/agreement on the main site.
+  const [agreementHref, setAgreementHref] = useState("agreement");
+  useEffect(() => setAgreementHref(`${window.location.pathname.replace(/\/$/, "")}/agreement`), []);
 
   // Back from Stripe: ?paid=<session> (record it) or ?unpaid=1 (they backed out).
   useEffect(() => {
@@ -88,6 +99,8 @@ export default function StorefrontBooking({
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!agree) return setError("Read and agree to the rental agreement to book.");
+    if (!validSignature(signature)) return setError("Type your full name to sign the rental agreement.");
     setBusy(true);
     setError("");
     const res = await requestToteBooking({
@@ -101,6 +114,8 @@ export default function StorefrontBooking({
       zip: form.zip,
       deliveryDate: form.date,
       notes: form.notes,
+      agree,
+      signature,
     }).catch(() => ({ ok: false as const, error: "Something went wrong. Please try again." }));
     if (res.ok && res.checkoutUrl) {
       window.location.href = res.checkoutUrl;
@@ -125,7 +140,7 @@ export default function StorefrontBooking({
   }
 
   const summary = `${pkg.tote_count} totes, ${span(tier.duration_days)}`;
-  const action = paysOnline ? `Book and pay ${formatCents(tier.price_cents)}` : "Request booking";
+  const action = paysOnline ? `Sign and pay ${formatCents(tier.price_cents)}` : "Sign and request booking";
   const fine = paysOnline
     ? `Secure card payment. If ${businessName} can't take your dates, you're refunded in full.`
     : `No payment now. ${businessName} confirms your dates and how to pay.`;
@@ -268,7 +283,45 @@ export default function StorefrontBooking({
             </label>
           </div>
           {servesZips && <p className="mt-3 text-[#56657B]">If your ZIP is outside our delivery area, we&apos;ll tell you before you book.</p>}
-          <p className="mt-3 text-[#56657B] lg:hidden">{fine}</p>
+        </section>
+
+        <section aria-labelledby="sign">
+          <h2 id="sign" className={h2}>
+            Sign the rental agreement
+          </h2>
+          <p className="mt-1 text-[#3F5068]">What you can expect from {businessName}, and what&apos;s expected of you. It takes a minute to read.</p>
+          <div
+            className="mt-4 max-h-72 overflow-y-auto rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/25"
+            tabIndex={0}
+            role="region"
+            aria-label="Rental agreement"
+          >
+            <AgreementView doc={agreement} compact />
+          </div>
+          <a href={agreementHref} target="_blank" rel="noopener" className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold underline underline-offset-4">
+            <FileText className="h-4 w-4" aria-hidden /> Open the full agreement <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+          </a>
+
+          <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-4 ring-1 ring-[#DCE2EA]">
+            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-[#0E1A2B]" required />
+            <span className="font-semibold">I&apos;ve read and agree to the {agreement.title.replace(/ Rental Agreement$/, "")} rental agreement.</span>
+          </label>
+          <label className="mt-4 block max-w-md">
+            <span className={label}>Type your full name to sign</span>
+            <input
+              className={`${field} text-xl italic`}
+              style={{ fontFamily: "'Brush Script MT', 'Segoe Script', 'Snell Roundhand', cursive" }}
+              value={signature}
+              onChange={(e) => setSignature(e.target.value)}
+              placeholder={form.name || "Your full name"}
+              autoComplete="off"
+              maxLength={120}
+              required
+            />
+          </label>
+          <p className="mt-2 text-sm text-[#56657B]">Signing here counts the same as signing on paper. You&apos;ll get a copy with your booking.</p>
+
+          <p className="mt-4 text-[#56657B] lg:hidden">{fine}</p>
           {error && (
             <p className="mt-4 rounded-xl bg-red-50 p-3 font-semibold text-red-700 ring-1 ring-red-200 lg:hidden" role="alert">
               {error}

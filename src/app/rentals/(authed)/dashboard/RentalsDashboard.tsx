@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Boxes, CalendarDays, Camera, Check, Compass, Copy, CreditCard, ExternalLink, Gift, Loader2, Mail, MapPin, Package, Phone, Plus, Printer, QrCode, Star, Store, Target, Trash2, Truck, Upload } from "lucide-react";
+import { Boxes, CalendarDays, Camera, Check, Compass, Copy, CreditCard, ExternalLink, FileSignature, Gift, Loader2, Mail, MapPin, Package, Phone, Plus, Printer, QrCode, Star, Store, Target, Trash2, Truck, Upload } from "lucide-react";
 import QrLightbox from "@/components/qr/QrLightbox";
 import TotesPanel from "./TotesPanel";
 import ReviewsPanel from "./ReviewsPanel";
+import AgreementCard from "./AgreementCard";
 import RentalsTour, { tourSeen } from "./RentalsTour";
 import DispatchScanner from "./DispatchScanner";
 import { getOrderScanCounts } from "@/app/actions/tote-manager";
@@ -143,6 +144,7 @@ export default function RentalsDashboard({
     { done: !!biz.contact_email, label: "Contact email for booking requests" },
     { done: packages.some((p) => p.active), label: "At least one active package" },
     { done: !!biz.home_zip, label: "Service area" },
+    { done: !!biz.legal_name, label: "Rental agreement: your legal business name" },
   ];
 
   return (
@@ -278,7 +280,7 @@ export default function RentalsDashboard({
           ))}
         </nav>
 
-        {tab === "bookings" && <BookingsPanel bookings={bookings} setBookings={setBookings} live={live} />}
+        {tab === "bookings" && <BookingsPanel bookings={bookings} setBookings={setBookings} live={live} slug={biz.slug} />}
         {tab === "packages" && <PackagesPanel packages={packages} setPackages={setPackages} />}
         {tab === "totes" && (
           <TotesPanel slug={biz.slug} name={displayName(biz)} lid={biz.plan === "network" ? NETWORK_BRAND.color : biz.brand_color} />
@@ -294,6 +296,7 @@ export default function RentalsDashboard({
               onSaved={() => getMyCityPages().then(setCityPages).catch(() => {})}
             />
             <PaymentsCard biz={biz} setBiz={setBiz} />
+            <AgreementCard biz={biz} setBiz={setBiz} />
             <BusinessPanel biz={biz} setBiz={setBiz} />
           </div>
         )}
@@ -449,10 +452,12 @@ function BookingsPanel({
   bookings,
   setBookings,
   live,
+  slug,
 }: {
   bookings: ToteBusinessBooking[];
   setBookings: React.Dispatch<React.SetStateAction<ToteBusinessBooking[]>>;
   live: boolean;
+  slug: string;
 }) {
   const [view, setView] = useState<"open" | "done">("open");
   const [busy, setBusy] = useState<string | null>(null);
@@ -583,6 +588,16 @@ function BookingsPanel({
                     {b.customer_phone && (
                       <a href={`tel:${b.customer_phone.replace(/[^\d+]/g, "")}`} className="flex items-center gap-1 text-yellow-400 hover:underline">
                         <Phone className="h-4 w-4" /> {b.customer_phone}
+                      </a>
+                    )}
+                    {b.agreement_signed_at && (
+                      <a
+                        href={`https://${slug}.${TOTE_BUSINESS_ROOT_DOMAIN}/booking/${b.access_token}/agreement`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1 text-slate-300 hover:underline"
+                      >
+                        <FileSignature className="h-4 w-4" /> Agreement signed
                       </a>
                     )}
                   </p>

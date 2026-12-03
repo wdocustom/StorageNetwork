@@ -36,6 +36,8 @@ export type BookingRow = {
   notes?: string | null;
   /** Opens the customer's own booking page */
   access_token?: string | null;
+  /** Signed the rental agreement at booking */
+  agreement_signed_name?: string | null;
 };
 export type BizRow = { name: string; slug?: string; contact_email: string | null; contact_phone: string | null };
 
@@ -52,7 +54,12 @@ const button = (href: string, label: string) =>
 
 /** "View your rental" for customer emails, when we know the page. */
 function bookingButton(biz: BizRow, b: BookingRow): string {
-  return biz.slug && b.access_token ? button(bookingPageUrl(biz.slug, b.access_token), "View your rental") : "";
+  if (!biz.slug || !b.access_token) return "";
+  const page = bookingPageUrl(biz.slug, b.access_token);
+  const signed = b.agreement_signed_name
+    ? `<p style="text-align:center;margin:4px 0 0;font-size:14px;"><a href="${page}/agreement" style="color:#475569;">Your signed rental agreement</a></p>`
+    : "";
+  return button(page, "View your rental") + signed;
 }
 
 export async function emailNewBooking(biz: BizRow, b: BookingRow) {

@@ -5,7 +5,10 @@
 // storefront (see src/lib/tote-business.ts and migration 171).
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { headers } from "next/headers";
 import { getAuthenticatedUser } from "@/lib/auth";
+import { getClientIp } from "@/lib/request-meta";
+import { buildAgreement, resolveTerms, validSignature, type AgreementDoc, type AgreementTerms } from "@/lib/tote-agreement";
 import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 import { getBlockedEmailDomain } from "@/lib/disposable-emails";
@@ -68,6 +71,14 @@ export interface ToteBusiness {
   billing: ToteBilling;
   realtor_gifts_opt_in: boolean;
   show_reviews: boolean;
+  /** Registered business name for the rental agreement (falls back to name) */
+  legal_name: string | null;
+  /** County for the agreement's governing-law clause */
+  legal_county: string | null;
+  /** Fees and policy filled into the agreement (missing keys: defaults) */
+  agreement_terms: Partial<AgreementTerms>;
+  agreement_updated_at: string | null;
+  created_at: string;
 }
 
 export interface ToteBusinessPackage {
@@ -99,13 +110,18 @@ export interface ToteBusinessBooking {
   platform_fee_cents: number;
   /** The customer said their totes are packed and ready */
   pickup_requested_at: string | null;
+  /** The customer's private link (booking page, signed agreement) */
+  access_token: string;
+  /** Who signed the rental agreement, and when (older bookings: none) */
+  agreement_signed_name: string | null;
+  agreement_signed_at: string | null;
   created_at: string;
 }
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const BUSINESS_COLUMNS =
-  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews";
+  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at";
 const PACKAGE_COLUMNS = "id, name, description, tote_count, pricing_tiers, active";
 
 async function limit(action: string, n: number, window: "1 h" | "60 s", identify: "ip" | "user-or-ip"): Promise<string | null> {
@@ -429,13 +445,74 @@ export async function saveMyPackages(
 
 // ── Owner: bookings ──────────────────────────────────────────────────────
 
+// ── Rental agreement ─────────────────────────────────────────────────────
+
+/** A business's rental agreement as it stands now: the template with their details and terms. */
+async function currentAgreement(businessId: string): Promise<AgreementDoc | null> {
+  const { data: b } = await db()
+    .from("tote_businesses")
+    .select("plan, name, city, state, legal_name, legal_county, contact_email, contact_phone, payments_enabled, totes_addon_status, agreement_terms, agreement_updated_at, created_at")
+    .eq("id", businessId)
+    .maybeSingle();
+  if (!b) return null;
+  return buildAgreement(
+    {
+      legalName: ((b.legal_name as string | null) ?? "").trim() || (b.name as string),
+      dba: displayName(b as { plan: ToteBusinessPlan; name: string; city: string | null }),
+      state: b.state as string | null,
+      county: b.legal_county as string | null,
+      email: b.contact_email as string | null,
+      phone: b.contact_phone as string | null,
+      cardOnFile: b.payments_enabled === true,
+      tracksTotes: subscriptionAllowsLive(((b.totes_addon_status as string) ?? "none")),
+      effectiveDate: ((b.agreement_updated_at as string | null) ?? (b.created_at as string)).slice(0, 10),
+    },
+    resolveTerms(b.agreement_terms),
+  );
+}
+
+/** Save the details and terms that fill in the business's rental agreement. */
+export async function updateToteAgreement(input: {
+  legalName: string;
+  county: string;
+  terms: Partial<Record<keyof AgreementTerms, number | null>>;
+}): Promise<Result<{ business: ToteBusiness }>> {
+  const id = await myBusinessId();
+  if (!id) return { ok: false, error: "Sign in to your rental business account." };
+  const legalName = (input.legalName ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (legalName && legalName.length < 2) return { ok: false, error: "Enter your registered business name." };
+  const county = (input.county ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  const raw = input.terms ?? {};
+  // Out-of-range numbers fall back to the defaults; say so rather than save a surprise.
+  const terms = resolveTerms(raw);
+  for (const [k, v] of Object.entries(raw)) {
+    if (v !== null && v !== undefined && terms[k as keyof AgreementTerms] !== Math.round(Number(v))) {
+      return { ok: false, error: "One of the fees or policy numbers is out of range." };
+    }
+  }
+  const { data, error } = await db()
+    .from("tote_businesses")
+    .update({
+      legal_name: legalName || null,
+      legal_county: county || null,
+      agreement_terms: terms,
+      agreement_updated_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id)
+    .select(BUSINESS_COLUMNS)
+    .single();
+  if (error || !data) return { ok: false, error: "Couldn't save. Please try again." };
+  return { ok: true, business: data as ToteBusiness };
+}
+
 export async function listMyBookings(): Promise<ToteBusinessBooking[]> {
   const id = await myBusinessId();
   if (!id) return [];
   const { data } = await db()
     .from("tote_business_bookings")
     .select(
-      "id, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, status, payment_status, platform_fee_cents, pickup_requested_at, created_at",
+      "id, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, status, payment_status, platform_fee_cents, pickup_requested_at, access_token, agreement_signed_name, agreement_signed_at, created_at",
     )
     .eq("business_id", id)
     // A checkout the customer never finished isn't a booking.
@@ -451,7 +528,7 @@ export async function setBookingStatus(bookingId: string, next: BookingStatus): 
   const supabase = db();
   const { data: b } = await supabase
     .from("tote_business_bookings")
-    .select("status, payment_status, stripe_payment_intent_id, platform_fee_cents, access_token, customer_name, customer_email, package_name, tote_count, delivery_date, pickup_date")
+    .select("status, payment_status, stripe_payment_intent_id, platform_fee_cents, access_token, agreement_signed_name, customer_name, customer_email, package_name, tote_count, delivery_date, pickup_date")
     .eq("id", bookingId)
     .eq("business_id", id)
     .maybeSingle();
@@ -551,6 +628,8 @@ export interface Storefront {
   packages: ToteBusinessPackage[];
   /** Reviews the business shows on its site (empty when it shows none) */
   reviews: StorefrontReview[];
+  /** The rental agreement customers sign when they book */
+  agreement: AgreementDoc;
   /** The owner is looking at their own draft storefront */
   preview: boolean;
 }
@@ -612,6 +691,7 @@ export async function getStorefront(slug: string): Promise<Storefront | null> {
       date: r.created_at as string,
       tags: (r.tags as string[] | null) ?? [],
     })),
+    agreement: (await currentAgreement(biz.id as string))!,
     preview,
   };
 }
@@ -633,6 +713,10 @@ export async function requestToteBooking(input: {
   zip: string;
   deliveryDate: string;
   notes?: string;
+  /** Checked "I've read and agree to the rental agreement" */
+  agree?: boolean;
+  /** Full name typed as their signature */
+  signature?: string;
 }): Promise<Result<{ pickupDate: string; checkoutUrl?: string }>> {
   const limited = await limit("tote-booking-request", 5, "1 h", "ip");
   if (limited) return { ok: false, error: limited };
@@ -676,6 +760,15 @@ export async function requestToteBooking(input: {
   if (input.deliveryDate > addDays(earliest, 365)) return { ok: false, error: "Pick a date within the next year." };
   const pickupDate = addDays(input.deliveryDate, tier.duration_days);
 
+  // The rental agreement: signed with a checkbox and their typed name, and
+  // the exact document they signed kept with the booking.
+  if (input.agree !== true) return { ok: false, error: "Read and agree to the rental agreement to book." };
+  const signature = (input.signature ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (!validSignature(signature)) return { ok: false, error: "Type your full name to sign the rental agreement." };
+  const agreement = await currentAgreement(biz.id as string);
+  if (!agreement) return { ok: false, error: "This business isn't taking bookings right now." };
+  const signedIp = getClientIp(await headers());
+
   const row = {
     business_id: biz.id,
     package_id: pkg.id,
@@ -691,6 +784,10 @@ export async function requestToteBooking(input: {
     delivery_date: input.deliveryDate,
     pickup_date: pickupDate,
     notes: (input.notes ?? "").trim().slice(0, 500) || null,
+    agreement_signed_name: signature,
+    agreement_signed_at: new Date().toISOString(),
+    agreement_signed_ip: signedIp ? signedIp.slice(0, 60) : null,
+    agreement_doc: agreement,
   };
   // Online payment: the customer pays now, into the business's own Stripe
   // account. The booking (and its emails) wait for the payment to land.
@@ -720,6 +817,9 @@ export async function requestToteBooking(input: {
         {
           mode: "payment",
           customer_email: email,
+          // The agreement's card-on-file clause: the card stays on the
+          // business's Stripe account for late or damage charges.
+          customer_creation: "always",
           line_items: [
             {
               quantity: 1,
@@ -736,6 +836,7 @@ export async function requestToteBooking(input: {
           payment_intent_data: {
             description: `${displayName(biz)} tote rental — ${name}`.slice(0, 200),
             metadata: { type: "tote_booking", bookingId: inserted.id as string },
+            setup_future_usage: "off_session",
             ...(platformFeeCents > 0 ? { application_fee_amount: platformFeeCents } : {}),
           },
           metadata: { type: "tote_booking", bookingId: inserted.id as string, businessId: biz.id as string },
