@@ -50,9 +50,9 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
   // Where the rental is: drop-off, packing, pickup
   const stage = b.status === "returned" ? 3 : b.status === "delivered" || pickupAt ? (pickupAt ? 2 : 1) : 0;
   const steps: [string, string][] = [
-    ["Drop-off", day(b.delivery_date)],
+    ["Drop-off", `${day(b.delivery_date)}${b.delivery_window ? `, ${b.delivery_window}` : ""}`],
     ["Packing", pickupAt ? `Ready since ${short(pickupAt)}` : `${b.duration_days} days with your totes`],
-    ["Pickup", day(b.pickup_date)],
+    ["Pickup", `${day(b.pickup_date)}${b.pickup_window ? `, ${b.pickup_window}` : ""}${b.pickup_address ? ` at ${b.pickup_address}` : ""}`],
   ];
 
   return (

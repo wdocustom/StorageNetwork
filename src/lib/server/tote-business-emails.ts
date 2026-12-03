@@ -40,7 +40,18 @@ export type BookingRow = {
   agreement_signed_name?: string | null;
   /** Extras added at checkout */
   extras?: { name: string; unit_cents: number; qty: number }[] | null;
+  pickup_address?: string | null;
+  pickup_zip?: string | null;
+  delivery_window?: string | null;
+  pickup_window?: string | null;
+  discount_code?: string | null;
+  discount_cents?: number | null;
 };
+
+const withWindow = (date: string, w?: string | null) => `${fmtDate(date)}${w ? `, ${escapeHtml(w)}` : ""}`;
+/** "Pickup at" row, when it's not the delivery address */
+const pickupAt = (b: BookingRow): [string, string][] =>
+  b.pickup_address ? [["Pickup at", `${escapeHtml(b.pickup_address)}${b.pickup_zip ? `, ${escapeHtml(b.pickup_zip)}` : ""}`]] : [];
 export type BizRow = { name: string; slug?: string; contact_email: string | null; contact_phone: string | null };
 
 /** The customer's booking page, on the business's own booking site. */
@@ -69,11 +80,13 @@ export async function emailNewBooking(biz: BizRow, b: BookingRow) {
   const { getAppUrl } = await import("@/lib/url-helper");
   const rows: [string, string][] = [
     ["Package", `${escapeHtml(b.package_name)} (${b.tote_count} totes)`],
-    ["Delivery", fmtDate(b.delivery_date)],
-    ["Pickup", fmtDate(b.pickup_date)],
+    ["Delivery", withWindow(b.delivery_date, b.delivery_window)],
+    ["Pickup", withWindow(b.pickup_date, b.pickup_window)],
+    ...pickupAt(b),
     ...(b.extras?.length
       ? ([["Extras", b.extras.map((x) => `${escapeHtml(x.name)}${x.qty > 1 ? ` × ${x.qty}` : ""}`).join(", ")]] as [string, string][])
       : []),
+    ...(b.discount_cents ? ([["Discount", `${escapeHtml(b.discount_code ?? "")} −${formatCents(b.discount_cents)}`]] as [string, string][]) : []),
     ["Price", `${formatCents(b.price_cents ?? 0)}${b.paid ? " · paid" : ""}`],
   ];
   const sends = [];
@@ -135,8 +148,9 @@ export async function emailCustomerStatus(biz: BizRow, b: BookingRow, status: "c
       }</p>
       ${detailsTable([
         ["Package", `${escapeHtml(b.package_name)} (${b.tote_count} totes)`],
-        ["Delivery", fmtDate(b.delivery_date)],
-        ["Pickup", fmtDate(b.pickup_date)],
+        ["Delivery", withWindow(b.delivery_date, b.delivery_window)],
+        ["Pickup", withWindow(b.pickup_date, b.pickup_window)],
+        ...pickupAt(b),
       ])}
       ${confirmed ? bookingButton(biz, b) : ""}
       ${confirmed ? `<p style="margin:8px 0 0;color:#94a3b8;font-size:14px;text-align:center;">Packed early? Tap <strong style="color:#e2e8f0;">Ready for pickup</strong> on that page and we'll come get them.</p>` : ""}`,

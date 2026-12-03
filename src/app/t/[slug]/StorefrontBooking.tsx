@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, ExternalLink, FileText, Loader2, Minus, Plus } from "lucide-react";
-import { confirmToteBookingPayment, requestToteBooking, type ToteBusinessPackage } from "@/app/actions/tote-business";
+import { Check, ExternalLink, FileText, Loader2, Minus, Plus, Tag, X } from "lucide-react";
+import { checkToteDiscount, confirmToteBookingPayment, requestToteBooking, type ToteBusinessPackage } from "@/app/actions/tote-business";
 import { formatCents } from "@/lib/tote-business";
 import { IDLE_LID, ToteGrid } from "@/components/totes/ToteArt";
 import AgreementView from "@/components/totes/AgreementView";
 import { validSignature, type AgreementDoc } from "@/lib/tote-agreement";
 import { priceBooking, type ToteExtra } from "@/lib/tote-extras";
+import { discountCents } from "@/lib/tote-discounts";
 
 const field =
   "w-full rounded-xl border border-[#C9D3E0] bg-white px-3.5 py-3 text-base text-[#0E1A2B] outline-none placeholder:text-[#8593A6] focus:border-[#0E1A2B] focus:ring-2 focus:ring-[#0E1A2B]/15";
@@ -40,6 +41,8 @@ export default function StorefrontBooking({
   lid,
   agreement,
   extras = [],
+  timeWindows = [],
+  hasDiscounts = false,
 }: {
   slug: string;
   packages: ToteBusinessPackage[];
@@ -53,6 +56,10 @@ export default function StorefrontBooking({
   agreement: AgreementDoc;
   /** Add-ons they can pick (extra week, more totes, dolly…) */
   extras?: ToteExtra[];
+  /** Delivery/pickup windows to pick from (none: the business arranges a time) */
+  timeWindows?: string[];
+  /** Show the discount code box */
+  hasDiscounts?: boolean;
 }) {
   const [pkgId, setPkgId] = useState(packages[0].id);
   const pkg = packages.find((p) => p.id === pkgId) ?? packages[0];
@@ -62,7 +69,26 @@ export default function StorefrontBooking({
   const priced = priceBooking({ price_cents: tier.price_cents, tote_count: pkg.tote_count, duration_days: tier.duration_days }, extras, picks);
   const setQty = (x: ToteExtra, q: number) => setPicks((p) => ({ ...p, [x.id]: Math.max(0, Math.min(x.max_qty, q)) }));
   const earliest = useMemo(() => addDays(isoDate(new Date()), minNoticeDays), [minNoticeDays]);
-  const [form, setForm] = useState({ date: "", name: "", email: "", phone: "", address: "", zip: "", notes: "" });
+  const [form, setForm] = useState({ date: "", name: "", email: "", phone: "", address: "", zip: "", notes: "", pickupAddress: "", pickupZip: "" });
+  const [windows, setWindows] = useState({ delivery: "", pickup: "" });
+  const [elsewhere, setElsewhere] = useState(false);
+  // Discount code: checked when they tap Apply, re-checked when they book.
+  const [codeOpen, setCodeOpen] = useState(false);
+  const [code, setCode] = useState("");
+  const [codeBusy, setCodeBusy] = useState(false);
+  const [codeError, setCodeError] = useState("");
+  const [applied, setApplied] = useState<{ code: string; label: string; percent_off: number | null; amount_off_cents: number | null } | null>(null);
+  const offCents = applied ? discountCents(applied, priced.totalCents) : 0;
+  const totalCents = priced.totalCents - offCents;
+  const apply = async () => {
+    if (!code.trim()) return;
+    setCodeBusy(true);
+    setCodeError("");
+    const r = await checkToteDiscount(slug, code).catch(() => ({ ok: false as const, error: "Couldn't check that code. Try again." }));
+    setCodeBusy(false);
+    if (!r.ok) return setCodeError(r.error);
+    setApplied({ code: r.code, label: r.label, percent_off: r.percent_off, amount_off_cents: r.amount_off_cents });
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ pickup: string; delivery: string; totes: number; paid: boolean } | null>(null);
@@ -108,6 +134,7 @@ export default function StorefrontBooking({
     e.preventDefault();
     if (!agree) return setError("Read and agree to the rental agreement to book.");
     if (!validSignature(signature)) return setError("Type your full name to sign the rental agreement.");
+    if (timeWindows.length && (!windows.delivery || !windows.pickup)) return setError("Pick a delivery time and a pickup time.");
     setBusy(true);
     setError("");
     const res = await requestToteBooking({
@@ -124,6 +151,11 @@ export default function StorefrontBooking({
       agree,
       signature,
       extras: picks,
+      deliveryWindow: windows.delivery || undefined,
+      pickupWindow: windows.pickup || undefined,
+      pickupAddress: elsewhere ? form.pickupAddress : undefined,
+      pickupZip: elsewhere ? form.pickupZip : undefined,
+      discountCode: applied?.code,
     }).catch(() => ({ ok: false as const, error: "Something went wrong. Please try again." }));
     if (res.ok && res.checkoutUrl) {
       window.location.href = res.checkoutUrl;
@@ -148,7 +180,7 @@ export default function StorefrontBooking({
   }
 
   const summary = `${priced.totes} totes, ${span(priced.days)}`;
-  const action = paysOnline ? `Sign and pay ${formatCents(priced.totalCents)}` : "Sign and request booking";
+  const action = paysOnline ? `Sign and pay ${formatCents(totalCents)}` : "Sign and request booking";
   const fine = paysOnline
     ? `Secure card payment. If ${businessName} can't take your dates, you're refunded in full.`
     : `No payment now. ${businessName} confirms your dates and how to pay.`;
@@ -268,6 +300,36 @@ export default function StorefrontBooking({
               )}
             </p>
           </div>
+          {timeWindows.length > 0 && (
+            <div className="mt-5 grid gap-5 sm:grid-cols-2">
+              {(["delivery", "pickup"] as const).map((k) => (
+                <div key={k}>
+                  <p id={`win-${k}`} className={label}>
+                    {k === "delivery" ? "Delivery time" : "Pickup time"}
+                  </p>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby={`win-${k}`}>
+                    {timeWindows.map((w) => {
+                      const on = windows[k] === w;
+                      return (
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          key={w}
+                          onClick={() => setWindows((x) => ({ ...x, [k]: w }))}
+                          className={`min-h-11 rounded-xl px-3.5 font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/25 ${
+                            on ? "bg-[#0E1A2B] text-white" : "bg-white text-[#0E1A2B] ring-1 ring-[#DCE2EA] hover:bg-[#F2F4F7]"
+                          }`}
+                        >
+                          {w}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
         {extras.length > 0 && (
@@ -368,7 +430,68 @@ export default function StorefrontBooking({
             </label>
           </div>
           {servesZips && <p className="mt-3 text-[#56657B]">If your ZIP is outside our delivery area, we&apos;ll tell you before you book.</p>}
+          <label className="mt-4 flex cursor-pointer items-center gap-3 font-semibold">
+            <input type="checkbox" checked={elsewhere} onChange={(e) => setElsewhere(e.target.checked)} className="h-5 w-5 shrink-0 accent-[#0E1A2B]" />
+            Pick them up from a different address (your new place)
+          </label>
+          {elsewhere && (
+            <div className="mt-4 grid animate-fadeInUp gap-4 sm:grid-cols-[1fr_10rem]">
+              <label>
+                <span className={label}>Pickup address and unit</span>
+                <input className={field} required value={form.pickupAddress} onChange={set("pickupAddress")} />
+              </label>
+              <label>
+                <span className={label}>Pickup ZIP</span>
+                <input className={field} inputMode="numeric" required maxLength={5} value={form.pickupZip} onChange={set("pickupZip")} />
+              </label>
+            </div>
+          )}
         </section>
+
+        {hasDiscounts && (
+          <div>
+            {applied ? (
+              <p className="flex flex-wrap items-center gap-2 font-semibold" role="status">
+                <Tag className="h-4 w-4" aria-hidden />
+                <span>
+                  {applied.code}: {applied.label}
+                  {offCents > 0 && <span className="text-[#3F5068]"> (−{formatCents(offCents)})</span>}
+                </span>
+                <button type="button" onClick={() => { setApplied(null); setCode(""); }} className="flex items-center gap-1 text-sm text-[#56657B] underline underline-offset-4">
+                  <X className="h-3.5 w-3.5" aria-hidden /> Remove
+                </button>
+              </p>
+            ) : codeOpen ? (
+              <div className="flex max-w-sm gap-2">
+                <label className="min-w-0 flex-1">
+                  <span className="sr-only">Discount code</span>
+                  <input
+                    className={`${field} uppercase`}
+                    value={code}
+                    onChange={(e) => { setCode(e.target.value); setCodeError(""); }}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); apply(); } }}
+                    placeholder="Discount code"
+                    autoComplete="off"
+                    autoFocus
+                    maxLength={30}
+                  />
+                </label>
+                <button type="button" onClick={apply} disabled={codeBusy || !code.trim()} className="flex items-center gap-2 rounded-xl bg-[#0E1A2B] px-5 font-bold text-white disabled:opacity-50">
+                  {codeBusy && <Loader2 className="h-4 w-4 animate-spin" />} Apply
+                </button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => setCodeOpen(true)} className="flex items-center gap-1.5 font-semibold underline underline-offset-4">
+                <Tag className="h-4 w-4" aria-hidden /> Have a discount code?
+              </button>
+            )}
+            {codeError && (
+              <p className="mt-2 text-sm font-semibold text-red-700" role="alert">
+                {codeError}
+              </p>
+            )}
+          </div>
+        )}
 
         <section aria-labelledby="sign">
           <h2 id="sign" className={h2}>
@@ -427,7 +550,7 @@ export default function StorefrontBooking({
             {nice(form.date)} to {nice(addDays(form.date, priced.days))}
           </p>
         )}
-        {priced.lines.length > 0 && (
+        {(priced.lines.length > 0 || offCents > 0) && (
           <dl className="mt-4 space-y-1 border-t border-[#DCE2EA] pt-4 text-[15px]">
             <div className="flex justify-between gap-3">
               <dt className="text-[#3F5068]">
@@ -444,9 +567,15 @@ export default function StorefrontBooking({
                 <dd className="tabular-nums">{formatCents(l.unit_cents * l.qty)}</dd>
               </div>
             ))}
+            {offCents > 0 && (
+              <div className="flex justify-between gap-3 font-semibold">
+                <dt>{applied!.code}</dt>
+                <dd className="tabular-nums">−{formatCents(offCents)}</dd>
+              </div>
+            )}
           </dl>
         )}
-        <p className="mt-4 border-t border-[#DCE2EA] pt-4 text-[40px] font-extrabold leading-none tabular-nums">{formatCents(priced.totalCents)}</p>
+        <p className="mt-4 border-t border-[#DCE2EA] pt-4 text-[40px] font-extrabold leading-none tabular-nums">{formatCents(totalCents)}</p>
         {button("mt-5 w-full")}
         <p className="mt-3 text-sm leading-relaxed text-[#56657B]">{fine}</p>
         {error && (
@@ -461,7 +590,7 @@ export default function StorefrontBooking({
         <div className="mx-auto flex max-w-6xl items-center gap-3">
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm text-[#56657B]">{summary}</p>
-            <p className="text-2xl font-extrabold leading-tight tabular-nums">{formatCents(priced.totalCents)}</p>
+            <p className="text-2xl font-extrabold leading-tight tabular-nums">{formatCents(totalCents)}</p>
           </div>
           {button("shrink-0 px-5 text-base")}
         </div>

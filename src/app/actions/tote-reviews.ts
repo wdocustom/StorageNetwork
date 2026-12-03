@@ -61,6 +61,10 @@ export interface CustomerBooking {
     delivery_address: string;
     delivery_date: string;
     pickup_date: string;
+    delivery_window: string | null;
+    pickup_window: string | null;
+    /** Picked up somewhere else (the new place) */
+    pickup_address: string | null;
     status: BookingStatus;
     payment_status: string;
     pickup_requested_at: string | null;
@@ -71,7 +75,7 @@ export interface CustomerBooking {
 }
 
 const BOOKING_COLS =
-  "id, business_id, access_token, package_name, tote_count, duration_days, customer_name, customer_email, customer_phone, delivery_address, delivery_date, pickup_date, status, payment_status, pickup_requested_at, agreement_signed_at";
+  "id, business_id, access_token, package_name, tote_count, duration_days, customer_name, customer_email, customer_phone, delivery_address, delivery_date, pickup_date, status, payment_status, pickup_requested_at, agreement_signed_at, delivery_window, pickup_window, pickup_address, pickup_zip";
 
 /** The booking behind a customer link, if the link belongs to this business's site. */
 async function bookingFor(slug: string, token: string) {
@@ -112,6 +116,9 @@ export async function getCustomerBooking(slug: string, token: string): Promise<C
       delivery_address: b.delivery_address as string,
       delivery_date: b.delivery_date as string,
       pickup_date: b.pickup_date as string,
+      delivery_window: (b.delivery_window as string | null) ?? null,
+      pickup_window: (b.pickup_window as string | null) ?? null,
+      pickup_address: b.pickup_address ? `${b.pickup_address as string}${b.pickup_zip ? `, ${b.pickup_zip as string}` : ""}` : null,
       status: b.status as BookingStatus,
       payment_status: b.payment_status as string,
       pickup_requested_at: b.pickup_requested_at as string | null,

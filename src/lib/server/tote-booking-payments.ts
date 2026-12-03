@@ -52,7 +52,7 @@ export async function finalizeToteBookingPayment(sessionId: string, stripeAccoun
     })
     .eq("stripe_checkout_session_id", sessionId)
     .eq("payment_status", "pending")
-    .select("business_id, access_token, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_date, pickup_date, notes, agreement_signed_name, extras")
+    .select("business_id, access_token, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_date, pickup_date, notes, agreement_signed_name, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents")
     .maybeSingle();
   if (!booking) return "paid"; // already recorded
 
