@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Check, Loader2, Mail, MapPin, Phone } from "lucide-react";
+import { Check, FileText, Loader2, Mail, MapPin, Phone } from "lucide-react";
 import { requestTotePickup, type CustomerBooking } from "@/app/actions/tote-reviews";
 import { canRequestPickup, canReview } from "@/lib/tote-reviews";
 import { ToteGrid } from "@/components/totes/ToteArt";
@@ -101,6 +101,11 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
               <p className="flex items-start gap-1.5 text-[#3F5068]">
                 <MapPin className="mt-1 h-4 w-4 shrink-0" aria-hidden /> {b.delivery_address}
               </p>
+              {b.agreement_signed_at && (
+                <a href={`${token}/agreement`} className="mt-1 inline-flex items-center gap-1.5 font-semibold underline underline-offset-4">
+                  <FileText className="h-4 w-4" aria-hidden /> Your signed rental agreement
+                </a>
+              )}
             </div>
           </div>
         </section>

@@ -16,6 +16,7 @@ import { emailPickupRequested } from "@/lib/server/tote-business-emails";
 import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
 import { displayName, type BookingStatus, type ToteBusinessPlan } from "@/lib/tote-business";
 import { canRequestPickup, canReview, cleanTags } from "@/lib/tote-reviews";
+import type { AgreementDoc } from "@/lib/tote-agreement";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const db = () => getServiceClient();
@@ -63,12 +64,14 @@ export interface CustomerBooking {
     status: BookingStatus;
     payment_status: string;
     pickup_requested_at: string | null;
+    /** When they signed the rental agreement (older bookings: never) */
+    agreement_signed_at: string | null;
   };
   review: { rating: number; body: string | null; customer_name: string; tags: string[] } | null;
 }
 
 const BOOKING_COLS =
-  "id, business_id, access_token, package_name, tote_count, duration_days, customer_name, customer_email, customer_phone, delivery_address, delivery_date, pickup_date, status, payment_status, pickup_requested_at";
+  "id, business_id, access_token, package_name, tote_count, duration_days, customer_name, customer_email, customer_phone, delivery_address, delivery_date, pickup_date, status, payment_status, pickup_requested_at, agreement_signed_at";
 
 /** The booking behind a customer link, if the link belongs to this business's site. */
 async function bookingFor(slug: string, token: string) {
@@ -112,11 +115,35 @@ export async function getCustomerBooking(slug: string, token: string): Promise<C
       status: b.status as BookingStatus,
       payment_status: b.payment_status as string,
       pickup_requested_at: b.pickup_requested_at as string | null,
+      agreement_signed_at: (b.agreement_signed_at as string | null) ?? null,
     },
     review: (review as CustomerBooking["review"]) ?? null,
   };
 }
 
+
+/** The rental agreement signed for this booking, with the signature. */
+export async function getSignedAgreement(
+  slug: string,
+  token: string,
+): Promise<{ business: CustomerBooking["business"]; doc: AgreementDoc; signedName: string; signedAt: string; rental: string } | null> {
+  const c = await getCustomerBooking(slug, token);
+  if (!c) return null;
+  const { data } = await db()
+    .from("tote_business_bookings")
+    .select("agreement_doc, agreement_signed_name, agreement_signed_at")
+    .eq("access_token", token)
+    .maybeSingle();
+  if (!data?.agreement_doc || !data.agreement_signed_at) return null;
+  const b = c.booking;
+  return {
+    business: c.business,
+    doc: data.agreement_doc as AgreementDoc,
+    signedName: data.agreement_signed_name as string,
+    signedAt: data.agreement_signed_at as string,
+    rental: `${b.package_name}, ${b.tote_count} totes, ${b.delivery_date} to ${b.pickup_date}, ${b.delivery_address}`,
+  };
+}
 
 /**
  * The customer's totes are packed and ready: tell the business, and ask the
