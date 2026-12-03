@@ -286,14 +286,9 @@ export default function LoginPage() {
             height={128}
             className="mx-auto mb-4 h-32 w-auto object-contain"
           />
-          <h1 className="text-lg font-bold uppercase tracking-wider text-white">
-            Partner Network
+          <h1 className="text-2xl font-extrabold text-white">
+            {mode === "login" ? "Sign in to your Dashboard" : "Reset your password"}
           </h1>
-          <p className="mt-1 text-sm text-stone-500">
-            {mode === "login"
-              ? "Sign in to your installer dashboard"
-              : "Reset your password"}
-          </p>
         </div>
 
         {/* Form */}

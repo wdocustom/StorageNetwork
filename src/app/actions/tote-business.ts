@@ -22,6 +22,7 @@ import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
 import Stripe from "stripe";
 import zipcodes from "zipcodes";
 import { cityPagesForZips, type CityPageLink } from "@/lib/server/tote-rental-cities";
+import { closedReason, normalizeWeekdays, type BlockedRange } from "@/lib/tote-schedule";
 import { sameCountryRadius } from "@/lib/geo/territory-tiers";
 import { stripeConfig } from "@/lib/stripe/http";
 import {
@@ -90,6 +91,8 @@ export interface ToteBusiness {
   extras: ToteExtra[];
   /** Delivery/pickup time windows customers pick from ("8–11 AM"); none: any time */
   time_windows: string[];
+  /** Weekdays (0 Sun – 6 Sat) it doesn't deliver or pick up */
+  closed_weekdays: number[];
   instagram_url: string | null;
   facebook_url: string | null;
   /** Their Google Business profile (reviews) */
@@ -160,7 +163,7 @@ export interface ToteBusinessBooking {
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const BUSINESS_COLUMNS =
-  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at";
+  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays";
 const PACKAGE_COLUMNS = "id, name, description, tote_count, pricing_tiers, active, features, featured";
 
 async function limit(action: string, n: number, window: "1 h" | "60 s", identify: "ip" | "user-or-ip"): Promise<string | null> {
@@ -880,6 +883,8 @@ export interface Storefront {
   extras: ToteExtra[];
   /** Delivery/pickup windows to pick from (none: the business arranges a time) */
   timeWindows: string[];
+  /** Days customers can't pick for drop-off or pickup */
+  schedule: { closedWeekdays: number[]; blocks: BlockedRange[] };
   /** The business has codes, so checkout shows a code box */
   hasDiscounts: boolean;
   /** Their questions, then ours from their terms */
@@ -921,6 +926,7 @@ export async function getStorefront(slug: string): Promise<Storefront | null> {
         .limit(60)
     : { data: [] };
   const { count } = await db().from("tote_business_discounts").select("id", { count: "exact", head: true }).eq("business_id", biz.id).eq("active", true);
+  const blocks = await blockedRanges(biz.id as string, new Date().toISOString().slice(0, 10));
   return {
     business: {
       plan: biz.plan,
@@ -950,6 +956,7 @@ export async function getStorefront(slug: string): Promise<Storefront | null> {
     agreement: (await currentAgreement(biz.id as string))!,
     extras: readExtras(biz.extras),
     timeWindows: (biz.time_windows as string[] | null) ?? [],
+    schedule: { closedWeekdays: normalizeWeekdays(biz.closed_weekdays), blocks },
     hasDiscounts: (count ?? 0) > 0,
     faqs: storefrontFaqs(
       readFaqs(biz.faqs),
@@ -964,6 +971,18 @@ export async function getStorefront(slug: string): Promise<Storefront | null> {
     links: { instagram: biz.instagram_url ?? null, facebook: biz.facebook_url ?? null, google: biz.google_url ?? null },
     preview,
   };
+}
+
+/** Blocked ranges that end on or after a date (notes included). */
+async function blockedRanges(businessId: string, from: string): Promise<BlockedRange[]> {
+  const { data } = await db()
+    .from("tote_business_blocked_dates")
+    .select("start_date, end_date, note")
+    .eq("business_id", businessId)
+    .gte("end_date", from)
+    .order("start_date")
+    .limit(200);
+  return (data ?? []) as BlockedRange[];
 }
 
 function addDays(date: string, days: number): string {
@@ -1003,7 +1022,7 @@ export async function requestToteBooking(input: {
   const supabase = db();
   const { data: biz } = await supabase
     .from("tote_businesses")
-    .select("id, plan, name, city, slug, status, subscription_status, billing, service_zips, min_notice_days, contact_email, contact_phone, owner_id, payments_enabled, extras, time_windows, intro_ends_at")
+    .select("id, plan, name, city, slug, status, subscription_status, billing, service_zips, min_notice_days, contact_email, contact_phone, owner_id, payments_enabled, extras, time_windows, intro_ends_at, closed_weekdays")
     .eq("slug", (input.slug ?? "").toLowerCase())
     .maybeSingle();
   if (!biz) return { ok: false, error: "This business isn't taking bookings right now." };
@@ -1040,6 +1059,14 @@ export async function requestToteBooking(input: {
   // Extras: priced here from the business's own list, never from the browser.
   const priced = priceBooking({ price_cents: tier.price_cents, tote_count: pkg.tote_count as number, duration_days: tier.duration_days }, readExtras(biz.extras), input.extras);
   const pickupDate = addDays(input.deliveryDate, priced.days);
+
+  // Schedule: no drop-off or pickup on a closed weekday or blocked date.
+  const closedDays = normalizeWeekdays(biz.closed_weekdays);
+  const blocks = await blockedRanges(biz.id as string, input.deliveryDate);
+  const dropClosed = closedReason(input.deliveryDate, closedDays, blocks);
+  if (dropClosed) return { ok: false, error: `${dropClosed}. Pick another delivery date.` };
+  const pickClosed = closedReason(pickupDate, closedDays, blocks);
+  if (pickClosed) return { ok: false, error: `Pickup would land on ${pickupDate}. ${pickClosed}, so pick another delivery date.` };
 
   // Picking up at the new place: an address of its own, in the service area.
   const pickupAddress = (input.pickupAddress ?? "").replace(/\s+/g, " ").trim().slice(0, 200);

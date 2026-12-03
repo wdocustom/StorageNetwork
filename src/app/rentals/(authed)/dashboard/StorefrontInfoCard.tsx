@@ -1,6 +1,6 @@
 "use client";
 
-// Business tab: what's on the booking site besides booking. Social and
+// Settings: what's on the booking site besides booking. Social and
 // Google review links, and the FAQ (their own questions, plus ones we
 // answer from their rental terms).
 

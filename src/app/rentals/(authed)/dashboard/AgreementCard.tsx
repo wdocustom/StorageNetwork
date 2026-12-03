@@ -1,6 +1,6 @@
 "use client";
 
-// Business tab: the rental agreement customers sign at checkout. One
+// Settings: the rental agreement customers sign at checkout. One
 // template for everyone; the business fills in its legal name, county,
 // fees and cancellation policy.
 

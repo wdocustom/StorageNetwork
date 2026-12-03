@@ -1,6 +1,6 @@
 "use client";
 
-// Packages tab: extras customers can add at checkout. Each one has a price
+// Pricing: extras customers can add at checkout. Each one has a price
 // and a most-per-booking; it can also add days to the rental or totes to
 // the order. One tap adds a common one (extra week, 10 more totes…).
 

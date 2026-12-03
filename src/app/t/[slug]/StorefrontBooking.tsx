@@ -1,5 +1,6 @@
 "use client";
 
+import { closedReason, WEEKDAY_NAMES, type BlockedRange } from "@/lib/tote-schedule";
 import { useEffect, useMemo, useState } from "react";
 import { Check, ExternalLink, FileText, Loader2, Minus, Plus, Tag, X } from "lucide-react";
 import { checkToteDiscount, confirmToteBookingPayment, requestToteBooking, type ToteBusinessPackage } from "@/app/actions/tote-business";
@@ -43,6 +44,7 @@ export default function StorefrontBooking({
   extras = [],
   timeWindows = [],
   hasDiscounts = false,
+  schedule = { closedWeekdays: [], blocks: [] },
 }: {
   slug: string;
   packages: ToteBusinessPackage[];
@@ -60,6 +62,8 @@ export default function StorefrontBooking({
   timeWindows?: string[];
   /** Show the discount code box */
   hasDiscounts?: boolean;
+  /** Closed weekdays and blocked dates: no drop-off or pickup then */
+  schedule?: { closedWeekdays: number[]; blocks: BlockedRange[] };
 }) {
   const [pkgId, setPkgId] = useState(packages[0].id);
   const pkg = packages.find((p) => p.id === pkgId) ?? packages[0];
@@ -128,12 +132,22 @@ export default function StorefrontBooking({
     setPkgId(p.id);
     if (!p.pricing_tiers.some((t) => t.duration_days === days)) setDays(p.pricing_tiers[0]?.duration_days ?? 7);
   };
+  // A drop-off or pickup on a closed day can't be booked: say so right away.
+  const dateProblem = useMemo(() => {
+    if (!form.date) return "";
+    const drop = closedReason(form.date, schedule.closedWeekdays, schedule.blocks);
+    if (drop) return `${drop}. Pick another delivery date.`;
+    const pickup = addDays(form.date, priced.days);
+    const back = closedReason(pickup, schedule.closedWeekdays, schedule.blocks);
+    return back ? `Pickup would be ${nice(pickup)}. ${back}, so pick another delivery date.` : "";
+  }, [form.date, priced.days, schedule]);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!agree) return setError("Read and agree to the rental agreement to book.");
     if (!validSignature(signature)) return setError("Type your full name to sign the rental agreement.");
+    if (dateProblem) return setError(dateProblem);
     if (timeWindows.length && (!windows.delivery || !windows.pickup)) return setError("Pick a delivery time and a pickup time.");
     setBusy(true);
     setError("");
@@ -288,7 +302,16 @@ export default function StorefrontBooking({
           <div className="mt-5 flex flex-wrap items-end gap-x-6 gap-y-2">
             <label className="block w-full max-w-[16rem]">
               <span className={label}>Delivery date</span>
-              <input type="date" required min={earliest} value={form.date} onChange={set("date")} className={field} />
+              <input
+                type="date"
+                required
+                min={earliest}
+                value={form.date}
+                onChange={set("date")}
+                className={field}
+                aria-invalid={dateProblem ? true : undefined}
+                aria-describedby={dateProblem ? "date-problem" : undefined}
+              />
             </label>
             <p className="pb-3 text-[#3F5068]">
               {form.date ? (
@@ -299,6 +322,14 @@ export default function StorefrontBooking({
                 `Earliest delivery ${nice(earliest)}`
               )}
             </p>
+            {dateProblem && (
+              <p id="date-problem" role="alert" className="w-full text-sm font-semibold text-red-700">
+                {dateProblem}
+              </p>
+            )}
+            {!form.date && schedule.closedWeekdays.length > 0 && (
+              <p className="w-full text-sm text-[#56657B]">No drop-offs or pickups on {schedule.closedWeekdays.map((d) => `${WEEKDAY_NAMES[d]}s`).join(", ")}.</p>
+            )}
           </div>
           {timeWindows.length > 0 && (
             <div className="mt-5 grid gap-5 sm:grid-cols-2">

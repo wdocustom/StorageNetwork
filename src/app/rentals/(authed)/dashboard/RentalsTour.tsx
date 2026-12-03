@@ -35,24 +35,24 @@ const STEPS: Step[] = [
     body: "Customers book here. Copy the link, show the QR code, or print flyers from the branding kit. Only you can see it until you go live.",
   },
   {
-    target: "city",
-    title: "Get found in every town you cover",
-    body: "Each town in your service area has a tote rental page that sends customers to you. Set your service area to fill this in.",
-  },
-  {
-    target: "billing",
-    title: "Choose how you pay",
-    body: "A monthly plan, or no monthly fee and 10% of each booking. Pick one and your site can go live.",
-  },
-  {
     target: "golive",
     title: "Go live when you're ready",
-    body: "Tick off the checklist, then press Go live. Your site opens to the public right away, and you can take it offline any time.",
+    body: "Finish the setup list, then press Go live. Your site opens to the public right away, and you can take it offline any time.",
   },
   {
-    target: "tabs",
+    target: "tiles",
     title: "Run everything from here",
-    body: "New requests land in Bookings. Set prices in Packages, track totes in Totes, see what customers say in Reviews, take realtor gift deliveries in Gifts, and set your area and payments in Business.",
+    body: "New requests land in Bookings. Set packages and prices in Pricing, and track every tote in Totes. Tap a tile to open it; Home brings you back.",
+  },
+  {
+    target: "settings",
+    title: "Your schedule and account",
+    body: "Block out days off, set your service area, billing, payments and rental agreement in Settings.",
+  },
+  {
+    target: "blueprint",
+    title: "Grow with the Blueprint",
+    body: "Your step-by-step playbook, from the first 30 totes to a full warehouse. Check off each level and climb the ranks.",
   },
   {
     target: "tour",
@@ -78,35 +78,52 @@ export default function RentalsTour({ open, onClose }: { open: boolean; onClose:
     onClose();
   }, [onClose]);
 
-  // Find the target, bring it into view, and keep the spotlight on it
+  // Find the target, bring it into view, and keep the spotlight on it.
+  // The spotlight is re-measured every frame while the tour is open, not
+  // only on scroll/resize: content that loads above the target (city pages,
+  // scan counts, a phone's toolbar collapsing) moves it without either
+  // event firing, which left the highlight sitting below the button.
   useLayoutEffect(() => {
     if (!open) return;
     const el = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el?.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
-    const measure = () => {
-      setVw(window.innerWidth);
-      if (!el) return setRect(null);
+    // A target near the end of a short page can't scroll above the note
+    // card: give the page room below while the tour is open.
+    const body = document.body;
+    const padBefore = body.style.paddingBottom;
+    body.style.paddingBottom = `${Math.round(window.innerHeight * 0.6)}px`;
+    if (el) {
+      // Phones: the note covers the bottom of the screen, so put the target
+      // in the space above it. Wider screens: center it.
       const r = el.getBoundingClientRect();
-      setRect({ top: r.top - PAD, left: r.left - PAD, width: r.width + PAD * 2, height: r.height + PAD * 2 });
-    };
-    measure();
+      const phoneNow = window.innerWidth < 640;
+      const noteH = phoneNow ? (cardRef.current?.offsetHeight ?? 230) + 24 : 0;
+      const room = window.innerHeight - noteH;
+      const offset = phoneNow ? Math.max(16, (room - r.height) / 2) : Math.max(16, (window.innerHeight - r.height) / 2);
+      window.scrollTo({ top: Math.max(0, window.scrollY + r.top - offset), behavior: reduce ? "auto" : "smooth" });
+    }
+    let last = "";
     let frame = 0;
-    const onMove = () => {
-      cancelAnimationFrame(frame);
+    const measure = () => {
+      const w = window.innerWidth;
+      const r = el?.getBoundingClientRect();
+      const key = r ? `${w}|${r.top}|${r.left}|${r.width}|${r.height}` : `${w}|none`;
+      if (key !== last) {
+        last = key;
+        setVw(w);
+        setRect(r ? { top: r.top - PAD, left: r.left - PAD, width: r.width + PAD * 2, height: r.height + PAD * 2 } : null);
+      }
       frame = requestAnimationFrame(measure);
     };
-    window.addEventListener("scroll", onMove, true);
-    window.addEventListener("resize", onMove);
+    measure();
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", onMove, true);
-      window.removeEventListener("resize", onMove);
+      body.style.paddingBottom = padBefore;
     };
   }, [open, step.target]);
 
   useEffect(() => {
-    if (open) cardRef.current?.focus();
+    if (open) cardRef.current?.focus({ preventScroll: true });
   }, [open, i]);
 
   useEffect(() => {
@@ -141,7 +158,7 @@ export default function RentalsTour({ open, onClose }: { open: boolean; onClose:
       <div className="absolute inset-0" onClick={(e) => e.stopPropagation()} />
       {rect ? (
         <div
-          className="pointer-events-none absolute rounded-2xl motion-safe:transition-all motion-safe:duration-300"
+          className="pointer-events-none absolute rounded-2xl"
           style={{ ...rect, outline: "2px solid #facc15", boxShadow: "0 0 0 9999px rgba(2,6,23,0.74)" }}
         />
       ) : (

@@ -2,15 +2,16 @@
 
 // /rentals: what a new business keeps. Drag the bookings; every booking
 // drops a tote on the shelf. The math: the popular 2–3 bedroom package,
-// minus our per-booking fee, minus a first fleet of 50 totes.
+// minus our per-booking fee, minus a first fleet of 30 totes (one full
+// set of that package).
 
 import { useState } from "react";
 import { INTRO_OFFER, STARTER_PACKAGES, TOTE_BUSINESS_PLANS, feePercent, formatCents, perBookingFeeCents } from "@/lib/tote-business";
 
 const PKG = STARTER_PACKAGES[1]; // "Home": 2–3 bedrooms, 30 totes
 const PRICE = PKG.pricing_tiers[0].price_cents; // one week
-const FLEET = 50;
-const TOTE_CENTS = 850;
+const FLEET = PKG.tote_count; // 30: one set of the popular package
+const TOTE_CENTS = 697;
 const STARTUP = FLEET * TOTE_CENTS;
 const MAX = 20;
 
@@ -44,7 +45,7 @@ export default function EarningsSlider() {
   const rows: [string, number, string?][] = [
     [`${n} booking${n === 1 ? "" : "s"} × ${formatCents(PRICE)}`, revenue],
     [`Our fee, ${feePercent(intro)}% per booking`, -fee],
-    [`${FLEET} totes × ${formatCents(TOTE_CENTS)}, one time`, -STARTUP, "startup"],
+    [`${FLEET} totes × ${formatCents(TOTE_CENTS)} + sales tax, one time`, -STARTUP, "startup"],
   ];
 
   return (
@@ -134,7 +135,7 @@ export default function EarningsSlider() {
           booking puts {formatCents(perBookingNet)} in your pocket.
         </p>
         <p className="mt-3 text-sm text-[#56657B]">
-          Before Stripe&apos;s card fee and gas. Rather pay monthly? From {formatCents(Math.min(TOTE_BUSINESS_PLANS.network.priceCents, TOTE_BUSINESS_PLANS.own_brand.priceCents))}/month, with no cut of your
+          Before sales tax on the totes, Stripe&apos;s card fee and gas. Rather pay monthly? From {formatCents(Math.min(TOTE_BUSINESS_PLANS.network.priceCents, TOTE_BUSINESS_PLANS.own_brand.priceCents))}/month, with no cut of your
           bookings.
         </p>
       </div>

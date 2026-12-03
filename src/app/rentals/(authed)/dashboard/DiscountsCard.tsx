@@ -1,6 +1,6 @@
 "use client";
 
-// Packages tab: discount codes. A percent or dollar amount off the whole
+// Pricing: discount codes. A percent or dollar amount off the whole
 // order, with an optional use limit and end date. Uses are counted from
 // bookings, so a code shows how much it's been used.
 
