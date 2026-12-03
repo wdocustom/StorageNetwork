@@ -136,3 +136,43 @@ export async function toteRentalCitySlugs(): Promise<string[]> {
   }
   return [...slugs];
 }
+
+export interface DirectoryCity {
+  slug: string;
+  city: string;
+  stateCode: string;
+  stateName: string;
+  /** Live businesses delivering anywhere in it */
+  businesses: number;
+}
+
+/** Every city with a live rental business, for the /tote-rentals directory. */
+export async function toteRentalDirectory(): Promise<DirectoryCity[]> {
+  const byCity = new Map<string, DirectoryCity & { seen: Set<string> }>();
+  for (const b of await liveBusinesses()) {
+    for (const zip of b.service_zips ?? []) {
+      const info = zipcodes.lookup(zip);
+      if (!info) continue;
+      const slug = regionSlug(info.city, info.state);
+      let c = byCity.get(slug);
+      if (!c) {
+        c = { slug, city: titleCase(info.city), stateCode: info.state, stateName: fullStateName(info.state), businesses: 0, seen: new Set() };
+        byCity.set(slug, c);
+      }
+      if (!c.seen.has(b.slug)) {
+        c.seen.add(b.slug);
+        c.businesses++;
+      }
+    }
+  }
+  return [...byCity.values()]
+    .map(({ seen: _seen, ...c }) => c)
+    .sort((a, b) => a.stateName.localeCompare(b.stateName) || a.city.localeCompare(b.city));
+}
+
+/** The city page for a ZIP code ("68102" → "omaha-ne"). */
+export function citySlugForZip(zip: string): string | null {
+  if (!/^\d{5}$/.test(zip ?? "")) return null;
+  const info = zipcodes.lookup(zip);
+  return info ? regionSlug(info.city, info.state) : null;
+}
