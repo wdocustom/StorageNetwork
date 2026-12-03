@@ -5,8 +5,26 @@
 // the owner checks. Every step done stacks a tote on their pyramid.
 
 export const BLUEPRINT_PRICE_CENTS = 5900;
-/** Limited time: the Blueprint is free. */
-export const BLUEPRINT_FREE = true;
+/**
+ * Tote rental businesses get it free through January 31, 2027 (US Central).
+ * After that they pay full price, like everyone buying it on its own.
+ */
+export const BLUEPRINT_FREE_UNTIL = new Date("2027-02-01T06:00:00Z");
+export const BLUEPRINT_FREE_UNTIL_LABEL = "Jan 31";
+export function blueprintFreeForBusinesses(now: Date = new Date()): boolean {
+  return now.getTime() < BLUEPRINT_FREE_UNTIL.getTime();
+}
+
+/** Where the owner is starting, for local resource links. State as a full name. */
+export interface BlueprintPlace {
+  city: string | null;
+  state: string | null;
+}
+
+/** A resource: a fixed page, or a search built from the owner's city and state. */
+export type BlueprintLink =
+  | { label: string; url: string }
+  | { label: string; local: "state" | "city"; search: string; maps?: boolean };
 
 /** What the dashboard knows, for steps that check themselves off. */
 export interface BlueprintFacts {
@@ -44,6 +62,8 @@ export interface BlueprintStep {
   go?: { tab: DashTab; label: string };
   /** A small calculator inside the step */
   tool?: "payback";
+  /** Where to learn more or get it done. `{city}` and `{state}` fill in from the owner's place. */
+  links?: BlueprintLink[];
 }
 
 export interface BlueprintLevel {
@@ -51,15 +71,29 @@ export interface BlueprintLevel {
   title: string;
   /** What finishing it makes you */
   rank: string;
+  /** Said when they earn it */
+  rankLine: string;
   goal: string;
   steps: BlueprintStep[];
 }
+
+// Pages used by more than one step
+const SBA_COSTS: BlueprintLink = { label: "Calculate startup costs (SBA)", url: "https://www.sba.gov/business-guide/plan-your-business/calculate-your-startup-costs" };
+const SBA_BREAKEVEN: BlueprintLink = { label: "Break-even point (SBA)", url: "https://www.sba.gov/business-guide/plan-your-business/calculate-your-startup-costs/break-even-point" };
+const NAIC: BlueprintLink = { label: "Your state's insurance department (NAIC map)", url: "https://content.naic.org/state_web_map.htm" };
+const IRS_SE: BlueprintLink = { label: "Self-employed tax center (IRS)", url: "https://www.irs.gov/businesses/small-businesses-self-employed/self-employed-individuals-tax-center" };
+const IRS_334: BlueprintLink = { label: "Tax guide for small business (IRS Pub 334)", url: "https://www.irs.gov/publications/p334" };
+const IRS_HIRE: BlueprintLink = {
+  label: "Employee or contractor? (IRS)",
+  url: "https://www.irs.gov/businesses/small-businesses-self-employed/know-who-youre-hiring-independent-contractor-self-employed-vs-employee",
+};
 
 export const BLUEPRINT: BlueprintLevel[] = [
   {
     id: "model",
     title: "The business model",
-    rank: "Rookie",
+    rank: "Lid Kid",
+    rankLine: "You know where the money comes from.",
     goal: "Know where the money comes from before you spend any.",
     steps: [
       {
@@ -82,6 +116,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
           "Use the calculator below. Anything past the payback point is profit on that tote.",
         ],
         tool: "payback",
+        links: [SBA_COSTS, SBA_BREAKEVEN],
       },
       {
         id: "bm-area",
@@ -106,7 +141,8 @@ export const BLUEPRINT: BlueprintLevel[] = [
   {
     id: "setup",
     title: "Set up your business",
-    rank: "Founder",
+    rank: "Sara Stackly",
+    rankLine: "Filed, insured and stacking up.",
     goal: "Make it official, in the order each step needs the last.",
     steps: [
       {
@@ -114,24 +150,28 @@ export const BLUEPRINT: BlueprintLevel[] = [
         title: "Pick a name and check it's free",
         why: "Changing names later means new signs, labels and links.",
         how: ["Search your state's business registry for the name.", "Check that the Instagram handle and a web domain are free too."],
+        links: [{ label: "Check the name with your state", local: "state", search: "{state} secretary of state business name search" }, { label: "Search federal trademarks (USPTO)", url: "https://www.uspto.gov/trademarks/search/federal-trademark-searching" }],
       },
       {
         id: "su-llc",
         title: "Form your LLC",
         why: "It keeps business debts and claims separate from your personal things.",
         how: ["File with your state's Secretary of State (or its equivalent).", "Most states need a registered agent; you can be your own."],
+        links: [{ label: "File an LLC in {state}", local: "state", search: "{state} secretary of state LLC filing" }, { label: "Choose a business structure (SBA)", url: "https://www.sba.gov/business-guide/launch-your-business/choose-business-structure" }, { label: "Register your business (SBA)", url: "https://www.sba.gov/business-guide/launch-your-business/register-your-business" }],
       },
       {
         id: "su-ein",
         title: "Get an EIN",
         why: "The business's tax ID. Banks and Stripe ask for it.",
         how: ["Apply on the IRS website. It's free and takes minutes.", "Never pay a third party for an EIN."],
+        links: [{ label: "Get an EIN, free (IRS)", url: "https://www.irs.gov/businesses/small-businesses-self-employed/get-an-employer-identification-number" }],
       },
       {
         id: "su-bank",
         title: "Open a business bank account",
         why: "Mixing personal and business money is the fastest way to weaken your LLC's protection.",
         how: ["Bring your LLC papers and EIN.", "Send every payout to this account and pay every business cost from it."],
+        links: [{ label: "Open a business bank account (SBA)", url: "https://www.sba.gov/business-guide/launch-your-business/open-business-bank-account" }],
       },
       {
         id: "su-insurance",
@@ -142,19 +182,22 @@ export const BLUEPRINT: BlueprintLevel[] = [
           "Commercial auto: personal auto policies often exclude business use.",
           "Ask your agent directly whether delivering rented equipment is covered.",
         ],
+        links: [{ label: "Business insurance agents near {city}", local: "city", search: "commercial insurance agent near {city}, {state}", maps: true }, NAIC, { label: "Get business insurance (SBA)", url: "https://www.sba.gov/business-guide/launch-your-business/get-business-insurance" }],
       },
       {
         id: "su-local",
         title: "Check local licenses",
         why: "Some cities and counties want a business license before you operate.",
         how: ["Search your city's and county's business license pages.", "Ask whether you need a sales tax permit for rentals (see Level 3)."],
+        links: [{ label: "{city} business license", local: "city", search: "{city} {state} business license" }, { label: "Licenses and permits (SBA)", url: "https://www.sba.gov/business-guide/launch-your-business/apply-licenses-permits" }, { label: "Free local advisors: SBDC and SCORE (SBA)", url: "https://www.sba.gov/local-assistance/find" }],
       },
     ],
   },
   {
     id: "taxes",
     title: "Taxes and books",
-    rank: "Bookkeeper",
+    rank: "Bill Crates",
+    rankLine: "Counting crates and cash.",
     goal: "No surprises in April. Keep the LLC's protection intact.",
     steps: [
       {
@@ -162,37 +205,43 @@ export const BLUEPRINT: BlueprintLevel[] = [
         title: "Set aside part of every payout",
         why: "Taxes aren't taken out for you. Saving as you go means you're never short.",
         how: ["Move a fixed share of each payout to a separate savings account.", "Ask an accountant what share fits your state and income."],
+        links: [IRS_SE],
       },
       {
         id: "tx-quarterly",
         title: "Put estimated tax dates on your calendar",
         why: "Self-employed income usually means paying federal tax four times a year.",
         how: ["Federal estimated payments are usually due mid-April, mid-June, mid-September and mid-January.", "Check whether your state has its own."],
+        links: [{ label: "Estimated tax form 1040-ES (IRS)", url: "https://www.irs.gov/pub/irs-pdf/f1040es.pdf" }, { label: "{state} estimated tax payments", local: "state", search: "{state} estimated income tax payments" }, IRS_SE],
       },
       {
         id: "tx-deductions",
         title: "Track what you can deduct",
         why: "Every receipt you keep lowers the tax you owe.",
         how: ["Totes, labels, dollies, insurance, software, your phone's business share.", "Keep a mileage log for every drop-off and pickup."],
+        links: [{ label: "Standard mileage rates (IRS)", url: "https://www.irs.gov/tax-professionals/standard-mileage-rates" }, IRS_334],
       },
       {
         id: "tx-books",
         title: "Keep your books monthly",
         why: "Ten minutes a month beats a weekend of shoeboxes in April.",
         how: ["Use bookkeeping software or a simple spreadsheet.", "Match every bank transaction to a booking or a receipt each month."],
+        links: [IRS_334],
       },
       {
         id: "tx-salestax",
         title: "Find out if rentals are taxed in your state",
         why: "Some states charge sales tax on equipment rentals. Others don't.",
         how: ["Check your state revenue department's page on rentals and leases.", "If it applies, build it into your prices or collect it."],
+        links: [{ label: "Sales tax on rentals in {state}", local: "state", search: "{state} sales tax on equipment rentals" }, { label: "{state} sales tax permit", local: "state", search: "{state} department of revenue sales tax permit" }],
       },
     ],
   },
   {
     id: "pricing",
     title: "Pricing",
-    rank: "Strategist",
+    rank: "Mark Cube-an",
+    rankLine: "You price like a shark.",
     goal: "Price so early customers don't lock you into a number you can't raise.",
     steps: [
       {
@@ -200,6 +249,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         title: "Price-check your market",
         why: "Customers compare you with buying boxes and with other rental companies.",
         how: ["Look up other tote rental prices near you.", "Price a pack of boxes, tape and wrap for the same size move."],
+        links: [{ label: "Tote rentals near {city}", local: "city", search: "moving tote rental near {city}, {state}", maps: true }],
       },
       {
         id: "pr-packages",
@@ -229,7 +279,8 @@ export const BLUEPRINT: BlueprintLevel[] = [
   {
     id: "agreement",
     title: "Agreements and payments",
-    rank: "Pro",
+    rank: "Zip-Tie Closer",
+    rankLine: "Signed, sealed, zip-tied.",
     goal: "Have it in writing, and get paid, before your first delivery.",
     steps: [
       {
@@ -267,7 +318,8 @@ export const BLUEPRINT: BlueprintLevel[] = [
   {
     id: "launch",
     title: "Open for business",
-    rank: "Open for business",
+    rank: "Jeff Boxos",
+    rankLine: "Open for business. Next stop: the everything store.",
     goal: "A booking site customers trust, live, with your first booking on it.",
     steps: [
       {
@@ -314,7 +366,8 @@ export const BLUEPRINT: BlueprintLevel[] = [
   {
     id: "operations",
     title: "Day-to-day operations",
-    rank: "Operator",
+    rank: "Martha Stow-art",
+    rankLine: "Clean, counted and stacked just so.",
     goal: "Routines that keep a growing fleet clean, counted and on time.",
     steps: [
       {
@@ -348,7 +401,8 @@ export const BLUEPRINT: BlueprintLevel[] = [
   {
     id: "marketing",
     title: "Marketing and local presence",
-    rank: "Local name",
+    rank: "Oprah Win-tote",
+    rankLine: "You get a tote! And you get a tote!",
     goal: "Be the name people find and recommend.",
     steps: [
       {
@@ -358,6 +412,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         how: ["Create or claim your profile on Google.", "Add the review link to your booking site."],
         auto: "googleProfile",
         go: { tab: "business", label: "Add Google link" },
+        links: [{ label: "Google Business Profile", url: "https://business.google.com/us/business-profile/" }, { label: "Add or claim your profile (Google help)", url: "https://support.google.com/business/answer/2911778?hl=en" }],
       },
       {
         id: "mk-insta",
@@ -366,6 +421,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         how: ["Post every delivery (with permission).", "Add your handle to your booking site."],
         auto: "instagram",
         go: { tab: "business", label: "Add Instagram" },
+        links: [{ label: "Free Nextdoor business page", url: "https://business.nextdoor.com/en-us/small-business" }],
       },
       {
         id: "mk-print",
@@ -386,7 +442,8 @@ export const BLUEPRINT: BlueprintLevel[] = [
   {
     id: "realtors",
     title: "Realtors and property managers",
-    rank: "Connector",
+    rank: "Mark Tuckerberg",
+    rankLine: "Your network sends you moves.",
     goal: "Relationships that send you moves every month. Apartments first.",
     steps: [
       {
@@ -394,6 +451,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         title: "List 20 people who see moves first",
         why: "Agents, leasing offices and property managers know about moves weeks ahead.",
         how: ["Start with apartment complexes: they have move-ins and move-outs every month.", "Add the agents with the most listings in your area."],
+        links: [{ label: "Apartment complexes in {city}", local: "city", search: "apartment complexes in {city}, {state}", maps: true }, { label: "Property managers in {city}", local: "city", search: "property management in {city}, {state}", maps: true }, { label: "Real estate offices in {city}", local: "city", search: "real estate agency in {city}, {state}", maps: true }],
       },
       {
         id: "rp-gifts",
@@ -416,13 +474,15 @@ export const BLUEPRINT: BlueprintLevel[] = [
         title: "Visit five leasing offices",
         why: "A face, a flyer and a code beats any email.",
         how: ["Bring a tote, flyers and their code.", "Ask what their residents struggle with on move day."],
+        links: [{ label: "Leasing offices near {city}", local: "city", search: "apartment leasing office near {city}, {state}", maps: true }],
       },
     ],
   },
   {
     id: "campus",
     title: "Campus and institutions",
-    rank: "Campus pro",
+    rank: "Dorm Room Dolly",
+    rankLine: "Move-out week belongs to you.",
     goal: "Big, predictable move seasons, booked months ahead.",
     steps: [
       {
@@ -430,6 +490,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         title: "Find move-in and move-out dates",
         why: "Campus moves come in waves. Know them a season early.",
         how: ["Look up the housing calendars for colleges near you.", "Mark the move-out weeks; those book up first."],
+        links: [{ label: "Colleges near {city}", local: "city", search: "colleges near {city}, {state}", maps: true }, { label: "Move-out dates near {city}", local: "city", search: "college residence hall move-out dates {city} {state}" }],
       },
       {
         id: "cp-housing",
@@ -449,13 +510,15 @@ export const BLUEPRINT: BlueprintLevel[] = [
         title: "Talk to employers that relocate people",
         why: "Hospitals, bases and large employers move people all year.",
         how: ["Ask HR or relocation teams if they recommend moving services."],
+        links: [{ label: "Hospitals near {city}", local: "city", search: "hospitals near {city}, {state}", maps: true }, { label: "Largest employers in {city}", local: "city", search: "largest employers in {city} {state}" }],
       },
     ],
   },
   {
     id: "partners",
     title: "Local business partners",
-    rank: "Network builder",
+    rank: "John D. Stackefeller",
+    rankLine: "An empire built on referrals.",
     goal: "Referrals that keep bookings steady between moving seasons.",
     steps: [
       {
@@ -463,25 +526,29 @@ export const BLUEPRINT: BlueprintLevel[] = [
         title: "Partner with moving companies",
         why: "Many movers don't sell boxes. You fill that gap.",
         how: ["Offer their customers a code.", "Offer to refer your customers who need muscle."],
+        links: [{ label: "Moving companies near {city}", local: "city", search: "moving companies near {city}, {state}", maps: true }],
       },
       {
         id: "lb-storage",
         title: "Partner with storage facilities",
         why: "Everyone renting a unit is packing something.",
         how: ["Leave flyers at the front desk.", "Offer a code for their tenants."],
+        links: [{ label: "Storage facilities near {city}", local: "city", search: "self storage near {city}, {state}", maps: true }],
       },
       {
         id: "lb-services",
         title: "Swap referrals with home services",
         why: "Cleaners, junk removal and stagers all meet people mid-move.",
         how: ["Trade flyers and codes.", "Send them your customers too. Referrals go both ways."],
+        links: [{ label: "Junk removal near {city}", local: "city", search: "junk removal near {city}, {state}", maps: true }, { label: "Home stagers near {city}", local: "city", search: "home staging near {city}, {state}", maps: true }],
       },
     ],
   },
   {
     id: "mistakes",
     title: "First-year mistakes to avoid",
-    rank: "Veteran",
+    rank: "Henry Forklift",
+    rankLine: "Heavy lessons, lifted easy.",
     goal: "The expensive lessons, learned the cheap way.",
     steps: [
       {
@@ -489,12 +556,14 @@ export const BLUEPRINT: BlueprintLevel[] = [
         title: "Re-read your insurance exclusions",
         why: "The gap is usually exactly the risk that matters: business use of your vehicle.",
         how: ["Ask your agent in writing: am I covered while delivering rented equipment?"],
+        links: [NAIC],
       },
       {
         id: "mx-workers",
         title: "Learn employee vs contractor rules before hiring",
         why: "Calling an employee a contractor gets expensive after an audit.",
         how: ["Read your state's and the IRS's guidance on worker classification.", "Ask an accountant before your first hire."],
+        links: [IRS_HIRE, { label: "{state} worker classification rules", local: "state", search: "{state} employee vs independent contractor rules" }],
       },
       {
         id: "mx-underprice",
@@ -513,7 +582,8 @@ export const BLUEPRINT: BlueprintLevel[] = [
   {
     id: "growth",
     title: "The growth path",
-    rank: "Tycoon",
+    rank: "Warehouse Buffett",
+    rankLine: "Buy totes. Hold forever.",
     goal: "From one set of totes to a second vehicle and a driver.",
     steps: [
       {
@@ -533,6 +603,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         title: "Hire your first driver",
         why: "Your time is worth more selling and partnering than driving.",
         how: ["Write down your routines first, so someone else can follow them.", "See Level 12 on classification before you hire."],
+        links: [IRS_HIRE, { label: "Businesses with employees (IRS)", url: "https://www.irs.gov/businesses/small-businesses-self-employed/businesses-with-employees" }],
       },
       {
         id: "gr-expand",
@@ -548,27 +619,67 @@ export const BLUEPRINT: BlueprintLevel[] = [
 export const BLUEPRINT_STEPS = BLUEPRINT.flatMap((l) => l.steps);
 export const STEP_XP = 100;
 
-/** Which steps are done: checked by the owner, or seen by the dashboard. */
+/**
+ * Which steps are done: checked by the owner, or seen by the dashboard. With
+ * no business (bought on its own), every step is checked by hand.
+ */
 export function doneSteps(checked: string[], facts: BlueprintFacts | null): Set<string> {
   const done = new Set<string>();
   for (const s of BLUEPRINT_STEPS) {
-    if (s.auto ? !!facts?.[s.auto] : checked.includes(s.id)) done.add(s.id);
+    if (s.auto && facts ? !!facts[s.auto] : checked.includes(s.id)) done.add(s.id);
   }
   return done;
 }
 
+/** The rank before finishing any level. */
+export const STARTING_RANK = "Empty Tote";
+
+/** Said with each step checked off. */
+export const STEP_CHEERS = ["Tote-ally!", "Lid's go!", "Stacked!", "That's a wrap!", "Bin there, done that.", "Packed with progress.", "Heavy lifting: done."];
+
+const enc = encodeURIComponent;
+const fill = (t: string, p: BlueprintPlace) => t.replaceAll("{city}", p.city ?? "").replaceAll("{state}", p.state ?? "");
+
+/**
+ * A step's links, ready to open. Local ones need the owner's place: they're
+ * left out (and counted in `needPlace`) until it's set.
+ */
+export function stepLinks(step: BlueprintStep, place: BlueprintPlace): { links: { label: string; url: string; local: boolean }[]; needPlace: number } {
+  const links: { label: string; url: string; local: boolean }[] = [];
+  let needPlace = 0;
+  for (const l of step.links ?? []) {
+    if ("url" in l) {
+      links.push({ label: l.label, url: l.url, local: false });
+      continue;
+    }
+    if (!place.state || (l.local === "city" && !place.city)) {
+      needPlace++;
+      continue;
+    }
+    const q = fill(l.search, place);
+    links.push({
+      label: fill(l.label, place),
+      url: l.maps ? `https://www.google.com/maps/search/?api=1&query=${enc(q)}` : `https://www.google.com/search?q=${enc(q)}`,
+      local: true,
+    });
+  }
+  return { links, needPlace };
+}
+
 /** Their rank: the last level they finished. */
-export function rankFor(done: Set<string>): { rank: string; levelsDone: number; current: BlueprintLevel | null } {
+export function rankFor(done: Set<string>): { rank: string; rankLine: string; levelsDone: number; current: BlueprintLevel | null } {
   let levelsDone = 0;
-  let rank = "New owner";
+  let rank = STARTING_RANK;
+  let rankLine = "Every empire starts with one tote.";
   for (const l of BLUEPRINT) {
     if (l.steps.every((s) => done.has(s.id))) {
       levelsDone++;
       rank = l.rank;
+      rankLine = l.rankLine;
     }
   }
   const current = BLUEPRINT.find((l) => !l.steps.every((s) => done.has(s.id))) ?? null;
-  return { rank, levelsDone, current };
+  return { rank, rankLine, levelsDone, current };
 }
 
 /** Rows for a pyramid of `total` totes, bottom row first: 55 → 10, 9, … 1. */

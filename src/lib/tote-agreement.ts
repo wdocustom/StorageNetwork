@@ -92,7 +92,7 @@ export interface AgreementDoc {
   sections: AgreementSection[];
 }
 
-const STATES: Record<string, string> = {
+export const US_STATES: Record<string, string> = {
   AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware",
   DC: "the District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa",
   KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota",
@@ -106,7 +106,7 @@ const STATES: Record<string, string> = {
 export function stateName(s: string | null): string | null {
   const t = (s ?? "").trim();
   if (!t) return null;
-  return STATES[t.toUpperCase()] ?? t;
+  return US_STATES[t.toUpperCase()] ?? t;
 }
 
 /** "Douglas" / "Douglas County" → "Douglas County" */

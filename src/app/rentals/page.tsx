@@ -9,6 +9,8 @@ import { encodeToteSerial, formatToteCode, toteQrUrl } from "@/lib/tote-codes";
 import { Flyer, RentLabel, type KitBrand } from "./(authed)/kit/BrandingKit";
 import AddressBuilder from "./AddressBuilder";
 import StickyStart from "./StickyStart";
+import Pyramid from "@/components/tote-blueprint/Pyramid";
+import { BLUEPRINT, BLUEPRINT_FREE_UNTIL_LABEL, BLUEPRINT_PRICE_CENTS, BLUEPRINT_STEPS, blueprintFreeForBusinesses } from "@/lib/tote-blueprint";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // /rentals — sells the tote rental business in a box, and gets out of the
@@ -32,6 +34,9 @@ const SAMPLE_BRAND: KitBrand = {
   phone: null,
   bookingUrl: "https://omaha.storage-network.app",
 };
+
+// The Blueprint's free offer ends on a date: re-render hourly so it ends on time.
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: "Start a tote rental business | Storage Network",
@@ -152,6 +157,15 @@ const h2 = "text-[32px] font-extrabold leading-[1.08] tracking-tight sm:text-[44
 const lede = "mt-3 max-w-xl text-xl leading-relaxed";
 
 export default function RentalsSalesPage() {
+  const blueprintFree = blueprintFreeForBusinesses();
+  const faq: [string, string][] = [
+    ...FAQ.slice(0, -1),
+    [
+      "What's the Business Blueprint?",
+      `Our step-by-step playbook for starting and growing a tote rental business: ${BLUEPRINT.length} levels, with local resources for your city. It's ${formatCents(BLUEPRINT_PRICE_CENTS)}${blueprintFree ? `, and free for businesses on Storage Network through ${BLUEPRINT_FREE_UNTIL_LABEL}` : ""}.`,
+    ],
+    ...FAQ.slice(-1),
+  ];
   return (
     <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`}>
       {/* The kit sheets are sized in inches; here they're previews */}
@@ -169,6 +183,9 @@ export default function RentalsSalesPage() {
               <img src="/brand-wordmark.png" alt="Storage Network" className="h-11 w-auto sm:h-12" />
             </Link>
             <div className="flex items-center gap-5">
+              <Link href="/blueprint" className="text-lg font-semibold text-[#C3CEDD] hover:text-white">
+                Blueprint
+              </Link>
               <Link href="/login?redirect=/rentals/dashboard" className="text-lg font-semibold text-[#C3CEDD] hover:text-white">
                 Sign in
               </Link>
@@ -180,8 +197,13 @@ export default function RentalsSalesPage() {
 
           <div className="mt-12 grid gap-12 lg:mt-16 lg:grid-cols-[1.1fr_1fr] lg:items-start">
             <div>
-              <h1 className="text-[44px] font-extrabold leading-[1.02] tracking-tight sm:text-[66px]">Your tote rental business, ready today.</h1>
-              <p className={`${lede} text-[#C3CEDD]`}>Not a guide. The whole system. Bring the totes and a vehicle; we run the rest.</p>
+              <h1 className="text-[44px] font-extrabold leading-[1.02] tracking-tight sm:text-[66px]">
+                We do the busywork.
+                <br />
+                You deliver totes.
+                <span className="block text-[#FFC42E]">Lots of totes.</span>
+              </h1>
+              <p className={`${lede} text-[#C3CEDD]`}>Your booking site, payments, scheduling and customer emails, all handled. Bring the totes and a vehicle.</p>
               <AddressBuilder />
             </div>
 
@@ -443,13 +465,40 @@ export default function RentalsSalesPage() {
           </div>
         </section>
 
+        {/* ── The Blueprint: for anyone, free with a business ── */}
+        <section className="mx-auto max-w-6xl px-4 pb-16 sm:pb-24" aria-labelledby="blueprint">
+          <div className="grid gap-8 overflow-hidden rounded-2xl bg-[#0E1A2B] p-6 text-white sm:p-10 lg:grid-cols-[1.2fr_1fr] lg:items-center">
+            <div>
+              <h2 id="blueprint" className={h2}>
+                Not ready yet? Start with the Blueprint.
+              </h2>
+              <p className={`${lede} text-[#C3CEDD]`}>
+                Our playbook for starting a tote rental business, as a game: {BLUEPRINT.length} levels, {BLUEPRINT_STEPS.length} steps and local links for your city. Climb from
+                Empty Tote to {BLUEPRINT[BLUEPRINT.length - 1].rank}.
+              </p>
+              <p className="mt-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span className="text-[44px] font-extrabold leading-none tabular-nums">{formatCents(BLUEPRINT_PRICE_CENTS)}</span>
+                <span className="text-lg font-semibold text-[#C3CEDD]">
+                  {blueprintFree ? `on its own. Free when you start your business, through ${BLUEPRINT_FREE_UNTIL_LABEL}.` : "one time"}
+                </span>
+              </p>
+              <Link href="/blueprint" className={`${cta} mt-6`}>
+                Get the Blueprint
+              </Link>
+            </div>
+            <div className="mx-auto w-full max-w-sm" aria-hidden>
+              <Pyramid filled={34} lid="#FFC42E" />
+            </div>
+          </div>
+        </section>
+
         {/* ── Questions ── */}
         <section className="mx-auto max-w-3xl px-4 pb-16 sm:pb-24" aria-labelledby="faq">
           <h2 id="faq" className="text-[28px] font-extrabold leading-tight">
             Quick answers
           </h2>
           <div className="mt-6 divide-y divide-[#DCE3EC] border-y border-[#DCE3EC]">
-            {FAQ.map(([q, a]) => (
+            {faq.map(([q, a]) => (
               <details key={q} className="group">
                 <summary className="flex min-h-[64px] cursor-pointer list-none items-center justify-between gap-4 py-3 text-xl font-bold focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FFC42E]/50">
                   {q}

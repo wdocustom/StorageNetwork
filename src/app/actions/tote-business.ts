@@ -298,6 +298,9 @@ export async function onboardToteBusiness(input: {
     };
   }
   await seedStarterPackages(biz.id as string);
+  // Bought the Blueprint before starting the business: the dashboard knows.
+  const { data: owned } = await supabase.from("tote_blueprints").select("created_at").eq("user_id", userId).maybeSingle();
+  if (owned) await supabase.from("tote_businesses").update({ blueprint_claimed_at: owned.created_at }).eq("id", biz.id);
   if (ownerEmail) {
     const ownerFirstName = (input.ownerName ?? "").trim().split(/\s+/)[0] || null;
     await emailToteBusinessWelcome(ownerEmail, { name, slug, plan, city: city || null, ownerFirstName }).catch((err: unknown) =>

@@ -682,6 +682,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true });
     }
 
+    // The Business Blueprint, bought on its own (paid to the platform).
+    if (metadata.type === "tote_blueprint") {
+      if (!eventAccount && session.id) {
+        try {
+          const { fulfilBlueprintCheckout } = await import("@/lib/server/tote-blueprints");
+          await fulfilBlueprintCheckout(session.id);
+        } catch (err) {
+          console.error("[Webhook] blueprint purchase failed:", err);
+        }
+      }
+      return NextResponse.json({ received: true });
+    }
+
     if (metadata.type === "tote_business_subscription") {
       const subId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
       if (subId && stripe) {

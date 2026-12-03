@@ -10,7 +10,7 @@ import AgreementCard from "./AgreementCard";
 import StorefrontInfoCard from "./StorefrontInfoCard";
 import ExtrasCard from "./ExtrasCard";
 import BlueprintPanel from "./BlueprintPanel";
-import { BLUEPRINT_FREE, BLUEPRINT_PRICE_CENTS } from "@/lib/tote-blueprint";
+import { BLUEPRINT_FREE_UNTIL_LABEL, BLUEPRINT_PRICE_CENTS, blueprintFreeForBusinesses } from "@/lib/tote-blueprint";
 import TimeWindowsCard from "./TimeWindowsCard";
 import DiscountsCard from "./DiscountsCard";
 import RentalsTour, { tourSeen } from "./RentalsTour";
@@ -274,11 +274,14 @@ export default function RentalsDashboard({
             </span>
             <span className="min-w-0 flex-1">
               <span className="block font-extrabold">Your Business Blueprint is waiting</span>
-              <span className="block text-sm text-slate-400">The step-by-step playbook for growing a tote rental business, level by level.</span>
+              <span className="block text-sm text-slate-400">
+                The step-by-step playbook for growing a tote rental business, level by level.
+                {blueprintFreeForBusinesses() ? ` Free through ${BLUEPRINT_FREE_UNTIL_LABEL}.` : ""}
+              </span>
             </span>
             <span className="shrink-0 text-right">
-              <s className="block text-sm text-slate-500">{formatCents(BLUEPRINT_PRICE_CENTS)}</s>
-              <span className="block font-black text-yellow-400">{BLUEPRINT_FREE ? "FREE" : formatCents(BLUEPRINT_PRICE_CENTS)}</span>
+              {blueprintFreeForBusinesses() && <s className="block text-sm text-slate-500">{formatCents(BLUEPRINT_PRICE_CENTS)}</s>}
+              <span className="block font-black text-yellow-400">{blueprintFreeForBusinesses() ? "FREE" : formatCents(BLUEPRINT_PRICE_CENTS)}</span>
             </span>
           </button>
         )}
