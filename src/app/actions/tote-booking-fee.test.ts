@@ -12,6 +12,9 @@ let business: Row;
 let inserted: Row[];
 let sessions: Row[];
 let account: string | null;
+let discount: Row | null;
+let coupons: Row[];
+let usedRows: Row[];
 
 const PKG = { id: "pkg-1", name: "Home", tote_count: 30, pricing_tiers: [{ duration_days: 7, price_cents: 12900 }], active: true };
 
@@ -21,9 +24,12 @@ vi.mock("@/lib/supabase-server", () => ({
       const chain: Record<string, unknown> = {
         select: () => chain,
         eq: () => chain,
+        in: () => chain,
+        neq: () => chain,
+        limit: async () => ({ data: table === "tote_business_bookings" ? usedRows : [] }),
         update: () => chain,
         delete: () => chain,
-        maybeSingle: async () => ({ data: table === "tote_businesses" ? business : PKG }),
+        maybeSingle: async () => ({ data: table === "tote_businesses" ? business : table === "tote_business_discounts" ? discount : PKG }),
         insert: (row: Row) => {
           inserted.push(row);
           return { select: () => ({ single: async () => ({ data: { id: "booking-1" }, error: null }) }) };
@@ -39,6 +45,12 @@ vi.mock("@/lib/auth", () => ({ getAuthenticatedUser: async () => null }));
 vi.mock("@/lib/server/tote-business-emails", () => ({ emailNewBooking: async () => {}, emailCustomerStatus: async () => {}, emailToteBusinessWelcome: async () => {} }));
 vi.mock("@/lib/server/tote-booking-payments", () => ({
   bookingStripe: () => ({
+    coupons: {
+      create: async (params: Row) => {
+        coupons.push(params);
+        return { id: "co_1" };
+      },
+    },
     checkout: {
       sessions: {
         create: async (params: Row) => {
@@ -73,6 +85,9 @@ beforeEach(() => {
   inserted = [];
   sessions = [];
   account = "acct_biz";
+  discount = null;
+  coupons = [];
+  usedRows = [];
   business = {
     id: "biz-1",
     plan: "own_brand",
@@ -168,5 +183,62 @@ describe("extras", () => {
     const items = sessions[0].line_items as Row[];
     expect(items).toHaveLength(2);
     expect(items[1]).toMatchObject({ quantity: 1, price_data: { unit_amount: 4900 } });
+  });
+});
+
+describe("time windows and a separate pickup address", () => {
+  it("requires a window when the business offers them, and keeps both", async () => {
+    business.time_windows = ["8–11 AM", "2–5 PM"];
+    expect((await requestToteBooking(input)).ok).toBe(false);
+    expect((await requestToteBooking({ ...input, deliveryWindow: "8–11 AM", pickupWindow: "noon" })).ok).toBe(false);
+    const res = await requestToteBooking({ ...input, deliveryWindow: "8–11 AM", pickupWindow: "2–5 PM" });
+    expect(res.ok).toBe(true);
+    expect(inserted[0]).toMatchObject({ delivery_window: "8–11 AM", pickup_window: "2–5 PM" });
+  });
+
+  it("ignores windows when the business has none", async () => {
+    await requestToteBooking({ ...input, deliveryWindow: "whenever" });
+    expect(inserted[0].delivery_window).toBeNull();
+  });
+
+  it("picks up at the new place, inside the service area", async () => {
+    expect((await requestToteBooking({ ...input, pickupAddress: "9 Oak Ave", pickupZip: "10001" })).ok).toBe(false);
+    expect((await requestToteBooking({ ...input, pickupAddress: "9 Oak Ave" })).ok).toBe(false);
+    await requestToteBooking({ ...input, pickupAddress: " 9 Oak  Ave ", pickupZip: "68102" });
+    expect(inserted[0]).toMatchObject({ pickup_address: "9 Oak Ave", pickup_zip: "68102" });
+  });
+});
+
+describe("discount codes", () => {
+  const code = { id: "d1", code: "MOVE20", percent_off: 20, amount_off_cents: null, max_uses: null, expires_on: null, active: true };
+
+  it("takes it off the whole order, with the fee on what's charged", async () => {
+    discount = { ...code };
+    await requestToteBooking({ ...input, extras: { week: 1 }, discountCode: "move20" });
+    const row = inserted[0];
+    const off = Math.round((12900 + 4900) * 0.2);
+    expect(row).toMatchObject({ discount_code: "MOVE20", discount_cents: off, price_cents: 12900 + 4900 - off });
+    expect(row.platform_fee_cents).toBe(Math.round((12900 + 4900 - off) * 0.1));
+    expect(coupons[0]).toMatchObject({ amount_off: off, duration: "once", max_redemptions: 1 });
+    expect(sessions[0].discounts).toEqual([{ coupon: "co_1" }]);
+  });
+
+  it("refuses unknown, switched-off, expired and used-up codes", async () => {
+    expect((await requestToteBooking({ ...input, discountCode: "NOPE" })).ok).toBe(false);
+    discount = { ...code, active: false };
+    expect((await requestToteBooking({ ...input, discountCode: "MOVE20" })).ok).toBe(false);
+    discount = { ...code, expires_on: "2020-01-01" };
+    expect((await requestToteBooking({ ...input, discountCode: "MOVE20" })).ok).toBe(false);
+    discount = { ...code, max_uses: 2 };
+    usedRows = [{ discount_code: "MOVE20" }, { discount_code: "MOVE20" }];
+    expect((await requestToteBooking({ ...input, discountCode: "MOVE20" })).ok).toBe(false);
+    expect(inserted).toHaveLength(0);
+  });
+
+  it("never takes a booking below the minimum charge", async () => {
+    discount = { ...code, percent_off: null, amount_off_cents: 50000 };
+    await requestToteBooking({ ...input, discountCode: "MOVE20" });
+    expect(inserted[0].price_cents).toBe(100);
+    expect(inserted[0].discount_cents).toBe(12800);
   });
 });

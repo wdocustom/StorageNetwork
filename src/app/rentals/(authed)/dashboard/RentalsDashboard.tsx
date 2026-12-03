@@ -8,6 +8,8 @@ import TotesPanel from "./TotesPanel";
 import ReviewsPanel from "./ReviewsPanel";
 import AgreementCard from "./AgreementCard";
 import ExtrasCard from "./ExtrasCard";
+import TimeWindowsCard from "./TimeWindowsCard";
+import DiscountsCard from "./DiscountsCard";
 import RentalsTour, { tourSeen } from "./RentalsTour";
 import DispatchScanner from "./DispatchScanner";
 import { getOrderScanCounts } from "@/app/actions/tote-manager";
@@ -286,6 +288,8 @@ export default function RentalsDashboard({
           <div className="space-y-5">
             <PackagesPanel packages={packages} setPackages={setPackages} />
             <ExtrasCard extras={biz.extras ?? []} onSaved={(extras) => setBiz({ ...biz, extras })} />
+            <TimeWindowsCard windows={biz.time_windows ?? []} onSaved={(time_windows) => setBiz({ ...biz, time_windows })} />
+            <DiscountsCard />
           </div>
         )}
         {tab === "totes" && (
@@ -572,6 +576,7 @@ function BookingsPanel({
                   <p className="mt-0.5 text-sm text-slate-300">
                     {b.package_name} · {b.tote_count} totes · {b.duration_days} days · {formatCents(b.price_cents)}
                     {b.extras?.length > 0 && <span className="text-slate-400"> · with {b.extras.map((x) => `${x.name}${x.qty > 1 ? ` × ${x.qty}` : ""}`).join(", ")}</span>}
+                    {b.discount_cents > 0 && <span className="text-slate-400"> · {b.discount_code} −{formatCents(b.discount_cents)}</span>}
                     {b.platform_fee_cents > 0 && b.payment_status === "paid" && (
                       <span className="text-slate-500"> · {formatCents(b.price_cents - b.platform_fee_cents)} after our {PER_BOOKING_FEE_PERCENT}%</span>
                     )}
@@ -579,14 +584,22 @@ function BookingsPanel({
                   <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                     <span className="flex items-center gap-1.5 whitespace-nowrap">
                       <Truck className="h-4 w-4 text-slate-500" /> Drop-off&nbsp;<strong>{nice(b.delivery_date)}</strong>
+                      {b.delivery_window && <span className="text-slate-400">&nbsp;{b.delivery_window}</span>}
                     </span>
                     <span className="flex items-center gap-1.5 whitespace-nowrap">
                       <Truck className="h-4 w-4 -scale-x-100 text-slate-500" /> Pickup&nbsp;<strong>{nice(b.pickup_date)}</strong>
+                      {b.pickup_window && <span className="text-slate-400">&nbsp;{b.pickup_window}</span>}
                     </span>
                   </p>
                   <p className="mt-1 text-sm text-slate-400">
+                    {b.pickup_address ? "Drop-off: " : ""}
                     {b.delivery_address}, {b.delivery_zip}
                   </p>
+                  {b.pickup_address && (
+                    <p className="text-sm text-slate-400">
+                      Pickup: {b.pickup_address}, {b.pickup_zip}
+                    </p>
+                  )}
                   {b.notes && <p className="mt-1 text-sm italic text-slate-400">&ldquo;{b.notes}&rdquo;</p>}
                   <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
                     <a href={`mailto:${b.customer_email}`} className="flex items-center gap-1 text-yellow-400 hover:underline">
