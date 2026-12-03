@@ -71,37 +71,14 @@ async function findEligibleInstaller(
 ): Promise<EligibleInstaller | null> {
   const db = getServiceClient();
 
-  // 1. Pull every opted-in installer whose service_zips covers this ZIP
-  //    (and the pickup ZIP, when one is set and differs) AND has enough
-  //    stock for the requested package.
-  //    Priority mirrors the lead-routing convention from customer.ts:
-  //      is_pro DESC, completed_jobs DESC, current_month_leads ASC.
+  // Gift jobs go only to paid tote rental businesses. Installers unlock
+  // them at the installer rate ($59/mo) from /dashboard/tote-rentals, which
+  // sets up their rental business with their service area and gift stock.
   //
-  //    `.contains("service_zips", [a, b])` selects installers whose array
-  //    contains BOTH elements — exactly the "one installer for both stops"
-  //    constraint we need so we never strand totes at the recipient's
-  //    house with no one able to retrieve them.
-  //
-  //    Also filter to installers with stripe_account_id set — we cannot
-  //    pay them without one. An installer without Stripe Connect onboarded
-  //    will not appear in the routing pool; they'll see prompting on
-  //    /dashboard/tote-rentals to complete onboarding (TODO: surface that).
+  // One business must cover the delivery AND the pickup ZIP, so totes are
+  // never stranded at the recipient's house with no one able to retrieve them.
   const requiredZips =
     pickupZip && pickupZip !== deliveryZip ? [deliveryZip, pickupZip] : [deliveryZip];
-
-  const { data: candidates } = await db
-    .from("profiles")
-    .select(
-      "id, first_name, last_name, business_name, slug, email, tote_fulfillment_stock, tote_fulfillment_capacity"
-    )
-    .eq("tote_fulfillment_active", true)
-    .gte("tote_fulfillment_stock", toteCount)
-    .contains("service_zips", requiredZips)
-    .not("stripe_account_id", "is", null)
-    .order("is_pro", { ascending: false })
-    .order("completed_jobs", { ascending: false })
-    .order("current_month_leads", { ascending: true })
-    .limit(20);
 
   const activeGifts = async (profileId: string) => {
     const { count } = await db
@@ -112,42 +89,7 @@ async function findEligibleInstaller(
     return count ?? 0;
   };
 
-  // Tote rental businesses that opted into realtor gifts (migration 172)
-  // sit beside installers: the first of each with room is compared, and the
-  // one with fewer gifts in progress gets the job (a tie goes to the rental
-  // business, renting totes is their whole business).
-  const business = await findEligibleToteBusiness(requiredZips, toteCount, activeGifts);
-  const installer = await firstInstallerWithRoom(candidates ?? [], activeGifts);
-  if (business && (!installer || business.active_gifts <= installer.active_gifts)) return business;
-  return installer;
-}
-
-async function firstInstallerWithRoom(
-  candidates: Record<string, unknown>[],
-  activeGifts: (profileId: string) => Promise<number>
-): Promise<EligibleInstaller | null> {
-  // Within the candidate set, filter by concurrent-job capacity. We do
-  // this in JS (rather than a single SQL join) because the per-row
-  // "active_gifts" count is small and the candidate list is bounded.
-  for (const candidate of candidates) {
-    const active = await activeGifts(candidate.id as string);
-    if (active < (candidate.tote_fulfillment_capacity as number)) {
-      return {
-        id: candidate.id as string,
-        first_name: (candidate.first_name as string | null) ?? null,
-        last_name: (candidate.last_name as string | null) ?? null,
-        business_name: (candidate.business_name as string | null) ?? null,
-        slug: (candidate.slug as string | null) ?? null,
-        email: candidate.email as string,
-        tote_fulfillment_stock: candidate.tote_fulfillment_stock as number,
-        tote_fulfillment_capacity: candidate.tote_fulfillment_capacity as number,
-        active_gifts: active,
-        kind: "installer",
-      };
-    }
-  }
-
-  return null;
+  return findEligibleToteBusiness(requiredZips, toteCount, activeGifts);
 }
 
 /**
@@ -166,7 +108,7 @@ async function findEligibleToteBusiness(
     .from("tote_businesses")
     .select("owner_id, plan, name, city, contact_email, gift_tote_stock, gift_capacity, profiles!tote_businesses_owner_id_fkey ( first_name, last_name, email, stripe_account_id )")
     .eq("realtor_gifts_opt_in", true)
-    .or("subscription_status.in.(active,trialing,past_due),and(billing.eq.per_booking,payments_enabled.eq.true)")
+    .in("subscription_status", ["active", "trialing", "past_due"])
     .gte("gift_tote_stock", toteCount)
     .contains("service_zips", requiredZips)
     .order("created_at", { ascending: true })
@@ -549,6 +491,15 @@ export async function getInstallerToteJob(
 
 // ── Milestone flips ──────────────────────────────────────────────────────
 
+async function hasPaidToteRentals(userId: string): Promise<boolean> {
+  const { data } = await getServiceClient()
+    .from("tote_businesses")
+    .select("subscription_status")
+    .eq("owner_id", userId)
+    .maybeSingle();
+  return ["active", "trialing", "past_due"].includes((data?.subscription_status as string | undefined) ?? "");
+}
+
 async function flipMilestone(
   giftId: string,
   fromStatus: "assigned" | "delivered",
@@ -573,6 +524,12 @@ async function flipMilestone(
   }
 
   const db = getServiceClient();
+
+  // Gift jobs are part of paid tote rentals: a lapsed or never-paid account
+  // can't move a job forward (or get paid for it) until it unlocks them.
+  if (!(await hasPaidToteRentals(user.id))) {
+    return { ok: false, error: "Unlock tote rentals to manage gift jobs." };
+  }
 
   // Guarded UPDATE: only the assigned installer can flip the milestone,
   // and only on the correct from-status. Prevents an installer from
