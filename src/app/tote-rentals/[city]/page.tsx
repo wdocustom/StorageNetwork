@@ -184,6 +184,11 @@ export default async function ToteRentalCityPage({ params }: Props) {
             </Link>
           </>
         )}
+        <p className="mt-12 text-lg">
+          <Link href="/tote-rentals" className="font-bold underline underline-offset-4">
+            Find totes in another city
+          </Link>
+        </p>
       </main>
     </div>
   );

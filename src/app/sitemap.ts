@@ -229,6 +229,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       return [] as string[];
     })
   ).map((slug) => ({ url: `${BASE}/tote-rentals/${slug}`, changeFrequency: "weekly" as const, priority: 0.7 }));
+  toteRentalPages.unshift({ url: `${BASE}/tote-rentals`, changeFrequency: "weekly" as const, priority: 0.8 });
 
   return [...staticPages, ...installerPages, ...becomeInstallerPages, ...toteRentalPages, ...portfolioPages];
 }
