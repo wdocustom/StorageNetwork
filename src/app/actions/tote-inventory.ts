@@ -218,11 +218,14 @@ export async function createRack(input: {
   hasWheels?: boolean;
   topType?: string;
   layout?: string;
-}): Promise<{ rack: InventoryRack | null; error?: string }> {
+  /** Position in the job (1, 2, 3…); unique per job, see migration 175 */
+  jobRackNumber?: number;
+}): Promise<{ rack: InventoryRack | null; error?: string; duplicate?: boolean }> {
   const { data, error } = await db()
     .from("inventory_racks")
     .insert({
       lead_id: input.leadId || null,
+      job_rack_number: input.leadId && input.jobRackNumber ? input.jobRackNumber : null,
       installer_id: input.installerId || null,
       customer_name: input.customerName || null,
       customer_email: input.customerEmail?.toLowerCase().trim() || null,
@@ -237,6 +240,8 @@ export async function createRack(input: {
     .single();
 
   if (error) {
+    // This job already has a rack at this position (another load got there first)
+    if (error.code === "23505") return { rack: null, duplicate: true };
     console.error("[ToteInventory] Create rack error:", error);
     return { rack: null, error: "Failed to create rack" };
   }
@@ -756,8 +761,6 @@ export async function createRacksForJob(input: {
   customerEmail: string;
   shelfConfigs: Array<{ cols: number; rows: number; hasWheels?: boolean; topType?: string; layout?: string }>;
 }): Promise<{ racks: InventoryRack[]; error?: string }> {
-  const racks: InventoryRack[] = [];
-
   for (let i = 0; i < input.shelfConfigs.length; i++) {
     const config = input.shelfConfigs[i];
     const label = input.shelfConfigs.length === 1
@@ -775,16 +778,18 @@ export async function createRacksForJob(input: {
       hasWheels: config.hasWheels,
       topType: config.topType,
       layout: config.layout,
+      jobRackNumber: i + 1,
     });
 
-    if (result.rack) {
-      racks.push(result.rack);
-    } else {
-      return { racks, error: result.error || "Failed to create rack" };
+    // A rack already at this position is the outcome we wanted, not a failure.
+    if (!result.rack && !result.duplicate) {
+      return { racks: await getRacksForJob(input.leadId).catch(() => []), error: result.error || "Failed to create rack" };
     }
   }
 
-  return { racks };
+  // Whatever this call and any concurrent one created, the job's racks are
+  // the ones in the database.
+  return { racks: await getRacksForJob(input.leadId) };
 }
 
 // ── Get racks for a job (installer-side) ─────────────────────────────────

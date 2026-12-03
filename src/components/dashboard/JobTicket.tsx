@@ -196,7 +196,7 @@ export default function JobTicket({
   // ── Inventory QR State ────────────────────────────────────────────────
   const [inventoryRacks, setInventoryRacks] = useState<InventoryRack[]>([]);
   const [inventoryError, setInventoryError] = useState<string | null>(null);
-  const [inventoryLoading, setInventoryLoading] = useState(false);
+  const [inventoryLoading, setInventoryLoading] = useState(status === "paid");
   const [inventoryCreating, setInventoryCreating] = useState(false);
   const [inventoryEmailing, setInventoryEmailing] = useState<string | null>(null);
   const [inventoryEmailSent, setInventoryEmailSent] = useState<string | null>(null);
@@ -960,6 +960,15 @@ export default function JobTicket({
               <div className="flex justify-center py-4">
                 <Loader2 className="h-5 w-5 animate-spin text-stone-500" />
               </div>
+            ) : inventoryRacks.length === 0 && inventoryError ? (
+              // The read failed: the job may well have racks. Offer a retry,
+              // never "set up", which used to create a second set.
+              <button
+                onClick={loadInventoryRacks}
+                className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-700 transition-colors"
+              >
+                Try again
+              </button>
             ) : inventoryRacks.length === 0 ? (
               <div>
                 <p className="text-xs text-stone-400 mb-3">
