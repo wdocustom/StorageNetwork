@@ -573,7 +573,7 @@ export default function RentalsSalesPage() {
         {/* ── Start ── */}
         <section className="bg-[#0E1A2B] text-white">
           <div className="mx-auto max-w-6xl px-4 pb-28 pt-16 sm:py-24">
-            <h2 className={`${h2} max-w-3xl`}>Your totes. Your truck. Our whole system.</h2>
+            <h2 className={`${h2} max-w-3xl`}>Your totes. Your ride. Our whole system.</h2>
             <Link href="/rentals/join" className={`${cta} mt-8`}>
               Start my tote business
             </Link>

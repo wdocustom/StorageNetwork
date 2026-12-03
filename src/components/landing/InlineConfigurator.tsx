@@ -14,9 +14,17 @@ import {
   Lightbulb,
 } from "lucide-react";
 import { checkAvailability, type AvailabilityResult } from "@/app/actions/customer";
+import { findToteCity } from "@/app/actions/tote-directory";
 import { POSTAL_INPUT_MAX_LENGTH, isValidPostalCode, sanitizePostalInput } from "@/lib/geo/postal";
 
 type Step = "zip" | "reveal" | "preview";
+/** Storage: rack design + install. Rent: moving totes from a local rental business. */
+type Mode = "storage" | "rent";
+
+const MODES: { id: Mode; label: string }[] = [
+  { id: "storage", label: "Build storage" },
+  { id: "rent", label: "Rent moving totes" },
+];
 
 const PLACEHOLDERS = [
   "Enter your ZIP code",
@@ -38,6 +46,7 @@ export default function InlineConfigurator() {
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState("");
   const [step, setStep] = useState<Step>("zip");
+  const [mode, setMode] = useState<Mode>("storage");
   const [installer, setInstaller] = useState<AvailabilityResult | null>(null);
   const [placeholderIdx, setPlaceholderIdx] = useState(0);
   const revealRef = useRef<HTMLDivElement>(null);
@@ -61,6 +70,13 @@ export default function InlineConfigurator() {
     const trimmed = zip.trim();
     if (!isValidPostalCode(trimmed)) { setError("Enter a valid ZIP or postal code."); return; }
     setError(""); setSearching(true);
+    if (mode === "rent") {
+      // The tote rental city page lists the businesses that deliver there.
+      const r = await findToteCity(trimmed).catch(() => ({ ok: false as const, error: "Unable to check your area. Please try again." }));
+      if (r.ok) router.push(`/tote-rentals/${r.slug}`);
+      else { setError(r.error); setSearching(false); }
+      return;
+    }
     try {
       const result = await checkAvailability(trimmed);
       if (result.available && result.installer_id) {
@@ -109,6 +125,22 @@ export default function InlineConfigurator() {
             exit={{ opacity: 0, y: -10 }}
             transition={{ type: "spring", stiffness: 300, damping: 30 }}
           >
+            <div role="radiogroup" aria-label="What are you looking for?" className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-white/5 p-1 ring-1 ring-white/10">
+              {MODES.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === m.id}
+                  onClick={() => { setMode(m.id); setError(""); }}
+                  className={`rounded-lg px-3 py-2.5 text-sm font-bold transition-colors sm:text-base ${
+                    mode === m.id ? "bg-[#FFC42E] text-[#0E1A2B]" : "text-stone-300 hover:text-white"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
             <motion.div
               className="flex overflow-hidden rounded-xl border-2 border-yellow-400/30 bg-gray-900 shadow-2xl shadow-yellow-400/10"
               animate={{
@@ -131,7 +163,7 @@ export default function InlineConfigurator() {
                 aria-label="ZIP code"
                 onChange={(e) => { setZip(sanitizePostalInput(e.target.value)); setError(""); }}
                 onKeyDown={(e) => { if (e.key === "Enter") handleSearch(); }}
-                placeholder={PLACEHOLDERS[placeholderIdx % PLACEHOLDERS.length]}
+                placeholder={mode === "rent" ? "Enter your ZIP code" : PLACEHOLDERS[placeholderIdx % PLACEHOLDERS.length]}
                 className="w-full bg-transparent px-3 py-4 text-lg font-medium text-white placeholder-stone-500 outline-none"
                 autoFocus
               />
@@ -142,14 +174,14 @@ export default function InlineConfigurator() {
               >
                 {searching
                   ? <Loader2 className="h-4 w-4 animate-spin" />
-                  : <><span>See My Options</span><ArrowRight className="h-4 w-4" /></>
+                  : <><span>{mode === "rent" ? "Find totes" : "See My Options"}</span><ArrowRight className="h-4 w-4" /></>
                 }
               </button>
             </motion.div>
 
             {error && <p className="mt-3 text-sm font-medium text-red-400">{error}</p>}
             <p className="mt-4 text-xs text-stone-500">
-              Free 3D design tool — no sign-up required
+              {mode === "rent" ? "Delivered to your door and picked up when you're moved in" : "Free 3D design tool — no sign-up required"}
             </p>
           </motion.div>
         )}

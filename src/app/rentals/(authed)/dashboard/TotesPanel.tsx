@@ -93,7 +93,7 @@ function SneakPeek({ name, lid, intro }: { name: string; lid: string; intro: boo
 
   return (
     <div className="space-y-4">
-      {/* The pitch, next to what it looks like on the truck */}
+      {/* The pitch, next to what it looks like when loading up */}
       <section className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60">
         <div className="grid gap-6 p-5 sm:p-6 md:grid-cols-[1fr_300px] md:items-center">
           <div>
@@ -117,7 +117,7 @@ function SneakPeek({ name, lid, intro }: { name: string; lid: string; intro: boo
           On the shelf, out on an order, or retired. Find any tote by its ID or the customer who has it.
         </Benefit>
         <Benefit icon={<ScanLine className="h-5 w-5" />} title="Load orders without miscounting">
-          Scan each tote with your phone as it goes on the truck. The order counts up until it&apos;s complete. Mark the pickup done and they&apos;re back on the shelf.
+          Scan each tote with your phone as it's loaded up. The order counts up until it&apos;s complete. Mark the pickup done and they&apos;re back on the shelf.
         </Benefit>
         <Benefit icon={<Heart className="h-5 w-5" />} title="A perk your customers remember">
           Customers scan a tote, snap a photo, and AI lists what&apos;s inside. Later they search their whole move to find the coffee maker. Your name is on every page.

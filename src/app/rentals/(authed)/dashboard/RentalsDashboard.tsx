@@ -521,7 +521,7 @@ export default function RentalsDashboard({
 
         {qrOpen && (
           <QrLightbox value={subdomainUrl} title="Your booking site QR code" filename={`${biz.slug}-booking-qr`} onClose={() => setQrOpen(false)}>
-            <p className="mt-3 text-center text-sm text-slate-600">Put it on your truck, flyers and business cards. It opens your booking site.</p>
+            <p className="mt-3 text-center text-sm text-slate-600">Put it on your vehicle, flyers and business cards. It opens your booking site.</p>
           </QrLightbox>
         )}
 
