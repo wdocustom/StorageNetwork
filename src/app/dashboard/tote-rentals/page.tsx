@@ -41,7 +41,7 @@ export default async function ToteRentalsPage() {
       <div className="mx-auto max-w-3xl px-4 py-8">
         <section className="rounded-3xl bg-[#0E1A2B] p-6 ring-1 ring-white/10 sm:p-10">
           <h1 className="text-3xl font-bold leading-tight sm:text-4xl">
-            Run a tote rental business from the truck you already drive.
+            Run a tote rental business with the vehicle you already drive.
           </h1>
           <p className="mt-3 max-w-xl text-lg text-slate-300">
             Your own booking site, plus realtor closing-gift jobs sent your way.

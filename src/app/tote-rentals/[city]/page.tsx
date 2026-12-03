@@ -164,7 +164,7 @@ export default async function ToteRentalCityPage({ params }: Props) {
           </>
         ) : (
           <>
-            <h2 className="text-[28px] font-extrabold leading-tight">Everything but the totes and the truck</h2>
+            <h2 className="text-[28px] font-extrabold leading-tight">Everything but the totes and a vehicle</h2>
             <ul className="mt-5 grid gap-2.5 text-lg sm:grid-cols-2">
               {[
                 `Your booking site: ${city.slug.replace(/-[a-z]{2}$/, "")}.storage-network.app`,

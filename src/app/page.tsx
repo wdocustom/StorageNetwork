@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { Check, Shield, Flag, Weight, Truck, Star } from "lucide-react";
+import { Car, Check, Shield, Flag, Weight, Truck, Star } from "lucide-react";
 import InlineConfigurator from "@/components/landing/InlineConfigurator";
 import { AnimatedBadge } from "@/components/landing/AnimatedTrustBadges";
 import { legible } from "@/app/fonts/legible";
@@ -126,8 +126,8 @@ export default function LandingPage() {
                 href="#tote-rentals"
                 className="mt-8 inline-flex items-center gap-2 rounded-full bg-white/5 px-4 py-2 text-sm text-[#C3CEDD] ring-1 ring-white/10 transition-colors hover:text-white hover:ring-[#FFC42E]/50"
               >
-                <Truck className="h-4 w-4 text-[#FFC42E]" aria-hidden />
-                Got a truck? <span className="font-bold text-white">Start a tote rental business</span>
+                <Car className="h-4 w-4 text-[#FFC42E]" aria-hidden />
+                <span className="whitespace-nowrap">Have an SUV?</span> <span className="whitespace-nowrap font-bold text-white">Start a tote rental business</span>
               </a>
             </div>
           </div>
@@ -148,7 +148,7 @@ export default function LandingPage() {
               The software runs the business.
             </h2>
             <p className="mt-5 max-w-xl text-xl leading-relaxed text-[#C3CEDD]">
-              Everything a moving tote rental company needs, set up in an afternoon. You bring the totes and a vehicle.
+              Everything a moving tote rental company needs, set up in an afternoon. Bring the totes and any vehicle that fits them: an SUV works.
             </p>
 
             <ul className="mt-8 space-y-3">
