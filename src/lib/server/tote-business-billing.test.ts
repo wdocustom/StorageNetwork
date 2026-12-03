@@ -15,7 +15,8 @@ vi.mock("@/lib/supabase-server", () => ({
 import { mapSubscriptionStatus, syncToteBusinessSubscription } from "./tote-business-billing";
 import type Stripe from "stripe";
 
-const sub = (status: string, metadata: Record<string, string>) => ({ id: "sub_1", status, customer: "cus_1", metadata }) as unknown as Stripe.Subscription;
+const sub = (status: string, metadata: Record<string, string>, extra: Record<string, unknown> = {}) =>
+  ({ id: "sub_1", status, customer: "cus_1", metadata, ...extra }) as unknown as Stripe.Subscription;
 
 describe("tote business billing", () => {
   it("maps Stripe statuses", () => {
@@ -41,6 +42,17 @@ describe("tote business billing", () => {
     await syncToteBusinessSubscription(sub("canceled", { toteBusinessId: "b4" }));
     expect(updates.at(-1)!.values.subscription_status).toBe("canceled");
     expect(updates.at(-1)!.values.status).toBeUndefined();
+  });
+  it("starts the 3-month switch clock when monthly billing starts", async () => {
+    billing.b5 = "per_booking";
+    await syncToteBusinessSubscription(sub("active", { toteBusinessId: "b5" }));
+    expect(updates.at(-1)!.values.billing_changed_at).toBeTruthy();
+  });
+  it("leaves a business that's switching to per booking on per booking while its paid month runs out", async () => {
+    billing.b6 = "per_booking";
+    await syncToteBusinessSubscription(sub("active", { toteBusinessId: "b6" }, { cancel_at_period_end: true }));
+    expect(updates.at(-1)!.values.billing).toBeUndefined();
+    expect(updates.at(-1)!.values.billing_changed_at).toBeUndefined();
   });
   it("ignores subscriptions that aren't a tote business's (e.g. Pro)", async () => {
     const n = updates.length;

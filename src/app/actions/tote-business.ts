@@ -17,6 +17,7 @@ import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate
 import { getBlockedEmailDomain } from "@/lib/disposable-emails";
 import { emailCustomerStatus, emailNewBooking, emailToteBusinessWelcome, emailToteMessage } from "@/lib/server/tote-business-emails";
 import { bookingStripe, businessStripeAccount, finalizeToteBookingPayment } from "@/lib/server/tote-booking-payments";
+import { introCoupon } from "@/lib/server/tote-business-billing";
 import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
 import Stripe from "stripe";
 import zipcodes from "zipcodes";
@@ -29,6 +30,9 @@ import {
   TOTE_BUSINESS_PLANS,
   TOTE_BUSINESS_ROOT_DOMAIN,
   displayName,
+  inIntro,
+  introEndsFrom,
+  nextBillingChange,
   subscriptionAllowsLive,
   billingAllowsLive,
   perBookingFeeCents,
@@ -92,6 +96,10 @@ export interface ToteBusiness {
   google_url: string | null;
   /** Their own FAQ */
   faqs: Faq[];
+  /** 50% off until then (null: no intro offer) */
+  intro_ends_at: string | null;
+  /** Last switch between monthly and per-booking (once every 3 months) */
+  billing_changed_at: string | null;
   /** Also show the FAQ we write from their terms */
   faq_defaults: boolean;
 }
@@ -150,7 +158,7 @@ export interface ToteBusinessBooking {
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const BUSINESS_COLUMNS =
-  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults";
+  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at";
 const PACKAGE_COLUMNS = "id, name, description, tote_count, pricing_tiers, active, features, featured";
 
 async function limit(action: string, n: number, window: "1 h" | "60 s", identify: "ip" | "user-or-ip"): Promise<string | null> {
@@ -270,6 +278,7 @@ export async function onboardToteBusiness(input: {
       name,
       slug,
       contact_email: ownerEmail || null,
+      intro_ends_at: introEndsFrom(new Date()).toISOString(),
       city: city || null,
       state: state || null,
       ...(builderArea
@@ -405,7 +414,10 @@ export async function setToteBusinessLive(live: boolean): Promise<Result<{ statu
     if (!count) return { ok: false, error: "Add at least one active package first." };
   }
   const status = live ? "live" : "draft";
-  await db().from("tote_businesses").update({ status, updated_at: new Date().toISOString() }).eq("id", id);
+  const cur = live ? (await db().from("tote_businesses").select("billing, billing_changed_at").eq("id", id).single()).data : null;
+  // Going live on per-booking starts the 3-month clock for switching.
+  const clock = cur?.billing === "per_booking" && !cur.billing_changed_at ? { billing_changed_at: new Date().toISOString() } : {};
+  await db().from("tote_businesses").update({ status, ...clock, updated_at: new Date().toISOString() }).eq("id", id);
   return { ok: true, status };
 }
 
@@ -986,7 +998,7 @@ export async function requestToteBooking(input: {
   const supabase = db();
   const { data: biz } = await supabase
     .from("tote_businesses")
-    .select("id, plan, name, city, slug, status, subscription_status, billing, service_zips, min_notice_days, contact_email, contact_phone, owner_id, payments_enabled, extras, time_windows")
+    .select("id, plan, name, city, slug, status, subscription_status, billing, service_zips, min_notice_days, contact_email, contact_phone, owner_id, payments_enabled, extras, time_windows, intro_ends_at")
     .eq("slug", (input.slug ?? "").toLowerCase())
     .maybeSingle();
   if (!biz) return { ok: false, error: "This business isn't taking bookings right now." };
@@ -1094,9 +1106,10 @@ export async function requestToteBooking(input: {
   const payOnline = !!(stripe && account);
   // Per-booking pricing: our 10% comes out of the card payment, so there's
   // no booking without one.
-  const perBooking = biz.billing === "per_booking";
+  // (A business switching from monthly keeps its plan to the end of the paid month.)
+  const perBooking = biz.billing === "per_booking" && !subscriptionAllowsLive((biz.subscription_status as string) ?? "none");
   if (perBooking && !payOnline) return { ok: false, error: "This business isn't taking bookings right now." };
-  const platformFeeCents = perBooking ? perBookingFeeCents(totalCents) : 0;
+  const platformFeeCents = perBooking ? perBookingFeeCents(totalCents, inIntro(biz.intro_ends_at as string | null)) : 0;
 
   const { data: inserted, error } = await supabase
     .from("tote_business_bookings")
@@ -1240,7 +1253,7 @@ export async function setToteBusinessBilling(billing: ToteBilling): Promise<Resu
   const { data: biz } = await db().from("tote_businesses").select("id, subscription_status, billing, status").eq("owner_id", user.id).maybeSingle();
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
   if (subscriptionAllowsLive(biz.subscription_status as string)) {
-    return { ok: false, error: "You're on a monthly plan. Cancel it under Manage billing, and switch once it ends." };
+    return { ok: false, error: "You're on a monthly plan. Use “Switch to per booking” below." };
   }
   // A live per-booking site has no monthly plan behind it yet.
   if (billing === "monthly" && biz.billing === "per_booking" && biz.status === "live") {
@@ -1257,6 +1270,48 @@ export async function setToteBusinessBilling(billing: ToteBilling): Promise<Resu
 }
 
 /** Stripe Checkout for the monthly subscription on the business's plan. */
+const fmtDay = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+/**
+ * Monthly → per booking, for a business on a paid plan. The plan ends at the
+ * end of the month they've paid for (no fee on bookings until then); after
+ * that Storage Network's cut comes out of each card payment. Once every 3
+ * months.
+ */
+export async function switchToPerBooking(): Promise<Result<{ business: ToteBusiness; endsAt: string | null }>> {
+  const id = await myBusinessId();
+  if (!id) return { ok: false, error: "Sign in to your rental business account." };
+  const { data: biz } = await db().from("tote_businesses").select("id, billing, subscription_status, stripe_subscription_id, billing_changed_at, payments_enabled").eq("id", id).single();
+  if (!biz) return { ok: false, error: "Sign in to your rental business account." };
+  if (biz.billing === "per_booking") return { ok: false, error: "You're already on per-booking pricing." };
+  if (!subscriptionAllowsLive(biz.subscription_status as string) || !biz.stripe_subscription_id) return { ok: false, error: "Pick per booking above: you're not on a paid plan." };
+  const next = nextBillingChange(biz.billing_changed_at as string | null);
+  if (next) return { ok: false, error: `You can switch how you pay once every 3 months. Next switch: ${fmtDay(next)}.` };
+  // The fee comes out of card payments, so they have to be on.
+  if (!biz.payments_enabled || !(await getToteBusinessPaymentStatus()).chargesEnabled) {
+    return { ok: false, error: "Turn on card payments first: with per-booking pricing, our cut comes out of each card payment." };
+  }
+  const stripe = getStripe();
+  if (!stripe) return { ok: false, error: "Billing isn't set up yet. Please contact support." };
+  let endsAt: string | null = null;
+  try {
+    const sub = await stripe.subscriptions.update(biz.stripe_subscription_id as string, { cancel_at_period_end: true });
+    const end = sub.items?.data?.[0]?.current_period_end ?? sub.cancel_at;
+    endsAt = end ? new Date(end * 1000).toISOString() : null;
+  } catch (err) {
+    console.error("[ToteBusiness] switch to per-booking failed:", err);
+    return { ok: false, error: "Couldn't update your plan. Please try again." };
+  }
+  const { data, error } = await db()
+    .from("tote_businesses")
+    .update({ billing: "per_booking", billing_changed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .select(BUSINESS_COLUMNS)
+    .single();
+  if (error || !data) return { ok: false, error: "Couldn't save. Please try again." };
+  return { ok: true, business: data as unknown as ToteBusiness, endsAt };
+}
+
 export async function startToteBusinessSubscription(): Promise<Result<{ url: string }>> {
   const user = await getAuthenticatedUser();
   if (!user) return { ok: false, error: "Sign in to your rental business account." };
@@ -1264,11 +1319,15 @@ export async function startToteBusinessSubscription(): Promise<Result<{ url: str
   if (!stripe) return { ok: false, error: "Billing isn't set up yet. Please contact support." };
   const { data: biz } = await db()
     .from("tote_businesses")
-    .select("id, plan, name, city, slug, subscription_status, stripe_customer_id, contact_email")
+    .select("id, plan, name, city, slug, subscription_status, stripe_customer_id, contact_email, billing, status, billing_changed_at, intro_ends_at")
     .eq("owner_id", user.id)
     .maybeSingle();
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
   if (subscriptionAllowsLive(biz.subscription_status as string)) return { ok: false, error: "Your subscription is already active." };
+  // Switching a live per-booking business to monthly: once every 3 months.
+  const next = biz.billing === "per_booking" && biz.status === "live" ? nextBillingChange(biz.billing_changed_at as string | null) : null;
+  if (next) return { ok: false, error: `You can switch how you pay once every 3 months. Next switch: ${fmtDay(next)}.` };
+  const coupon = await introCoupon(stripe, biz.intro_ends_at as string | null);
 
   const plan = TOTE_BUSINESS_PLANS[biz.plan as ToteBusinessPlan];
   const { getAppUrl } = await import("@/lib/url-helper");
@@ -1287,6 +1346,7 @@ export async function startToteBusinessSubscription(): Promise<Result<{ url: str
         quantity: 1,
       },
     ],
+    ...(coupon ? { discounts: [{ coupon }] } : {}),
     metadata: { type: "tote_business_subscription", toteBusinessId: biz.id as string, plan: biz.plan as string },
     subscription_data: { metadata: { toteBusinessId: biz.id as string, plan: biz.plan as string } },
     success_url: `${base}/rentals/dashboard?billing=success`,

@@ -242,3 +242,22 @@ describe("discount codes", () => {
     expect(inserted[0].discount_cents).toBe(12800);
   });
 });
+
+describe("intro offer and switching", () => {
+  it("takes half the fee (5%) during the intro offer", async () => {
+    business.intro_ends_at = new Date(Date.now() + 30 * 86_400_000).toISOString();
+    await requestToteBooking(input);
+    expect(inserted[0].platform_fee_cents).toBe(645);
+    expect((sessions[0].payment_intent_data as Row).application_fee_amount).toBe(645);
+  });
+  it("takes the full 10% once the intro offer is over", async () => {
+    business.intro_ends_at = "2020-01-01T00:00:00Z";
+    await requestToteBooking(input);
+    expect(inserted[0].platform_fee_cents).toBe(1290);
+  });
+  it("takes no fee while a business switching from monthly still has its paid month", async () => {
+    Object.assign(business, { billing: "per_booking", subscription_status: "active" });
+    await requestToteBooking(input);
+    expect(inserted[0].platform_fee_cents).toBe(0);
+  });
+});

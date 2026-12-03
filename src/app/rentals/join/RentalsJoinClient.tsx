@@ -5,7 +5,10 @@ import Link from "next/link";
 import { Check, Loader2, X } from "lucide-react";
 import { checkToteBusinessSlug, onboardToteBusiness } from "@/app/actions/tote-business";
 import {
+  INTRO_OFFER,
   PER_BOOKING_FEE_PERCENT,
+  feePercent,
+  introCents,
   TOTE_BUSINESS_PLANS,
   TOTE_BUSINESS_ROOT_DOMAIN,
   citySlugSuggestions,
@@ -103,6 +106,9 @@ export default function RentalsJoinClient({ signedIn }: { signedIn: boolean }) {
 
         <fieldset className="mt-8">
           <legend className="mb-3 text-lg font-extrabold">Pick your plan</legend>
+          <p className="-mt-1 mb-3 inline-flex rounded-full bg-yellow-400 px-3 py-1 text-sm font-extrabold text-slate-950">
+            {INTRO_OFFER.percentOff}% off your first {INTRO_OFFER.months} months, applied for you
+          </p>
           <div className="grid gap-3 sm:grid-cols-2">
             {(Object.keys(TOTE_BUSINESS_PLANS) as ToteBusinessPlan[]).map((id) => {
               const p = TOTE_BUSINESS_PLANS[id];
@@ -124,11 +130,14 @@ export default function RentalsJoinClient({ signedIn }: { signedIn: boolean }) {
                       {on && <Check className="h-4 w-4" />}
                     </span>
                   </div>
-                  <p className="mt-1 text-2xl font-black">
-                    {formatCents(p.priceCents)}
+                  <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
+                    <s className="text-lg font-bold text-slate-500">{formatCents(p.priceCents)}</s>
+                    <span className="text-2xl font-black">{formatCents(introCents(p.priceCents))}</span>
                     <span className="text-base font-semibold text-slate-400">/month</span>
                   </p>
-                  <p className="text-sm text-slate-400">or {PER_BOOKING_FEE_PERCENT}% per booking, no monthly fee</p>
+                  <p className="text-sm text-slate-400">
+                    or <s>{PER_BOOKING_FEE_PERCENT}%</s> {feePercent(true)}% per booking, no monthly fee. First {INTRO_OFFER.months} months.
+                  </p>
                   <p className="mt-2 text-sm text-slate-300">{p.pitch}</p>
                   <ul className="mt-3 space-y-1 text-sm text-slate-300">
                     {p.points.map((pt) => (
