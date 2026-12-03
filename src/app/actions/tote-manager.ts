@@ -34,15 +34,16 @@ export interface ManagedTote {
 const MAX_ADD = 200;
 const MAX_TOTES = 5000;
 
-async function myBusiness(): Promise<{ id: string; totes_addon_status: string; stripe_customer_id: string | null; contact_email: string | null } | null> {
+type AddonBusiness = { id: string; totes_addon_status: string; stripe_customer_id: string | null; contact_email: string | null; intro_ends_at: string | null };
+async function myBusiness(): Promise<AddonBusiness | null> {
   const user = await getAuthenticatedUser();
   if (!user) return null;
   const { data } = await db()
     .from("tote_businesses")
-    .select("id, totes_addon_status, stripe_customer_id, contact_email")
+    .select("id, totes_addon_status, stripe_customer_id, contact_email, intro_ends_at")
     .eq("owner_id", user.id)
     .maybeSingle();
-  return (data as { id: string; totes_addon_status: string; stripe_customer_id: string | null; contact_email: string | null }) ?? null;
+  return (data as AddonBusiness) ?? null;
 }
 
 async function requireAddon(): Promise<{ id: string } | string> {
@@ -241,8 +242,11 @@ export async function startTotesAddon(): Promise<Result<{ url: string }>> {
   if (!stripe) return { ok: false, error: "Billing isn't set up yet. Please contact support." };
   const { getAppUrl } = await import("@/lib/url-helper");
   const base = getAppUrl();
+  const { introCoupon } = await import("@/lib/server/tote-business-billing");
+  const coupon = await introCoupon(stripe, biz.intro_ends_at);
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",
+    ...(coupon ? { discounts: [{ coupon }] } : {}),
     ...(biz.stripe_customer_id ? { customer: biz.stripe_customer_id } : { customer_email: biz.contact_email || user.email }),
     line_items: [
       {

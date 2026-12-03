@@ -28,6 +28,7 @@ import {
   setToteBusinessGiftSettings,
   setToteBusinessPlan,
   setToteBusinessBilling,
+  switchToPerBooking,
   startToteBusinessSubscription,
   updateToteBusiness,
   uploadToteBusinessLogo,
@@ -45,6 +46,11 @@ import {
   subscriptionAllowsLive,
   billingAllowsLive,
   PER_BOOKING_FEE_PERCENT,
+  INTRO_OFFER,
+  feePercent,
+  inIntro,
+  introCents,
+  nextBillingChange,
   type ToteBilling,
   type BookingStatus,
   type PricingTier,
@@ -294,7 +300,7 @@ export default function RentalsDashboard({
           </div>
         )}
         {tab === "totes" && (
-          <TotesPanel slug={biz.slug} name={displayName(biz)} lid={biz.plan === "network" ? NETWORK_BRAND.color : biz.brand_color} />
+          <TotesPanel slug={biz.slug} name={displayName(biz)} lid={biz.plan === "network" ? NETWORK_BRAND.color : biz.brand_color} intro={inIntro(biz.intro_ends_at)} />
         )}
         {tab === "reviews" && <ReviewsPanel slug={biz.slug} />}
         {tab === "gifts" && <GiftsPanel biz={biz} setBiz={setBiz} />}
@@ -580,7 +586,7 @@ function BookingsPanel({
                     {b.extras?.length > 0 && <span className="text-slate-400"> · with {b.extras.map((x) => `${x.name}${x.qty > 1 ? ` × ${x.qty}` : ""}`).join(", ")}</span>}
                     {b.discount_cents > 0 && <span className="text-slate-400"> · {b.discount_code} −{formatCents(b.discount_cents)}</span>}
                     {b.platform_fee_cents > 0 && b.payment_status === "paid" && (
-                      <span className="text-slate-500"> · {formatCents(b.price_cents - b.platform_fee_cents)} after our {PER_BOOKING_FEE_PERCENT}%</span>
+                      <span className="text-slate-500"> · {formatCents(b.price_cents - b.platform_fee_cents)} after our {formatCents(b.platform_fee_cents)} fee</span>
                     )}
                   </p>
                   <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -1005,8 +1011,36 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
   const subscribed = subscriptionAllowsLive(biz.subscription_status);
   const canSwitch = biz.subscription_status === "none" || biz.subscription_status === "canceled";
   const perBooking = biz.billing === "per_booking" && !subscribed;
+  // Switched to per booking; the paid month is running out
+  const switching = biz.billing === "per_booking" && subscribed;
+  const intro = inIntro(biz.intro_ends_at);
+  const next = nextBillingChange(biz.billing_changed_at);
+  const nextLabel = next?.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
   // Bookings a month where the monthly plan starts costing less than 10%
   const breakEven = Math.round((plan.priceCents * 100) / PER_BOOKING_FEE_PERCENT);
+  const monthly = intro ? (
+    <>
+      <s className="font-semibold opacity-60">{formatCents(plan.priceCents)}</s> {formatCents(introCents(plan.priceCents))}/month
+    </>
+  ) : (
+    `${formatCents(plan.priceCents)}/month`
+  );
+  const percent = intro ? (
+    <>
+      <s className="font-semibold opacity-60">{PER_BOOKING_FEE_PERCENT}%</s> {feePercent(true)}% per booking
+    </>
+  ) : (
+    `${PER_BOOKING_FEE_PERCENT}% per booking`
+  );
+  const toPerBooking = async () => {
+    if (!window.confirm("Switch to per booking? Your plan runs to the end of the month you've paid for, then our cut comes out of each booking. You can switch again in 3 months.")) return;
+    setBusy("switch");
+    setError("");
+    const res = await switchToPerBooking().catch(() => ({ ok: false as const, error: "Something went wrong." }));
+    setBusy(null);
+    if (!res.ok) setError(res.error);
+    else setBiz(res.business);
+  };
 
   useEffect(() => {
     const b = new URLSearchParams(window.location.search).get("billing");
@@ -1045,12 +1079,12 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
     else setBiz(res.business);
   };
 
-  const options: { id: ToteBilling; title: string; price: string; body: string }[] = [
-    { id: "monthly", title: "Monthly", price: `${formatCents(plan.priceCents)}/month`, body: "Keep every dollar of every booking." },
+  const options: { id: ToteBilling; title: string; price: React.ReactNode; body: string }[] = [
+    { id: "monthly", title: "Monthly", price: monthly, body: "Keep every dollar of every booking." },
     {
       id: "per_booking",
       title: "Per booking",
-      price: `${PER_BOOKING_FEE_PERCENT}% of each booking`,
+      price: percent,
       body: "No monthly fee. It comes out of the customer's card payment, so customers pay by card.",
     },
   ];
@@ -1062,8 +1096,13 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
         <div className="min-w-0 flex-1">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-400">How you pay</p>
           <p className="font-bold">
-            {plan.name} · {perBooking ? `${PER_BOOKING_FEE_PERCENT}% per booking` : `${formatCents(plan.priceCents)}/month`}
+            {plan.name} · {perBooking ? percent : monthly}
           </p>
+          {intro && (
+            <p className="text-sm font-semibold text-yellow-400">
+              Intro offer: {INTRO_OFFER.percentOff}% off until {new Date(biz.intro_ends_at!).toLocaleDateString("en-US", { month: "long", day: "numeric" })}
+            </p>
+          )}
           {!perBooking && (
             <span className={`mt-1 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold ${subscribed ? "bg-emerald-400/15 text-emerald-300" : "bg-slate-800 text-slate-300"}`}>
               {SUB_LABEL[biz.subscription_status] ?? biz.subscription_status}
@@ -1117,11 +1156,14 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
                   <span className="flex items-center gap-1.5 text-sm text-emerald-300">
                     <Check className="h-4 w-4" /> Card payments are on. You&apos;re set.
                   </span>
-                  {biz.status === "live" && (
-                    <button type="button" onClick={() => go("start")} disabled={!!busy} className="ml-auto flex items-center gap-1.5 text-sm font-semibold text-yellow-400 underline disabled:opacity-60">
-                      {busy === "start" && <Loader2 className="h-4 w-4 animate-spin" />} Start monthly plan instead
-                    </button>
-                  )}
+                  {biz.status === "live" &&
+                    (next ? (
+                      <span className="ml-auto text-sm text-slate-500">You can switch to monthly on {nextLabel}.</span>
+                    ) : (
+                      <button type="button" onClick={() => go("start")} disabled={!!busy} className="ml-auto flex items-center gap-1.5 text-sm font-semibold text-yellow-400 underline disabled:opacity-60">
+                        {busy === "start" && <Loader2 className="h-4 w-4 animate-spin" />} Start monthly plan instead
+                      </button>
+                    ))}
                 </>
               ) : (
                 <button type="button" onClick={onOpenPayments} className="rounded-lg bg-yellow-400 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-yellow-300">
@@ -1137,6 +1179,23 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
         </>
       )}
 
+      {subscribed && (
+        <p className="mt-3 text-sm text-slate-400">
+          {switching ? (
+            "Switching to per booking: your plan runs to the end of the month you've paid for. No fee on bookings until then."
+          ) : next ? (
+            `You can switch to per booking on ${nextLabel}. Switches are once every 3 months.`
+          ) : (
+            <>
+              Busy some months, quiet others?{" "}
+              <button type="button" onClick={toPerBooking} disabled={!!busy} className="inline-flex items-center gap-1 font-semibold text-yellow-400 underline disabled:opacity-60">
+                {busy === "switch" && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Switch to per booking
+              </button>{" "}
+              <span className="text-slate-500">(once every 3 months)</span>
+            </>
+          )}
+        </p>
+      )}
       {canSwitch && (
         <p className="mt-3 text-sm text-slate-400">
           {biz.plan === "network" ? "Want your own name and logo instead? " : "Rather run as Storage Network in your city? "}
@@ -1340,7 +1399,7 @@ function PaymentsCard({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBusi
       </div>
       <p className="text-sm text-slate-400">
         {biz.billing === "per_booking" && !subscriptionAllowsLive(biz.subscription_status)
-          ? `Customers pay by card when they book, straight into your own Stripe account. Storage Network's ${PER_BOOKING_FEE_PERCENT}% comes out of each payment automatically (plus Stripe's standard card fee). Cancelling a paid booking refunds the customer, and our ${PER_BOOKING_FEE_PERCENT}% with it.`
+          ? `Customers pay by card when they book, straight into your own Stripe account. Storage Network's ${feePercent(inIntro(biz.intro_ends_at))}% comes out of each payment automatically (plus Stripe's standard card fee). Cancelling a paid booking refunds the customer, and our cut with it.`
           : "Customers pay by card when they book, straight into your own Stripe account. Storage Network takes no cut (Stripe's standard card fee applies). Cancelling a paid booking refunds the customer."}
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-3">

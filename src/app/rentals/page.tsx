@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Check, Minus } from "lucide-react";
 import QRCode from "react-qr-code";
 import { legible } from "@/app/fonts/legible";
-import { PER_BOOKING_FEE_PERCENT, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, formatCents } from "@/lib/tote-business";
+import { INTRO_OFFER, PER_BOOKING_FEE_PERCENT, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, feePercent, formatCents, introCents } from "@/lib/tote-business";
 import { INSTALLER_FEE_BASE_CENTS, INSTALLER_FEE_PER_TOTE_CENTS } from "@/lib/realtor-fulfillment-payout";
 import { encodeToteSerial, formatToteCode, toteQrUrl } from "@/lib/tote-codes";
 import { Flyer, RentLabel, type KitBrand } from "./(authed)/kit/BrandingKit";
@@ -70,8 +70,29 @@ const FAQ: [string, string][] = [
   ["What do I need to start?", "Totes and a vehicle. Everything else is here."],
   ["Who gets the money?", `You. Payments go to your own Stripe account. On a monthly plan we take no cut; with per-booking pricing we take ${PER_BOOKING_FEE_PERCENT}% of each booking instead of a monthly fee. Stripe's card fee applies either way.`],
   ["Is there a contract?", `No. ${formatCents(city.priceCents)} or ${formatCents(own.priceCents)} a month, or ${PER_BOOKING_FEE_PERCENT}% per booking with no monthly fee. Cancel from your dashboard. No setup fee.`],
+  ["What's the intro offer?", `New businesses pay half for their first ${INTRO_OFFER.months} months: ${formatCents(introCents(city.priceCents))} or ${formatCents(introCents(own.priceCents))} a month, or ${feePercent(true)}% per booking. The tote manager is half price too. It's applied for you.`],
+  ["Can I switch between monthly and per booking?", "Yes, once every 3 months. Moving to per booking, your plan runs to the end of the month you've paid for."],
   ["Can I set it up before paying?", "Yes. Build your site and preview it, then pick monthly or per-booking pricing when you're ready for bookings."],
 ];
+
+/** "$119 → $59.50/month, first 3 months" */
+function IntroPrice({ cents, dark }: { cents: number; dark?: boolean }) {
+  const muted = dark ? "text-[#C3CEDD]" : "text-[#56657B]";
+  return (
+    <span className="block">
+      <span className="flex flex-wrap items-baseline gap-x-2">
+        <s className={`text-2xl font-bold tabular-nums ${muted}`} aria-label={`was ${formatCents(cents)}`}>
+          {formatCents(cents)}
+        </s>
+        <span className="text-[40px] font-extrabold leading-none tabular-nums">{formatCents(introCents(cents))}</span>
+        <span className={`text-lg font-semibold ${muted}`}>/month</span>
+      </span>
+      <span className={`mt-1 block text-base font-semibold ${muted}`}>
+        First {INTRO_OFFER.months} months, then {formatCents(cents)}
+      </span>
+    </span>
+  );
+}
 
 function Mark({ v }: { v: Cell }) {
   if (v === true) return <Check className="h-6 w-6 text-[#0E1A2B]" aria-label="Included" />;
@@ -280,7 +301,10 @@ export default function RentalsSalesPage() {
         {/* ── Plans ── */}
         <section className="border-y border-[#DCE3EC] bg-white" aria-labelledby="plans">
           <div className="mx-auto max-w-6xl px-4 py-16 sm:py-24">
-            <h2 id="plans" className={h2}>
+            <p className="inline-flex items-center rounded-full bg-[#FFC42E] px-4 py-1.5 text-lg font-extrabold text-[#0E1A2B]">
+              New businesses: {INTRO_OFFER.percentOff}% off your first {INTRO_OFFER.months} months
+            </p>
+            <h2 id="plans" className={`${h2} mt-4`}>
               Two plans. Pay monthly, or per booking.
             </h2>
 
@@ -293,10 +317,9 @@ export default function RentalsSalesPage() {
               ).map(([p, col, href, label]) => (
                 <div key={p.name} className={`rounded-2xl border-2 border-[#0E1A2B] p-5 ${col === 1 ? "bg-[#0E1A2B] text-white" : "bg-white"}`}>
                   <p className="text-xl font-extrabold">{p.name}</p>
-                  <p className="mt-1 text-[40px] font-extrabold leading-none tabular-nums">
-                    {formatCents(p.priceCents)}
-                    <span className={`text-lg font-semibold ${col === 1 ? "text-[#C3CEDD]" : "text-[#56657B]"}`}>/month</span>
-                  </p>
+                  <div className="mt-2">
+                    <IntroPrice cents={p.priceCents} dark={col === 1} />
+                  </div>
                   <ul className="mt-4 space-y-2 text-lg">
                     {COMPARE.filter((r) => r[col] !== false).map((r) => (
                       <li key={r[0]} className="flex gap-2">
@@ -325,9 +348,8 @@ export default function RentalsSalesPage() {
                     {[city, own].map((p, i) => (
                       <th key={p.name} scope="col" className={`p-5 ${i === 0 ? "bg-[#0E1A2B] text-white" : ""}`}>
                         <span className="block text-xl font-extrabold">{p.name}</span>
-                        <span className="mt-1 block text-[40px] font-extrabold leading-none tabular-nums">
-                          {formatCents(p.priceCents)}
-                          <span className={`text-lg font-semibold ${i === 0 ? "text-[#C3CEDD]" : "text-[#56657B]"}`}>/month</span>
+                        <span className="mt-2 block">
+                          <IntroPrice cents={p.priceCents} dark={i === 0} />
                         </span>
                       </th>
                     ))}
@@ -369,13 +391,21 @@ export default function RentalsSalesPage() {
 
             {/* The other way to pay, on either plan */}
             <div className="mt-5 flex flex-col gap-4 rounded-2xl bg-[#F2F4F7] p-5 sm:flex-row sm:items-center sm:gap-6 sm:p-6">
-              <p className="shrink-0 text-[56px] font-extrabold leading-none tabular-nums">
-                {PER_BOOKING_FEE_PERCENT}%
-                <span className="ml-1 text-lg font-semibold text-[#56657B]">per booking</span>
+              <p className="shrink-0">
+                <span className="flex items-baseline gap-2">
+                  <s className="text-3xl font-bold tabular-nums text-[#56657B]" aria-label={`was ${PER_BOOKING_FEE_PERCENT}%`}>
+                    {PER_BOOKING_FEE_PERCENT}%
+                  </s>
+                  <span className="text-[56px] font-extrabold leading-none tabular-nums">{feePercent(true)}%</span>
+                  <span className="text-lg font-semibold text-[#56657B]">per booking</span>
+                </span>
+                <span className="mt-1 block font-semibold text-[#56657B]">
+                  First {INTRO_OFFER.months} months, then {PER_BOOKING_FEE_PERCENT}%
+                </span>
               </p>
               <p className="text-lg leading-relaxed text-[#3F5068]">
-                <strong className="text-[#0E1A2B]">Rather not pay monthly?</strong> Pick per-booking pricing on either plan. No monthly fee: {PER_BOOKING_FEE_PERCENT}% of each booking comes
-                out of the customer&apos;s card payment instead. Switch to monthly whenever you&apos;re busy enough for it to cost less.
+                <strong className="text-[#0E1A2B]">Rather not pay monthly?</strong> Pick per-booking pricing on either plan. No monthly fee: our cut comes out of the
+                customer&apos;s card payment instead. You can switch between monthly and per booking once every 3 months.
               </p>
             </div>
           </div>
@@ -391,7 +421,10 @@ export default function RentalsSalesPage() {
               With the tote manager, every tote gets a QR label. You track where each one is; your customers photo what&apos;s inside and search
               their whole move.
             </p>
-            <p className="mt-4 text-lg font-bold">Add it for {formatCents(TOTES_ADDON_PRICE_CENTS)}/month, on either plan.</p>
+            <p className="mt-4 text-lg font-bold">
+              Add it for <s className="font-semibold text-[#56657B]">{formatCents(TOTES_ADDON_PRICE_CENTS)}</s> {formatCents(introCents(TOTES_ADDON_PRICE_CENTS))}/month for your
+              first {INTRO_OFFER.months} months, then {formatCents(TOTES_ADDON_PRICE_CENTS)}. On either plan.
+            </p>
           </div>
           <div className="mx-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-[0_24px_48px_-16px_rgba(14,26,43,0.35)] ring-1 ring-[#DCE3EC]" aria-hidden>
             <div className="flex items-center gap-4">

@@ -1,6 +1,6 @@
 import type Stripe from "stripe";
 import { getServiceClient } from "@/lib/supabase-server";
-import { subscriptionAllowsLive } from "@/lib/tote-business";
+import { INTRO_OFFER, introMonthsLeft, subscriptionAllowsLive } from "@/lib/tote-business";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Tote rental business subscriptions — Stripe → tote_businesses.
@@ -48,13 +48,36 @@ export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Pr
     stripe_customer_id: typeof sub.customer === "string" ? sub.customer : sub.customer?.id,
     updated_at: new Date().toISOString(),
   };
+  const { data: cur } = await getServiceClient().from("tote_businesses").select("billing, billing_changed_at").eq("id", businessId).maybeSingle();
   if (subscriptionAllowsLive(status)) {
-    update.billing = "monthly";
+    // Ending at period end means they've switched to per-booking: the plan
+    // runs out what's paid for, and billing stays per-booking.
+    if (!sub.cancel_at_period_end) {
+      update.billing = "monthly";
+      // First plan, or a switch from per-booking: starts the 3-month clock.
+      if (cur?.billing !== "monthly" || !cur?.billing_changed_at) update.billing_changed_at = new Date().toISOString();
+    }
   } else {
     // Per-booking businesses don't need a plan to stay live.
-    const { data: cur } = await getServiceClient().from("tote_businesses").select("billing").eq("id", businessId).maybeSingle();
     if (cur?.billing !== "per_booking") update.status = "draft";
   }
   const { error } = await getServiceClient().from("tote_businesses").update(update).eq("id", businessId);
   if (error) console.error("[ToteBusinessBilling] sync failed:", businessId, error.message);
+}
+
+/**
+ * The intro offer as a Stripe coupon for a new subscription: 50% off for the
+ * months of the offer that are left. Null once the offer's over.
+ */
+export async function introCoupon(stripe: Stripe, introEndsAt: string | null | undefined): Promise<string | null> {
+  const months = introMonthsLeft(introEndsAt);
+  if (!months) return null;
+  const coupon = await stripe.coupons.create({
+    percent_off: INTRO_OFFER.percentOff,
+    duration: "repeating",
+    duration_in_months: months,
+    max_redemptions: 1,
+    name: `Intro offer: ${INTRO_OFFER.percentOff}% off`,
+  });
+  return coupon.id;
 }

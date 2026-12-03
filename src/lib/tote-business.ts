@@ -77,7 +77,7 @@ export const TOTE_BUSINESS_PLANS: Record<ToteBusinessPlan, { name: string; price
 };
 
 /** The tote manager add-on (QR codes per tote, tracking, customer move inventory). */
-export const TOTES_ADDON_PRICE_CENTS = 2500;
+export const TOTES_ADDON_PRICE_CENTS = 1499;
 /** What a customer pays, once per move, to inventory their totes. */
 export const MOVE_INVENTORY_PRICE_CENTS = 500;
 
@@ -112,9 +112,56 @@ export function subscriptionAllowsLive(status: string): boolean {
 export type ToteBilling = "monthly" | "per_booking";
 export const PER_BOOKING_FEE_PERCENT = 10;
 
-/** Storage Network's cut of a per-booking business's booking. */
-export function perBookingFeeCents(priceCents: number): number {
-  return Math.round((priceCents * PER_BOOKING_FEE_PERCENT) / 100);
+/** Storage Network's cut of a per-booking business's booking (half during the intro offer). */
+export function perBookingFeeCents(priceCents: number, intro = false): number {
+  return Math.round((priceCents * feePercent(intro)) / 100);
+}
+
+// ── Intro offer: 50% off a new business's first 3 months ──────────────────
+// Monthly plans and the tote manager: half price (a Stripe coupon). Per
+// booking: half the percentage. The window starts at signup.
+
+export const INTRO_OFFER = { percentOff: 50, months: 3 } as const;
+
+/** Half price, rounded to the cent ($14.99 → $7.50). */
+export function introCents(cents: number): number {
+  return Math.round((cents * (100 - INTRO_OFFER.percentOff)) / 100);
+}
+/** 10% → 5% during the intro offer. */
+export function feePercent(intro: boolean): number {
+  return intro ? (PER_BOOKING_FEE_PERCENT * (100 - INTRO_OFFER.percentOff)) / 100 : PER_BOOKING_FEE_PERCENT;
+}
+
+/** When a business signing up now gets its intro offer until. */
+export function introEndsFrom(start: Date): Date {
+  const d = new Date(start);
+  d.setUTCMonth(d.getUTCMonth() + INTRO_OFFER.months);
+  return d;
+}
+export function inIntro(introEndsAt: string | null | undefined, now = new Date()): boolean {
+  return !!introEndsAt && new Date(introEndsAt).getTime() > now.getTime();
+}
+/** Whole months of the offer left, rounding up (subscribe in month 2 → 2 discounted months). */
+export function introMonthsLeft(introEndsAt: string | null | undefined, now = new Date()): number {
+  if (!inIntro(introEndsAt, now)) return 0;
+  const end = new Date(introEndsAt!);
+  let months = (end.getUTCFullYear() - now.getUTCFullYear()) * 12 + (end.getUTCMonth() - now.getUTCMonth());
+  const probe = new Date(now);
+  probe.setUTCMonth(probe.getUTCMonth() + months);
+  if (probe.getTime() < end.getTime()) months++;
+  return Math.max(1, Math.min(INTRO_OFFER.months, months));
+}
+
+// ── Switching between monthly and per-booking: once every 3 months ────────
+
+export const BILLING_CHANGE_MONTHS = 3;
+
+/** When the business can next switch how it pays (null: now). */
+export function nextBillingChange(billingChangedAt: string | null | undefined, now = new Date()): Date | null {
+  if (!billingChangedAt) return null;
+  const d = new Date(billingChangedAt);
+  d.setUTCMonth(d.getUTCMonth() + BILLING_CHANGE_MONTHS);
+  return d.getTime() > now.getTime() ? d : null;
 }
 
 /**

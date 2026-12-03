@@ -1,6 +1,6 @@
 "use client";
 
-// Totes tab: the tote manager (a $25/mo add-on). Without the add-on it's a
+// Totes tab: the tote manager (a monthly add-on). Without the add-on it's a
 // sneak peek with sample totes; with it, every tote the business owns, each
 // with a platform-unique code and its own QR label.
 
@@ -19,7 +19,7 @@ import {
   updateTote,
   type ManagedTote,
 } from "@/app/actions/tote-manager";
-import { TOTES_ADDON_PRICE_CENTS, formatCents } from "@/lib/tote-business";
+import { INTRO_OFFER, TOTES_ADDON_PRICE_CENTS, formatCents, introCents } from "@/lib/tote-business";
 import { formatToteCode, toteQrUrl } from "@/lib/tote-codes";
 import QrLightbox from "@/components/qr/QrLightbox";
 
@@ -41,7 +41,7 @@ const SAMPLE: ManagedTote[] = [
   { id: "s3", code: "W1NC4HT", label: "Wardrobe", notes: null, status: "out", booking_id: "b", booking_customer: "Sam Lee", in_move: false, created_at: "" },
 ];
 
-export default function TotesPanel({ slug, name, lid }: { slug: string; name: string; lid: string }) {
+export default function TotesPanel({ slug, name, lid, intro = false }: { slug: string; name: string; lid: string; intro?: boolean }) {
   const [data, setData] = useState<{ addonActive: boolean; totes: ManagedTote[] } | null>(null);
   const [appUrl, setAppUrl] = useState("https://storage-network.app");
   const reload = () =>
@@ -54,12 +54,12 @@ export default function TotesPanel({ slug, name, lid }: { slug: string; name: st
   }, []);
 
   if (!data) return <Loader2 className="mx-auto h-5 w-5 animate-spin text-slate-500" />;
-  return data.addonActive ? <Manager totes={data.totes} reload={reload} appUrl={appUrl} slug={slug} /> : <SneakPeek name={name} lid={lid} />;
+  return data.addonActive ? <Manager totes={data.totes} reload={reload} appUrl={appUrl} slug={slug} /> : <SneakPeek name={name} lid={lid} intro={intro} />;
 }
 
 // ── Sneak peek + enable ──────────────────────────────────────────────────
 
-function SneakPeek({ name, lid }: { name: string; lid: string }) {
+function SneakPeek({ name, lid, intro }: { name: string; lid: string; intro: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const enable = async () => {
@@ -80,7 +80,14 @@ function SneakPeek({ name, lid }: { name: string; lid: string }) {
       disabled={busy}
       className="flex items-center justify-center gap-2 rounded-xl bg-yellow-400 px-5 py-3 text-sm font-extrabold text-slate-950 hover:bg-yellow-300 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400"
     >
-      {busy && <Loader2 className="h-4 w-4 animate-spin" />} Add the tote manager, {formatCents(TOTES_ADDON_PRICE_CENTS)}/month
+      {busy && <Loader2 className="h-4 w-4 animate-spin" />} Add the tote manager,{" "}
+      {intro ? (
+        <>
+          <s className="font-bold opacity-60">{formatCents(TOTES_ADDON_PRICE_CENTS)}</s> {formatCents(introCents(TOTES_ADDON_PRICE_CENTS))}/month for {INTRO_OFFER.months} months
+        </>
+      ) : (
+        <>{formatCents(TOTES_ADDON_PRICE_CENTS)}/month</>
+      )}
     </button>
   );
 
