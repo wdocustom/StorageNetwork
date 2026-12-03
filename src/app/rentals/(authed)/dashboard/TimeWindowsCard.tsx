@@ -1,6 +1,6 @@
 "use client";
 
-// Packages tab: the time windows customers pick for delivery and pickup.
+// Pricing: the time windows customers pick for delivery and pickup.
 // None set: customers pick a date and the business arranges the time.
 
 import { useState } from "react";

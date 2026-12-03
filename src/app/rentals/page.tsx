@@ -327,7 +327,7 @@ export default function RentalsSalesPage() {
             <h2 id="earn" className={`${h2} max-w-2xl`}>
               Slide to see what you keep.
             </h2>
-            <p className={`${lede} mb-10 text-[#C3CEDD]`}>Start with 50 totes. Watch them pay for themselves.</p>
+            <p className={`${lede} mb-10 text-[#C3CEDD]`}>Start with 30 totes. Watch them pay for themselves.</p>
             <EarningsSlider />
           </div>
         </section>

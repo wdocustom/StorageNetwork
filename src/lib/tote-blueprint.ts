@@ -218,8 +218,16 @@ export const BLUEPRINT: BlueprintLevel[] = [
         id: "tx-deductions",
         title: "Track what you can deduct",
         why: "Every receipt you keep lowers the tax you owe.",
-        how: ["Totes, labels, dollies, insurance, software, your phone's business share.", "Keep a mileage log for every drop-off and pickup."],
-        links: [{ label: "Standard mileage rates (IRS)", url: "https://www.irs.gov/tax-professionals/standard-mileage-rates" }, IRS_334],
+        how: [
+          "Totes, labels, dollies, insurance, your phone's business share.",
+          "Software counts too: your Storage Network plan and add-ons like the tote manager are business expenses, with no yearly cap. Turn on the tools that win you bookings and write them off.",
+          "Keep a mileage log for every drop-off and pickup.",
+        ],
+        links: [
+          { label: "Standard mileage rates (IRS)", url: "https://www.irs.gov/tax-professionals/standard-mileage-rates" },
+          IRS_334,
+          { label: "Small purchases you can write off at once (IRS)", url: "https://www.irs.gov/businesses/small-businesses-self-employed/tangible-property-final-regulations" },
+        ],
       },
       {
         id: "tx-books",
@@ -303,7 +311,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         id: "ag-payments",
         title: "Turn on card payments",
         why: "Paid at booking means no chasing, and a card on file for late fees.",
-        how: ["Connect Stripe from the Business tab. Money goes to your own account."],
+        how: ["Connect Stripe in Settings, under Payments. Money goes to your own account."],
         auto: "cardPayments",
         go: { tab: "business", label: "Turn on payments" },
       },

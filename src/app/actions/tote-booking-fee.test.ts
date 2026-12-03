@@ -15,6 +15,7 @@ let account: string | null;
 let discount: Row | null;
 let coupons: Row[];
 let usedRows: Row[];
+let blockedRows: Row[];
 
 const PKG = { id: "pkg-1", name: "Home", tote_count: 30, pricing_tiers: [{ duration_days: 7, price_cents: 12900 }], active: true };
 
@@ -26,7 +27,9 @@ vi.mock("@/lib/supabase-server", () => ({
         eq: () => chain,
         in: () => chain,
         neq: () => chain,
-        limit: async () => ({ data: table === "tote_business_bookings" ? usedRows : [] }),
+        gte: () => chain,
+        order: () => chain,
+        limit: async () => ({ data: table === "tote_business_bookings" ? usedRows : table === "tote_business_blocked_dates" ? blockedRows : [] }),
         update: () => chain,
         delete: () => chain,
         maybeSingle: async () => ({ data: table === "tote_businesses" ? business : table === "tote_business_discounts" ? discount : PKG }),
@@ -88,6 +91,7 @@ beforeEach(() => {
   discount = null;
   coupons = [];
   usedRows = [];
+  blockedRows = [];
   business = {
     id: "biz-1",
     plan: "own_brand",
@@ -206,6 +210,36 @@ describe("time windows and a separate pickup address", () => {
     expect((await requestToteBooking({ ...input, pickupAddress: "9 Oak Ave" })).ok).toBe(false);
     await requestToteBooking({ ...input, pickupAddress: " 9 Oak  Ave ", pickupZip: "68102" });
     expect(inserted[0]).toMatchObject({ pickup_address: "9 Oak Ave", pickup_zip: "68102" });
+  });
+});
+
+describe("schedule", () => {
+  const plus = (date: string, days: number) => {
+    const d = new Date(`${date}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+  const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
+
+  it("won't drop off on a closed weekday", async () => {
+    business.closed_weekdays = [weekday(input.deliveryDate)];
+    const res = await requestToteBooking(input);
+    expect(res.ok).toBe(false);
+    expect(inserted).toHaveLength(0);
+  });
+
+  it("won't book when the pickup lands on a blocked date", async () => {
+    const pickup = plus(input.deliveryDate, 7);
+    blockedRows = [{ start_date: pickup, end_date: pickup, note: "Vacation" }];
+    const res = await requestToteBooking(input);
+    expect(res).toMatchObject({ ok: false });
+    expect(!res.ok && res.error).toMatch(/Vacation/);
+  });
+
+  it("books on an open day", async () => {
+    business.closed_weekdays = [(weekday(input.deliveryDate) + 1) % 7];
+    blockedRows = [{ start_date: plus(input.deliveryDate, 1), end_date: plus(input.deliveryDate, 2), note: null }];
+    expect((await requestToteBooking(input)).ok).toBe(true);
   });
 });
 
