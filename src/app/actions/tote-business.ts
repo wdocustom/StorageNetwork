@@ -9,7 +9,7 @@ import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 import { getBlockedEmailDomain } from "@/lib/disposable-emails";
-import { emailCustomerStatus, emailNewBooking } from "@/lib/server/tote-business-emails";
+import { emailCustomerStatus, emailNewBooking, emailToteBusinessWelcome } from "@/lib/server/tote-business-emails";
 import { bookingStripe, businessStripeAccount, finalizeToteBookingPayment } from "@/lib/server/tote-booking-payments";
 import Stripe from "stripe";
 import zipcodes from "zipcodes";
@@ -232,6 +232,12 @@ export async function onboardToteBusiness(input: {
     };
   }
   await seedStarterPackages(biz.id as string);
+  if (ownerEmail) {
+    const ownerFirstName = (input.ownerName ?? "").trim().split(/\s+/)[0] || null;
+    await emailToteBusinessWelcome(ownerEmail, { name, slug, plan, city: city || null, ownerFirstName }).catch((err: unknown) =>
+      console.error("[ToteBusiness] welcome email failed:", err),
+    );
+  }
   return { ok: true, redirectUrl: "/rentals/dashboard" };
 }
 
