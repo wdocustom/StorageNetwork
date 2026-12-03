@@ -108,6 +108,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${BASE}/plans`, lastModified: updated("/plans"), changeFrequency: "weekly", priority: 0.9 },
     // Recruiting tote rental businesses (no lastmod recorded yet)
     { url: `${BASE}/rentals`, changeFrequency: "monthly", priority: 0.8 },
+    { url: `${BASE}/blueprint`, changeFrequency: "monthly", priority: 0.7 },
     { url: `${BASE}/plans/jig`, lastModified: updated("/plans/jig"), changeFrequency: "monthly", priority: 0.6 },
     ...planPageSlugs().map((slug) => ({
       url: `${BASE}/plans/${slug}`,
