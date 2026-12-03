@@ -1,10 +1,11 @@
-import { Phone } from "lucide-react";
+import { Facebook, Instagram, Phone, Star } from "lucide-react";
 import type { Storefront } from "@/app/actions/tote-business";
 import { legible } from "@/app/fonts/legible";
 import { NETWORK_BRAND, brandInk, titleCase } from "@/lib/tote-business";
 import { ToteStacks } from "@/components/totes/ToteArt";
 import StorefrontBooking from "./StorefrontBooking";
 import StorefrontReviews from "./StorefrontReviews";
+import StorefrontHelp from "./StorefrontHelp";
 
 // The storefront a rental business's customers see. Quiet everywhere but
 // the totes: charcoal bodies with lids in the business's own color.
@@ -127,6 +128,7 @@ export default function StorefrontView({ storefront: s }: { storefront: Storefro
       </main>
 
       <StorefrontReviews reviews={s.reviews} businessName={b.name} />
+      <StorefrontHelp slug={b.slug} faqs={s.faqs} businessName={b.name} canMessage={!!b.contact_email} />
 
       <footer className="border-t border-[#DCE2EA] bg-white pb-28 pt-8 lg:pb-8">
         <div className="mx-auto flex max-w-6xl flex-wrap items-start justify-between gap-6 px-4 text-sm text-[#56657B]">
@@ -146,6 +148,31 @@ export default function StorefrontView({ storefront: s }: { storefront: Storefro
                 )}
               </p>
             </div>
+          )}
+          {(s.links.instagram || s.links.facebook || s.links.google) && (
+            <ul className="flex flex-wrap items-center gap-2" aria-label={`${b.name} elsewhere`}>
+              {s.links.google && (
+                <li>
+                  <a href={s.links.google} target="_blank" rel="noopener" className="flex min-h-11 items-center gap-2 rounded-xl bg-[#F2F4F7] px-3.5 font-bold text-[#0E1A2B] hover:bg-[#E6EAF0]">
+                    <Star className="h-4 w-4" aria-hidden /> Our Google reviews
+                  </a>
+                </li>
+              )}
+              {s.links.instagram && (
+                <li>
+                  <a href={s.links.instagram} target="_blank" rel="noopener" className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F2F4F7] text-[#0E1A2B] hover:bg-[#E6EAF0]" aria-label="Instagram">
+                    <Instagram className="h-5 w-5" aria-hidden />
+                  </a>
+                </li>
+              )}
+              {s.links.facebook && (
+                <li>
+                  <a href={s.links.facebook} target="_blank" rel="noopener" className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F2F4F7] text-[#0E1A2B] hover:bg-[#E6EAF0]" aria-label="Facebook">
+                    <Facebook className="h-5 w-5" aria-hidden />
+                  </a>
+                </li>
+              )}
+            </ul>
           )}
           <p className="max-w-sm">
             {network ? (
