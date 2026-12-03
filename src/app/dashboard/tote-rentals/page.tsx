@@ -1,154 +1,86 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // Installer → Tote Rentals
 //
-// Two layered states:
-//   1. NOT opted in → render <ToteFulfillmentOptIn>: set stock + capacity,
-//      flip active=true. Empty state otherwise.
-//   2. Opted in → render the job list (assigned / delivered / returned tabs).
+// Tote rentals are a paid add-on for installers ($59/mo, the installer
+// rate). Paid → straight to the tote rental dashboard, where realtor gift
+// jobs live beside their own rental bookings. Not paid → the unlock pitch.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export const dynamic = "force-dynamic";
 
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { DollarSign, Package } from "lucide-react";
+import { Check } from "lucide-react";
 
+import { legible } from "@/app/fonts/legible";
 import { getAuthenticatedUser } from "@/lib/auth";
-import {
-  getToteFulfillmentOnboarding,
-  listInstallerToteJobs,
-} from "@/app/actions/realtor-gift-fulfillment";
-import { ToteFulfillmentOnboarding } from "./ToteFulfillmentOnboarding";
-import { ToteFulfillmentSettings } from "./ToteFulfillmentSettings";
-import { ToteJobsTable } from "./ToteJobsTable";
+import { getServiceClient } from "@/lib/supabase-server";
+import { calcInstallerPayoutCents } from "@/lib/realtor-fulfillment-payout";
 import PageHeader from "@/components/dashboard/PageHeader";
+import { UnlockToteRentals } from "./UnlockToteRentals";
+
+const PAID = ["active", "trialing", "past_due"];
 
 export default async function ToteRentalsPage() {
   const user = await getAuthenticatedUser();
   if (!user) redirect("/login");
 
-  // Single onboarding probe replaces the prior getToteFulfillmentSettings —
-  // it returns the same {active, stock, capacity} plus the Stripe Connect
-  // + service-area gate state needed by the pre-opt-in pitch view.
-  const [readiness, jobs] = await Promise.all([
-    getToteFulfillmentOnboarding(),
-    listInstallerToteJobs(),
+  const db = getServiceClient();
+  const [{ data: biz }, { data: profile }] = await Promise.all([
+    db.from("tote_businesses").select("subscription_status").eq("owner_id", user.id).maybeSingle(),
+    db.from("profiles").select("service_zip").eq("id", user.id).maybeSingle(),
   ]);
+  if (biz && PAID.includes(biz.subscription_status as string)) redirect("/rentals/dashboard?tab=gifts");
 
-  // Earnings summary across the visible jobs. "Paid" reflects Stripe
-  // transfers that landed; "pending" is the cumulative balance from
-  // completed-but-not-yet-paid plus in-flight jobs the installer is on
-  // the hook for. Useful for installers eyeballing whether the program
-  // is worth their time.
-  const earnings = jobs.reduce(
-    (acc, j) => {
-      const cents = j.payout_cents || 0;
-      if (j.paid_at) acc.paidCents += cents;
-      else acc.pendingCents += cents;
-      return acc;
-    },
-    { paidCents: 0, pendingCents: 0 }
-  );
+  const hasArea = Boolean(profile?.service_zip);
+  const examplePayout = Math.round(calcInstallerPayoutCents(10) / 100);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white">
-      <PageHeader title="Tote rentals" subtitle="Realtor closing-gift jobs" back="/dashboard/more" />
-      <div className="mx-auto max-w-5xl px-4 py-5">
-        <p className="mb-6 max-w-2xl text-sm text-stone-400">
-          Realtors send reusable-tote closing gifts through the network. Opt in below to
-          handle the delivery and pickup &mdash; you keep your stock, we route the jobs.
-        </p>
+    <div className={`${legible.className} min-h-screen bg-slate-950 text-white`}>
+      <PageHeader title="Tote rentals" back="/dashboard/more" />
+      <div className="mx-auto max-w-3xl px-4 py-8">
+        <section className="rounded-3xl bg-[#0E1A2B] p-6 ring-1 ring-white/10 sm:p-10">
+          <h1 className="text-3xl font-bold leading-tight sm:text-4xl">
+            Run a tote rental business from the truck you already drive.
+          </h1>
+          <p className="mt-3 max-w-xl text-lg text-slate-300">
+            Your own booking site, plus realtor closing-gift jobs sent your way.
+          </p>
 
-        {/* Render order: live state → onboarding → defensive fallback.
-            The fallback only fires if the readiness probe returned null
-            (e.g. unauthenticated request slipped through, profile row
-            missing). Before this fallback existed, that case rendered
-            nothing below the header — leaving the page silently empty
-            with no opt-in CTA. */}
-        {readiness ? (
-          readiness.active ? (
-            <>
-              <ToteFulfillmentSettings
-                initial={{ active: readiness.active, stock: readiness.stock, capacity: readiness.capacity }}
-                jobsInFlight={jobs.filter((j) => j.status === "assigned" || j.status === "delivered").length}
-              />
-
-              {(earnings.paidCents > 0 || earnings.pendingCents > 0) && (
-                <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <EarningsCard
-                    label="Paid out"
-                    cents={earnings.paidCents}
-                    tint="emerald"
-                    hint="Stripe transfers landed on your connected account."
-                  />
-                  <EarningsCard
-                    label="Pending"
-                    cents={earnings.pendingCents}
-                    tint="yellow"
-                    hint="Earned on jobs not yet completed, plus any completed gifts awaiting transfer."
-                  />
-                </div>
-              )}
-
-              {jobs.length > 0 ? (
-                <div className="mt-10">
-                  <ToteJobsTable jobs={jobs} />
-                </div>
-              ) : (
-                <div className="mt-10 rounded-2xl border border-slate-800 bg-slate-900/40 px-6 py-16 text-center">
-                  <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-yellow-400/10 ring-1 ring-yellow-400/40">
-                    <Package className="h-7 w-7 text-yellow-400" />
-                  </div>
-                  <h2 className="mb-2 text-xl font-bold">No active jobs yet</h2>
-                  <p className="mx-auto max-w-md text-sm text-stone-400">
-                    You&apos;re live. We&apos;ll route the next realtor gift in your area to you and email
-                    you the moment it lands.
-                  </p>
-                </div>
-              )}
-            </>
-          ) : (
-            <ToteFulfillmentOnboarding readiness={readiness} />
-          )
-        ) : (
-          <div className="rounded-2xl border border-amber-400/30 bg-amber-400/5 p-6 text-sm text-amber-100">
-            <p className="mb-1 font-bold">Couldn&rsquo;t load your fulfillment profile.</p>
-            <p className="text-amber-200/80">
-              Refresh the page or sign out and back in. If it keeps happening,
-              email support so we can check your account.
-            </p>
+          <div className="mt-8 flex items-end gap-2">
+            <span className="text-6xl font-bold leading-none text-[#FFC42E]">$59</span>
+            <span className="pb-1 text-lg text-slate-300">/month installer rate</span>
           </div>
-        )}
-      </div>
-    </div>
-  );
-}
 
-function EarningsCard({
-  label,
-  cents,
-  tint,
-  hint,
-}: {
-  label: string;
-  cents: number;
-  tint: "emerald" | "yellow";
-  hint: string;
-}) {
-  const dollars = (cents / 100).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  const tintClasses = tint === "emerald"
-    ? "border-emerald-400/30 bg-emerald-400/5 text-emerald-300"
-    : "border-yellow-400/30 bg-yellow-400/5 text-yellow-300";
-  return (
-    <div className={`rounded-2xl border p-5 ${tintClasses}`}>
-      <div className="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em]">
-        <DollarSign className="h-3.5 w-3.5" />
-        {label}
+          <ul className="mt-6 space-y-3 text-base">
+            {[
+              "Your own tote rental site with online booking and payments",
+              `Realtor gift jobs in your area, about $${examplePayout} for a 10-tote job`,
+              "Calendar, tote tracking, reviews and a sales list in one dashboard",
+            ].map((line) => (
+              <li key={line} className="flex gap-3">
+                <Check className="mt-0.5 h-5 w-5 shrink-0 text-[#FFC42E]" aria-hidden />
+                <span className="text-slate-100">{line}</span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="mt-8">
+            <UnlockToteRentals ready={hasArea} />
+            {hasArea ? (
+              <p className="mt-3 text-sm text-slate-400">Cancel anytime. Your service area carries over.</p>
+            ) : (
+              <p className="mt-3 text-sm text-slate-300">
+                Set your{" "}
+                <Link href="/dashboard/profile#service-area" className="font-semibold text-[#FFC42E] underline underline-offset-2">
+                  service area
+                </Link>{" "}
+                first so we know where to send jobs.
+              </p>
+            )}
+          </div>
+        </section>
       </div>
-      <p className="text-2xl font-black text-white">${dollars}</p>
-      <p className="mt-1 text-xs text-stone-400">{hint}</p>
     </div>
   );
 }

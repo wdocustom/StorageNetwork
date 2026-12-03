@@ -75,6 +75,7 @@ import {
   NETWORK_BRAND,
   NEXT_BOOKING_STATUSES,
   TOTE_BUSINESS_PLANS,
+  planPriceCents,
   TOTE_BUSINESS_ROOT_DOMAIN,
   displayName,
   formatCents,
@@ -1138,6 +1139,8 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
   const [error, setError] = useState("");
   const [returned, setReturned] = useState<"success" | "cancelled" | null>(null);
   const plan = TOTE_BUSINESS_PLANS[biz.plan];
+  const priceCents = planPriceCents(biz);
+  const planName = biz.installer_rate ? "Installer rate" : plan.name;
   const subscribed = subscriptionAllowsLive(biz.subscription_status);
   const canSwitch = biz.subscription_status === "none" || biz.subscription_status === "canceled";
   const perBooking = biz.billing === "per_booking" && !subscribed;
@@ -1147,13 +1150,13 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
   const next = nextBillingChange(biz.billing_changed_at);
   const nextLabel = next?.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
   // Bookings a month where the monthly plan starts costing less than 10%
-  const breakEven = Math.round((plan.priceCents * 100) / PER_BOOKING_FEE_PERCENT);
+  const breakEven = Math.round((priceCents * 100) / PER_BOOKING_FEE_PERCENT);
   const monthly = intro ? (
     <>
-      <s className="font-semibold opacity-60">{formatCents(plan.priceCents)}</s> {formatCents(introCents(plan.priceCents))}/month
+      <s className="font-semibold opacity-60">{formatCents(priceCents)}</s> {formatCents(introCents(priceCents))}/month
     </>
   ) : (
-    `${formatCents(plan.priceCents)}/month`
+    `${formatCents(priceCents)}/month`
   );
   const percent = intro ? (
     <>
@@ -1209,7 +1212,7 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
     else setBiz(res.business);
   };
 
-  const options: { id: ToteBilling; title: string; price: React.ReactNode; body: string }[] = [
+  const allOptions: { id: ToteBilling; title: string; price: React.ReactNode; body: string }[] = [
     { id: "monthly", title: "Monthly", price: monthly, body: "Keep every dollar of every booking." },
     {
       id: "per_booking",
@@ -1218,6 +1221,8 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
       body: "No monthly fee. It comes out of the customer's card payment, so customers pay by card.",
     },
   ];
+  // The installer rate is monthly only: it's what keeps realtor gift jobs coming.
+  const options = biz.installer_rate ? allOptions.filter((o) => o.id === "monthly") : allOptions;
 
   return (
     <section className={card}>
@@ -1226,7 +1231,7 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
         <div className="min-w-0 flex-1">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-400">How you pay</p>
           <p className="font-bold">
-            {plan.name} · {perBooking ? percent : monthly}
+            {planName} · {perBooking ? percent : monthly}
           </p>
           {intro && (
             <p className="text-sm font-semibold text-yellow-400">
@@ -1276,9 +1281,11 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
               );
             })}
           </div>
-          <p className="mt-2 text-xs text-slate-500">
-            Monthly costs less once you take more than {formatCents(breakEven)} in bookings a month.
-          </p>
+          {!biz.installer_rate && (
+            <p className="mt-2 text-xs text-slate-500">
+              Monthly costs less once you take more than {formatCents(breakEven)} in bookings a month.
+            </p>
+          )}
           <div className="mt-3 flex flex-wrap items-center gap-3">
             {perBooking ? (
               biz.payments_enabled ? (
@@ -1309,7 +1316,7 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
         </>
       )}
 
-      {subscribed && (
+      {subscribed && !biz.installer_rate && (
         <p className="mt-3 text-sm text-slate-400">
           {switching ? (
             "Switching to per booking: your plan runs to the end of the month you've paid for. No fee on bookings until then."

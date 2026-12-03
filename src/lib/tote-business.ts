@@ -76,6 +76,17 @@ export const TOTE_BUSINESS_PLANS: Record<ToteBusinessPlan, { name: string; price
   },
 };
 
+/**
+ * Installers (builders already on the network) get tote rentals for this a
+ * month: realtor gift jobs plus the whole tote rental dashboard.
+ */
+export const INSTALLER_TOTE_PRICE_CENTS = 5900;
+
+/** What a business's monthly plan bills: the installer rate, or its plan's price. */
+export function planPriceCents(b: { plan: ToteBusinessPlan; installer_rate?: boolean | null }): number {
+  return b.installer_rate ? INSTALLER_TOTE_PRICE_CENTS : TOTE_BUSINESS_PLANS[b.plan].priceCents;
+}
+
 /** The tote manager add-on (QR codes per tote, tracking, customer move inventory). */
 export const TOTES_ADDON_PRICE_CENTS = 1499;
 /** What a customer pays, once per move, to inventory their totes. */

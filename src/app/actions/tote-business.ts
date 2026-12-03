@@ -29,6 +29,7 @@ import {
   NEXT_BOOKING_STATUSES,
   STARTER_PACKAGES,
   TOTE_BUSINESS_PLANS,
+  planPriceCents,
   TOTE_BUSINESS_ROOT_DOMAIN,
   displayName,
   inIntro,
@@ -93,6 +94,8 @@ export interface ToteBusiness {
   time_windows: string[];
   /** Weekdays (0 Sun – 6 Sat) it doesn't deliver or pick up */
   closed_weekdays: number[];
+  /** An installer on the $59 installer rate */
+  installer_rate: boolean;
   instagram_url: string | null;
   facebook_url: string | null;
   /** Their Google Business profile (reviews) */
@@ -163,7 +166,7 @@ export interface ToteBusinessBooking {
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const BUSINESS_COLUMNS =
-  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays";
+  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate";
 const PACKAGE_COLUMNS = "id, name, description, tote_count, pricing_tiers, active, features, featured";
 
 async function limit(action: string, n: number, window: "1 h" | "60 s", identify: "ip" | "user-or-ip"): Promise<string | null> {
@@ -311,6 +314,94 @@ export async function onboardToteBusiness(input: {
     );
   }
   return { ok: true, redirectUrl: "/rentals/dashboard" };
+}
+
+// ── Installers: tote rentals at the installer rate ───────────────────────
+
+/** A free subdomain from a name: "Omaha Shelf Co" → "omaha-shelf-co", then -2, -3… */
+async function freeSlug(name: string): Promise<string | null> {
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 34)
+    .replace(/-+$/g, "");
+  const root = base.length >= 3 ? base : `totes-${base || "rentals"}`;
+  for (let i = 1; i <= 30; i++) {
+    const slug = i === 1 ? root : `${root}-${i}`;
+    if (!slugProblem(slug) && !(await slugTaken(slug))) return slug;
+  }
+  return null;
+}
+
+/**
+ * An installer unlocks tote rentals for $59/month: their tote rental
+ * business is set up from their installer profile (name, service area, gift
+ * stock), opted into realtor gift jobs, and sent to Checkout. Paid, they land
+ * on the tote rental dashboard.
+ */
+export async function unlockInstallerToteRentals(): Promise<Result<{ url: string }>> {
+  const user = await getAuthenticatedUser();
+  if (!user) return { ok: false, error: "Sign in first." };
+  const limited = await limit("installer-tote-unlock", 10, "1 h", "user-or-ip");
+  if (limited) return { ok: false, error: limited };
+  const area = await builderServiceArea(user.id);
+  if (!area) return { ok: false, error: "Set your service area in your installer settings first." };
+
+  const supabase = db();
+  const columns = "id, plan, name, city, slug, subscription_status, stripe_customer_id, contact_email, billing, status, billing_changed_at, intro_ends_at, installer_rate";
+  const { data: existing } = await supabase.from("tote_businesses").select(columns).eq("owner_id", user.id).maybeSingle();
+  let biz = existing as Record<string, unknown> | null;
+  if (biz && subscriptionAllowsLive(biz.subscription_status as string)) return { ok: true, url: "/rentals/dashboard?tab=gifts" };
+
+  if (biz) {
+    // A rental business they set up but never paid for: bill it at the installer rate.
+    const { data } = await supabase.from("tote_businesses").update({ installer_rate: true, intro_ends_at: null, billing: "monthly", updated_at: new Date().toISOString() }).eq("id", biz.id as string).select(columns).single();
+    biz = data as Record<string, unknown> | null;
+  } else {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("first_name, last_name, business_name, email, tote_fulfillment_stock, tote_fulfillment_capacity")
+      .eq("id", user.id)
+      .maybeSingle();
+    const name =
+      ((profile?.business_name as string | null) ?? "").replace(/\s+/g, " ").trim().slice(0, 80) ||
+      [profile?.first_name, profile?.last_name].filter(Boolean).join(" ").trim().slice(0, 80) ||
+      "My tote rentals";
+    const slug = await freeSlug(name);
+    if (!slug) return { ok: false, error: "We couldn't pick a subdomain for you. Please contact support." };
+    const place = zipcodes.lookup(area.homeZip);
+    const { data, error } = await supabase
+      .from("tote_businesses")
+      .insert({
+        owner_id: user.id,
+        plan: "own_brand",
+        name,
+        slug,
+        contact_email: ((profile?.email as string | null) || user.email || "").toLowerCase() || null,
+        city: place?.city ?? null,
+        state: place?.state ?? null,
+        home_zip: area.homeZip,
+        service_radius_miles: area.radius,
+        service_zips: zipsInRadius(area.homeZip, area.radius),
+        installer_rate: true,
+        // Their realtor gift jobs come with them
+        realtor_gifts_opt_in: true,
+        gift_tote_stock: Math.max(0, Number(profile?.tote_fulfillment_stock ?? 0)),
+        gift_capacity: Math.min(100, Math.max(1, Number(profile?.tote_fulfillment_capacity ?? 3))),
+      })
+      .select(columns)
+      .single();
+    if (error || !data) {
+      console.error("[ToteBusiness] installer business insert failed:", error?.message);
+      return { ok: false, error: "We couldn't set up your tote rentals. Please try again." };
+    }
+    biz = data as Record<string, unknown>;
+    await supabase.from("profiles").update({ is_tote_business: true }).eq("id", user.id);
+    await seedStarterPackages(biz.id as string);
+  }
+  if (!biz) return { ok: false, error: "We couldn't set up your tote rentals. Please try again." };
+  return subscriptionCheckout(biz, user.email ?? null);
 }
 
 // ── Owner: business ──────────────────────────────────────────────────────
@@ -1282,8 +1373,9 @@ export async function setToteBusinessBilling(billing: ToteBilling): Promise<Resu
   const user = await getAuthenticatedUser();
   if (!user) return { ok: false, error: "Sign in to your rental business account." };
   if (billing !== "monthly" && billing !== "per_booking") return { ok: false, error: "Pick how you'd like to pay." };
-  const { data: biz } = await db().from("tote_businesses").select("id, subscription_status, billing, status").eq("owner_id", user.id).maybeSingle();
+  const { data: biz } = await db().from("tote_businesses").select("id, subscription_status, billing, status, installer_rate").eq("owner_id", user.id).maybeSingle();
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
+  if (billing === "per_booking" && biz.installer_rate) return { ok: false, error: "The installer rate is monthly." };
   if (subscriptionAllowsLive(biz.subscription_status as string)) {
     return { ok: false, error: "You're on a monthly plan. Use “Switch to per booking” below." };
   }
@@ -1313,8 +1405,9 @@ const fmtDay = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: 
 export async function switchToPerBooking(): Promise<Result<{ business: ToteBusiness; endsAt: string | null }>> {
   const id = await myBusinessId();
   if (!id) return { ok: false, error: "Sign in to your rental business account." };
-  const { data: biz } = await db().from("tote_businesses").select("id, billing, subscription_status, stripe_subscription_id, billing_changed_at, payments_enabled").eq("id", id).single();
+  const { data: biz } = await db().from("tote_businesses").select("id, billing, subscription_status, stripe_subscription_id, billing_changed_at, payments_enabled, installer_rate").eq("id", id).single();
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
+  if (biz.installer_rate) return { ok: false, error: "The installer rate is monthly. Cancel from Manage billing instead." };
   if (biz.billing === "per_booking") return { ok: false, error: "You're already on per-booking pricing." };
   if (!subscriptionAllowsLive(biz.subscription_status as string) || !biz.stripe_subscription_id) return { ok: false, error: "Pick per booking above: you're not on a paid plan." };
   const next = nextBillingChange(biz.billing_changed_at as string | null);
@@ -1347,42 +1440,53 @@ export async function switchToPerBooking(): Promise<Result<{ business: ToteBusin
 export async function startToteBusinessSubscription(): Promise<Result<{ url: string }>> {
   const user = await getAuthenticatedUser();
   if (!user) return { ok: false, error: "Sign in to your rental business account." };
-  const stripe = getStripe();
-  if (!stripe) return { ok: false, error: "Billing isn't set up yet. Please contact support." };
   const { data: biz } = await db()
     .from("tote_businesses")
-    .select("id, plan, name, city, slug, subscription_status, stripe_customer_id, contact_email, billing, status, billing_changed_at, intro_ends_at")
+    .select("id, plan, name, city, slug, subscription_status, stripe_customer_id, contact_email, billing, status, billing_changed_at, intro_ends_at, installer_rate")
     .eq("owner_id", user.id)
     .maybeSingle();
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
+  return subscriptionCheckout(biz, user.email ?? null);
+}
+
+/** Stripe Checkout for a business's monthly plan (or the installer rate). */
+async function subscriptionCheckout(biz: Record<string, unknown>, userEmail: string | null): Promise<Result<{ url: string }>> {
+  const stripe = getStripe();
+  if (!stripe) return { ok: false, error: "Billing isn't set up yet. Please contact support." };
   if (subscriptionAllowsLive(biz.subscription_status as string)) return { ok: false, error: "Your subscription is already active." };
   // Switching a live per-booking business to monthly: once every 3 months.
   const next = biz.billing === "per_booking" && biz.status === "live" ? nextBillingChange(biz.billing_changed_at as string | null) : null;
   if (next) return { ok: false, error: `You can switch how you pay once every 3 months. Next switch: ${fmtDay(next)}.` };
-  const coupon = await introCoupon(stripe, biz.intro_ends_at as string | null);
+  const installer = biz.installer_rate === true;
+  // The installer rate is already the discount: no intro offer on top.
+  const coupon = installer ? null : await introCoupon(stripe, biz.intro_ends_at as string | null);
 
   const plan = TOTE_BUSINESS_PLANS[biz.plan as ToteBusinessPlan];
+  const priceCents = planPriceCents({ plan: biz.plan as ToteBusinessPlan, installer_rate: installer });
   const { getAppUrl } = await import("@/lib/url-helper");
   const base = getAppUrl();
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",
-    ...(biz.stripe_customer_id ? { customer: biz.stripe_customer_id as string } : { customer_email: (biz.contact_email as string) || user.email }),
+    ...(biz.stripe_customer_id ? { customer: biz.stripe_customer_id as string } : { customer_email: (biz.contact_email as string) || userEmail || undefined }),
     line_items: [
       {
         price_data: {
           currency: "usd",
-          product_data: { name: `Storage Network — ${plan.name}`, description: `${displayName(biz)} · ${biz.slug}.storage-network.app` },
-          unit_amount: plan.priceCents,
+          product_data: {
+            name: installer ? "Storage Network — Tote rentals for installers" : `Storage Network — ${plan.name}`,
+            description: `${displayName(biz as Parameters<typeof displayName>[0])} · ${biz.slug}.storage-network.app`,
+          },
+          unit_amount: priceCents,
           recurring: { interval: "month" },
         },
         quantity: 1,
       },
     ],
     ...(coupon ? { discounts: [{ coupon }] } : {}),
-    metadata: { type: "tote_business_subscription", toteBusinessId: biz.id as string, plan: biz.plan as string },
-    subscription_data: { metadata: { toteBusinessId: biz.id as string, plan: biz.plan as string } },
-    success_url: `${base}/rentals/dashboard?billing=success`,
-    cancel_url: `${base}/rentals/dashboard?billing=cancelled`,
+    metadata: { type: "tote_business_subscription", toteBusinessId: biz.id as string, plan: biz.plan as string, ...(installer ? { rate: "installer" } : {}) },
+    subscription_data: { metadata: { toteBusinessId: biz.id as string, plan: biz.plan as string, ...(installer ? { rate: "installer" } : {}) } },
+    success_url: `${base}/rentals/dashboard?billing=success${installer ? "&tab=gifts" : ""}`,
+    cancel_url: installer ? `${base}/dashboard/tote-rentals` : `${base}/rentals/dashboard?billing=cancelled`,
   });
   if (!session.url) return { ok: false, error: "Couldn't open checkout. Please try again." };
   return { ok: true, url: session.url };

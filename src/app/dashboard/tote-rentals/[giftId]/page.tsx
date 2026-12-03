@@ -16,6 +16,7 @@ import { redirect, notFound } from "next/navigation";
 import { AlertTriangle, Calendar, CheckCircle2, CircleDollarSign, Mail, MapPin, MessageSquare, Package, Phone, Truck, User } from "lucide-react";
 
 import { getAuthenticatedUser } from "@/lib/auth";
+import { getServiceClient } from "@/lib/supabase-server";
 import { getInstallerToteJob } from "@/app/actions/realtor-gift-fulfillment";
 import { formatPhoneForDisplay } from "@/lib/phone";
 
@@ -32,6 +33,14 @@ export default async function InstallerJobDetailPage({ params }: PageProps) {
   const user = await getAuthenticatedUser();
   if (!user) redirect("/login");
 
+  // Gift jobs are part of paid tote rentals; unpaid accounts get the unlock page.
+  const { data: biz } = await getServiceClient()
+    .from("tote_businesses")
+    .select("subscription_status")
+    .eq("owner_id", user.id)
+    .maybeSingle();
+  if (!biz || !["active", "trialing", "past_due"].includes(biz.subscription_status as string)) redirect("/dashboard/tote-rentals");
+
   const job = await getInstallerToteJob(giftId);
   if (!job) notFound();
 
@@ -43,7 +52,7 @@ export default async function InstallerJobDetailPage({ params }: PageProps) {
       <PageHeader
         title={`Gift for ${job.recipient_name}`}
         subtitle={`${job.tote_count} totes · ${job.duration_days}-day rental${job.dispatch_source === "inventory" ? " · from inventory" : ""}`}
-        back="/dashboard/tote-rentals"
+        back="/rentals/dashboard?tab=gifts"
         actions={<StatusPill status={job.status} />}
       />
       <div className="mx-auto max-w-5xl px-4 py-5">
