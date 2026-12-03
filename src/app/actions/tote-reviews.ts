@@ -1,0 +1,228 @@
+"use server";
+
+// ═══════════════════════════════════════════════════════════════════════════
+// A tote rental customer's own booking page and reviews.
+//
+// Customers reach their booking by the private token in their emails (no
+// account): they see its status and dates, say when they're ready for
+// pickup, and leave a review. Businesses choose which reviews their booking
+// site shows, and whether it shows any.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { getAuthenticatedUser } from "@/lib/auth";
+import { getServiceClient } from "@/lib/supabase-server";
+import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
+import { emailPickupRequested } from "@/lib/server/tote-business-emails";
+import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
+import { displayName, type BookingStatus, type ToteBusinessPlan } from "@/lib/tote-business";
+import { canRequestPickup, canReview } from "@/lib/tote-reviews";
+
+type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+const db = () => getServiceClient();
+const TOKEN_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function limited(action: string, n: number): Promise<string | null> {
+  try {
+    await enforceActionRateLimit({ action, limit: n, window: "1 h", identify: "ip" });
+    return null;
+  } catch (err) {
+    if (err instanceof RateLimitError) return err.message;
+    throw err;
+  }
+}
+
+export interface ToteReview {
+  id: string;
+  customer_name: string;
+  rating: number;
+  body: string | null;
+  shown: boolean;
+  created_at: string;
+}
+
+export interface CustomerBooking {
+  business: {
+    name: string;
+    slug: string;
+    plan: ToteBusinessPlan;
+    logo_url: string | null;
+    brand_color: string;
+    city: string | null;
+    contact_phone: string | null;
+    contact_email: string | null;
+  };
+  booking: {
+    package_name: string;
+    tote_count: number;
+    duration_days: number;
+    customer_name: string;
+    delivery_address: string;
+    delivery_date: string;
+    pickup_date: string;
+    status: BookingStatus;
+    payment_status: string;
+    pickup_requested_at: string | null;
+  };
+  review: { rating: number; body: string | null; customer_name: string } | null;
+}
+
+const BOOKING_COLS =
+  "id, business_id, access_token, package_name, tote_count, duration_days, customer_name, customer_email, customer_phone, delivery_address, delivery_date, pickup_date, status, payment_status, pickup_requested_at";
+
+/** The booking behind a customer link, if the link belongs to this business's site. */
+async function bookingFor(slug: string, token: string) {
+  if (!TOKEN_RE.test(token ?? "") || !/^[a-z0-9-]{3,40}$/.test((slug ?? "").toLowerCase())) return null;
+  const { data: booking } = await db().from("tote_business_bookings").select(BOOKING_COLS).eq("access_token", token).maybeSingle();
+  // An unfinished card checkout isn't a booking yet.
+  if (!booking || booking.payment_status === "pending") return null;
+  const { data: biz } = await db()
+    .from("tote_businesses")
+    .select("id, plan, name, slug, logo_url, brand_color, city, contact_phone, contact_email")
+    .eq("id", booking.business_id)
+    .single();
+  if (!biz || biz.slug !== slug.toLowerCase()) return null;
+  return { booking, biz };
+}
+
+export async function getCustomerBooking(slug: string, token: string): Promise<CustomerBooking | null> {
+  const found = await bookingFor(slug, token);
+  if (!found) return null;
+  const { booking: b, biz } = found;
+  const { data: review } = await db().from("tote_business_reviews").select("rating, body, customer_name").eq("booking_id", b.id).maybeSingle();
+  return {
+    business: {
+      name: displayName({ plan: biz.plan as ToteBusinessPlan, name: biz.name as string, city: biz.city as string | null }),
+      slug: biz.slug as string,
+      plan: biz.plan as ToteBusinessPlan,
+      logo_url: biz.plan === "own_brand" ? (biz.logo_url as string | null) : null,
+      brand_color: biz.brand_color as string,
+      city: biz.city as string | null,
+      contact_phone: biz.contact_phone as string | null,
+      contact_email: biz.contact_email as string | null,
+    },
+    booking: {
+      package_name: b.package_name as string,
+      tote_count: b.tote_count as number,
+      duration_days: b.duration_days as number,
+      customer_name: b.customer_name as string,
+      delivery_address: b.delivery_address as string,
+      delivery_date: b.delivery_date as string,
+      pickup_date: b.pickup_date as string,
+      status: b.status as BookingStatus,
+      payment_status: b.payment_status as string,
+      pickup_requested_at: b.pickup_requested_at as string | null,
+    },
+    review: (review as CustomerBooking["review"]) ?? null,
+  };
+}
+
+
+/**
+ * The customer's totes are packed and ready: tell the business, and ask the
+ * customer for a review.
+ */
+export async function requestTotePickup(slug: string, token: string): Promise<Result<{ pickupRequestedAt: string }>> {
+  const tooMany = await limited("tote-pickup-request", 10);
+  if (tooMany) return { ok: false, error: tooMany };
+  const found = await bookingFor(slug, token);
+  if (!found) return { ok: false, error: "We couldn't find this rental." };
+  const { booking: b, biz } = found;
+  if (b.pickup_requested_at) return { ok: true, pickupRequestedAt: b.pickup_requested_at as string };
+  if (!canRequestPickup(b.status as string)) {
+    return { ok: false, error: b.status === "requested" ? "Your rental isn't confirmed yet." : "This rental is already finished." };
+  }
+  const now = new Date().toISOString();
+  const { data: claimed } = await db()
+    .from("tote_business_bookings")
+    .update({ pickup_requested_at: now, updated_at: now })
+    .eq("id", b.id)
+    .is("pickup_requested_at", null)
+    .select("id")
+    .maybeSingle();
+  if (claimed) {
+    await emailPickupRequested(
+      { ...biz, name: displayName({ plan: biz.plan as ToteBusinessPlan, name: biz.name as string, city: biz.city as string | null }) } as {
+        name: string;
+        slug: string;
+        contact_email: string | null;
+        contact_phone: string | null;
+      },
+      b as Parameters<typeof emailPickupRequested>[1],
+    ).catch((err: unknown) => console.error("[ToteReviews] pickup email failed:", err));
+    await sendReviewRequestOnce(b.id as string).catch((err: unknown) => console.error("[ToteReviews] review request failed:", err));
+  }
+  return { ok: true, pickupRequestedAt: now };
+}
+
+/** Leave (or change) the review for a rental. */
+export async function submitToteReview(
+  slug: string,
+  token: string,
+  input: { rating: number; name: string; body?: string },
+): Promise<Result> {
+  const tooMany = await limited("tote-review", 10);
+  if (tooMany) return { ok: false, error: tooMany };
+  const found = await bookingFor(slug, token);
+  if (!found) return { ok: false, error: "We couldn't find this rental." };
+  const { booking: b } = found;
+  if (!canReview({ booking: { status: b.status as string, pickup_requested_at: b.pickup_requested_at as string | null } })) {
+    return { ok: false, error: "You can leave a review once your totes have been delivered." };
+  }
+  const rating = Math.round(Number(input.rating));
+  if (!(rating >= 1 && rating <= 5)) return { ok: false, error: "Pick a star rating." };
+  const name = (input.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!name) return { ok: false, error: "Add the name to show with your review." };
+  const body = (input.body ?? "").trim().slice(0, 1000) || null;
+  const { error } = await db()
+    .from("tote_business_reviews")
+    .upsert(
+      { business_id: b.business_id, booking_id: b.id, customer_name: name, rating, body, updated_at: new Date().toISOString() },
+      { onConflict: "booking_id" },
+    );
+  if (error) {
+    console.error("[ToteReviews] save failed:", error.message);
+    return { ok: false, error: "We couldn't save your review. Please try again." };
+  }
+  return { ok: true };
+}
+
+// ── Owner ────────────────────────────────────────────────────────────────
+
+async function myBusinessId(): Promise<string | null> {
+  const user = await getAuthenticatedUser();
+  if (!user) return null;
+  const { data } = await db().from("tote_businesses").select("id").eq("owner_id", user.id).maybeSingle();
+  return (data?.id as string) ?? null;
+}
+
+export async function listMyReviews(): Promise<{ showOnSite: boolean; reviews: ToteReview[] }> {
+  const id = await myBusinessId();
+  if (!id) return { showOnSite: false, reviews: [] };
+  const [{ data: biz }, { data: reviews }] = await Promise.all([
+    db().from("tote_businesses").select("show_reviews").eq("id", id).single(),
+    db().from("tote_business_reviews").select("id, customer_name, rating, body, shown, created_at").eq("business_id", id).order("created_at", { ascending: false }).limit(500),
+  ]);
+  return { showOnSite: biz?.show_reviews === true, reviews: (reviews ?? []) as ToteReview[] };
+}
+
+/** Show or hide reviews on the booking site altogether. */
+export async function setShowReviewsOnSite(on: boolean): Promise<Result> {
+  const id = await myBusinessId();
+  if (!id) return { ok: false, error: "Sign in to your rental business account." };
+  const { error } = await db().from("tote_businesses").update({ show_reviews: on === true, updated_at: new Date().toISOString() }).eq("id", id);
+  return error ? { ok: false, error: "Couldn't save." } : { ok: true };
+}
+
+/** Show or hide one review on the booking site. */
+export async function setReviewShown(reviewId: string, shown: boolean): Promise<Result> {
+  const id = await myBusinessId();
+  if (!id) return { ok: false, error: "Sign in to your rental business account." };
+  const { data, error } = await db()
+    .from("tote_business_reviews")
+    .update({ shown: shown === true })
+    .eq("id", reviewId)
+    .eq("business_id", id)
+    .select("id")
+    .maybeSingle();
+  return error || !data ? { ok: false, error: "Couldn't save." } : { ok: true };
+}

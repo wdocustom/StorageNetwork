@@ -52,7 +52,7 @@ export async function finalizeToteBookingPayment(sessionId: string, stripeAccoun
     })
     .eq("stripe_checkout_session_id", sessionId)
     .eq("payment_status", "pending")
-    .select("business_id, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_date, pickup_date, notes")
+    .select("business_id, access_token, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_date, pickup_date, notes")
     .maybeSingle();
   if (!booking) return "paid"; // already recorded
 
@@ -62,13 +62,14 @@ export async function finalizeToteBookingPayment(sessionId: string, stripeAccoun
   }
   const { data: biz } = await db
     .from("tote_businesses")
-    .select("plan, name, city, contact_email, contact_phone")
+    .select("plan, name, city, slug, contact_email, contact_phone")
     .eq("id", booking.business_id)
     .single();
   if (biz) {
     await emailNewBooking(
       { ...biz, name: displayName({ plan: biz.plan as ToteBusinessPlan, name: biz.name as string, city: biz.city as string | null }) } as {
         name: string;
+        slug: string;
         contact_email: string | null;
         contact_phone: string | null;
       },
