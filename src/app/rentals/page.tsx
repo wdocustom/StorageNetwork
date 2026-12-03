@@ -72,12 +72,21 @@ const COMPARE: [string, Cell, Cell][] = [
   ["Network referrals and realtor jobs", true, true],
 ];
 
+// What a deduction is worth: 22% federal bracket plus self-employment tax
+// (15.3% on 92.35% of earnings) comes to about a third of each dollar.
+const TAX_BACK = 1 / 3;
+const afterTax = (cents: number) => Math.round((cents * (1 - TAX_BACK)) / 100) * 100;
+
 const FAQ: [string, string][] = [
   ["What do I need to start?", "Totes and a vehicle. Everything else is here."],
   ["Who gets the money?", `You. Payments go to your own Stripe account. On a monthly plan we take no cut; with per-booking pricing we take ${PER_BOOKING_FEE_PERCENT}% of each booking instead of a monthly fee. Stripe's card fee applies either way.`],
   ["Is there a contract?", `No. ${formatCents(city.priceCents)} or ${formatCents(own.priceCents)} a month, or ${PER_BOOKING_FEE_PERCENT}% per booking with no monthly fee. Cancel from your dashboard. No setup fee.`],
   ["What's the intro offer?", `New businesses pay half for their first ${INTRO_OFFER.months} months: ${formatCents(introCents(city.priceCents))} or ${formatCents(introCents(own.priceCents))} a month, or ${feePercent(true)}% per booking. The tote manager is half price too. It's applied for you.`],
   ["Can I switch between monthly and per booking?", "Yes, once every 3 months. Moving to per booking, your plan runs to the end of the month you've paid for."],
+  [
+    "Is it tax deductible?",
+    "Yes. Your plan, the tote manager and the per-booking fee are business expenses, with no yearly cap. A deduction lowers your taxes rather than refunding the cost: at a 22% bracket plus self-employment tax, about a third comes back. Ask your tax pro what applies to you.",
+  ],
   ["Can I set it up before paying?", "Yes. Build your site and preview it, then pick monthly or per-booking pricing when you're ready for bookings."],
 ];
 
@@ -440,6 +449,43 @@ export default function RentalsSalesPage() {
               <p className="text-lg leading-relaxed text-[#3F5068]">
                 <strong className="text-[#0E1A2B]">Rather not pay monthly?</strong> Pick per-booking pricing on either plan. No monthly fee: our cut comes out of the
                 customer&apos;s card payment instead. You can switch between monthly and per booking once every 3 months.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* ── It's a business expense ── */}
+        <section className="bg-[#FFC42E]" aria-labelledby="writeoff">
+          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:py-20 lg:grid-cols-[1fr_1.1fr] lg:items-center">
+            <div>
+              <h2 id="writeoff" className={h2}>
+                Write it off.
+              </h2>
+              <p className="mt-3 max-w-md text-xl leading-relaxed">
+                The software that runs your business is a business expense. No yearly cap. Uncle Sam picks up about a third.
+              </p>
+            </div>
+            <div className="rounded-2xl bg-[#0E1A2B] p-5 text-white sm:p-7">
+              <ul className="divide-y divide-[#2A3D5E]">
+                {(
+                  [
+                    [city.name, city.priceCents, "/month"],
+                    [own.name, own.priceCents, "/month"],
+                    ["Tote manager", TOTES_ADDON_PRICE_CENTS, "/month"],
+                  ] as const
+                ).map(([name, cents, per]) => (
+                  <li key={name} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-3.5 first:pt-0 last:pb-0">
+                    <span className="mr-auto text-lg font-bold">{name}</span>
+                    <span className="text-lg tabular-nums text-[#C3CEDD]">{formatCents(cents)} →</span>
+                    <span className="text-[28px] font-extrabold leading-none tabular-nums text-[#FFC42E]">
+                      ≈{formatCents(afterTax(cents))}
+                      <span className="text-base font-semibold text-[#C3CEDD]">{per} after taxes</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-5 text-sm leading-relaxed text-[#C3CEDD]">
+                At a 22% federal bracket plus self-employment tax. A deduction lowers your taxes; it doesn&apos;t erase the cost. Your tax pro can confirm your rate.
               </p>
             </div>
           </div>
