@@ -106,6 +106,25 @@ export function subscriptionAllowsLive(status: string): boolean {
   return status === "active" || status === "trialing" || status === "past_due";
 }
 
+// ── Billing: monthly plan, or a cut of each booking ───────────────────────
+
+/** How a business pays Storage Network: its plan's monthly price, or 10% of each booking. */
+export type ToteBilling = "monthly" | "per_booking";
+export const PER_BOOKING_FEE_PERCENT = 10;
+
+/** Storage Network's cut of a per-booking business's booking. */
+export function perBookingFeeCents(priceCents: number): number {
+  return Math.round((priceCents * PER_BOOKING_FEE_PERCENT) / 100);
+}
+
+/**
+ * Is this business paid up to be live and listed? Monthly: an active plan.
+ * Per booking: card payments on, since the fee comes out of each payment.
+ */
+export function billingAllowsLive(b: { billing?: string | null; subscription_status: string; payments_enabled?: boolean | null }): boolean {
+  return b.billing === "per_booking" ? b.payments_enabled === true : subscriptionAllowsLive(b.subscription_status);
+}
+
 export interface PricingTier {
   duration_days: number;
   price_cents: number;

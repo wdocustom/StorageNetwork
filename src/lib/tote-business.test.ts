@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  billingAllowsLive,
+  perBookingFeeCents,
   brandInk,
   citySlugSuggestions,
   displayName,
@@ -83,5 +85,24 @@ describe("plans", () => {
   it("only paid-up subscriptions can be live", () => {
     for (const s of ["active", "trialing", "past_due"]) expect(subscriptionAllowsLive(s)).toBe(true);
     for (const s of ["none", "canceled"]) expect(subscriptionAllowsLive(s)).toBe(false);
+  });
+});
+
+describe("per-booking pricing", () => {
+  it("takes 10% of a booking, to the cent", () => {
+    expect(perBookingFeeCents(12900)).toBe(1290);
+    expect(perBookingFeeCents(7950)).toBe(795);
+    expect(perBookingFeeCents(1999)).toBe(200);
+  });
+  it("lets a monthly business go live only on an active plan", () => {
+    expect(billingAllowsLive({ billing: "monthly", subscription_status: "active", payments_enabled: false })).toBe(true);
+    expect(billingAllowsLive({ billing: "monthly", subscription_status: "none", payments_enabled: true })).toBe(false);
+    // rows from before billing existed are monthly
+    expect(billingAllowsLive({ subscription_status: "past_due" })).toBe(true);
+  });
+  it("lets a per-booking business go live only with card payments on", () => {
+    expect(billingAllowsLive({ billing: "per_booking", subscription_status: "none", payments_enabled: true })).toBe(true);
+    expect(billingAllowsLive({ billing: "per_booking", subscription_status: "none", payments_enabled: false })).toBe(false);
+    expect(billingAllowsLive({ billing: "per_booking", subscription_status: "active", payments_enabled: false })).toBe(false);
   });
 });

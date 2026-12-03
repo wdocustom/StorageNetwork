@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Check, Minus } from "lucide-react";
 import QRCode from "react-qr-code";
 import { legible } from "@/app/fonts/legible";
-import { TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, formatCents } from "@/lib/tote-business";
+import { PER_BOOKING_FEE_PERCENT, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, formatCents } from "@/lib/tote-business";
 import { INSTALLER_FEE_BASE_CENTS, INSTALLER_FEE_PER_TOTE_CENTS } from "@/lib/realtor-fulfillment-payout";
 import { encodeToteSerial, formatToteCode, toteQrUrl } from "@/lib/tote-codes";
 import { Flyer, RentLabel, type KitBrand } from "./(authed)/kit/BrandingKit";
@@ -35,7 +35,7 @@ const SAMPLE_BRAND: KitBrand = {
 
 export const metadata: Metadata = {
   title: "Start a tote rental business | Storage Network",
-  description: `A tote rental business in a box: booking site, payments, scheduling, customer emails, printed marketing and a network that sends you customers. Bring the totes and a vehicle. From ${formatCents(own.priceCents)}/month.`,
+  description: `A tote rental business in a box: booking site, payments, scheduling, customer emails, printed marketing and a network that sends you customers. Bring the totes and a vehicle. From ${formatCents(own.priceCents)}/month, or ${PER_BOOKING_FEE_PERCENT}% per booking.`,
   alternates: { canonical: "/rentals" },
 };
 
@@ -68,9 +68,9 @@ const COMPARE: [string, Cell, Cell][] = [
 
 const FAQ: [string, string][] = [
   ["What do I need to start?", "Totes and a vehicle. Everything else is here."],
-  ["Who gets the money?", "You. Payments go to your own Stripe account; we take no cut of your bookings (Stripe's card fee applies)."],
-  ["Is there a contract?", `No. ${formatCents(city.priceCents)} or ${formatCents(own.priceCents)} a month, cancel from your dashboard. No setup fee.`],
-  ["Can I set it up before paying?", "Yes. Build your site and preview it; subscribe when you're ready for bookings."],
+  ["Who gets the money?", `You. Payments go to your own Stripe account. On a monthly plan we take no cut; with per-booking pricing we take ${PER_BOOKING_FEE_PERCENT}% of each booking instead of a monthly fee. Stripe's card fee applies either way.`],
+  ["Is there a contract?", `No. ${formatCents(city.priceCents)} or ${formatCents(own.priceCents)} a month, or ${PER_BOOKING_FEE_PERCENT}% per booking with no monthly fee. Cancel from your dashboard. No setup fee.`],
+  ["Can I set it up before paying?", "Yes. Build your site and preview it, then pick monthly or per-booking pricing when you're ready for bookings."],
 ];
 
 function Mark({ v }: { v: Cell }) {
@@ -281,7 +281,7 @@ export default function RentalsSalesPage() {
         <section className="border-y border-[#DCE3EC] bg-white" aria-labelledby="plans">
           <div className="mx-auto max-w-6xl px-4 py-16 sm:py-24">
             <h2 id="plans" className={h2}>
-              Two plans. Month to month.
+              Two plans. Pay monthly, or per booking.
             </h2>
 
             <div className="mt-10 space-y-5 sm:hidden">
@@ -365,6 +365,18 @@ export default function RentalsSalesPage() {
                   </tr>
                 </tbody>
               </table>
+            </div>
+
+            {/* The other way to pay, on either plan */}
+            <div className="mt-5 flex flex-col gap-4 rounded-2xl bg-[#F2F4F7] p-5 sm:flex-row sm:items-center sm:gap-6 sm:p-6">
+              <p className="shrink-0 text-[56px] font-extrabold leading-none tabular-nums">
+                {PER_BOOKING_FEE_PERCENT}%
+                <span className="ml-1 text-lg font-semibold text-[#56657B]">per booking</span>
+              </p>
+              <p className="text-lg leading-relaxed text-[#3F5068]">
+                <strong className="text-[#0E1A2B]">Rather not pay monthly?</strong> Pick per-booking pricing on either plan. No monthly fee: {PER_BOOKING_FEE_PERCENT}% of each booking comes
+                out of the customer&apos;s card payment instead. Switch to monthly whenever you&apos;re busy enough for it to cost less.
+              </p>
             </div>
           </div>
         </section>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, Loader2, X } from "lucide-react";
 import { checkToteBusinessSlug, onboardToteBusiness } from "@/app/actions/tote-business";
 import {
+  PER_BOOKING_FEE_PERCENT,
   TOTE_BUSINESS_PLANS,
   TOTE_BUSINESS_ROOT_DOMAIN,
   citySlugSuggestions,
@@ -127,6 +128,7 @@ export default function RentalsJoinClient({ signedIn }: { signedIn: boolean }) {
                     {formatCents(p.priceCents)}
                     <span className="text-base font-semibold text-slate-400">/month</span>
                   </p>
+                  <p className="text-sm text-slate-400">or {PER_BOOKING_FEE_PERCENT}% per booking, no monthly fee</p>
                   <p className="mt-2 text-sm text-slate-300">{p.pitch}</p>
                   <ul className="mt-3 space-y-1 text-sm text-slate-300">
                     {p.points.map((pt) => (

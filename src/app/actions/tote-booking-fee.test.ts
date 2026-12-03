@@ -1,0 +1,123 @@
+/**
+ * Per-booking pricing: a business with no monthly plan pays Storage Network
+ * 10% of each booking, taken from the customer's card payment. Monthly
+ * businesses pay nothing per booking, and a per-booking business can't take
+ * a booking without a card payment.
+ */
+
+import { vi, describe, it, expect, beforeEach } from "vitest";
+
+type Row = Record<string, unknown>;
+let business: Row;
+let inserted: Row[];
+let sessions: Row[];
+let account: string | null;
+
+const PKG = { id: "pkg-1", name: "Home", tote_count: 30, pricing_tiers: [{ duration_days: 7, price_cents: 12900 }], active: true };
+
+vi.mock("@/lib/supabase-server", () => ({
+  getServiceClient: () => ({
+    from: (table: string) => {
+      const chain: Record<string, unknown> = {
+        select: () => chain,
+        eq: () => chain,
+        update: () => chain,
+        delete: () => chain,
+        maybeSingle: async () => ({ data: table === "tote_businesses" ? business : PKG }),
+        insert: (row: Row) => {
+          inserted.push(row);
+          return { select: () => ({ single: async () => ({ data: { id: "booking-1" }, error: null }) }) };
+        },
+        then: (resolve: (v: unknown) => unknown) => resolve({ data: null, error: null }),
+      };
+      return chain;
+    },
+  }),
+}));
+vi.mock("@/lib/server/action-rate-limit", () => ({ enforceActionRateLimit: async () => {}, RateLimitError: class extends Error {} }));
+vi.mock("@/lib/auth", () => ({ getAuthenticatedUser: async () => null }));
+vi.mock("@/lib/server/tote-business-emails", () => ({ emailNewBooking: async () => {}, emailCustomerStatus: async () => {}, emailToteBusinessWelcome: async () => {} }));
+vi.mock("@/lib/server/tote-booking-payments", () => ({
+  bookingStripe: () => ({
+    checkout: {
+      sessions: {
+        create: async (params: Row) => {
+          sessions.push(params);
+          return { id: "cs_1", url: "https://checkout.example/cs_1" };
+        },
+      },
+    },
+  }),
+  businessStripeAccount: async () => account,
+  finalizeToteBookingPayment: async () => "paid",
+}));
+vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({ headers: async () => new Map([["host", "demo.storage-network.app"]]) }));
+
+const { requestToteBooking } = await import("./tote-business");
+
+const input = {
+  slug: "demo",
+  packageId: "pkg-1",
+  durationDays: 7,
+  name: "Pat Doe",
+  email: "pat@example.com",
+  address: "1 Main St",
+  zip: "68102",
+  deliveryDate: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10),
+};
+
+beforeEach(() => {
+  inserted = [];
+  sessions = [];
+  account = "acct_biz";
+  business = {
+    id: "biz-1",
+    plan: "own_brand",
+    name: "Demo Totes",
+    city: "omaha",
+    slug: "demo",
+    status: "live",
+    subscription_status: "none",
+    billing: "per_booking",
+    service_zips: ["68102"],
+    min_notice_days: 1,
+    contact_email: "owner@example.com",
+    contact_phone: null,
+    owner_id: "owner-1",
+    payments_enabled: true,
+  };
+});
+
+describe("booking a per-booking business", () => {
+  it("takes 10% of the payment as the application fee and records it", async () => {
+    const res = await requestToteBooking(input);
+    expect(res).toMatchObject({ ok: true, checkoutUrl: "https://checkout.example/cs_1" });
+    expect(inserted[0].platform_fee_cents).toBe(1290);
+    expect((sessions[0].payment_intent_data as Row).application_fee_amount).toBe(1290);
+  });
+
+  it("refuses a booking it can't charge (card payments off)", async () => {
+    business.payments_enabled = false;
+    const res = await requestToteBooking(input);
+    expect(res.ok).toBe(false);
+    expect(inserted).toHaveLength(0);
+  });
+
+  it("refuses a booking when Stripe isn't connected", async () => {
+    account = null;
+    const res = await requestToteBooking(input);
+    expect(res.ok).toBe(false);
+    expect(inserted).toHaveLength(0);
+  });
+});
+
+describe("booking a monthly business", () => {
+  it("takes no fee", async () => {
+    Object.assign(business, { billing: "monthly", subscription_status: "active" });
+    const res = await requestToteBooking(input);
+    expect(res.ok).toBe(true);
+    expect(inserted[0].platform_fee_cents).toBe(0);
+    expect((sessions[0].payment_intent_data as Row).application_fee_amount).toBeUndefined();
+  });
+});

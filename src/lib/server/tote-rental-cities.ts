@@ -1,7 +1,7 @@
 import zipcodes from "zipcodes";
 import { getServiceClient } from "@/lib/supabase-server";
 import { fullStateName, parseRegionSlug, regionSlug } from "@/lib/server/region-pages";
-import { displayName, storefrontUrl, subscriptionAllowsLive, titleCase, type ToteBusinessPlan } from "@/lib/tote-business";
+import { billingAllowsLive, displayName, storefrontUrl, titleCase, type ToteBusinessPlan } from "@/lib/tote-business";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Tote rental city pages (/tote-rentals/<city-st>), generated from where live
@@ -57,6 +57,8 @@ type BizRow = {
   tagline: string | null;
   city: string | null;
   subscription_status: string;
+  billing: string;
+  payments_enabled: boolean;
   service_zips: string[];
   tote_business_packages: { pricing_tiers: { price_cents: number }[]; active: boolean }[];
 };
@@ -64,13 +66,13 @@ type BizRow = {
 async function liveBusinesses(zips?: string[]): Promise<BizRow[]> {
   let q = getServiceClient()
     .from("tote_businesses")
-    .select("name, slug, plan, logo_url, brand_color, tagline, city, subscription_status, service_zips, tote_business_packages ( pricing_tiers, active )")
+    .select("name, slug, plan, logo_url, brand_color, tagline, city, subscription_status, billing, payments_enabled, service_zips, tote_business_packages ( pricing_tiers, active )")
     .eq("status", "live")
-    .in("subscription_status", ["active", "trialing", "past_due"]);
+    .or("subscription_status.in.(active,trialing,past_due),and(billing.eq.per_booking,payments_enabled.eq.true)");
   if (zips) q = q.overlaps("service_zips", zips);
   const { data, error } = await q.limit(500);
   if (error) throw new Error(error.message);
-  return ((data ?? []) as unknown as BizRow[]).filter((b) => subscriptionAllowsLive(b.subscription_status));
+  return ((data ?? []) as unknown as BizRow[]).filter(billingAllowsLive);
 }
 
 /** Live rental businesses that deliver anywhere in the city. */

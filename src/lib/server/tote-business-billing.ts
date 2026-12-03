@@ -48,7 +48,13 @@ export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Pr
     stripe_customer_id: typeof sub.customer === "string" ? sub.customer : sub.customer?.id,
     updated_at: new Date().toISOString(),
   };
-  if (!subscriptionAllowsLive(status)) update.status = "draft";
+  if (subscriptionAllowsLive(status)) {
+    update.billing = "monthly";
+  } else {
+    // Per-booking businesses don't need a plan to stay live.
+    const { data: cur } = await getServiceClient().from("tote_businesses").select("billing").eq("id", businessId).maybeSingle();
+    if (cur?.billing !== "per_booking") update.status = "draft";
+  }
   const { error } = await getServiceClient().from("tote_businesses").update(update).eq("id", businessId);
   if (error) console.error("[ToteBusinessBilling] sync failed:", businessId, error.message);
 }
