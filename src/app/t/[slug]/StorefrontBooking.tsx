@@ -4,9 +4,17 @@ import { useEffect, useMemo, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { confirmToteBookingPayment, requestToteBooking, type ToteBusinessPackage } from "@/app/actions/tote-business";
 import { formatCents } from "@/lib/tote-business";
+import { IDLE_LID, ToteGrid } from "@/components/totes/ToteArt";
 
 const field =
-  "w-full rounded-xl border border-stone-300 bg-white px-3.5 py-3 text-base text-slate-900 outline-none placeholder:text-stone-400 focus:border-slate-900";
+  "w-full rounded-xl border border-[#C9D3E0] bg-white px-3.5 py-3 text-base text-[#0E1A2B] outline-none placeholder:text-[#8593A6] focus:border-[#0E1A2B] focus:ring-2 focus:ring-[#0E1A2B]/15";
+const label = "mb-1.5 block text-sm font-bold";
+const h2 = "text-2xl font-extrabold tracking-tight";
+
+/** 7 → "1 week", 14 → "2 weeks", otherwise days. */
+function span(days: number) {
+  return days % 7 === 0 ? `${days / 7} ${days === 7 ? "week" : "weeks"}` : `${days} days`;
+}
 
 function isoDate(d: Date) {
   return d.toISOString().slice(0, 10);
@@ -26,6 +34,7 @@ export default function StorefrontBooking({
   servesZips,
   businessName,
   paysOnline,
+  lid,
 }: {
   slug: string;
   packages: ToteBusinessPackage[];
@@ -33,6 +42,8 @@ export default function StorefrontBooking({
   servesZips: boolean;
   businessName: string;
   paysOnline: boolean;
+  /** Lid color: the business's brand */
+  lid: string;
 }) {
   const [pkgId, setPkgId] = useState(packages[0].id);
   const pkg = packages.find((p) => p.id === pkgId) ?? packages[0];
@@ -102,145 +113,202 @@ export default function StorefrontBooking({
 
   if (done) {
     return (
-      <section className="mt-10 rounded-2xl bg-white p-6 text-center shadow-sm ring-1 ring-stone-200" role="status">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
-          <Check className="h-6 w-6" />
-        </div>
-        <h2 className="mt-3 text-2xl font-black">{done.paid ? "You're booked and paid" : "Request sent"}</h2>
-        <p className="mx-auto mt-2 max-w-md text-stone-600">
-          {businessName} will confirm your {done.totes} totes for {nice(done.delivery)}, with pickup {nice(done.pickup)}. We emailed you a copy.
+      <section className="mx-auto max-w-xl rounded-3xl bg-white p-6 text-center ring-1 ring-[#DCE2EA] sm:p-10" role="status">
+        <ToteGrid count={done.totes} lid={lid} className="mx-auto w-full max-w-[260px]" />
+        <h2 className="mt-6 text-3xl font-extrabold tracking-tight">{done.paid ? "You're booked and paid" : "Request sent"}</h2>
+        <p className="mx-auto mt-3 max-w-md text-lg leading-relaxed text-[#3F5068]">
+          {done.paid ? "" : `${businessName} will confirm your dates. `}
+          {done.totes} totes arrive {nice(done.delivery)} and are picked up {nice(done.pickup)}. We emailed you a copy.
         </p>
       </section>
     );
   }
 
-  return (
-    <form onSubmit={submit} className="mt-10 space-y-8">
-      {returnNote && (
-        <p className="rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-900 ring-1 ring-amber-200" role="status">
-          {returnNote}
-        </p>
-      )}
-      <section>
-        <h2 className="mb-3 text-xl font-extrabold">1. Pick a package</h2>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {packages.map((p) => {
-            const on = p.id === pkg.id;
-            const from = Math.min(...p.pricing_tiers.map((t) => t.price_cents));
-            return (
-              <button
-                type="button"
-                key={p.id}
-                onClick={() => pick(p)}
-                aria-pressed={on}
-                className={`rounded-2xl bg-white p-4 text-left shadow-sm transition ${on ? "ring-[3px]" : "ring-1 ring-stone-200 hover:ring-stone-400"}`}
-                style={on ? { ["--tw-ring-color" as string]: "var(--brand)" } : undefined}
-              >
-                <p className="text-lg font-extrabold">{p.name}</p>
-                <p className="text-sm text-stone-500">{p.tote_count} totes</p>
-                {p.description && <p className="mt-1 text-sm text-stone-600">{p.description}</p>}
-                <p className="mt-3 font-bold">from {formatCents(from)}</p>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+  const summary = `${pkg.tote_count} totes, ${span(tier.duration_days)}`;
+  const action = paysOnline ? `Book and pay ${formatCents(tier.price_cents)}` : "Request booking";
+  const fine = paysOnline
+    ? `Secure card payment. If ${businessName} can't take your dates, you're refunded in full.`
+    : `No payment now. ${businessName} confirms your dates and how to pay.`;
+  const button = (extra: string) => (
+    <button
+      type="submit"
+      form="booking"
+      disabled={busy}
+      className={`flex min-h-14 items-center justify-center gap-2 rounded-xl px-6 text-lg font-extrabold ring-1 ring-black/10 transition hover:brightness-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/30 disabled:opacity-60 ${extra}`}
+      style={{ background: "var(--brand)", color: "var(--brand-ink)" }}
+    >
+      {busy && <Loader2 className="h-5 w-5 animate-spin" />}
+      {action}
+    </button>
+  );
 
-      <section>
-        <h2 className="mb-3 text-xl font-extrabold">2. How long, and when?</h2>
-        <div className="flex flex-wrap gap-2">
-          {pkg.pricing_tiers.map((t) => {
-            const on = t.duration_days === tier.duration_days;
-            return (
-              <button
-                type="button"
-                key={t.duration_days}
-                onClick={() => setDays(t.duration_days)}
-                aria-pressed={on}
-                className={`min-h-12 rounded-xl px-4 font-bold ${on ? "" : "bg-white text-slate-800 ring-1 ring-stone-300"}`}
-                style={on ? { background: "var(--brand)", color: "var(--brand-ink)" } : undefined}
-              >
-                {t.duration_days} days · {formatCents(t.price_cents)}
-              </button>
-            );
-          })}
-        </div>
-        <label className="mt-4 block max-w-xs">
-          <span className="mb-1 block text-sm font-semibold text-stone-700">Delivery date</span>
-          <input type="date" required min={earliest} value={form.date} onChange={set("date")} className={field} />
-        </label>
-        {form.date && (
-          <p className="mt-2 text-sm text-stone-600">
-            Pickup {nice(addDays(form.date, tier.duration_days))}
+  return (
+    <div className="grid gap-10 lg:grid-cols-[1fr_340px] lg:items-start">
+      <form id="booking" onSubmit={submit} className="min-w-0 space-y-10">
+        {returnNote && (
+          <p className="rounded-2xl bg-amber-50 p-4 font-semibold text-amber-900 ring-1 ring-amber-200" role="status">
+            {returnNote}
           </p>
         )}
-      </section>
 
-      <section>
-        <h2 className="mb-3 text-xl font-extrabold">3. Where to deliver</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <input className={field} placeholder="Your name" aria-label="Your name" required value={form.name} onChange={set("name")} autoComplete="name" />
-          <input className={field} type="email" placeholder="Email" aria-label="Email" required value={form.email} onChange={set("email")} autoComplete="email" />
-          <input className={field} type="tel" placeholder="Phone (optional)" aria-label="Phone" value={form.phone} onChange={set("phone")} autoComplete="tel" />
-          <input
-            className={field}
-            inputMode="numeric"
-            placeholder="ZIP code"
-            aria-label="ZIP code"
-            required
-            maxLength={5}
-            value={form.zip}
-            onChange={set("zip")}
-            autoComplete="postal-code"
-          />
-          <input
-            className={`${field} sm:col-span-2`}
-            placeholder="Street address, unit"
-            aria-label="Delivery address"
-            required
-            value={form.address}
-            onChange={set("address")}
-            autoComplete="street-address"
-          />
-          <textarea
-            className={`${field} sm:col-span-2`}
-            rows={2}
-            placeholder="Anything we should know? (gate code, stairs…)"
-            aria-label="Notes"
-            value={form.notes}
-            onChange={set("notes")}
-          />
-        </div>
-        {servesZips && <p className="mt-2 text-sm text-stone-500">We&apos;ll let you know right away if your ZIP is outside our delivery area.</p>}
-      </section>
+        <section aria-labelledby="pick-totes">
+          <h2 id="pick-totes" className={h2}>
+            How many totes?
+          </h2>
+          <div className="mt-4 space-y-3" role="radiogroup" aria-labelledby="pick-totes">
+            {packages.map((p) => {
+              const on = p.id === pkg.id;
+              const from = Math.min(...p.pricing_tiers.map((t) => t.price_cents));
+              return (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  key={p.id}
+                  onClick={() => pick(p)}
+                  className={`grid w-full gap-4 rounded-2xl bg-white p-4 text-left transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/25 sm:grid-cols-[1fr_auto] sm:items-center sm:p-5 ${
+                    on ? "ring-2 ring-[#0E1A2B]" : "ring-1 ring-[#DCE2EA] hover:ring-[#8593A6]"
+                  }`}
+                >
+                  <span className="flex items-start gap-3">
+                    <span
+                      className={`mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${on ? "border-[#0E1A2B]" : "border-[#B4BFCD]"}`}
+                      aria-hidden
+                    >
+                      {on && <span className="h-2.5 w-2.5 rounded-full bg-[#0E1A2B]" />}
+                    </span>
+                    <span>
+                      <span className="block text-xl font-extrabold">{p.name}</span>
+                      <span className="block text-[#3F5068]">
+                        {p.tote_count} totes{p.description ? `, ${p.description.charAt(0).toLowerCase()}${p.description.slice(1)}` : ""}
+                      </span>
+                      <span className="mt-1 block font-bold">from {formatCents(from)}</span>
+                    </span>
+                  </span>
+                  <ToteGrid count={p.tote_count} lid={on ? lid : IDLE_LID} className="w-full max-w-[230px] sm:w-[230px]" />
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
-      <div className="flex flex-wrap items-center gap-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-200">
-        <div className="flex-1">
-          <p className="text-sm text-stone-500">
-            {pkg.name} · {pkg.tote_count} totes · {tier.duration_days} days
-          </p>
-          <p className="text-2xl font-black">{formatCents(tier.price_cents)}</p>
-        </div>
-        <button
-          type="submit"
-          disabled={busy}
-          className="flex min-h-12 items-center gap-2 rounded-xl px-6 text-lg font-extrabold disabled:opacity-60"
-          style={{ background: "var(--brand)", color: "var(--brand-ink)" }}
-        >
-          {busy && <Loader2 className="h-5 w-5 animate-spin" />}
-          {paysOnline ? `Book and pay ${formatCents(tier.price_cents)}` : "Request booking"}
-        </button>
-        <p className="w-full text-sm text-stone-500">
-          {paysOnline
-            ? `Secure card payment. If ${businessName} can't take your dates, you're refunded in full.`
-            : `No payment now. ${businessName} confirms your dates and how to pay.`}
+        <section aria-labelledby="when">
+          <h2 id="when" className={h2}>
+            For how long, starting when?
+          </h2>
+          <div className="mt-4 inline-flex rounded-xl bg-white p-1 ring-1 ring-[#DCE2EA]" role="radiogroup" aria-labelledby="when">
+            {pkg.pricing_tiers.map((t) => {
+              const on = t.duration_days === tier.duration_days;
+              return (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  key={t.duration_days}
+                  onClick={() => setDays(t.duration_days)}
+                  className={`min-h-12 rounded-lg px-4 text-left leading-tight transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/25 sm:px-5 ${
+                    on ? "bg-[#0E1A2B] text-white" : "text-[#0E1A2B] hover:bg-[#F2F4F7]"
+                  }`}
+                >
+                  <span className="block font-extrabold">{span(t.duration_days)}</span>
+                  <span className={`block text-sm ${on ? "text-[#C3CEDD]" : "text-[#56657B]"}`}>{formatCents(t.price_cents)}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-5 flex flex-wrap items-end gap-x-6 gap-y-2">
+            <label className="block w-full max-w-[16rem]">
+              <span className={label}>Delivery date</span>
+              <input type="date" required min={earliest} value={form.date} onChange={set("date")} className={field} />
+            </label>
+            <p className="pb-3 text-[#3F5068]">
+              {form.date ? (
+                <>
+                  Picked up <strong className="text-[#0E1A2B]">{nice(addDays(form.date, tier.duration_days))}</strong>
+                </>
+              ) : (
+                `Earliest delivery ${nice(earliest)}`
+              )}
+            </p>
+          </div>
+        </section>
+
+        <section aria-labelledby="where">
+          <h2 id="where" className={h2}>
+            Where should we bring them?
+          </h2>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <label>
+              <span className={label}>Name</span>
+              <input className={field} required value={form.name} onChange={set("name")} autoComplete="name" />
+            </label>
+            <label>
+              <span className={label}>Email</span>
+              <input className={field} type="email" required value={form.email} onChange={set("email")} autoComplete="email" />
+            </label>
+            <label className="sm:col-span-2">
+              <span className={label}>Street address and unit</span>
+              <input className={field} required value={form.address} onChange={set("address")} autoComplete="street-address" />
+            </label>
+            <label>
+              <span className={label}>ZIP code</span>
+              <input className={field} inputMode="numeric" required maxLength={5} value={form.zip} onChange={set("zip")} autoComplete="postal-code" />
+            </label>
+            <label>
+              <span className={label}>
+                Phone <span className="font-normal text-[#56657B]">(optional)</span>
+              </span>
+              <input className={field} type="tel" value={form.phone} onChange={set("phone")} autoComplete="tel" />
+            </label>
+            <label className="sm:col-span-2">
+              <span className={label}>
+                Anything we should know? <span className="font-normal text-[#56657B]">(optional)</span>
+              </span>
+              <textarea className={field} rows={2} placeholder="Gate code, stairs, where to leave them" value={form.notes} onChange={set("notes")} />
+            </label>
+          </div>
+          {servesZips && <p className="mt-3 text-[#56657B]">If your ZIP is outside our delivery area, we&apos;ll tell you before you book.</p>}
+          <p className="mt-3 text-[#56657B] lg:hidden">{fine}</p>
+          {error && (
+            <p className="mt-4 rounded-xl bg-red-50 p-3 font-semibold text-red-700 ring-1 ring-red-200 lg:hidden" role="alert">
+              {error}
+            </p>
+          )}
+        </section>
+      </form>
+
+      {/* Desktop: the order, always in view */}
+      <aside className="sticky top-6 hidden rounded-3xl bg-white p-6 ring-1 ring-[#DCE2EA] lg:block" aria-label="Your booking">
+        <ToteGrid count={pkg.tote_count} lid={lid} className="w-full" />
+        <p className="mt-5 text-lg font-extrabold">{pkg.name}</p>
+        <p className="text-[#3F5068]">
+          {pkg.tote_count} totes for {span(tier.duration_days)}
         </p>
+        {form.date && (
+          <p className="mt-2 text-[#3F5068]">
+            {nice(form.date)} to {nice(addDays(form.date, tier.duration_days))}
+          </p>
+        )}
+        <p className="mt-4 border-t border-[#DCE2EA] pt-4 text-[40px] font-extrabold leading-none tabular-nums">{formatCents(tier.price_cents)}</p>
+        {button("mt-5 w-full")}
+        <p className="mt-3 text-sm leading-relaxed text-[#56657B]">{fine}</p>
         {error && (
-          <p className="w-full text-sm font-semibold text-red-600" role="alert">
+          <p className="mt-3 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 ring-1 ring-red-200" role="alert">
             {error}
           </p>
         )}
+      </aside>
+
+      {/* Phones: price and button pinned to the bottom */}
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#DCE2EA] bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur lg:hidden">
+        <div className="mx-auto flex max-w-6xl items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm text-[#56657B]">{summary}</p>
+            <p className="text-2xl font-extrabold leading-tight tabular-nums">{formatCents(tier.price_cents)}</p>
+          </div>
+          {button("shrink-0 px-5 text-base")}
+        </div>
       </div>
-    </form>
+    </div>
   );
 }
