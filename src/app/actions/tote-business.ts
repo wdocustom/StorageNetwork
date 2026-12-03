@@ -100,6 +100,8 @@ export interface ToteBusiness {
   intro_ends_at: string | null;
   /** Last switch between monthly and per-booking (once every 3 months) */
   billing_changed_at: string | null;
+  /** Unlocked the Business Blueprint */
+  blueprint_claimed_at: string | null;
   /** Also show the FAQ we write from their terms */
   faq_defaults: boolean;
 }
@@ -158,7 +160,7 @@ export interface ToteBusinessBooking {
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const BUSINESS_COLUMNS =
-  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at";
+  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at";
 const PACKAGE_COLUMNS = "id, name, description, tote_count, pricing_tiers, active, features, featured";
 
 async function limit(action: string, n: number, window: "1 h" | "60 s", identify: "ip" | "user-or-ip"): Promise<string | null> {
