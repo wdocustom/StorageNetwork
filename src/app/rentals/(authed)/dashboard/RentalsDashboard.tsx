@@ -7,6 +7,7 @@ import QrLightbox from "@/components/qr/QrLightbox";
 import TotesPanel from "./TotesPanel";
 import ReviewsPanel from "./ReviewsPanel";
 import AgreementCard from "./AgreementCard";
+import StorefrontInfoCard from "./StorefrontInfoCard";
 import ExtrasCard from "./ExtrasCard";
 import TimeWindowsCard from "./TimeWindowsCard";
 import DiscountsCard from "./DiscountsCard";
@@ -307,6 +308,7 @@ export default function RentalsDashboard({
             />
             <PaymentsCard biz={biz} setBiz={setBiz} />
             <AgreementCard biz={biz} setBiz={setBiz} />
+            <StorefrontInfoCard biz={biz} setBiz={setBiz} />
             <BusinessPanel biz={biz} setBiz={setBiz} />
           </div>
         )}

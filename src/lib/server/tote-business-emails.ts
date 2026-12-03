@@ -301,3 +301,23 @@ export async function emailToteBusinessWelcome(to: string, biz: WelcomeBiz) {
   const { subject, html } = await welcomeEmail(biz);
   await sendTransactionalEmail({ to, replyTo: "support@storage-network.app", subject, html });
 }
+
+/** A question from the storefront's contact form. Reply goes to the customer. */
+export async function emailToteMessage(biz: { name: string; contact_email: string }, m: { name: string; email: string; phone?: string; body: string }) {
+  const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
+  await sendTransactionalEmail({
+    to: biz.contact_email,
+    subject: `Question from ${m.name}`,
+    html: emailShell(
+      "A question from your booking site",
+      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;white-space:pre-wrap;">${escapeHtml(m.body)}</p>
+      ${detailsTable([
+        ["From", escapeHtml(m.name)],
+        ["Email", escapeHtml(m.email)],
+        ...(m.phone ? ([["Phone", escapeHtml(m.phone)]] as [string, string][]) : []),
+      ])}
+      <p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Reply to this email to answer ${escapeHtml(m.name)}.</p>`,
+    ),
+    replyTo: m.email,
+  });
+}

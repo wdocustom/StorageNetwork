@@ -9,12 +9,13 @@ import { headers } from "next/headers";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getClientIp } from "@/lib/request-meta";
 import { normalizeExtras, priceBooking, readExtras, type ToteExtra } from "@/lib/tote-extras";
+import { defaultFaqs, normalizeFaqs, readFaqs, socialUrl, storefrontFaqs, type Faq } from "@/lib/tote-storefront-info";
 import { CODE_RE, cleanCode, discountCents, discountLabel, discountProblem, normalizeWindows, type ToteDiscount } from "@/lib/tote-discounts";
 import { buildAgreement, resolveTerms, validSignature, type AgreementDoc, type AgreementTerms } from "@/lib/tote-agreement";
 import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 import { getBlockedEmailDomain } from "@/lib/disposable-emails";
-import { emailCustomerStatus, emailNewBooking, emailToteBusinessWelcome } from "@/lib/server/tote-business-emails";
+import { emailCustomerStatus, emailNewBooking, emailToteBusinessWelcome, emailToteMessage } from "@/lib/server/tote-business-emails";
 import { bookingStripe, businessStripeAccount, finalizeToteBookingPayment } from "@/lib/server/tote-booking-payments";
 import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
 import Stripe from "stripe";
@@ -85,6 +86,14 @@ export interface ToteBusiness {
   extras: ToteExtra[];
   /** Delivery/pickup time windows customers pick from ("8–11 AM"); none: any time */
   time_windows: string[];
+  instagram_url: string | null;
+  facebook_url: string | null;
+  /** Their Google Business profile (reviews) */
+  google_url: string | null;
+  /** Their own FAQ */
+  faqs: Faq[];
+  /** Also show the FAQ we write from their terms */
+  faq_defaults: boolean;
 }
 
 export interface ToteBusinessPackage {
@@ -141,7 +150,7 @@ export interface ToteBusinessBooking {
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const BUSINESS_COLUMNS =
-  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows";
+  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults";
 const PACKAGE_COLUMNS = "id, name, description, tote_count, pricing_tiers, active, features, featured";
 
 async function limit(action: string, n: number, window: "1 h" | "60 s", identify: "ip" | "user-or-ip"): Promise<string | null> {
@@ -485,6 +494,65 @@ export async function saveMyExtras(extras: Partial<ToteExtra>[]): Promise<Result
   return { ok: true, extras: checked.extras };
 }
 
+// ── Storefront: links + FAQ ──────────────────────────────────────────────
+
+export async function saveMyStorefrontInfo(input: {
+  instagram: string;
+  facebook: string;
+  google: string;
+  faqs: Faq[];
+  faqDefaults: boolean;
+}): Promise<Result<{ business: ToteBusiness }>> {
+  const id = await myBusinessId();
+  if (!id) return { ok: false, error: "Sign in to your rental business account." };
+  const ig = socialUrl("instagram", input.instagram);
+  if (ig === null) return { ok: false, error: "Use your Instagram handle (@yourname) or link." };
+  const fb = socialUrl("facebook", input.facebook);
+  if (fb === null) return { ok: false, error: "Use your Facebook page link." };
+  const g = socialUrl("google", input.google);
+  if (g === null) return { ok: false, error: "Use the link to your Google Business profile (Google Maps or g.page)." };
+  const faqs = normalizeFaqs(input.faqs);
+  if (!faqs.ok) return faqs;
+  const { data, error } = await db()
+    .from("tote_businesses")
+    .update({ instagram_url: ig || null, facebook_url: fb || null, google_url: g || null, faqs: faqs.faqs, faq_defaults: input.faqDefaults !== false, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .select(BUSINESS_COLUMNS)
+    .single();
+  if (error || !data) return { ok: false, error: "Couldn't save. Please try again." };
+  return { ok: true, business: data as unknown as ToteBusiness };
+}
+
+/** The storefront's contact form: saved, and emailed to the business. */
+export async function sendToteMessage(input: { slug: string; name: string; email: string; phone?: string; body: string; website?: string }): Promise<Result> {
+  // Bots fill in the hidden field; tell them it worked.
+  if ((input.website ?? "").trim()) return { ok: true };
+  const limited = await limit("tote-contact", 5, "1 h", "ip");
+  if (limited) return { ok: false, error: limited };
+  const name = (input.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const email = (input.email ?? "").trim().toLowerCase();
+  const phone = (input.phone ?? "").trim().slice(0, 30);
+  const body = (input.body ?? "").trim().slice(0, 2000);
+  if (!name) return { ok: false, error: "Enter your name." };
+  if (!EMAIL_RE.test(email) || email.length > 200) return { ok: false, error: "Enter a valid email so they can reply." };
+  if (getBlockedEmailDomain(email)) return { ok: false, error: "Use a permanent email address so they can reply." };
+  if (body.length < 2) return { ok: false, error: "Write your question." };
+  const { data: biz } = await db()
+    .from("tote_businesses")
+    .select("id, plan, name, city, status, contact_email")
+    .eq("slug", (input.slug ?? "").toLowerCase())
+    .maybeSingle();
+  if (!biz || biz.status !== "live") return { ok: false, error: "This business isn't taking messages right now." };
+  const { error } = await db().from("tote_business_messages").insert({ business_id: biz.id, name, email, phone: phone || null, body });
+  if (error) return { ok: false, error: "Couldn't send. Please try again." };
+  if (biz.contact_email) {
+    await emailToteMessage({ name: displayName(biz), contact_email: biz.contact_email as string }, { name, email, phone, body }).catch((err: unknown) =>
+      console.error("[ToteBusiness] contact email failed:", err),
+    );
+  }
+  return { ok: true };
+}
+
 // ── Time windows + discount codes ────────────────────────────────────────
 
 /** Save the delivery/pickup windows customers choose from (none: any time). */
@@ -797,6 +865,9 @@ export interface Storefront {
   timeWindows: string[];
   /** The business has codes, so checkout shows a code box */
   hasDiscounts: boolean;
+  /** Their questions, then ours from their terms */
+  faqs: Faq[];
+  links: { instagram: string | null; facebook: string | null; google: string | null };
   /** The owner is looking at their own draft storefront */
   preview: boolean;
 }
@@ -863,6 +934,17 @@ export async function getStorefront(slug: string): Promise<Storefront | null> {
     extras: readExtras(biz.extras),
     timeWindows: (biz.time_windows as string[] | null) ?? [],
     hasDiscounts: (count ?? 0) > 0,
+    faqs: storefrontFaqs(
+      readFaqs(biz.faqs),
+      biz.faq_defaults === false
+        ? null
+        : defaultFaqs(resolveTerms(biz.agreement_terms), {
+            minNoticeDays: biz.min_notice_days as number,
+            servesZips: (biz.service_zips ?? []).length > 0,
+            paysOnline: biz.payments_enabled === true,
+          }),
+    ),
+    links: { instagram: biz.instagram_url ?? null, facebook: biz.facebook_url ?? null, google: biz.google_url ?? null },
     preview,
   };
 }
