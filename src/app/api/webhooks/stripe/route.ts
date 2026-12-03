@@ -943,6 +943,7 @@ export async function POST(request: NextRequest) {
             payout_status: "paid",
             paid_at: new Date().toISOString(),
             completed_at: new Date().toISOString(),
+            operational_status: "completed", // the sales pipeline shows it done too
             updated_at: new Date().toISOString(),
           })
           .eq("id", leadId)
@@ -1701,6 +1702,7 @@ export async function POST(request: NextRequest) {
               payout_status: "paid",
               paid_at: new Date().toISOString(),
               completed_at: new Date().toISOString(),
+              operational_status: "completed", // the sales pipeline shows it done too
               updated_at: new Date().toISOString(),
             })
             .eq("id", leadId)
@@ -2072,6 +2074,7 @@ export async function POST(request: NextRequest) {
               payout_status: "paid",
               paid_at: new Date().toISOString(),
               completed_at: new Date().toISOString(),
+              operational_status: "completed", // the sales pipeline shows it done too
               updated_at: new Date().toISOString(),
             })
             .eq("id", leadId)
