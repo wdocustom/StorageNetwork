@@ -119,6 +119,7 @@ export default function StorefrontView({ storefront: s }: { storefront: Storefro
             paysOnline={b.paysOnline}
             lid={color}
             agreement={s.agreement}
+            extras={s.extras}
           />
         )}
       </main>

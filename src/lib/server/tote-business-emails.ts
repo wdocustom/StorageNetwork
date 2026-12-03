@@ -38,6 +38,8 @@ export type BookingRow = {
   access_token?: string | null;
   /** Signed the rental agreement at booking */
   agreement_signed_name?: string | null;
+  /** Extras added at checkout */
+  extras?: { name: string; unit_cents: number; qty: number }[] | null;
 };
 export type BizRow = { name: string; slug?: string; contact_email: string | null; contact_phone: string | null };
 
@@ -69,6 +71,9 @@ export async function emailNewBooking(biz: BizRow, b: BookingRow) {
     ["Package", `${escapeHtml(b.package_name)} (${b.tote_count} totes)`],
     ["Delivery", fmtDate(b.delivery_date)],
     ["Pickup", fmtDate(b.pickup_date)],
+    ...(b.extras?.length
+      ? ([["Extras", b.extras.map((x) => `${escapeHtml(x.name)}${x.qty > 1 ? ` × ${x.qty}` : ""}`).join(", ")]] as [string, string][])
+      : []),
     ["Price", `${formatCents(b.price_cents ?? 0)}${b.paid ? " · paid" : ""}`],
   ];
   const sends = [];
