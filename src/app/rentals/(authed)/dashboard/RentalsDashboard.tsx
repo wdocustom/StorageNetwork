@@ -7,6 +7,7 @@ import QrLightbox from "@/components/qr/QrLightbox";
 import TotesPanel from "./TotesPanel";
 import ReviewsPanel from "./ReviewsPanel";
 import AgreementCard from "./AgreementCard";
+import ExtrasCard from "./ExtrasCard";
 import RentalsTour, { tourSeen } from "./RentalsTour";
 import DispatchScanner from "./DispatchScanner";
 import { getOrderScanCounts } from "@/app/actions/tote-manager";
@@ -281,7 +282,12 @@ export default function RentalsDashboard({
         </nav>
 
         {tab === "bookings" && <BookingsPanel bookings={bookings} setBookings={setBookings} live={live} slug={biz.slug} />}
-        {tab === "packages" && <PackagesPanel packages={packages} setPackages={setPackages} />}
+        {tab === "packages" && (
+          <div className="space-y-5">
+            <PackagesPanel packages={packages} setPackages={setPackages} />
+            <ExtrasCard extras={biz.extras ?? []} onSaved={(extras) => setBiz({ ...biz, extras })} />
+          </div>
+        )}
         {tab === "totes" && (
           <TotesPanel slug={biz.slug} name={displayName(biz)} lid={biz.plan === "network" ? NETWORK_BRAND.color : biz.brand_color} />
         )}
@@ -565,6 +571,7 @@ function BookingsPanel({
                   </div>
                   <p className="mt-0.5 text-sm text-slate-300">
                     {b.package_name} · {b.tote_count} totes · {b.duration_days} days · {formatCents(b.price_cents)}
+                    {b.extras?.length > 0 && <span className="text-slate-400"> · with {b.extras.map((x) => `${x.name}${x.qty > 1 ? ` × ${x.qty}` : ""}`).join(", ")}</span>}
                     {b.platform_fee_cents > 0 && b.payment_status === "paid" && (
                       <span className="text-slate-500"> · {formatCents(b.price_cents - b.platform_fee_cents)} after our {PER_BOOKING_FEE_PERCENT}%</span>
                     )}
@@ -651,7 +658,17 @@ function BookingsPanel({
 
 // ── Packages ─────────────────────────────────────────────────────────────
 
-type DraftPackage = { id?: string; name: string; description: string; tote_count: number; active: boolean; tiers: { days: string; price: string }[] };
+type DraftPackage = {
+  id?: string;
+  name: string;
+  description: string;
+  tote_count: number;
+  active: boolean;
+  tiers: { days: string; price: string }[];
+  /** What's included, one per line */
+  features: string;
+  featured: boolean;
+};
 
 const toDraft = (p: ToteBusinessPackage): DraftPackage => ({
   id: p.id,
@@ -659,6 +676,8 @@ const toDraft = (p: ToteBusinessPackage): DraftPackage => ({
   description: p.description ?? "",
   tote_count: p.tote_count,
   active: p.active,
+  features: (p.features ?? []).join("\n"),
+  featured: p.featured === true,
   tiers: p.pricing_tiers.map((t) => ({ days: String(t.duration_days), price: (t.price_cents / 100).toFixed(t.price_cents % 100 ? 2 : 0) })),
 });
 
@@ -687,6 +706,8 @@ function PackagesPanel({
         description: p.description,
         tote_count: Number(p.tote_count),
         active: p.active,
+        features: p.features.split("\n"),
+        featured: p.featured,
         pricing_tiers: p.tiers.map((t): PricingTier => ({ duration_days: Number(t.days), price_cents: Math.round(Number(t.price) * 100) })),
       })),
     ).catch(() => ({ ok: false as const, error: "Something went wrong." }));
@@ -718,6 +739,16 @@ function PackagesPanel({
             </label>
           </div>
           <input className={input} value={p.description} onChange={(e) => edit(i, { description: e.target.value })} placeholder="Short description (e.g. 2–3 bedroom home)" aria-label="Description" />
+          <label className="block">
+            <span className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-400">What&apos;s included, one per line</span>
+            <textarea
+              className={`${input} min-h-[5.5rem]`}
+              value={p.features}
+              onChange={(e) => edit(i, { features: e.target.value })}
+              placeholder={"2 dollies\nMoving blankets\nDelivery & pickup"}
+              rows={3}
+            />
+          </label>
           <div className="space-y-2">
             {p.tiers.map((t, k) => (
               <div key={k} className="flex items-center gap-2">
@@ -739,10 +770,21 @@ function PackagesPanel({
             )}
           </div>
           <div className="flex items-center justify-between border-t border-slate-800 pt-3">
-            <label className="flex items-center gap-2 text-sm text-slate-300">
-              <input type="checkbox" checked={p.active} onChange={(e) => edit(i, { active: e.target.checked })} className="accent-yellow-400" />
-              Show on booking site
-            </label>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <label className="flex items-center gap-2 text-sm text-slate-300">
+                <input type="checkbox" checked={p.active} onChange={(e) => edit(i, { active: e.target.checked })} className="accent-yellow-400" />
+                Show on booking site
+              </label>
+              <label className="flex items-center gap-2 text-sm text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={p.featured}
+                  onChange={(e) => setDrafts((d) => d.map((x, j) => ({ ...x, featured: j === i ? e.target.checked : e.target.checked ? false : x.featured })))}
+                  className="accent-yellow-400"
+                />
+                Most popular
+              </label>
+            </div>
             <button type="button" onClick={() => setDrafts((d) => d.filter((_, j) => j !== i))} className="flex items-center gap-1 text-sm text-slate-500 hover:text-red-400">
               <Trash2 className="h-4 w-4" /> Delete
             </button>
@@ -753,7 +795,7 @@ function PackagesPanel({
         {drafts.length < 12 && (
           <button
             type="button"
-            onClick={() => setDrafts((d) => [...d, { name: "", description: "", tote_count: 20, active: true, tiers: [{ days: "7", price: "" }, { days: "14", price: "" }] }])}
+            onClick={() => setDrafts((d) => [...d, { name: "", description: "", tote_count: 20, active: true, features: "", featured: false, tiers: [{ days: "7", price: "" }, { days: "14", price: "" }] }])}
             className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-4 py-2.5 text-sm font-bold hover:bg-slate-700"
           >
             <Plus className="h-4 w-4" /> Add package

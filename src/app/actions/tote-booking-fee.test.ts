@@ -93,6 +93,7 @@ beforeEach(() => {
     legal_county: "Douglas",
     agreement_terms: { extra_week_cents: 3900 },
     created_at: "2026-11-01T00:00:00Z",
+    extras: [{ id: "week", name: "Extra week", price_cents: 4900, max_qty: 2, adds_days: 7, adds_totes: 0 }],
   };
 });
 
@@ -152,5 +153,20 @@ describe("the rental agreement", () => {
     await requestToteBooking(input);
     expect(sessions[0].customer_creation).toBe("always");
     expect((sessions[0].payment_intent_data as Row).setup_future_usage).toBe("off_session");
+  });
+});
+
+describe("extras", () => {
+  it("charges for them, lengthens the rental, and takes the fee on the full total", async () => {
+    await requestToteBooking({ ...input, extras: { week: 1, bogus: 3 } });
+    const row = inserted[0];
+    expect(row.price_cents).toBe(12900 + 4900);
+    expect(row.package_price_cents).toBe(12900);
+    expect(row.duration_days).toBe(14);
+    expect(row.extras).toEqual([{ name: "Extra week", unit_cents: 4900, qty: 1 }]);
+    expect(row.platform_fee_cents).toBe(1780);
+    const items = sessions[0].line_items as Row[];
+    expect(items).toHaveLength(2);
+    expect(items[1]).toMatchObject({ quantity: 1, price_data: { unit_amount: 4900 } });
   });
 });

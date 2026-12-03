@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, ExternalLink, FileText, Loader2 } from "lucide-react";
+import { Check, ExternalLink, FileText, Loader2, Minus, Plus } from "lucide-react";
 import { confirmToteBookingPayment, requestToteBooking, type ToteBusinessPackage } from "@/app/actions/tote-business";
 import { formatCents } from "@/lib/tote-business";
 import { IDLE_LID, ToteGrid } from "@/components/totes/ToteArt";
 import AgreementView from "@/components/totes/AgreementView";
 import { validSignature, type AgreementDoc } from "@/lib/tote-agreement";
+import { priceBooking, type ToteExtra } from "@/lib/tote-extras";
 
 const field =
   "w-full rounded-xl border border-[#C9D3E0] bg-white px-3.5 py-3 text-base text-[#0E1A2B] outline-none placeholder:text-[#8593A6] focus:border-[#0E1A2B] focus:ring-2 focus:ring-[#0E1A2B]/15";
@@ -38,6 +39,7 @@ export default function StorefrontBooking({
   paysOnline,
   lid,
   agreement,
+  extras = [],
 }: {
   slug: string;
   packages: ToteBusinessPackage[];
@@ -49,11 +51,16 @@ export default function StorefrontBooking({
   lid: string;
   /** The rental agreement they sign to book */
   agreement: AgreementDoc;
+  /** Add-ons they can pick (extra week, more totes, dolly…) */
+  extras?: ToteExtra[];
 }) {
   const [pkgId, setPkgId] = useState(packages[0].id);
   const pkg = packages.find((p) => p.id === pkgId) ?? packages[0];
   const [days, setDays] = useState(pkg.pricing_tiers[0]?.duration_days ?? 7);
   const tier = pkg.pricing_tiers.find((t) => t.duration_days === days) ?? pkg.pricing_tiers[0];
+  const [picks, setPicks] = useState<Record<string, number>>({});
+  const priced = priceBooking({ price_cents: tier.price_cents, tote_count: pkg.tote_count, duration_days: tier.duration_days }, extras, picks);
+  const setQty = (x: ToteExtra, q: number) => setPicks((p) => ({ ...p, [x.id]: Math.max(0, Math.min(x.max_qty, q)) }));
   const earliest = useMemo(() => addDays(isoDate(new Date()), minNoticeDays), [minNoticeDays]);
   const [form, setForm] = useState({ date: "", name: "", email: "", phone: "", address: "", zip: "", notes: "" });
   const [busy, setBusy] = useState(false);
@@ -116,6 +123,7 @@ export default function StorefrontBooking({
       notes: form.notes,
       agree,
       signature,
+      extras: picks,
     }).catch(() => ({ ok: false as const, error: "Something went wrong. Please try again." }));
     if (res.ok && res.checkoutUrl) {
       window.location.href = res.checkoutUrl;
@@ -123,7 +131,7 @@ export default function StorefrontBooking({
     }
     setBusy(false);
     if (!res.ok) setError(res.error);
-    else setDone({ pickup: res.pickupDate, delivery: form.date, totes: pkg.tote_count, paid: false });
+    else setDone({ pickup: res.pickupDate, delivery: form.date, totes: priced.totes, paid: false });
   };
 
   if (done) {
@@ -139,8 +147,8 @@ export default function StorefrontBooking({
     );
   }
 
-  const summary = `${pkg.tote_count} totes, ${span(tier.duration_days)}`;
-  const action = paysOnline ? `Sign and pay ${formatCents(tier.price_cents)}` : "Sign and request booking";
+  const summary = `${priced.totes} totes, ${span(priced.days)}`;
+  const action = paysOnline ? `Sign and pay ${formatCents(priced.totalCents)}` : "Sign and request booking";
   const fine = paysOnline
     ? `Secure card payment. If ${businessName} can't take your dates, you're refunded in full.`
     : `No payment now. ${businessName} confirms your dates and how to pay.`;
@@ -193,11 +201,25 @@ export default function StorefrontBooking({
                       {on && <span className="h-2.5 w-2.5 rounded-full bg-[#0E1A2B]" />}
                     </span>
                     <span>
+                      {p.featured && (
+                        <span className="mb-1 inline-block rounded-full px-2.5 py-0.5 text-xs font-extrabold" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
+                          Most popular
+                        </span>
+                      )}
                       <span className="block text-xl font-extrabold">{p.name}</span>
                       <span className="block text-[#3F5068]">
                         {p.tote_count} totes{p.description ? `, ${p.description.charAt(0).toLowerCase()}${p.description.slice(1)}` : ""}
                       </span>
                       <span className="mt-1 block font-bold">from {formatCents(from)}</span>
+                      {p.features?.length > 0 && (
+                        <span className="mt-2 grid gap-1">
+                          {p.features.map((f) => (
+                            <span key={f} className="flex items-start gap-1.5 text-[15px] text-[#2A3A52]">
+                              <Check className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--brand)" }} aria-hidden /> {f}
+                            </span>
+                          ))}
+                        </span>
+                      )}
                     </span>
                   </span>
                   <ToteGrid count={p.tote_count} lid={on ? lid : IDLE_LID} className="w-full max-w-[230px] sm:w-[230px]" />
@@ -239,7 +261,7 @@ export default function StorefrontBooking({
             <p className="pb-3 text-[#3F5068]">
               {form.date ? (
                 <>
-                  Picked up <strong className="text-[#0E1A2B]">{nice(addDays(form.date, tier.duration_days))}</strong>
+                  Picked up <strong className="text-[#0E1A2B]">{nice(addDays(form.date, priced.days))}</strong>
                 </>
               ) : (
                 `Earliest delivery ${nice(earliest)}`
@@ -247,6 +269,69 @@ export default function StorefrontBooking({
             </p>
           </div>
         </section>
+
+        {extras.length > 0 && (
+          <section aria-labelledby="extras">
+            <h2 id="extras" className={h2}>
+              Anything extra? <span className="text-lg font-bold text-[#56657B]">Optional</span>
+            </h2>
+            <ul className="mt-4 divide-y divide-[#E6EAF0] rounded-2xl bg-white ring-1 ring-[#DCE2EA]">
+              {extras.map((x) => {
+                const q = Math.min(x.max_qty, picks[x.id] ?? 0);
+                const what = [x.adds_days ? `adds ${span(x.adds_days)}` : "", x.adds_totes ? `adds ${x.adds_totes} totes` : ""].filter(Boolean).join(", ");
+                return (
+                  <li key={x.id} className="flex items-center gap-3 p-4">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-extrabold">{x.name}</p>
+                      <p className="text-[15px] text-[#3F5068]">
+                        {formatCents(x.price_cents)}
+                        {x.max_qty > 1 ? " each" : ""}
+                        {what ? `, ${what}` : ""}
+                      </p>
+                    </div>
+                    {x.max_qty === 1 ? (
+                      <button
+                        type="button"
+                        aria-pressed={q === 1}
+                        onClick={() => setQty(x, q ? 0 : 1)}
+                        className={`flex min-h-11 items-center gap-1.5 rounded-xl px-4 font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/25 ${
+                          q ? "bg-[#0E1A2B] text-white" : "bg-[#F2F4F7] text-[#0E1A2B] hover:bg-[#E6EAF0]"
+                        }`}
+                      >
+                        {q ? <Check className="h-4 w-4" aria-hidden /> : <Plus className="h-4 w-4" aria-hidden />} {q ? "Added" : "Add"}
+                        <span className="sr-only"> {x.name}</span>
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-1" role="group" aria-label={`${x.name} quantity`}>
+                        <button
+                          type="button"
+                          onClick={() => setQty(x, q - 1)}
+                          disabled={q === 0}
+                          aria-label={`One less ${x.name}`}
+                          className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F2F4F7] hover:bg-[#E6EAF0] disabled:opacity-40"
+                        >
+                          <Minus className="h-4 w-4" aria-hidden />
+                        </button>
+                        <span className="w-8 text-center text-lg font-extrabold tabular-nums" aria-live="polite">
+                          {q}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setQty(x, q + 1)}
+                          disabled={q >= x.max_qty}
+                          aria-label={`One more ${x.name}`}
+                          className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F2F4F7] hover:bg-[#E6EAF0] disabled:opacity-40"
+                        >
+                          <Plus className="h-4 w-4" aria-hidden />
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
 
         <section aria-labelledby="where">
           <h2 id="where" className={h2}>
@@ -332,17 +417,36 @@ export default function StorefrontBooking({
 
       {/* Desktop: the order, always in view */}
       <aside className="sticky top-6 hidden rounded-3xl bg-white p-6 ring-1 ring-[#DCE2EA] lg:block" aria-label="Your booking">
-        <ToteGrid count={pkg.tote_count} lid={lid} className="w-full" />
+        <ToteGrid count={priced.totes} lid={lid} className="w-full" />
         <p className="mt-5 text-lg font-extrabold">{pkg.name}</p>
         <p className="text-[#3F5068]">
-          {pkg.tote_count} totes for {span(tier.duration_days)}
+          {priced.totes} totes for {span(priced.days)}
         </p>
         {form.date && (
           <p className="mt-2 text-[#3F5068]">
-            {nice(form.date)} to {nice(addDays(form.date, tier.duration_days))}
+            {nice(form.date)} to {nice(addDays(form.date, priced.days))}
           </p>
         )}
-        <p className="mt-4 border-t border-[#DCE2EA] pt-4 text-[40px] font-extrabold leading-none tabular-nums">{formatCents(tier.price_cents)}</p>
+        {priced.lines.length > 0 && (
+          <dl className="mt-4 space-y-1 border-t border-[#DCE2EA] pt-4 text-[15px]">
+            <div className="flex justify-between gap-3">
+              <dt className="text-[#3F5068]">
+                {pkg.name}, {span(tier.duration_days)}
+              </dt>
+              <dd className="tabular-nums">{formatCents(tier.price_cents)}</dd>
+            </div>
+            {priced.lines.map((l) => (
+              <div key={l.id} className="flex justify-between gap-3">
+                <dt className="text-[#3F5068]">
+                  {l.name}
+                  {l.qty > 1 ? ` × ${l.qty}` : ""}
+                </dt>
+                <dd className="tabular-nums">{formatCents(l.unit_cents * l.qty)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <p className="mt-4 border-t border-[#DCE2EA] pt-4 text-[40px] font-extrabold leading-none tabular-nums">{formatCents(priced.totalCents)}</p>
         {button("mt-5 w-full")}
         <p className="mt-3 text-sm leading-relaxed text-[#56657B]">{fine}</p>
         {error && (
@@ -357,7 +461,7 @@ export default function StorefrontBooking({
         <div className="mx-auto flex max-w-6xl items-center gap-3">
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm text-[#56657B]">{summary}</p>
-            <p className="text-2xl font-extrabold leading-tight tabular-nums">{formatCents(tier.price_cents)}</p>
+            <p className="text-2xl font-extrabold leading-tight tabular-nums">{formatCents(priced.totalCents)}</p>
           </div>
           {button("shrink-0 px-5 text-base")}
         </div>
