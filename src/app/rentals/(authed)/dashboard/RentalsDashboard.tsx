@@ -2,13 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Boxes, CalendarDays, Camera, Check, Compass, Copy, CreditCard, ExternalLink, FileSignature, Gift, Loader2, Mail, MapPin, Package, Phone, Plus, Printer, QrCode, Star, Store, Target, Trash2, Truck, Upload } from "lucide-react";
+import { Boxes, CalendarDays, Camera, Check, Compass, Copy, CreditCard, ExternalLink, FileSignature, Gift, Loader2, Mail, MapPin, Package, Phone, Plus, Printer, QrCode, Star, Store, Target, Trash2, Trophy, Truck, Upload } from "lucide-react";
 import QrLightbox from "@/components/qr/QrLightbox";
 import TotesPanel from "./TotesPanel";
 import ReviewsPanel from "./ReviewsPanel";
 import AgreementCard from "./AgreementCard";
 import StorefrontInfoCard from "./StorefrontInfoCard";
 import ExtrasCard from "./ExtrasCard";
+import BlueprintPanel from "./BlueprintPanel";
+import { BLUEPRINT_FREE, BLUEPRINT_PRICE_CENTS } from "@/lib/tote-blueprint";
 import TimeWindowsCard from "./TimeWindowsCard";
 import DiscountsCard from "./DiscountsCard";
 import RentalsTour, { tourSeen } from "./RentalsTour";
@@ -63,7 +65,7 @@ const input =
   "w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-500 focus:border-yellow-400";
 const card = "rounded-2xl border border-slate-800 bg-slate-900/60 p-4";
 
-type Tab = "bookings" | "packages" | "totes" | "reviews" | "gifts" | "business";
+type Tab = "bookings" | "packages" | "totes" | "reviews" | "gifts" | "business" | "blueprint";
 
 const nice = (d: string) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
@@ -113,7 +115,7 @@ export default function RentalsDashboard({
   // Emails link straight to a tab (?tab=gifts)
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "packages" || t === "totes" || t === "reviews" || t === "gifts" || t === "business") setTab(t);
+    if (t === "packages" || t === "totes" || t === "reviews" || t === "gifts" || t === "business" || t === "blueprint") setTab(t);
   }, []);
   const [liveBusy, setLiveBusy] = useState(false);
   const [liveError, setLiveError] = useState("");
@@ -261,8 +263,28 @@ export default function RentalsDashboard({
           <BillingCard biz={biz} setBiz={setBiz} onOpenPayments={() => setTab("business")} />
         </div>
 
+        {!biz.blueprint_claimed_at && tab !== "blueprint" && (
+          <button
+            type="button"
+            onClick={() => setTab("blueprint")}
+            className="flex w-full items-center gap-3 rounded-2xl border border-yellow-400/40 bg-[#0E1A2B] p-4 text-left hover:border-yellow-400"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-yellow-400 text-slate-950">
+              <Trophy className="h-5 w-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-extrabold">Your Business Blueprint is waiting</span>
+              <span className="block text-sm text-slate-400">The step-by-step playbook for growing a tote rental business, level by level.</span>
+            </span>
+            <span className="shrink-0 text-right">
+              <s className="block text-sm text-slate-500">{formatCents(BLUEPRINT_PRICE_CENTS)}</s>
+              <span className="block font-black text-yellow-400">{BLUEPRINT_FREE ? "FREE" : formatCents(BLUEPRINT_PRICE_CENTS)}</span>
+            </span>
+          </button>
+        )}
+
         {/* Tabs */}
-        <nav data-tour="tabs" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-900 p-1 sm:flex" aria-label="Dashboard sections">
+        <nav data-tour="tabs" className="grid grid-cols-4 gap-1 rounded-xl bg-slate-900 p-1 sm:flex" aria-label="Dashboard sections">
           {(
             [
               ["bookings", "Bookings", CalendarDays],
@@ -271,6 +293,7 @@ export default function RentalsDashboard({
               ["reviews", "Reviews", Star],
               ["gifts", "Gifts", Gift],
               ["business", "Business", Store],
+              ["blueprint", "Blueprint", Trophy],
             ] as const
           ).map(([id, label, Icon]) => (
             <button
@@ -303,6 +326,15 @@ export default function RentalsDashboard({
           <TotesPanel slug={biz.slug} name={displayName(biz)} lid={biz.plan === "network" ? NETWORK_BRAND.color : biz.brand_color} intro={inIntro(biz.intro_ends_at)} />
         )}
         {tab === "reviews" && <ReviewsPanel slug={biz.slug} />}
+        {tab === "blueprint" && (
+          <BlueprintPanel
+            lid={biz.plan === "network" ? NETWORK_BRAND.color : biz.brand_color}
+            onGo={(t) => {
+              setTab(t);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          />
+        )}
         {tab === "gifts" && <GiftsPanel biz={biz} setBiz={setBiz} />}
         {tab === "business" && (
           <div className="space-y-5">
