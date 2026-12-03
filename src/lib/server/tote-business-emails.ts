@@ -1,5 +1,5 @@
 import { escapeHtml } from "@/lib/emails/giftTemplates";
-import { formatCents } from "@/lib/tote-business";
+import { formatCents, storefrontUrl } from "@/lib/tote-business";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Tote rental business emails: a new booking (to the business and the
@@ -34,8 +34,26 @@ export type BookingRow = {
   delivery_date: string;
   pickup_date: string;
   notes?: string | null;
+  /** Opens the customer's own booking page */
+  access_token?: string | null;
 };
 export type BizRow = { name: string; slug?: string; contact_email: string | null; contact_phone: string | null };
+
+/** The customer's booking page, on the business's own booking site. */
+export function bookingPageUrl(slug: string, token: string): string {
+  return `${storefrontUrl(slug)}/booking/${token}`;
+}
+export function reviewPageUrl(slug: string, token: string): string {
+  return `${storefrontUrl(slug)}/review/${token}`;
+}
+
+const button = (href: string, label: string) =>
+  `<div style="text-align:center;margin:24px 0 8px;"><a href="${href}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:12px 28px;border-radius:10px;text-decoration:none;font-weight:700;">${label}</a></div>`;
+
+/** "View your rental" for customer emails, when we know the page. */
+function bookingButton(biz: BizRow, b: BookingRow): string {
+  return biz.slug && b.access_token ? button(bookingPageUrl(biz.slug, b.access_token), "View your rental") : "";
+}
 
 export async function emailNewBooking(biz: BizRow, b: BookingRow) {
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
@@ -79,6 +97,7 @@ export async function emailNewBooking(biz: BizRow, b: BookingRow) {
         b.paid ? "Booking paid" : "Request received",
         `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${escapeHtml(b.customer_name)}, thanks for booking with <strong>${escapeHtml(biz.name)}</strong>. ${b.paid ? "Your payment went through. " : ""}We'll confirm your dates shortly.</p>
         ${detailsTable(rows)}
+        ${bookingButton(biz, b)}
         ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
       ),
     }),
@@ -106,7 +125,54 @@ export async function emailCustomerStatus(biz: BizRow, b: BookingRow, status: "c
         ["Package", `${escapeHtml(b.package_name)} (${b.tote_count} totes)`],
         ["Delivery", fmtDate(b.delivery_date)],
         ["Pickup", fmtDate(b.pickup_date)],
-      ])}`,
+      ])}
+      ${confirmed ? bookingButton(biz, b) : ""}
+      ${confirmed ? `<p style="margin:8px 0 0;color:#94a3b8;font-size:14px;text-align:center;">Packed early? Tap <strong style="color:#e2e8f0;">Ready for pickup</strong> on that page and we'll come get them.</p>` : ""}`,
+    ),
+  });
+}
+
+/** To the business: a customer says their totes are packed up and ready to go. */
+export async function emailPickupRequested(biz: BizRow, b: BookingRow & { access_token: string }) {
+  if (!biz.contact_email) return;
+  const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
+  const { getAppUrl } = await import("@/lib/url-helper");
+  await sendTransactionalEmail({
+    to: biz.contact_email,
+    replyTo: b.customer_email,
+    subject: `Ready for pickup: ${b.customer_name}`,
+    html: emailShell(
+      "Ready for pickup",
+      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> says their totes are ready to be picked up.</p>
+      ${detailsTable([
+        ["Package", `${escapeHtml(b.package_name)} (${b.tote_count} totes)`],
+        ["Scheduled pickup", fmtDate(b.pickup_date)],
+        ["Address", escapeHtml(b.delivery_address ?? "")],
+        ...(b.customer_phone ? ([["Phone", escapeHtml(b.customer_phone)]] as [string, string][]) : []),
+      ])}
+      ${button(`${getAppUrl()}/rentals/dashboard`, "Open your dashboard")}`,
+    ),
+  });
+}
+
+/** To the customer: how did we do? One tap to a star rating. */
+export async function emailReviewRequest(biz: BizRow & { slug: string }, b: BookingRow & { access_token: string }) {
+  const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
+  const url = reviewPageUrl(biz.slug, b.access_token);
+  const star = (n: number) =>
+    `<a href="${url}?rating=${n}" style="display:inline-block;margin:0 3px;font-size:34px;line-height:1;color:#facc15;text-decoration:none;" aria-label="${n} star${n === 1 ? "" : "s"}">&#9733;</a>`;
+  await sendTransactionalEmail({
+    to: b.customer_email,
+    toName: b.customer_name,
+    senderName: biz.name,
+    replyTo: biz.contact_email ?? undefined,
+    subject: `How did your move go? — ${biz.name}`,
+    html: emailShell(
+      "How did we do?",
+      `<p style="margin:0 0 8px;color:#e2e8f0;font-size:15px;">Hi ${escapeHtml(b.customer_name.split(" ")[0])}, thanks for moving with <strong>${escapeHtml(biz.name)}</strong>. A quick review helps other people in your area find us.</p>
+      <p style="margin:0 0 4px;color:#94a3b8;font-size:14px;text-align:center;">Tap a star to rate us</p>
+      <div style="text-align:center;margin:0 0 8px;">${[1, 2, 3, 4, 5].map(star).join("")}</div>
+      ${button(url, "Leave a review")}`,
     ),
   });
 }
@@ -160,7 +226,7 @@ export function planComparison(picked: "network" | "own_brand", plans: Record<"n
 export async function welcomeEmail(biz: WelcomeBiz): Promise<{ subject: string; html: string }> {
   const { emailShell } = await import("@/lib/email");
   const { getAppUrl } = await import("@/lib/url-helper");
-  const { storefrontUrl, displayName, TOTE_BUSINESS_PLANS } = await import("@/lib/tote-business");
+  const { displayName, TOTE_BUSINESS_PLANS } = await import("@/lib/tote-business");
   const dashboard = `${getAppUrl()}/rentals/dashboard`;
   const site = storefrontUrl(biz.slug);
   const siteLabel = site.replace(/^https:\/\//, "");

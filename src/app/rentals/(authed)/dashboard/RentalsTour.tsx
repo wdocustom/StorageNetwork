@@ -52,7 +52,7 @@ const STEPS: Step[] = [
   {
     target: "tabs",
     title: "Run everything from here",
-    body: "New requests land in Bookings. Set prices in Packages, track totes in Totes, take realtor gift deliveries in Gifts, and set your area and payments in Business.",
+    body: "New requests land in Bookings. Set prices in Packages, track totes in Totes, see what customers say in Reviews, take realtor gift deliveries in Gifts, and set your area and payments in Business.",
   },
   {
     target: "tour",

@@ -4,6 +4,7 @@ import { legible } from "@/app/fonts/legible";
 import { NETWORK_BRAND, brandInk, titleCase } from "@/lib/tote-business";
 import { ToteStacks } from "@/components/totes/ToteArt";
 import StorefrontBooking from "./StorefrontBooking";
+import StorefrontReviews from "./StorefrontReviews";
 
 // The storefront a rental business's customers see. Quiet everywhere but
 // the totes: charcoal bodies with lids in the business's own color.
@@ -120,6 +121,8 @@ export default function StorefrontView({ storefront: s }: { storefront: Storefro
           />
         )}
       </main>
+
+      <StorefrontReviews reviews={s.reviews} businessName={b.name} />
 
       <footer className="border-t border-[#DCE2EA] bg-white pb-28 pt-8 lg:pb-8">
         <div className="mx-auto flex max-w-6xl flex-wrap items-start justify-between gap-6 px-4 text-sm text-[#56657B]">

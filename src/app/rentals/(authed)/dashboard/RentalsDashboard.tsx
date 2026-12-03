@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Boxes, CalendarDays, Check, Compass, Copy, CreditCard, ExternalLink, Gift, Loader2, Mail, MapPin, Package, Phone, Plus, Printer, QrCode, Store, Target, Trash2, Truck, Upload } from "lucide-react";
+import { Boxes, CalendarDays, Camera, Check, Compass, Copy, CreditCard, ExternalLink, Gift, Loader2, Mail, MapPin, Package, Phone, Plus, Printer, QrCode, Star, Store, Target, Trash2, Truck, Upload } from "lucide-react";
 import QrLightbox from "@/components/qr/QrLightbox";
 import TotesPanel from "./TotesPanel";
+import ReviewsPanel from "./ReviewsPanel";
 import RentalsTour, { tourSeen } from "./RentalsTour";
 import DispatchScanner from "./DispatchScanner";
 import { getOrderScanCounts } from "@/app/actions/tote-manager";
@@ -51,7 +52,7 @@ const input =
   "w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-500 focus:border-yellow-400";
 const card = "rounded-2xl border border-slate-800 bg-slate-900/60 p-4";
 
-type Tab = "bookings" | "packages" | "totes" | "gifts" | "business";
+type Tab = "bookings" | "packages" | "totes" | "reviews" | "gifts" | "business";
 
 const nice = (d: string) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
@@ -101,7 +102,7 @@ export default function RentalsDashboard({
   // Emails link straight to a tab (?tab=gifts)
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "packages" || t === "totes" || t === "gifts" || t === "business") setTab(t);
+    if (t === "packages" || t === "totes" || t === "reviews" || t === "gifts" || t === "business") setTab(t);
   }, []);
   const [liveBusy, setLiveBusy] = useState(false);
   const [liveError, setLiveError] = useState("");
@@ -148,21 +149,16 @@ export default function RentalsDashboard({
     <div className="min-h-screen bg-slate-950 text-white">
       <header className="border-b border-slate-800 bg-slate-950/90">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-4">
-          <div
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-lg font-black"
-            style={
-              biz.plan === "network"
-                ? { background: NETWORK_BRAND.color, color: NETWORK_BRAND.navy }
-                : { background: biz.brand_color, color: "#0F172A" }
-            }
-          >
-            {biz.plan === "own_brand" && biz.logo_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={biz.logo_url} alt="" className="h-10 w-10 rounded-lg bg-white object-contain" />
-            ) : (
-              displayName(biz).replace(/^Storage Network /, "").charAt(0).toUpperCase()
-            )}
-          </div>
+          {biz.plan === "own_brand" ? (
+            <HeaderLogo biz={biz} setBiz={setBiz} />
+          ) : (
+            <div
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-lg font-black"
+              style={{ background: NETWORK_BRAND.color, color: NETWORK_BRAND.navy }}
+            >
+              {displayName(biz).replace(/^Storage Network /, "").charAt(0).toUpperCase()}
+            </div>
+          )}
           <div className="min-w-0 flex-1">
             <p className="truncate text-lg font-extrabold">{displayName(biz)}</p>
             <p className="truncate text-xs text-slate-400">Rental dashboard</p>
@@ -228,7 +224,7 @@ export default function RentalsDashboard({
             </button>
           </div>
           {liveError && <p className="mt-2 text-sm text-red-400" role="alert">{liveError}</p>}
-          {!live && (
+          {!live && checklist.some((c) => !c.done) && (
             <ul className="mt-3 grid gap-1.5 text-sm sm:grid-cols-2">
               {checklist.map((c) => (
                 <li key={c.label} className={`flex items-center gap-1.5 ${c.done ? "text-emerald-300" : "text-slate-400"}`}>
@@ -254,12 +250,13 @@ export default function RentalsDashboard({
         </div>
 
         {/* Tabs */}
-        <nav data-tour="tabs" className="flex gap-1 rounded-xl bg-slate-900 p-1" aria-label="Dashboard sections">
+        <nav data-tour="tabs" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-900 p-1 sm:flex" aria-label="Dashboard sections">
           {(
             [
               ["bookings", "Bookings", CalendarDays],
               ["packages", "Packages", Package],
               ["totes", "Totes", Boxes],
+              ["reviews", "Reviews", Star],
               ["gifts", "Gifts", Gift],
               ["business", "Business", Store],
             ] as const
@@ -286,6 +283,7 @@ export default function RentalsDashboard({
         {tab === "totes" && (
           <TotesPanel slug={biz.slug} name={displayName(biz)} lid={biz.plan === "network" ? NETWORK_BRAND.color : biz.brand_color} />
         )}
+        {tab === "reviews" && <ReviewsPanel slug={biz.slug} />}
         {tab === "gifts" && <GiftsPanel biz={biz} setBiz={setBiz} />}
         {tab === "business" && (
           <div className="space-y-5">
@@ -306,6 +304,71 @@ export default function RentalsDashboard({
           Need help? <Link href="/support" className="underline">Contact Storage Network</Link>
         </p>
       </main>
+    </div>
+  );
+}
+
+// ── Header logo (own brand: click to upload) ─────────────────────────────
+
+function HeaderLogo({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBusiness) => void }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const upload = async (file: File) => {
+    setBusy(true);
+    setError("");
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await uploadToteBusinessLogo(fd).catch(() => ({ ok: false as const, error: "Upload failed." }));
+    setBusy(false);
+    if (!res.ok) setError(res.error);
+    else setBiz({ ...biz, logo_url: res.url });
+  };
+  return (
+    <div className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => fileRef.current?.click()}
+        disabled={busy}
+        title={biz.logo_url ? "Change your logo" : "Upload your logo"}
+        aria-label={biz.logo_url ? "Change your logo" : "Upload your logo"}
+        className="group relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg text-lg font-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400"
+        style={{ background: biz.brand_color, color: "#0F172A" }}
+      >
+        {biz.logo_url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={biz.logo_url} alt="" className="h-10 w-10 bg-white object-contain" />
+        ) : (
+          biz.name.charAt(0).toUpperCase()
+        )}
+        <span
+          className={`absolute inset-0 flex items-center justify-center bg-slate-950/70 text-white transition-opacity ${busy ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"}`}
+        >
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
+        </span>
+      </button>
+      {/* No logo yet: a small badge says the square is clickable */}
+      {!biz.logo_url && !busy && (
+        <span className="pointer-events-none absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-yellow-400 text-slate-950 ring-2 ring-slate-950" aria-hidden>
+          <Plus className="h-3 w-3" />
+        </span>
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) upload(f);
+          e.target.value = "";
+        }}
+      />
+      {error && (
+        <p className="absolute left-0 top-12 z-20 w-56 rounded-lg bg-red-950 px-3 py-2 text-xs text-red-200 ring-1 ring-red-800" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -491,6 +554,9 @@ function BookingsPanel({
                     <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${STATUS_STYLE[b.status]}`}>{b.status}</span>
                     {b.payment_status === "paid" && <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-xs font-bold text-emerald-300">paid</span>}
                     {b.payment_status === "refunded" && <span className="rounded-full bg-slate-700/60 px-2 py-0.5 text-xs font-bold text-slate-300">refunded</span>}
+                    {b.pickup_requested_at && (b.status === "confirmed" || b.status === "delivered") && (
+                      <span className="rounded-full bg-yellow-400 px-2 py-0.5 text-xs font-black text-slate-950">ready for pickup</span>
+                    )}
                   </div>
                   <p className="mt-0.5 text-sm text-slate-300">
                     {b.package_name} · {b.tote_count} totes · {b.duration_days} days · {formatCents(b.price_cents)}

@@ -1,0 +1,174 @@
+"use client";
+
+import { useState } from "react";
+import { Check, Loader2, Mail, MapPin, Phone } from "lucide-react";
+import { requestTotePickup, type CustomerBooking } from "@/app/actions/tote-reviews";
+import { canRequestPickup, canReview } from "@/lib/tote-reviews";
+import { ToteGrid } from "@/components/totes/ToteArt";
+import { NETWORK_BRAND } from "@/lib/tote-business";
+import { StarRow } from "@/components/totes/Stars";
+import ReviewForm from "../../ReviewForm";
+import { telHref } from "../../CustomerShell";
+
+const day = (d: string) =>
+  new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
+const short = (iso: string) => new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+
+const HEADLINE: Record<string, (first: string, biz: string) => [string, string]> = {
+  requested: (f) => [`Thanks, ${f}. We got your request.`, "We'll confirm your dates by email soon."],
+  confirmed: (f) => [`You're booked, ${f}.`, "Your totes are on the schedule."],
+  delivered: (f) => [`Happy packing, ${f}.`, "Your totes are with you."],
+  returned: (f, b) => [`All done, ${f}.`, `Thanks for moving with ${b}.`],
+  cancelled: () => ["This rental was cancelled.", "Questions? Get in touch below."],
+};
+
+export default function CustomerBookingView({ data, token }: { data: CustomerBooking; token: string }) {
+  const { business: biz, booking: b } = data;
+  const [pickupAt, setPickupAt] = useState(b.pickup_requested_at);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const first = b.customer_name.split(" ")[0];
+  const [title, sub] = (HEADLINE[b.status] ?? HEADLINE.confirmed)(first, biz.name);
+  const lid = biz.plan === "network" ? NETWORK_BRAND.color : biz.brand_color;
+  const live = { booking: { status: b.status, pickup_requested_at: pickupAt } };
+
+  const askPickup = async () => {
+    setBusy(true);
+    setError("");
+    const res = await requestTotePickup(biz.slug, token).catch(() => ({ ok: false as const, error: "Something went wrong." }));
+    setBusy(false);
+    if (!res.ok) setError(res.error);
+    else setPickupAt(res.pickupRequestedAt);
+  };
+
+  // Where the rental is: drop-off, packing, pickup
+  const stage = b.status === "returned" ? 3 : b.status === "delivered" || pickupAt ? (pickupAt ? 2 : 1) : 0;
+  const steps: [string, string][] = [
+    ["Drop-off", day(b.delivery_date)],
+    ["Packing", pickupAt ? `Ready since ${short(pickupAt)}` : `${b.duration_days} days with your totes`],
+    ["Pickup", day(b.pickup_date)],
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-[34px] font-extrabold leading-tight tracking-tight sm:text-[42px]">{title}</h1>
+        <p className="mt-2 text-lg text-[#3F5068]">{sub}</p>
+      </div>
+
+      {b.status !== "cancelled" && (
+        <section className="rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA] sm:p-6" aria-label="Your rental">
+          <ol className="relative">
+            {steps.map(([label, when], i) => {
+              const done = i < stage;
+              const now = i === stage && b.status !== "requested";
+              return (
+                <li key={label} className="relative flex gap-4 pb-6 last:pb-0">
+                  {i < steps.length - 1 && (
+                    <span className={`absolute left-[13px] top-8 h-[calc(100%-2rem)] w-0.5 ${done ? "bg-[var(--brand)]" : "bg-[#DCE2EA]"}`} aria-hidden />
+                  )}
+                  <span
+                    className={`relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${done || now ? "" : "bg-[#E6EAF0] text-[#56657B]"}`}
+                    style={done || now ? { background: "var(--brand)", color: "var(--brand-ink)" } : undefined}
+                    aria-hidden
+                  >
+                    {done ? <Check className="h-4 w-4" /> : i + 1}
+                  </span>
+                  <div className="pt-0.5">
+                    <p className="font-extrabold">
+                      {label}
+                      {now && <span className="sr-only"> (now)</span>}
+                    </p>
+                    <p className="text-[#3F5068]">{when}</p>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+
+          <div className="mt-6 flex items-center gap-4 border-t border-[#E6EAF0] pt-5">
+            <ToteGrid count={b.tote_count} lid={lid} className="w-28 shrink-0" />
+            <div className="min-w-0">
+              <p className="font-extrabold">
+                {b.package_name}: {b.tote_count} totes
+              </p>
+              <p className="flex items-start gap-1.5 text-[#3F5068]">
+                <MapPin className="mt-1 h-4 w-4 shrink-0" aria-hidden /> {b.delivery_address}
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Ready for pickup */}
+      {canRequestPickup(b.status) &&
+        (pickupAt ? (
+          <section className="flex items-start gap-3 rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA]" role="status">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
+              <Check className="h-5 w-5" aria-hidden />
+            </span>
+            <div>
+              <p className="text-lg font-extrabold">We know you&apos;re ready.</p>
+              <p className="text-[#3F5068]">{biz.name} will be in touch to pick up your totes, on or before {day(b.pickup_date)}.</p>
+            </div>
+          </section>
+        ) : (
+          <section className="rounded-2xl p-5 sm:p-6" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
+            <h2 className="text-2xl font-extrabold">Packed and ready?</h2>
+            <p className="mt-1 text-lg opacity-90">Let {biz.name} know, and they&apos;ll come get your totes. Your pickup is set for {day(b.pickup_date)}.</p>
+            <button
+              type="button"
+              onClick={askPickup}
+              disabled={busy}
+              className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0E1A2B] px-5 text-lg font-extrabold text-white hover:bg-[#1B2A40] disabled:opacity-60 sm:w-auto"
+            >
+              {busy && <Loader2 className="h-5 w-5 animate-spin" />} My totes are ready for pickup
+            </button>
+            {error && (
+              <p className="mt-2 font-semibold" role="alert">
+                {error}
+              </p>
+            )}
+          </section>
+        ))}
+
+      {/* Review */}
+      {canReview(live) &&
+        (data.review ? (
+          <section className="rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA]">
+            <p className="font-extrabold">Your review</p>
+            <div className="mt-1">
+              <StarRow rating={data.review.rating} size={20} />
+            </div>
+            {data.review.body && <p className="mt-2 text-[#3F5068]">{data.review.body}</p>}
+            <a href={`../review/${token}`} className="mt-3 inline-block text-sm font-semibold underline underline-offset-4">
+              Edit your review
+            </a>
+          </section>
+        ) : (
+          <section>
+            <h2 className="mb-3 text-2xl font-extrabold">How did {biz.name} do?</h2>
+            <ReviewForm slug={biz.slug} token={token} businessName={biz.name} customerName={b.customer_name} />
+          </section>
+        ))}
+
+      {(biz.contact_phone || biz.contact_email) && (
+        <section className="rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA]">
+          <p className="font-extrabold">Questions about your rental?</p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            {biz.contact_phone && (
+              <a href={telHref(biz.contact_phone)} className="flex min-h-11 items-center gap-2 rounded-xl bg-[#F2F4F7] px-4 font-bold hover:bg-[#E6EAF0]">
+                <Phone className="h-4 w-4" aria-hidden /> {biz.contact_phone}
+              </a>
+            )}
+            {biz.contact_email && (
+              <a href={`mailto:${biz.contact_email}`} className="flex min-h-11 items-center gap-2 rounded-xl bg-[#F2F4F7] px-4 font-bold hover:bg-[#E6EAF0]">
+                <Mail className="h-4 w-4" aria-hidden /> Email
+              </a>
+            )}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
