@@ -18,11 +18,11 @@ import {
   ArrowLeft,
   Share2,
   CheckCircle2,
-  Sparkles,
   Lightbulb,
   Move,
   ImagePlus,
   Image as ImageIcon,
+  BadgeCheck,
 } from "lucide-react";
 import {
   getRackByToken,
@@ -1157,7 +1157,7 @@ export default function RackPage() {
             {/* Message + Stats */}
             <div className="flex-1 min-w-0">
               <p className="text-sm font-bold text-white flex items-center gap-1.5">
-                {utilizationPct >= 100 && <Sparkles className="w-4 h-4 text-emerald-400" />}
+                {utilizationPct >= 100 && <BadgeCheck className="w-4 h-4 text-emerald-400" />}
                 {utilizationPct >= 100 && <CheckCircle2 className="w-4 h-4 text-emerald-400" />}
                 {scoreMsg.text}
               </p>
@@ -1440,7 +1440,7 @@ export default function RackPage() {
             >
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-yellow-400/20 flex items-center justify-center shrink-0">
-                  <Sparkles className="w-5 h-5 text-yellow-400" />
+                  <BadgeCheck className="w-5 h-5 text-yellow-400" />
                 </div>
                 <div>
                   <p className="text-sm font-semibold text-white">

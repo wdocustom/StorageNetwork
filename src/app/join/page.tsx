@@ -19,7 +19,6 @@ import {
   ChevronRight,
   ChevronDown,
   CheckCircle2,
-  Sparkles,
   DollarSign,
   BarChart3,
   Megaphone,
@@ -41,6 +40,7 @@ import {
   Sprout,
   Star,
   Shield,
+  PenLine,
 } from "lucide-react";
 import Image from "next/image";
 import { onboardInstaller } from "@/app/actions/onboard-installer";
@@ -832,7 +832,7 @@ export default function JoinPage() {
                 />
                 <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-slate-800/80 to-transparent p-6">
                   <div className="inline-flex items-center gap-2 rounded-full bg-purple-400/15 px-3 py-1.5 text-[11px] font-bold text-purple-400">
-                    <Sparkles className="h-3 w-3" />
+                    <PenLine className="h-3 w-3" />
                     AI-Powered
                   </div>
                 </div>
@@ -861,7 +861,7 @@ export default function JoinPage() {
                   { icon: Megaphone, title: "Multi-Platform", desc: "Facebook, Instagram, TikTok, YouTube, Nextdoor, email — one click." },
                   { icon: BarChart3, title: "Conversion-Tuned", desc: "Scripts built around proven frameworks that drive calls and bookings." },
                   { icon: Share2, title: "Copy & Post", desc: "One-tap copy. Paste directly into any platform. No reformatting." },
-                  { icon: Sparkles, title: "Unlimited Scripts", desc: "Generate as many as you want. Different tones, hooks, and angles every time." },
+                  { icon: PenLine, title: "Unlimited Scripts", desc: "Generate as many as you want. Different tones, hooks, and angles every time." },
                 ].map((item) => (
                   <div key={item.title} className="rounded-xl border border-slate-700 bg-slate-800/50 p-4">
                     <item.icon className="mb-2 h-5 w-5 text-purple-400" />
@@ -880,7 +880,7 @@ export default function JoinPage() {
         <div className="mx-auto max-w-3xl">
           <div className="mb-8 text-center">
             <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-yellow-400/10">
-              <Sparkles className="h-6 w-6 text-yellow-400" />
+              <PenLine className="h-6 w-6 text-yellow-400" />
             </div>
             <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.2em] text-yellow-400">New Feature</p>
             <h2 className="text-2xl font-black uppercase text-white sm:text-3xl">AI Design Assistant</h2>

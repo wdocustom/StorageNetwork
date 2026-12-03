@@ -11,7 +11,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowRight, Check, Gift, Loader2, Lock, Mail, Minus, Plus, Sparkles, Tag, UserPlus, X } from "lucide-react";
+import { AlertCircle, ArrowRight, Check, Gift, Loader2, Lock, Mail, Minus, Plus, Tag, UserPlus, X } from "lucide-react";
 import EmbeddedCheckoutPanel from "@/components/payments/EmbeddedCheckoutPanel";
 import { createGiftCheckout } from "@/app/actions/plan-gifts";
 import {
@@ -499,7 +499,7 @@ export default function GiftPlansForm() {
             onClick={() => setQuantity(nextDeal.quantity)}
             className="mt-3 flex w-full items-center gap-2.5 rounded-2xl bg-emerald-400/10 px-4 py-3 text-left text-sm text-emerald-200 transition hover:bg-emerald-400/15"
           >
-            <Sparkles className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden />
+            <Gift className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden />
             <span>
               Add {nextDeal.add} more {nextDeal.add === 1 ? "person" : "people"} and it&apos;s{" "}
               <strong className="text-white">

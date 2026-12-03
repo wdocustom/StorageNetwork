@@ -8,7 +8,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronDown, ExternalLink, Loader2, MapPin, Sparkles, Trophy } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, Loader2, MapPin, Trophy, LockOpen } from "lucide-react";
 import { claimBlueprint, getMyBlueprint, setBlueprintPlace, setBlueprintStep, startBlueprintCheckout, type BlueprintState } from "@/app/actions/tote-blueprint";
 import {
   BLUEPRINT,
@@ -86,7 +86,7 @@ function Offer({ state, onUnlocked, lid }: { state: BlueprintState; onUnlocked: 
             disabled={busy}
             className="mt-6 flex min-h-14 items-center gap-2 rounded-xl bg-yellow-400 px-7 text-lg font-extrabold text-slate-950 hover:bg-yellow-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-400/40 disabled:opacity-60"
           >
-            {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />} {free ? "Unlock my Blueprint" : `Get the Blueprint for ${formatCents(BLUEPRINT_PRICE_CENTS)}`}
+            {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <LockOpen className="h-5 w-5" />} {free ? "Unlock my Blueprint" : `Get the Blueprint for ${formatCents(BLUEPRINT_PRICE_CENTS)}`}
           </button>
           {error && (
             <p className="mt-2 text-sm text-red-400" role="alert">

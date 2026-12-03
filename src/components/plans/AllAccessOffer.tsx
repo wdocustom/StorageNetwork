@@ -12,7 +12,7 @@
 import { useEffect, useId, useState } from "react";
 import Stars from "@/components/reviews/Stars";
 import Link from "next/link";
-import { ArrowRight, Box, CheckCircle, FileText, Hammer, Infinity as InfinityIcon, Loader2, Sparkles, Tag, X } from "lucide-react";
+import { ArrowRight, Box, CheckCircle, FileText, Hammer, Infinity as InfinityIcon, Loader2, Tag, X, BadgeCheck } from "lucide-react";
 import type { AppliedPromo } from "@/lib/plan-offer";
 
 import { TOTE_PLAN_ALL_ACCESS, TOTE_PLAN_MINI, formatPlanPrice, type TotePlanTier } from "@/lib/tote-plans";
@@ -321,7 +321,7 @@ export function IncludedPlanCard({
   return (
     <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/5 p-5 text-center sm:p-6">
       <p className="flex items-center justify-center gap-1.5 text-sm font-bold text-emerald-300">
-        <Sparkles className="h-4 w-4" /> Included with your {mini ? TOTE_PLAN_MINI.name : "All-Access plans"}
+        <BadgeCheck className="h-4 w-4" /> Included with your {mini ? TOTE_PLAN_MINI.name : "All-Access plans"}
       </p>
       <p className="mx-auto mt-2 max-w-md text-sm text-stone-300">
         You own unlimited {mini ? "mini tote rack" : "tote organizer"} plans ({emailHint}). Generate this design&apos;s

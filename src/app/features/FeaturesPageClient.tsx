@@ -36,7 +36,7 @@ import {
   Warehouse,
   Wrench,
   Zap,
-  Sparkles,
+  Lightbulb,
 } from "lucide-react";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -80,7 +80,7 @@ const FEATURES: FeatureRow[] = [
   { name: "Customer Tote Inventory", included: true, id: "tote-inventory", icon: QrCode, highlight: true },
   { name: "Verified Customer Reviews", included: true, id: "reviews", icon: Star, highlight: true },
   ...(DESIGN_ASSISTANT_ENABLED
-    ? [{ name: "AI Design Assistant", included: true, id: "ai-assistant", icon: Sparkles, highlight: true }]
+    ? [{ name: "AI Design Assistant", included: true, id: "ai-assistant", icon: Lightbulb, highlight: true }]
     : []),
   { name: "Auto-Marketing Engine", included: "Coming Soon", id: "auto-marketing", icon: Rocket, highlight: true },
 ];
@@ -1215,7 +1215,7 @@ export default function FeaturesPageClient() {
           <div className="mx-auto max-w-4xl px-6">
             <div className="mb-10 text-center">
               <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-yellow-400/30 bg-yellow-400/10 px-4 py-1.5">
-                <Sparkles className="h-4 w-4 text-yellow-400" />
+                <Lightbulb className="h-4 w-4 text-yellow-400" />
                 <span className="text-[11px] font-bold uppercase tracking-wider text-yellow-400">
                   New Feature
                 </span>

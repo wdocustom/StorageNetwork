@@ -2,7 +2,7 @@
 
 import { PRO_FREE_PROMO } from "@/config/pro-pricing";
 import { useState, useRef, useEffect, useCallback } from "react";
-import { MessageSquare, X, Send, Loader2, Sparkles } from "lucide-react";
+import { MessageSquare, X, Send, Loader2, MessageCircle } from "lucide-react";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Installer Chat Widget — Sales Conversion Chatbot
@@ -165,7 +165,7 @@ export default function InstallerChatWidget() {
                 className="relative rounded-2xl rounded-bl-md bg-slate-800 border border-slate-700 px-4 py-3 text-left shadow-xl shadow-black/30 transition-all hover:border-yellow-400/50 group"
               >
                 <p className="text-[11px] font-bold text-yellow-400 mb-0.5 flex items-center gap-1">
-                  <Sparkles className="h-3 w-3" /> Ask me anything
+                  <MessageCircle className="h-3 w-3" /> Ask me anything
                 </p>
                 <p className="text-xs text-stone-300 leading-relaxed transition-all">
                   &ldquo;{TEASERS[teaserIndex]}&rdquo;

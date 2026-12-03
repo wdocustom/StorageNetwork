@@ -2,6 +2,7 @@ import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 import { getAppUrl } from "@/lib/url-helper";
 import { CONTACT_EMAIL, libraryHref } from "@/lib/plan-library";
+import { toteRentalPitchBlock } from "./toteRentalPitch";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Check-in for plan buyers who haven't opened their plans: "here's your
@@ -68,6 +69,8 @@ export function planCheckInHtml(d: PlanCheckInData): string {
         All your plans are also under <a href="${libraryUrl}" style="color:#facc15;">My Builds</a>.
       </p>
     </div>
+
+    ${toteRentalPitchBlock(app, "plans-checkin")}
 
     <p style="margin:0;color:#777;font-size:12px;line-height:1.6;text-align:center;">
       ${d.stage === 1 ? "Trouble opening your plans, or questions before you start?" : "Questions before you start?"}

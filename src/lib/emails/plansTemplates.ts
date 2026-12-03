@@ -18,6 +18,7 @@ import {
 } from "@/lib/tote-plans";
 import { usdMoney } from "@/lib/geo/currency";
 import { DIY_INVENTORY, diyInventoryHref } from "@/lib/diy-inventory";
+import { toteRentalPitchBlock } from "./toteRentalPitch";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // DIY plans footer for build / quote emails
@@ -110,6 +111,8 @@ export async function sendPlanAccessEmail(
         </div>`).join("")}
     </div>
 
+    ${toteRentalPitchBlock(appUrl, "plans-email")}
+
     <div style="background:#0a0a0a;border:1px solid #1e1e1e;border-radius:8px;padding:14px 20px;">
       <p style="margin:0;color:#555;font-size:12px;line-height:1.6;">
         <strong style="color:#888;">Lost this email?</strong> Visit
@@ -182,6 +185,8 @@ export async function sendTotePlanAccessEmail(
       <a href="${appUrl}/join?src=plans-email" style="color:#facc15;font-size:12px;font-weight:700;text-decoration:none;">See how installers earn &rarr;</a>
     </div>
 
+    ${toteRentalPitchBlock(appUrl, "plans-email")}
+
     <div style="background:#0a0a0a;border:1px solid #1e1e1e;border-radius:8px;padding:14px 20px;">
       <p style="margin:0;color:#555;font-size:12px;line-height:1.6;">
         <strong style="color:#888;">Lost this email?</strong> Visit
@@ -220,6 +225,8 @@ export async function sendLadderJigAccessEmail(email: string, accessToken: strin
     <p style="margin:0 0 20px;color:#888;font-size:12px;text-align:center;">
       All your plans in one place: <a href="${libraryUrl}" style="color:#facc15;text-decoration:none;">My Builds</a>
     </p>
+
+    ${toteRentalPitchBlock(appUrl, "jig-email")}
   `;
 
   return sendTransactionalEmail({

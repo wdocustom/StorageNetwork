@@ -10,8 +10,8 @@ import {
   Plus,
   Search,
   Send,
-  Sparkles,
   X,
+  PenLine,
 } from "lucide-react";
 import type { PlatformUser } from "@/app/actions/partner";
 import {
@@ -349,7 +349,7 @@ export default function InstallerOutreachModal({
           {/* Gemini generator */}
           <div className="mt-4 rounded-xl border border-violet-400/25 bg-violet-500/5 p-3">
             <div className="mb-2 flex items-center gap-2">
-              <Sparkles className="h-3.5 w-3.5 text-violet-300" />
+              <PenLine className="h-3.5 w-3.5 text-violet-300" />
               <p className="text-xs font-semibold text-violet-200">Generate with Gemini</p>
             </div>
             <textarea
@@ -372,7 +372,7 @@ export default function InstallerOutreachModal({
                 disabled={generating || sending}
                 className="flex flex-shrink-0 items-center gap-1.5 rounded-lg bg-violet-500 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-white transition-colors hover:bg-violet-400 disabled:opacity-40"
               >
-                {generating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+                {generating ? <Loader2 className="h-3 w-3 animate-spin" /> : <PenLine className="h-3 w-3" />}
                 {body.trim() ? "Rewrite" : "Generate"}
               </button>
             </div>

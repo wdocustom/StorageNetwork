@@ -6,8 +6,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
-  Sparkles,
   User,
+  PenLine,
 } from "lucide-react";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -583,7 +583,7 @@ export default function InstallerPostTemplates({ businessName, city, state, book
         Personalized posts written from <span className="font-semibold text-amber-400">{biz}</span>&apos;s perspective to attract customers in <span className="font-semibold text-amber-400">{loc}</span>.
       </p>
       <div className="mb-5 flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/50 px-3 py-2">
-        <Sparkles className="h-3 w-3 text-yellow-400 shrink-0" />
+        <PenLine className="h-3 w-3 text-yellow-400 shrink-0" />
         <p className="text-[10px] text-stone-500">
           These include your booking link: <span className="text-blue-400 font-mono break-all">{bookingLink}</span>
         </p>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Sparkles, Loader2 } from "lucide-react";
+import { Loader2, ListChecks } from "lucide-react";
 import { saveAiSummary, type Comment } from "@/app/actions/community";
 
 interface ThreadSummarizerProps {
@@ -80,7 +80,7 @@ export default function ThreadSummarizer({
     <div className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-4">
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-1.5">
-          <Sparkles className="h-4 w-4 text-purple-400" />
+          <ListChecks className="h-4 w-4 text-purple-400" />
           <h3 className="text-xs font-bold uppercase tracking-wider text-purple-400">
             AI Thread Summary
           </h3>

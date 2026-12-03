@@ -16,9 +16,9 @@ import {
   Phone,
   Plus,
   Route,
-  Sparkles,
   Trash2,
   TriangleAlert,
+  Lightbulb,
 } from "lucide-react";
 
 import { EXTRA_TYPE_LABEL, VETERANS_DAY, getOffer, type ExtraType } from "@/lib/freebies/offers";
@@ -495,7 +495,7 @@ export default function FreebiePlanner() {
           disabled={loading}
           className="mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 text-lg font-black text-gray-950 transition-colors hover:bg-yellow-300 disabled:opacity-70"
         >
-          {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />}
+          {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Lightbulb className="h-5 w-5" />}
           {loading ? "Finding freebies near you…" : plan ? "Generate again" : "Generate my day"}
         </button>
         {loading && (
@@ -640,7 +640,7 @@ export default function FreebiePlanner() {
                   disabled={changing || !change.trim()}
                   className="flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-yellow-400 px-4 text-sm font-bold text-yellow-300 hover:bg-yellow-400/10 disabled:opacity-50"
                 >
-                  {changing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                  {changing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lightbulb className="h-4 w-4" />}
                   Update my plan
                 </button>
               </div>

@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, Pencil, Plus, Printer, QrCode, RefreshCw, ScanLine, Search, Sparkles, Trash2, X } from "lucide-react";
+import { Loader2, Pencil, Plus, Printer, QrCode, RefreshCw, ScanLine, Search, Trash2, X, Heart } from "lucide-react";
 import QRCode from "react-qr-code";
 import { ToteIcon } from "@/components/totes/ToteArt";
 import {
@@ -119,7 +119,7 @@ function SneakPeek({ name, lid, intro }: { name: string; lid: string; intro: boo
         <Benefit icon={<ScanLine className="h-5 w-5" />} title="Load orders without miscounting">
           Scan each tote with your phone as it goes on the truck. The order counts up until it&apos;s complete. Mark the pickup done and they&apos;re back on the shelf.
         </Benefit>
-        <Benefit icon={<Sparkles className="h-5 w-5" />} title="A perk your customers remember">
+        <Benefit icon={<Heart className="h-5 w-5" />} title="A perk your customers remember">
           Customers scan a tote, snap a photo, and AI lists what&apos;s inside. Later they search their whole move to find the coffee maker. Your name is on every page.
         </Benefit>
       </section>

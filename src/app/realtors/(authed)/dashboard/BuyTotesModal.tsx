@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Loader2, Package, ShoppingCart, Sparkles, X } from "lucide-react";
+import { Loader2, Package, ShoppingCart, X } from "lucide-react";
 
 import {
   createTotePackCheckout,
@@ -227,7 +227,7 @@ function CustomCard({
       }`}
     >
       <div className="flex items-center gap-3">
-        <Sparkles className={selected ? "h-4 w-4 text-yellow-300" : "h-4 w-4 text-stone-400"} />
+        <Package className={selected ? "h-4 w-4 text-yellow-300" : "h-4 w-4 text-stone-400"} />
         <div>
           <p className="text-sm font-bold text-white">Custom top-up</p>
           <p className="text-[11px] text-stone-500">

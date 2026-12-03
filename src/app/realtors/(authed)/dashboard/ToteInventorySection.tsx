@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Package, ShoppingCart, Sparkles } from "lucide-react";
+import { Package, ShoppingCart } from "lucide-react";
 
 import {
   type PackOption,
@@ -84,7 +84,7 @@ export function ToteInventorySection({ inventory, packs, custom }: Props) {
                 >
                   <div className="flex items-center gap-2">
                     {p.bonusCount > 0 ? (
-                      <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
+                      <Package className="h-3.5 w-3.5 text-emerald-300" />
                     ) : (
                       <Package className="h-3.5 w-3.5 text-stone-500" />
                     )}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { MessageSquare, X, Send, Loader2, ExternalLink, Mail, Sparkles, Package, ArrowUp, Layers, Flower2, ChevronRight, Mic, CheckCircle2 } from "lucide-react";
+import { MessageSquare, X, Send, Loader2, ExternalLink, Mail, Package, ArrowUp, Layers, Flower2, ChevronRight, Mic, CheckCircle2, MessageCircle } from "lucide-react";
 import type { RackConfig, InstallerChatContext, CustomerInfo } from "@/lib/ai/customer-chat-prompt";
 import VoiceConversation from "./VoiceConversation";
 
@@ -353,7 +353,7 @@ export default function CustomerChatWidget({ installerId, installerSlug, install
                 {/* Header */}
                 <div className="mb-6 text-center">
                   <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-yellow-400/10 ring-1 ring-yellow-400/20">
-                    <Sparkles className="h-5 w-5 text-yellow-400" />
+                    <MessageCircle className="h-5 w-5 text-yellow-400" />
                   </div>
                   <h2 className="text-lg font-black tracking-tight text-white">
                     Let&apos;s Build Something
@@ -403,7 +403,7 @@ export default function CustomerChatWidget({ installerId, installerSlug, install
           className="fixed bottom-20 right-4 z-50 flex items-center gap-2 rounded-full bg-yellow-400 px-4 py-3 text-sm font-bold text-slate-900 shadow-lg shadow-yellow-400/30 transition-all hover:bg-yellow-300 hover:scale-105 active:scale-95 lg:bottom-5 lg:right-5"
           aria-label="Design with AI"
         >
-          <Sparkles className="h-5 w-5" />
+          <MessageCircle className="h-5 w-5" />
           <span className="hidden sm:inline">Build My Storage</span>
           {!hasGreeted && (
             <span className="absolute -top-1 -right-1 flex h-3 w-3">
@@ -420,7 +420,7 @@ export default function CustomerChatWidget({ installerId, installerSlug, install
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 bg-slate-800 border-b border-slate-700 shrink-0">
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-yellow-400" />
+              <MessageCircle className="h-4 w-4 text-yellow-400" />
               <span className="text-sm font-bold text-white">Design Assistant</span>
               {voiceMode && (
                 <span className="rounded-full bg-green-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-green-400">Voice</span>

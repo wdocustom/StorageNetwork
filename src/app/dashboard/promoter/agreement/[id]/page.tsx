@@ -9,7 +9,7 @@ import {
   Loader2,
   Lock,
   Send,
-  Sparkles,
+  FileText,
 } from "lucide-react";
 import {
   getMyPromoterAgreement,
@@ -144,7 +144,7 @@ export default function AcceptPromoterAgreementPage() {
     <Shell>
       <section className="rounded-2xl border border-yellow-400/30 bg-gradient-to-br from-yellow-400/5 to-slate-900 p-6">
         <div className="mb-3 flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-yellow-400" />
+          <FileText className="h-4 w-4 text-yellow-400" />
           <span className="text-xs font-bold uppercase tracking-wider text-yellow-400">
             Promoter Agreement
           </span>

@@ -7,7 +7,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useState, useRef, useEffect, useMemo, useCallback, type FormEvent } from "react";
-import { MessageCircle, X, Send, Loader2, Sparkles, RotateCcw } from "lucide-react";
+import { MessageCircle, X, Send, Loader2, RotateCcw, Lightbulb } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import type { MaterialBreakdown, MaterialPrices } from "@/utils/calculateMaterials";
 import type { BuildFeeBreakdown } from "@/app/actions/fee-engine";
@@ -215,7 +215,7 @@ export default function BuildAssistant({
         className="fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-yellow-400 text-slate-900 shadow-lg shadow-yellow-400/25 transition-all hover:scale-105 hover:bg-yellow-300 hover:shadow-yellow-400/40 active:scale-95"
         aria-label="Open Build Assistant"
       >
-        <Sparkles className="h-6 w-6" />
+        <Lightbulb className="h-6 w-6" />
       </button>
     );
   }
@@ -227,7 +227,7 @@ export default function BuildAssistant({
       <div className="flex shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/95 px-4 py-3 backdrop-blur-xl">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-yellow-400/15">
-            <Sparkles className="h-4 w-4 text-yellow-400" />
+            <Lightbulb className="h-4 w-4 text-yellow-400" />
           </div>
           <div>
             <h3 className="text-sm font-bold text-white">Build Assistant</h3>

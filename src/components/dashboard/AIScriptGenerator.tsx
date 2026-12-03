@@ -7,7 +7,6 @@ import {
   Copy,
   Check,
   Share2,
-  Sparkles,
   Loader2,
   RefreshCw,
   Facebook,
@@ -30,6 +29,7 @@ import {
   Flower2,
   Lightbulb,
   Armchair,
+  PenLine,
 } from "lucide-react";
 import DiscountCodesCard from "@/components/dashboard/DiscountCodesCard";
 
@@ -526,7 +526,7 @@ export default function AIScriptGenerator({
               : "text-stone-400 hover:text-stone-300"
           }`}
         >
-          <Sparkles className="h-3.5 w-3.5" />
+          <PenLine className="h-3.5 w-3.5" />
           Post Generator
         </button>
         <button
@@ -822,7 +822,7 @@ export default function AIScriptGenerator({
           </>
         ) : (
           <>
-            {mode === "followup" ? <MessageCircle className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+            {mode === "followup" ? <MessageCircle className="h-4 w-4" /> : <PenLine className="h-4 w-4" />}
             {mode === "followup" ? "Generate Follow-Up Scripts" : "Generate Script"}
           </>
         )}
