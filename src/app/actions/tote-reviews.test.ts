@@ -137,6 +137,13 @@ describe("leaving a review", () => {
     expect(tables.tote_business_reviews[0]).toMatchObject({ business_id: "biz-1", rating: 5, body: "Easy and on time" });
   });
 
+  it("keeps only quick tags that fit the rating", async () => {
+    await submitToteReview("demo", TOKEN, { rating: 5, name: "Pat D.", tags: ["on_time", "clean", "late", "made_up", "on_time"] });
+    expect(tables.tote_business_reviews[0].tags).toEqual(["on_time", "clean"]);
+    await submitToteReview("demo", TOKEN, { rating: 2, name: "Pat D.", tags: ["on_time", "late"] });
+    expect(tables.tote_business_reviews[0].tags).toEqual(["late"]);
+  });
+
   it("needs a rental that happened and a 1–5 rating", async () => {
     expect((await submitToteReview("demo", TOKEN, { rating: 0, name: "Pat" })).ok).toBe(false);
     booking().status = "confirmed";

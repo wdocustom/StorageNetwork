@@ -9,6 +9,7 @@ import { ExternalLink, Eye, EyeOff, Loader2, Star } from "lucide-react";
 import { listMyReviews, setReviewShown, setShowReviewsOnSite, type ToteReview } from "@/app/actions/tote-reviews";
 import { StarRow } from "@/components/totes/Stars";
 import { storefrontUrl } from "@/lib/tote-business";
+import { tagLabel } from "@/lib/tote-reviews";
 
 const card = "rounded-2xl border border-slate-800 bg-slate-900/60 p-4";
 
@@ -120,7 +121,20 @@ export default function ReviewsPanel({ slug }: { slug: string }) {
                       <StarRow rating={r.rating} size={14} />
                       <span className="text-xs text-slate-500">{when(r.created_at)}</span>
                     </p>
-                    {r.body ? <p className="mt-1.5 whitespace-pre-line text-sm text-slate-300">{r.body}</p> : <p className="mt-1.5 text-sm italic text-slate-500">No comment</p>}
+                    {r.tags?.length > 0 && (
+                      <p className="mt-1.5 flex flex-wrap gap-1.5">
+                        {r.tags.map((t) => (
+                          <span key={t} className="rounded-full bg-slate-800 px-2 py-0.5 text-xs font-semibold text-slate-200">
+                            {tagLabel(t) ?? t}
+                          </span>
+                        ))}
+                      </p>
+                    )}
+                    {r.body ? (
+                      <p className="mt-1.5 whitespace-pre-line text-sm text-slate-300">{r.body}</p>
+                    ) : (
+                      !r.tags?.length && <p className="mt-1.5 text-sm italic text-slate-500">No comment</p>
+                    )}
                   </div>
                   <button
                     type="button"
