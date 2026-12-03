@@ -1,5 +1,7 @@
 import type { StorefrontReview } from "@/app/actions/tote-business";
 import { StarRow } from "@/components/totes/Stars";
+import { isPraiseTag, tagLabel } from "@/lib/tote-reviews";
+import { TagPills } from "./ReviewForm";
 
 // Customer reviews on a booking site, the way people are used to reading
 // them: an average up top, then each review with its stars and when.
@@ -21,6 +23,10 @@ function ago(iso: string, now = Date.now()): string {
 export default function StorefrontReviews({ reviews, businessName }: { reviews: StorefrontReview[]; businessName: string }) {
   if (reviews.length === 0) return null;
   const avg = reviews.reduce((s, r) => s + r.rating, 0) / reviews.length;
+  // What customers praise most, store-review style: "On time (12)"
+  const counts = new Map<string, number>();
+  for (const r of reviews) for (const t of r.tags) if (isPraiseTag(t)) counts.set(t, (counts.get(t) ?? 0) + 1);
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
   return (
     <section className="mx-auto max-w-6xl px-4 pb-10" aria-labelledby="reviews">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
@@ -35,6 +41,15 @@ export default function StorefrontReviews({ reviews, businessName }: { reviews: 
           </span>
         </p>
       </div>
+      {top.length > 0 && (
+        <ul className="mt-4 flex flex-wrap gap-2" aria-label="What customers mention most">
+          {top.map(([t, n]) => (
+            <li key={t} className="rounded-full bg-white px-3.5 py-1.5 font-semibold ring-1 ring-[#DCE2EA]">
+              {tagLabel(t)} <span className="font-normal text-[#56657B]">{n}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {reviews.map((r, i) => (
           <li key={i} className="rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA]">
@@ -54,6 +69,7 @@ export default function StorefrontReviews({ reviews, businessName }: { reviews: 
                 </p>
               </div>
             </div>
+            <TagPills tags={r.tags} className="mt-3" />
             {r.body && <p className="mt-3 whitespace-pre-line leading-relaxed text-[#2A3A52]">{r.body}</p>}
           </li>
         ))}

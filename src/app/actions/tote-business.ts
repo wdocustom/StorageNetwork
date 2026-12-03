@@ -538,6 +538,8 @@ export interface StorefrontReview {
   rating: number;
   body: string | null;
   date: string;
+  /** Quick tags the customer tapped ("on_time", "clean", …) */
+  tags: string[];
 }
 
 export interface Storefront {
@@ -578,7 +580,7 @@ export async function getStorefront(slug: string): Promise<Storefront | null> {
   const { data: reviews } = biz.show_reviews
     ? await db()
         .from("tote_business_reviews")
-        .select("customer_name, rating, body, created_at")
+        .select("customer_name, rating, body, tags, created_at")
         .eq("business_id", biz.id)
         .eq("shown", true)
         .order("created_at", { ascending: false })
@@ -608,6 +610,7 @@ export async function getStorefront(slug: string): Promise<Storefront | null> {
       rating: r.rating as number,
       body: (r.body as string | null) ?? null,
       date: r.created_at as string,
+      tags: (r.tags as string[] | null) ?? [],
     })),
     preview,
   };

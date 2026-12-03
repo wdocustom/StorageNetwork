@@ -15,7 +15,7 @@ import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate
 import { emailPickupRequested } from "@/lib/server/tote-business-emails";
 import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
 import { displayName, type BookingStatus, type ToteBusinessPlan } from "@/lib/tote-business";
-import { canRequestPickup, canReview } from "@/lib/tote-reviews";
+import { canRequestPickup, canReview, cleanTags } from "@/lib/tote-reviews";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const db = () => getServiceClient();
@@ -36,6 +36,7 @@ export interface ToteReview {
   customer_name: string;
   rating: number;
   body: string | null;
+  tags: string[];
   shown: boolean;
   created_at: string;
 }
@@ -63,7 +64,7 @@ export interface CustomerBooking {
     payment_status: string;
     pickup_requested_at: string | null;
   };
-  review: { rating: number; body: string | null; customer_name: string } | null;
+  review: { rating: number; body: string | null; customer_name: string; tags: string[] } | null;
 }
 
 const BOOKING_COLS =
@@ -88,7 +89,7 @@ export async function getCustomerBooking(slug: string, token: string): Promise<C
   const found = await bookingFor(slug, token);
   if (!found) return null;
   const { booking: b, biz } = found;
-  const { data: review } = await db().from("tote_business_reviews").select("rating, body, customer_name").eq("booking_id", b.id).maybeSingle();
+  const { data: review } = await db().from("tote_business_reviews").select("rating, body, customer_name, tags").eq("booking_id", b.id).maybeSingle();
   return {
     business: {
       name: displayName({ plan: biz.plan as ToteBusinessPlan, name: biz.name as string, city: biz.city as string | null }),
@@ -158,7 +159,7 @@ export async function requestTotePickup(slug: string, token: string): Promise<Re
 export async function submitToteReview(
   slug: string,
   token: string,
-  input: { rating: number; name: string; body?: string },
+  input: { rating: number; name: string; body?: string; tags?: string[] },
 ): Promise<Result> {
   const tooMany = await limited("tote-review", 10);
   if (tooMany) return { ok: false, error: tooMany };
@@ -173,10 +174,11 @@ export async function submitToteReview(
   const name = (input.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
   if (!name) return { ok: false, error: "Add the name to show with your review." };
   const body = (input.body ?? "").trim().slice(0, 1000) || null;
+  const tags = cleanTags(input.tags, rating);
   const { error } = await db()
     .from("tote_business_reviews")
     .upsert(
-      { business_id: b.business_id, booking_id: b.id, customer_name: name, rating, body, updated_at: new Date().toISOString() },
+      { business_id: b.business_id, booking_id: b.id, customer_name: name, rating, body, tags, updated_at: new Date().toISOString() },
       { onConflict: "booking_id" },
     );
   if (error) {
@@ -200,7 +202,7 @@ export async function listMyReviews(): Promise<{ showOnSite: boolean; reviews: T
   if (!id) return { showOnSite: false, reviews: [] };
   const [{ data: biz }, { data: reviews }] = await Promise.all([
     db().from("tote_businesses").select("show_reviews").eq("id", id).single(),
-    db().from("tote_business_reviews").select("id, customer_name, rating, body, shown, created_at").eq("business_id", id).order("created_at", { ascending: false }).limit(500),
+    db().from("tote_business_reviews").select("id, customer_name, rating, body, tags, shown, created_at").eq("business_id", id).order("created_at", { ascending: false }).limit(500),
   ]);
   return { showOnSite: biz?.show_reviews === true, reviews: (reviews ?? []) as ToteReview[] };
 }

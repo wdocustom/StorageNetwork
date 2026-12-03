@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Check, Loader2, Mail, MapPin, Phone } from "lucide-react";
 import { requestTotePickup, type CustomerBooking } from "@/app/actions/tote-reviews";
 import { canRequestPickup, canReview } from "@/lib/tote-reviews";
 import { ToteGrid } from "@/components/totes/ToteArt";
 import { NETWORK_BRAND } from "@/lib/tote-business";
 import { StarRow } from "@/components/totes/Stars";
-import ReviewForm from "../../ReviewForm";
+import ReviewForm, { TagPills } from "../../ReviewForm";
 import { telHref } from "../../CustomerShell";
 
 const day = (d: string) =>
@@ -31,6 +31,9 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
   const [title, sub] = (HEADLINE[b.status] ?? HEADLINE.confirmed)(first, biz.name);
   const lid = biz.plan === "network" ? NETWORK_BRAND.color : biz.brand_color;
   const live = { booking: { status: b.status, pickup_requested_at: pickupAt } };
+  const readyCard = useRef<HTMLElement>(null);
+  // Right after "ready for pickup", the review asks from inside the same card
+  const reviewInReady = canRequestPickup(b.status) && !!pickupAt && !data.review;
 
   const askPickup = async () => {
     setBusy(true);
@@ -38,7 +41,10 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
     const res = await requestTotePickup(biz.slug, token).catch(() => ({ ok: false as const, error: "Something went wrong." }));
     setBusy(false);
     if (!res.ok) setError(res.error);
-    else setPickupAt(res.pickupRequestedAt);
+    else {
+      setPickupAt(res.pickupRequestedAt);
+      requestAnimationFrame(() => readyCard.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+    }
   };
 
   // Where the rental is: drop-off, packing, pickup
@@ -103,14 +109,22 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
       {/* Ready for pickup */}
       {canRequestPickup(b.status) &&
         (pickupAt ? (
-          <section className="flex items-start gap-3 rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA]" role="status">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
-              <Check className="h-5 w-5" aria-hidden />
-            </span>
-            <div>
-              <p className="text-lg font-extrabold">We know you&apos;re ready.</p>
-              <p className="text-[#3F5068]">{biz.name} will be in touch to pick up your totes, on or before {day(b.pickup_date)}.</p>
+          <section ref={readyCard} className="scroll-mt-4 rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA] sm:p-6">
+            <div className="flex items-start gap-3" role="status">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
+                <Check className="h-5 w-5" aria-hidden />
+              </span>
+              <div>
+                <p className="text-lg font-extrabold">We know you&apos;re ready.</p>
+                <p className="text-[#3F5068]">{biz.name} will be in touch to pick up your totes, on or before {day(b.pickup_date)}.</p>
+              </div>
             </div>
+            {reviewInReady && (
+              <div className="mt-5 border-t border-[#E6EAF0] pt-5">
+                <h2 className="mb-2 text-xl font-extrabold">While you wait: how did {biz.name} do?</h2>
+                <ReviewForm slug={biz.slug} token={token} businessName={biz.name} customerName={b.customer_name} bare />
+              </div>
+            )}
           </section>
         ) : (
           <section className="rounded-2xl p-5 sm:p-6" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
@@ -134,12 +148,14 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
 
       {/* Review */}
       {canReview(live) &&
+        !reviewInReady &&
         (data.review ? (
           <section className="rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA]">
             <p className="font-extrabold">Your review</p>
             <div className="mt-1">
               <StarRow rating={data.review.rating} size={20} />
             </div>
+            <TagPills tags={data.review.tags ?? []} className="mt-2" />
             {data.review.body && <p className="mt-2 text-[#3F5068]">{data.review.body}</p>}
             <a href={`../review/${token}`} className="mt-3 inline-block text-sm font-semibold underline underline-offset-4">
               Edit your review
