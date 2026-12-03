@@ -6,7 +6,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, Pencil, Plus, Printer, QrCode, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { Loader2, Pencil, Plus, Printer, QrCode, RefreshCw, ScanLine, Search, Sparkles, Trash2, X } from "lucide-react";
+import QRCode from "react-qr-code";
+import { ToteIcon } from "@/components/totes/ToteArt";
 import {
   addTotes,
   listAssignableBookings,
@@ -39,7 +41,7 @@ const SAMPLE: ManagedTote[] = [
   { id: "s3", code: "W1NC4HT", label: "Wardrobe", notes: null, status: "out", booking_id: "b", booking_customer: "Sam Lee", in_move: false, created_at: "" },
 ];
 
-export default function TotesPanel({ slug }: { slug: string }) {
+export default function TotesPanel({ slug, name, lid }: { slug: string; name: string; lid: string }) {
   const [data, setData] = useState<{ addonActive: boolean; totes: ManagedTote[] } | null>(null);
   const [appUrl, setAppUrl] = useState("https://storage-network.app");
   const reload = () =>
@@ -52,12 +54,12 @@ export default function TotesPanel({ slug }: { slug: string }) {
   }, []);
 
   if (!data) return <Loader2 className="mx-auto h-5 w-5 animate-spin text-slate-500" />;
-  return data.addonActive ? <Manager totes={data.totes} reload={reload} appUrl={appUrl} slug={slug} /> : <SneakPeek />;
+  return data.addonActive ? <Manager totes={data.totes} reload={reload} appUrl={appUrl} slug={slug} /> : <SneakPeek name={name} lid={lid} />;
 }
 
 // ── Sneak peek + enable ──────────────────────────────────────────────────
 
-function SneakPeek() {
+function SneakPeek({ name, lid }: { name: string; lid: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const enable = async () => {
@@ -71,29 +73,145 @@ function SneakPeek() {
     }
     window.location.href = res.url;
   };
+  const cta = (
+    <button
+      type="button"
+      onClick={enable}
+      disabled={busy}
+      className="flex items-center justify-center gap-2 rounded-xl bg-yellow-400 px-5 py-3 text-sm font-extrabold text-slate-950 hover:bg-yellow-300 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400"
+    >
+      {busy && <Loader2 className="h-4 w-4 animate-spin" />} Add the tote manager, {formatCents(TOTES_ADDON_PRICE_CENTS)}/month
+    </button>
+  );
+
   return (
     <div className="space-y-4">
-      <section className={card}>
-        <h2 className="text-xl font-extrabold">Know where every tote is</h2>
-        <ul className="mt-3 space-y-2 text-sm text-slate-300">
-          <li>Every tote gets its own QR label and ID, unique across the whole network, so you know which totes are on the shelf, which are out, and with whom.</li>
-          <li>Scan totes out with your phone as you load an order. The order shows 1/20, 2/20… until every tote it needs is accounted for.</li>
-          <li>Retire a worn-out tote or swap a damaged label for a new code at any time. Codes are never reused.</li>
-        </ul>
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button type="button" onClick={enable} disabled={busy} className="flex items-center gap-2 rounded-lg bg-yellow-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-yellow-300 disabled:opacity-60">
-            {busy && <Loader2 className="h-4 w-4 animate-spin" />} Add the tote manager for {formatCents(TOTES_ADDON_PRICE_CENTS)}/month
-          </button>
-          {error && <p className="text-sm text-red-400" role="alert">{error}</p>}
+      {/* The pitch, next to what it looks like on the truck */}
+      <section className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60">
+        <div className="grid gap-6 p-5 sm:p-6 md:grid-cols-[1fr_300px] md:items-center">
+          <div>
+            <h2 className="text-2xl font-extrabold leading-tight sm:text-[28px]">Know where every tote is, and who has it.</h2>
+            <p className="mt-2 max-w-md text-[15px] leading-relaxed text-slate-300">
+              Each tote gets its own QR label. Scan them as you load an order, and your dashboard always shows what&apos;s on the shelf and what&apos;s out with whom.
+            </p>
+            <div className="mt-5 flex flex-col items-start gap-2">
+              {cta}
+              {error && <p className="text-sm text-red-400" role="alert">{error}</p>}
+              <p className="text-xs text-slate-400">Labels print on standard Avery 5163 sheets, 10 to a page.</p>
+            </div>
+          </div>
+          <LoadingPreview name={name} lid={lid} />
         </div>
       </section>
-      <div className="relative">
-        <p className="mb-2 text-xs text-slate-500">Preview with sample totes</p>
-        <ul className="pointer-events-none space-y-2 opacity-60" aria-hidden>
+
+      {/* What it does, for you and for your customers */}
+      <section className="grid gap-3 md:grid-cols-3">
+        <Benefit icon={<QrCode className="h-5 w-5" />} title="Every tote, accounted for">
+          On the shelf, out on an order, or retired. Find any tote by its ID or the customer who has it.
+        </Benefit>
+        <Benefit icon={<ScanLine className="h-5 w-5" />} title="Load orders without miscounting">
+          Scan each tote with your phone as it goes on the truck. The order counts up until it&apos;s complete. Mark the pickup done and they&apos;re back on the shelf.
+        </Benefit>
+        <Benefit icon={<Sparkles className="h-5 w-5" />} title="A perk your customers remember">
+          Customers scan a tote, snap a photo, and AI lists what&apos;s inside. Later they search their whole move to find the coffee maker. Your name is on every page.
+        </Benefit>
+      </section>
+
+      {/* The customer side, in one glance */}
+      <section className={`${card} grid gap-4 sm:grid-cols-[1fr_260px] sm:items-center`}>
+        <div>
+          <h3 className="text-lg font-extrabold">Your customers unpack faster</h3>
+          <p className="mt-1 text-sm leading-relaxed text-slate-300">
+            Every tote they rent from you becomes a searchable list. Contents stay private: scanning a tote from anyone else&apos;s phone shows nothing inside.
+          </p>
+        </div>
+        <div className="rounded-xl bg-white p-3 text-slate-900" aria-hidden>
+          <div className="flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-500">
+            <Search className="h-4 w-4" /> coffee maker
+          </div>
+          <div className="mt-2 flex items-center gap-3 rounded-lg px-1 py-1.5">
+            <ToteIcon lid={lid} className="h-7 w-9 shrink-0" />
+            <div className="min-w-0">
+              <p className="font-mono text-sm font-black tracking-wider">K7PQ-2D9</p>
+              <p className="truncate text-xs text-slate-500">Kitchen: coffee maker, mugs, kettle</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div>
+        <p className="mb-2 text-sm font-semibold text-slate-400">Your Totes tab with the tote manager on (sample totes)</p>
+        <ul className="pointer-events-none space-y-2 opacity-70" aria-hidden>
           {SAMPLE.map((t) => (
             <ToteRow key={t.id} tote={t} />
           ))}
         </ul>
+      </div>
+
+      <section className={card}>
+        <h3 className="font-extrabold">Questions</h3>
+        <dl className="mt-2 divide-y divide-slate-800 text-sm">
+          {[
+            ["What do I need to start?", "Your phone and a sheet of Avery 5163 or 8163 labels. Add your totes, print their labels, and stick one on each."],
+            ["What if a label gets torn off?", "Give that tote a new code and print a fresh label. The old one stops working for good, and codes are never reused."],
+            ["Can I stop any time?", "Yes. Your totes and their codes stay saved if you turn it back on later."],
+          ].map(([q, a]) => (
+            <div key={q} className="py-3">
+              <dt className="font-bold text-white">{q}</dt>
+              <dd className="mt-1 text-slate-300">{a}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section className="flex flex-col items-start gap-3 rounded-2xl border border-yellow-400/30 bg-yellow-400/5 p-5 sm:flex-row sm:items-center">
+        <p className="flex-1 text-[15px] font-semibold text-slate-200">If it keeps one tote from going missing each month, it pays for itself.</p>
+        {cta}
+      </section>
+    </div>
+  );
+}
+
+function Benefit({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
+  return (
+    <div className={card}>
+      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-yellow-400/10 text-yellow-400">{icon}</span>
+      <h3 className="mt-3 font-extrabold">{title}</h3>
+      <p className="mt-1 text-sm leading-relaxed text-slate-300">{children}</p>
+    </div>
+  );
+}
+
+/** A tote label and an order being loaded: 14 of 20 totes scanned. */
+function LoadingPreview({ name, lid }: { name: string; lid: string }) {
+  const total = 20;
+  const scanned = 14;
+  return (
+    <div className="relative mx-auto w-full max-w-[300px] pb-12" aria-hidden>
+      <div className="rounded-xl border border-slate-700 bg-slate-950 p-4">
+        <div className="flex items-baseline justify-between">
+          <p className="text-sm font-bold text-white">Loading Pat&apos;s order</p>
+          <p className="text-sm font-black tabular-nums text-yellow-400">
+            {scanned}/{total}
+          </p>
+        </div>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-800">
+          <div className="h-full rounded-full bg-yellow-400" style={{ width: `${(scanned / total) * 100}%` }} />
+        </div>
+        <div className="mt-3 grid grid-cols-5 gap-x-2 gap-y-1.5">
+          {Array.from({ length: total }, (_, i) => (
+            <ToteIcon key={i} lid={i < scanned ? lid : "#334155"} className={`w-full ${i < scanned ? "" : "opacity-40"}`} />
+          ))}
+        </div>
+      </div>
+      {/* The label on a tote */}
+      <div className="absolute bottom-0 -right-2 flex w-[180px] rotate-[-3deg] items-center gap-2 rounded-lg bg-white p-2 text-slate-900 shadow-xl ring-1 ring-black/10 sm:-right-4">
+        <QRCode value="https://storage-network.app/q/K7PQ2D9" size={64} level="M" className="h-14 w-14 shrink-0" />
+        <div className="min-w-0">
+          <p className="truncate text-[10px] font-bold text-slate-500">{name}</p>
+          <p className="font-mono text-sm font-black tracking-wider">K7PQ-2D9</p>
+          <p className="text-[9px] leading-tight text-slate-500">Scan to track what&apos;s inside</p>
+        </div>
       </div>
     </div>
   );

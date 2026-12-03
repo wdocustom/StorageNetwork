@@ -111,3 +111,97 @@ export async function emailCustomerStatus(biz: BizRow, b: BookingRow, status: "c
   });
 }
 
+
+// ── Welcome: sent once, right after a tote rental business signs up ───────
+
+export type WelcomeBiz = {
+  name: string;
+  slug: string;
+  plan: "network" | "own_brand";
+  city: string | null;
+  ownerFirstName?: string | null;
+};
+
+/** The steps a new business takes to start taking bookings, each a link into its dashboard. */
+export function welcomeSteps(dashboard: string): { title: string; body: string; href: string }[] {
+  return [
+    { title: "Set your service area", body: "Your home ZIP and how far you drive. This also lists you on the city pages for every town you cover.", href: `${dashboard}?tab=business` },
+    { title: "Check your packages", body: "We added three starter packages. Set your own tote counts and prices.", href: `${dashboard}?tab=packages` },
+    { title: "Turn on card payments", body: "Connect Stripe so customers pay when they book, straight to you.", href: `${dashboard}?tab=business` },
+    { title: "Start your plan and go live", body: "Your booking site goes public the moment you press Go live.", href: dashboard },
+  ];
+}
+
+type PlanInfo = { name: string; priceCents: number; pitch: string; points: string[] };
+
+/** The two plans side by side, the one they picked marked. Email-safe table layout. */
+export function planComparison(picked: "network" | "own_brand", plans: Record<"network" | "own_brand", PlanInfo>): string {
+  const col = (key: "network" | "own_brand") => {
+    const p = plans[key];
+    const mine = key === picked;
+    return `<td style="vertical-align:top;width:50%;padding:16px;border-radius:12px;background-color:${mine ? "#1e293b" : "#0f172a"};border:${mine ? "2px solid #facc15" : "1px solid #1e293b"};">
+      ${mine ? `<div style="display:inline-block;background-color:#facc15;color:#1e293b;font-size:11px;font-weight:800;padding:2px 8px;border-radius:10px;margin-bottom:8px;">Your pick</div>` : `<div style="height:22px;margin-bottom:8px;"></div>`}
+      <div style="color:#f8fafc;font-weight:800;font-size:15px;">${p.name}</div>
+      <div style="color:#facc15;font-weight:800;font-size:24px;margin:4px 0;">$${p.priceCents / 100}<span style="color:#94a3b8;font-size:13px;font-weight:600;">/month</span></div>
+      <div style="color:#cbd5e1;font-size:13px;margin-bottom:8px;">${p.pitch}</div>
+      ${p.points.map((t) => `<div style="color:#94a3b8;font-size:13px;padding:2px 0;">&#10003; ${escapeHtml(t)}</div>`).join("")}
+    </td>`;
+  };
+  return `<p style="margin:0 0 4px;color:#f8fafc;font-size:16px;font-weight:700;">Your plan</p>
+    <p style="margin:0 0 12px;color:#94a3b8;font-size:14px;">Both plans include your booking site, unlimited bookings, card payments straight to you, city page listings and realtor gift deliveries. The difference is whose name customers see. You can switch in your dashboard until you start your plan.</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:separate;border-spacing:8px 0;margin:0 -8px 32px;"><tr>${col("network")}${col("own_brand")}</tr></table>`;
+}
+
+/** The welcome email's subject and HTML (split out so it can be previewed). */
+export async function welcomeEmail(biz: WelcomeBiz): Promise<{ subject: string; html: string }> {
+  const { emailShell } = await import("@/lib/email");
+  const { getAppUrl } = await import("@/lib/url-helper");
+  const { storefrontUrl, displayName, TOTE_BUSINESS_PLANS } = await import("@/lib/tote-business");
+  const dashboard = `${getAppUrl()}/rentals/dashboard`;
+  const site = storefrontUrl(biz.slug);
+  const siteLabel = site.replace(/^https:\/\//, "");
+  const shown = displayName({ plan: biz.plan, name: biz.name, city: biz.city });
+  const hi = biz.ownerFirstName ? `Hi ${escapeHtml(biz.ownerFirstName)}, ` : "";
+
+  const steps = welcomeSteps(dashboard)
+    .map(
+      (s, i) => `<tr>
+        <td style="vertical-align:top;padding:14px 14px 14px 0;width:32px;"><div style="width:28px;height:28px;border-radius:14px;background-color:#facc15;color:#1e293b;font-weight:800;font-size:14px;line-height:28px;text-align:center;">${i + 1}</div></td>
+        <td style="vertical-align:top;padding:14px 0;border-bottom:1px solid #1e293b;">
+          <a href="${s.href}" style="color:#f8fafc;font-weight:700;font-size:15px;text-decoration:none;">${s.title}</a>
+          <div style="color:#94a3b8;font-size:14px;margin-top:2px;">${s.body}</div>
+        </td>
+      </tr>`,
+    )
+    .join("");
+
+  return {
+    subject: `Welcome to Storage Network — ${shown} is set up`,
+    html: emailShell(
+      "Your tote rental business is set up",
+      `<p style="margin:0 0 20px;color:#e2e8f0;font-size:15px;">${hi}your booking site is ready. It stays private until you go live, so take a look and make it yours.</p>
+      <div style="background-color:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:18px;text-align:center;margin:0 0 28px;">
+        <div style="color:#94a3b8;font-size:13px;">Your booking site</div>
+        <a href="${site}" style="color:#facc15;font-size:20px;font-weight:800;text-decoration:none;">${siteLabel}</a>
+      </div>
+      <div style="text-align:center;margin:0 0 32px;"><a href="${dashboard}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:14px 32px;border-radius:10px;text-decoration:none;font-weight:800;font-size:16px;">Open your dashboard &rarr;</a></div>
+      ${planComparison(biz.plan, TOTE_BUSINESS_PLANS)}
+      <p style="margin:0 0 4px;color:#f8fafc;font-size:16px;font-weight:700;">Four steps to your first booking</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">${steps}</table>
+      <div style="text-align:center;margin:28px 0 24px;"><a href="${dashboard}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:12px 28px;border-radius:10px;text-decoration:none;font-weight:700;">Go to your dashboard &rarr;</a></div>
+      <p style="margin:0 0 8px;color:#f8fafc;font-size:15px;font-weight:700;">Once you're live</p>
+      <ul style="margin:0 0 20px;padding-left:18px;color:#cbd5e1;font-size:14px;">
+        <li style="margin-bottom:6px;"><strong style="color:#e2e8f0;">Print your branding kit</strong> for flyers and tote labels with your booking QR code.</li>
+        <li style="margin-bottom:6px;"><strong style="color:#e2e8f0;">Turn on realtor gifts</strong> to get paid delivering totes that agents send their clients.</li>
+        <li><strong style="color:#e2e8f0;">Add the tote manager</strong> to track every tote with its own QR label.</li>
+      </ul>
+      <p style="margin:0;color:#94a3b8;font-size:13px;">Questions? Just reply to this email.</p>`,
+    ),
+  };
+}
+
+export async function emailToteBusinessWelcome(to: string, biz: WelcomeBiz) {
+  const { sendTransactionalEmail } = await import("@/lib/email");
+  const { subject, html } = await welcomeEmail(biz);
+  await sendTransactionalEmail({ to, replyTo: "support@storage-network.app", subject, html });
+}

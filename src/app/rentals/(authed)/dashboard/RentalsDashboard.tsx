@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Boxes, CalendarDays, Check, Copy, CreditCard, ExternalLink, Gift, Loader2, Mail, MapPin, Package, Phone, Plus, Printer, QrCode, Store, Target, Trash2, Truck, Upload } from "lucide-react";
+import { Boxes, CalendarDays, Check, Compass, Copy, CreditCard, ExternalLink, Gift, Loader2, Mail, MapPin, Package, Phone, Plus, Printer, QrCode, Store, Target, Trash2, Truck, Upload } from "lucide-react";
 import QrLightbox from "@/components/qr/QrLightbox";
 import TotesPanel from "./TotesPanel";
+import RentalsTour, { tourSeen } from "./RentalsTour";
 import DispatchScanner from "./DispatchScanner";
 import { getOrderScanCounts } from "@/app/actions/tote-manager";
 import type { CityPageLink } from "@/lib/server/tote-rental-cities";
@@ -102,6 +103,11 @@ export default function RentalsDashboard({
   const [liveError, setLiveError] = useState("");
   const [copied, setCopied] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  // First visit: walk them through the dashboard
+  const [touring, setTouring] = useState(false);
+  useEffect(() => {
+    if (!tourSeen()) setTouring(true);
+  }, []);
 
   const pending = bookings.filter((b) => b.status === "requested").length;
   const live = biz.status === "live";
@@ -157,6 +163,14 @@ export default function RentalsDashboard({
             <p className="truncate text-lg font-extrabold">{displayName(biz)}</p>
             <p className="truncate text-xs text-slate-400">Rental dashboard</p>
           </div>
+          <button
+            type="button"
+            data-tour="tour"
+            onClick={() => setTouring(true)}
+            className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white"
+          >
+            <Compass className="h-4 w-4" /> <span className="hidden sm:inline">Take the tour</span><span className="sm:hidden">Tour</span>
+          </button>
           <span className={`rounded-full px-3 py-1 text-xs font-bold ${live ? "bg-emerald-400/15 text-emerald-300" : "bg-slate-800 text-slate-300"}`}>
             {live ? "Live" : "Draft"}
           </span>
@@ -165,7 +179,7 @@ export default function RentalsDashboard({
 
       <main className="mx-auto max-w-5xl space-y-5 px-4 py-5">
         {/* Storefront link + go live */}
-        <section className={card}>
+        <section className={card} data-tour="site">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto sm:flex-1">
               <Store className="h-5 w-5 shrink-0 text-yellow-400" />
@@ -198,6 +212,7 @@ export default function RentalsDashboard({
             </Link>
             <button
               type="button"
+              data-tour="golive"
               onClick={toggleLive}
               disabled={liveBusy}
               className={`flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-bold disabled:opacity-60 ${
@@ -226,12 +241,16 @@ export default function RentalsDashboard({
           </QrLightbox>
         )}
 
-        <CityPagesCard pages={cityPages} listed={live && subscriptionAllowsLive(biz.subscription_status)} onSetArea={() => setTab("business")} />
+        <div data-tour="city">
+          <CityPagesCard pages={cityPages} listed={live && subscriptionAllowsLive(biz.subscription_status)} onSetArea={() => setTab("business")} />
+        </div>
 
-        <BillingCard biz={biz} setBiz={setBiz} />
+        <div data-tour="billing">
+          <BillingCard biz={biz} setBiz={setBiz} />
+        </div>
 
         {/* Tabs */}
-        <nav className="flex gap-1 rounded-xl bg-slate-900 p-1" aria-label="Dashboard sections">
+        <nav data-tour="tabs" className="flex gap-1 rounded-xl bg-slate-900 p-1" aria-label="Dashboard sections">
           {(
             [
               ["bookings", "Bookings", CalendarDays],
@@ -260,7 +279,9 @@ export default function RentalsDashboard({
 
         {tab === "bookings" && <BookingsPanel bookings={bookings} setBookings={setBookings} live={live} />}
         {tab === "packages" && <PackagesPanel packages={packages} setPackages={setPackages} />}
-        {tab === "totes" && <TotesPanel slug={biz.slug} />}
+        {tab === "totes" && (
+          <TotesPanel slug={biz.slug} name={displayName(biz)} lid={biz.plan === "network" ? NETWORK_BRAND.color : biz.brand_color} />
+        )}
         {tab === "gifts" && <GiftsPanel biz={biz} setBiz={setBiz} />}
         {tab === "business" && (
           <div className="space-y-5">
@@ -274,6 +295,8 @@ export default function RentalsDashboard({
             <BusinessPanel biz={biz} setBiz={setBiz} />
           </div>
         )}
+
+        <RentalsTour open={touring} onClose={() => setTouring(false)} />
 
         <p className="pt-4 text-center text-xs text-slate-500">
           Need help? <Link href="/support" className="underline">Contact Storage Network</Link>
