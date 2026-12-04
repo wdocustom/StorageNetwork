@@ -55,6 +55,11 @@ const STEPS: Step[] = [
     body: "Your step-by-step playbook, from the first 30 totes to a full warehouse. Check off each level and climb the ranks.",
   },
   {
+    target: "launchcall",
+    title: "Want a hand launching?",
+    body: "Book a 15-minute Google Meet with the owner of Storage Network. We'll set up your site with you and get you ready for your first booking.",
+  },
+  {
     target: "tour",
     title: "You're all set",
     body: "Replay this tour any time from here.",

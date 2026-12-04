@@ -41,6 +41,7 @@ import AgreementCard from "./AgreementCard";
 import StorefrontInfoCard from "./StorefrontInfoCard";
 import ExtrasCard from "./ExtrasCard";
 import BlueprintPanel from "./BlueprintPanel";
+import LaunchCallCard from "./LaunchCallCard";
 import PricingPanel from "./PricingPanel";
 import ScheduleCard from "./ScheduleCard";
 import SalesPanel from "./SalesPanel";
@@ -383,6 +384,9 @@ export default function RentalsDashboard({
               </>
             )}
             {liveError && <p className="text-sm text-red-400" role="alert">{liveError}</p>}
+
+            {/* Until the first real booking: a 15-minute launch call with us */}
+            <LaunchCallCard show={!bookings.some((b) => b.status !== "cancelled")} />
 
             {/* The four you use most: two big on the left, Totes and Settings on the right */}
             <div data-tour="tiles" className="grid grid-cols-[1.55fr_1fr] grid-rows-[repeat(6,minmax(2.6rem,auto))] gap-3 sm:grid-cols-[7fr_3fr] sm:grid-rows-[repeat(6,3.4rem)]">
