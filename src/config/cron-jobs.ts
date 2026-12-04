@@ -43,6 +43,9 @@ export const CRON_JOBS: CronJob[] = [
   { path: "/api/cron/plan-check-ins", schedule: "0 16 * * *" },
   // Referral partner payouts: pays cuts whose deposit has cleared (3+ days).
   { path: "/api/cron/referral-payouts", schedule: "0 16 * * *" },
+  // Tote rentals for installers announcement: sends on the first run after
+  // deploy, once per installer (profiles.tote_rentals_addon_announcement_sent_at).
+  { path: "/api/cron/tote-rentals-addon-announcement", schedule: "20 * * * *" },
 ];
 
 export function jobsForSchedule(cron: string): CronJob[] {
