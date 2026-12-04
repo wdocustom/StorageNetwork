@@ -17,6 +17,10 @@ export const maxDuration = 60;
 // unsubscribe link sets), and without a tote rental business already.
 // Each send stamps profiles.tote_rentals_addon_announcement_sent_at
 // (migration 189), so re-running only reaches whoever hasn't had it.
+//
+// The launch blast went to every installer on Dec 4, 2026. Since then it
+// runs daily and reaches new installers once they're 10 days in (after the
+// day 0–7 onboarding emails), skipping anyone emailed an announcement today.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export async function POST(req: NextRequest) {
@@ -27,6 +31,9 @@ export async function POST(req: NextRequest) {
   }
 
   const db = getServiceClient();
+  const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+  const todayStart = new Date();
+  todayStart.setUTCHours(0, 0, 0, 0);
   const { data: installers, error } = await db
     .from("profiles")
     .select("id, email, first_name")
@@ -34,6 +41,8 @@ export async function POST(req: NextRequest) {
     .or("is_suspended.is.null,is_suspended.eq.false")
     .or("weekly_digest_opted_out.is.null,weekly_digest_opted_out.eq.false")
     .is("tote_rentals_addon_announcement_sent_at", null)
+    .lte("created_at", tenDaysAgo)
+    .or(`last_announcement_email_at.is.null,last_announcement_email_at.lt.${todayStart.toISOString()}`)
     .not("email", "is", null)
     .order("created_at", { ascending: true })
     .limit(500);
