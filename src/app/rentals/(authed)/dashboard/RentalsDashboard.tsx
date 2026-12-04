@@ -31,6 +31,7 @@ import {
   Trophy,
   Truck,
   Upload,
+  Hammer,
 } from "lucide-react";
 import QrLightbox from "@/components/qr/QrLightbox";
 import { ToteStacks } from "@/components/totes/ToteArt";
@@ -160,6 +161,7 @@ export default function RentalsDashboard({
   links,
   builderArea,
   initialCityPages,
+  installer = false,
 }: {
   initialBusiness: ToteBusiness;
   initialPackages: ToteBusinessPackage[];
@@ -168,6 +170,8 @@ export default function RentalsDashboard({
   /** The owner's installer service area, if they're a builder too */
   builderArea: { homeZip: string; radius: number } | null;
   initialCityPages: CityPageLink[];
+  /** Also an installer: show the way back to the installer dashboard */
+  installer?: boolean;
 }) {
   const [biz, setBiz] = useState(initialBusiness);
   const [cityPages, setCityPages] = useState(initialCityPages);
@@ -310,6 +314,16 @@ export default function RentalsDashboard({
             </span>
           </button>
           <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${live ? "bg-emerald-400/15 text-emerald-300" : "bg-slate-800 text-slate-300"}`}>{live ? "Live" : "Draft"}</span>
+          {installer && (
+            <Link
+              href="/dashboard"
+              title="Installer dashboard"
+              aria-label="Installer dashboard"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white"
+            >
+              <Hammer className="h-5 w-5" />
+            </Link>
+          )}
           <button
             type="button"
             data-tour="tour"
