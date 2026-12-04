@@ -78,6 +78,7 @@ import {
   NEXT_BOOKING_STATUSES,
   TOTE_BUSINESS_PLANS,
   planPriceCents,
+  INSTALLER_TOTE_PRICE_CENTS,
   TOTE_BUSINESS_ROOT_DOMAIN,
   displayName,
   formatCents,
@@ -1334,7 +1335,13 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
         </>
       )}
 
-      {subscribed && !biz.installer_rate && (
+      {subscribed && !biz.installer_rate && biz.installer_rate_from && (
+        <p className="mt-3 text-sm text-emerald-300">
+          Installer rate: your plan drops to {formatCents(INSTALLER_TOTE_PRICE_CENTS)}/month from your first bill after{" "}
+          {new Date(biz.installer_rate_from).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })}.
+        </p>
+      )}
+      {subscribed && !biz.installer_rate && !biz.installer_rate_from && (
         <p className="mt-3 text-sm text-slate-400">
           {switching ? (
             "Switching to per booking: your plan runs to the end of the month you've paid for. No fee on bookings until then."
