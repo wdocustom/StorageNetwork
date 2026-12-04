@@ -335,10 +335,10 @@ async function freeSlug(name: string): Promise<string | null> {
 }
 
 /**
- * An installer unlocks tote rentals for $59/month: their tote rental
- * business is set up from their installer profile (name, service area, gift
- * stock), opted into realtor gift jobs, and sent to Checkout. Paid, they land
- * on the tote rental dashboard.
+ * An installer opens tote rentals: their tote rental business is set up from
+ * their installer profile (name, service area, gift stock) at the installer
+ * rate and opted into realtor gift jobs. Like any rental business they build
+ * and preview it free; going live starts the $59/month plan (and gift jobs).
  */
 export async function unlockInstallerToteRentals(): Promise<Result<{ url: string }>> {
   const user = await getAuthenticatedUser();
@@ -352,7 +352,7 @@ export async function unlockInstallerToteRentals(): Promise<Result<{ url: string
   const columns = "id, plan, name, city, slug, subscription_status, stripe_customer_id, contact_email, billing, status, billing_changed_at, intro_ends_at, installer_rate";
   const { data: existing } = await supabase.from("tote_businesses").select(columns).eq("owner_id", user.id).maybeSingle();
   let biz = existing as Record<string, unknown> | null;
-  if (biz && subscriptionAllowsLive(biz.subscription_status as string)) return { ok: true, url: "/rentals/dashboard?tab=gifts" };
+  if (biz && subscriptionAllowsLive(biz.subscription_status as string)) return { ok: true, url: "/rentals/dashboard" };
 
   if (biz) {
     // A rental business they set up but never paid for: bill it at the installer rate.
@@ -401,7 +401,7 @@ export async function unlockInstallerToteRentals(): Promise<Result<{ url: string
     await seedStarterPackages(biz.id as string);
   }
   if (!biz) return { ok: false, error: "We couldn't set up your tote rentals. Please try again." };
-  return subscriptionCheckout(biz, user.email ?? null);
+  return { ok: true, url: "/rentals/dashboard" };
 }
 
 // ── Owner: business ──────────────────────────────────────────────────────
@@ -1486,7 +1486,7 @@ async function subscriptionCheckout(biz: Record<string, unknown>, userEmail: str
     metadata: { type: "tote_business_subscription", toteBusinessId: biz.id as string, plan: biz.plan as string, ...(installer ? { rate: "installer" } : {}) },
     subscription_data: { metadata: { toteBusinessId: biz.id as string, plan: biz.plan as string, ...(installer ? { rate: "installer" } : {}) } },
     success_url: `${base}/rentals/dashboard?billing=success${installer ? "&tab=gifts" : ""}`,
-    cancel_url: installer ? `${base}/dashboard/tote-rentals` : `${base}/rentals/dashboard?billing=cancelled`,
+    cancel_url: `${base}/rentals/dashboard?billing=cancelled`,
   });
   if (!session.url) return { ok: false, error: "Couldn't open checkout. Please try again." };
   return { ok: true, url: session.url };

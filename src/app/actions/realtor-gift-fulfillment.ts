@@ -71,9 +71,9 @@ async function findEligibleInstaller(
 ): Promise<EligibleInstaller | null> {
   const db = getServiceClient();
 
-  // Gift jobs go only to paid tote rental businesses. Installers unlock
-  // them at the installer rate ($59/mo) from /dashboard/tote-rentals, which
-  // sets up their rental business with their service area and gift stock.
+  // Gift jobs go only to paid tote rental businesses. Installers set up a
+  // rental business from /dashboard/tote-rentals (installer rate, $59/mo once
+  // live), with their service area and gift stock.
   //
   // One business must cover the delivery AND the pickup ZIP, so totes are
   // never stranded at the recipient's house with no one able to retrieve them.
@@ -528,7 +528,7 @@ async function flipMilestone(
   // Gift jobs are part of paid tote rentals: a lapsed or never-paid account
   // can't move a job forward (or get paid for it) until it unlocks them.
   if (!(await hasPaidToteRentals(user.id))) {
-    return { ok: false, error: "Unlock tote rentals to manage gift jobs." };
+    return { ok: false, error: "Go live with tote rentals to manage gift jobs." };
   }
 
   // Guarded UPDATE: only the assigned installer can flip the milestone,

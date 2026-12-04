@@ -24,6 +24,8 @@ function landingFor(redirect: string | null): string {
   if (!redirect || !redirect.startsWith("/") || redirect.startsWith("//")) return "/dashboard";
   // One sign-in for every dashboard: the account picks (see homeFor).
   if (redirect === "/rentals/dashboard") return "/dashboard";
+  // The tote rentals entry (linked from emails) opens straight to it.
+  if (redirect === "/dashboard/tote-rentals") return redirect;
   if (!redirect.startsWith("/dashboard")) return redirect;
   return RECORD_PATH.test(redirect) ? redirect : "/dashboard";
 }

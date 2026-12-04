@@ -1,9 +1,9 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // Installer → Tote Rentals
 //
-// Tote rentals are a paid add-on for installers ($59/mo, the installer
-// rate). Paid → straight to the tote rental dashboard, where realtor gift
-// jobs live beside their own rental bookings. Not paid → the unlock pitch.
+// Tote rentals are an add-on for installers ($59/mo, the installer rate).
+// Like any rental business they set up and preview free; going live starts
+// billing. Set up → straight to the tote rental dashboard. Not yet → the pitch.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export const dynamic = "force-dynamic";
@@ -19,8 +19,6 @@ import { calcInstallerPayoutCents } from "@/lib/realtor-fulfillment-payout";
 import PageHeader from "@/components/dashboard/PageHeader";
 import { UnlockToteRentals } from "./UnlockToteRentals";
 
-const PAID = ["active", "trialing", "past_due"];
-
 export default async function ToteRentalsPage() {
   const user = await getAuthenticatedUser();
   if (!user) redirect("/login");
@@ -30,7 +28,8 @@ export default async function ToteRentalsPage() {
     db.from("tote_businesses").select("subscription_status").eq("owner_id", user.id).maybeSingle(),
     db.from("profiles").select("service_zip").eq("id", user.id).maybeSingle(),
   ]);
-  if (biz && PAID.includes(biz.subscription_status as string)) redirect("/rentals/dashboard?tab=gifts");
+  // Already set up (previewing or live): the button is a shortcut to it.
+  if (biz) redirect("/rentals/dashboard");
 
   const hasArea = Boolean(profile?.service_zip);
   const examplePayout = Math.round(calcInstallerPayoutCents(10) / 100);
@@ -68,7 +67,7 @@ export default async function ToteRentalsPage() {
           <div className="mt-8">
             <UnlockToteRentals ready={hasArea} />
             {hasArea ? (
-              <p className="mt-3 text-sm text-slate-400">Cancel anytime. Your service area carries over.</p>
+              <p className="mt-3 text-sm text-slate-400">Set up and preview free. Billing starts when you go live.</p>
             ) : (
               <p className="mt-3 text-sm text-slate-300">
                 Set your{" "}
