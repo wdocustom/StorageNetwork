@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { getAdminPlatformAnalytics, type PlatformAnalyticsData } from "@/app/actions/platform-analytics";
 import PlansAnalyticsTab from "@/components/dashboard/PlansAnalyticsTab";
+import ToteRentalsAnalyticsTab from "@/components/dashboard/ToteRentalsAnalyticsTab";
 import { getInstallerActivityReport, type InstallerActivitySummary } from "@/app/actions/installer-activity";
 import {
   getVisitorSessions,
@@ -34,7 +35,7 @@ export default function PlatformAnalyticsPage() {
   const [error, setError] = useState<string | null>(null);
   const [range, setRange] = useState<TimeRange>(30);
   const [refreshing, setRefreshing] = useState(false);
-  const [activeTab, setActiveTab] = useState<"traffic" | "plans" | "live" | "sessions" | "watchlist" | "installers" | "business">("traffic");
+  const [activeTab, setActiveTab] = useState<"traffic" | "plans" | "live" | "sessions" | "watchlist" | "installers" | "business" | "totes">("traffic");
   const [installerData, setInstallerData] = useState<InstallerActivitySummary[]>([]);
   const [installerLoading, setInstallerLoading] = useState(false);
   const [expandedInstaller, setExpandedInstaller] = useState<string | null>(null);
@@ -159,6 +160,11 @@ export default function PlatformAnalyticsPage() {
   }
 
   useEffect(() => { fetchData(); }, [fetchData]);
+
+  // Deep link: /dashboard/platform-analytics?tab=totes
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "totes") setActiveTab("totes");
+  }, []);
 
   // Load installer activity when tab is selected
   useEffect(() => {
@@ -291,7 +297,7 @@ export default function PlatformAnalyticsPage() {
 
         {/* ── Tab Navigation ─────────────────────────────────────────── */}
         <div className="flex gap-1 overflow-x-auto rounded-xl border border-slate-800 bg-slate-900 p-1">
-          {(["traffic", "plans", "live", "sessions", "watchlist", "installers", "business"] as const).map((tab) => (
+          {(["traffic", "plans", "live", "sessions", "watchlist", "installers", "business", "totes"] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -313,10 +319,15 @@ export default function PlatformAnalyticsPage() {
                       ? "Watchlist"
                       : tab === "installers"
                         ? "Installers"
-                        : "Business"}
+                        : tab === "business"
+                          ? "Business"
+                          : "Tote rentals"}
             </button>
           ))}
         </div>
+
+        {/* ── TOTE RENTALS TAB — tote rental businesses ──────────── */}
+        {activeTab === "totes" && <ToteRentalsAnalyticsTab range={range} />}
 
         {/* ── PLANS TAB — DIY plans storefront ─────────────────────── */}
         {activeTab === "plans" && <PlansAnalyticsTab range={range} />}
