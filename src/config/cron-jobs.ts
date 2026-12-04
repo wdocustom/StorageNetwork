@@ -19,17 +19,8 @@ export const CRON_JOBS: CronJob[] = [
   { path: "/api/cron/onboarding-drip", schedule: "0 10 * * *" },
   { path: "/api/cron/prewarm", schedule: "0 0 * * *" },
   { path: "/api/cron/cleanout-upsell", schedule: "0 8 * * *" },
-  { path: "/api/cron/feature-announcement", schedule: "0 11 * * *" },
-  { path: "/api/cron/bounty-announcement", schedule: "0 14 * * *" },
-  { path: "/api/cron/overhead-announcement", schedule: "0 15 * * *" },
   { path: "/api/cron/smart-inventory-announcement", schedule: "0 15 * * *" },
   { path: "/api/cron/design-lead-comeback", schedule: "0 15 * * *" },
-  { path: "/api/cron/jig-announcement", schedule: "0 7 * * *" },
-  { path: "/api/cron/feedback-call-invite", schedule: "0 16 * * *" },
-  { path: "/api/cron/inventory-announcement", schedule: "0 13 * * *" },
-  { path: "/api/cron/tote-rental-announcement", schedule: "0 12 * * *" },
-  { path: "/api/cron/review-announcement", schedule: "0 17 * * *" },
-  { path: "/api/cron/chatbot-announcement", schedule: "0 18 * * *" },
   { path: "/api/cron/send-contractor-agreements", schedule: "0 19 * * *" },
   { path: "/api/cron/weekly-digest", schedule: "0 9 * * 1" },
   { path: "/api/cron/waitlist-activation", schedule: "0 6 * * *" },
@@ -43,8 +34,10 @@ export const CRON_JOBS: CronJob[] = [
   { path: "/api/cron/plan-check-ins", schedule: "0 16 * * *" },
   // Referral partner payouts: pays cuts whose deposit has cleared (3+ days).
   { path: "/api/cron/referral-payouts", schedule: "0 16 * * *" },
-  // Tote rentals for installers: the Dec 2026 blast is done; now each new
-  // installer gets it once, 10 days in (after the onboarding emails).
+  // Installer emails after onboarding (days 0–7): the network tour on days
+  // 10 and 14, then tote rentals on day 18. These replaced nine one-off launch
+  // announcements (their routes remain, unscheduled).
+  { path: "/api/cron/installer-tour", schedule: "0 10 * * *" },
   { path: "/api/cron/tote-rentals-addon-announcement", schedule: "0 10 * * *" },
 ];
 
