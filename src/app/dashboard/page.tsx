@@ -18,6 +18,7 @@ import ProPill from "@/components/dashboard/ProPill";
 import TodayJobs from "@/components/dashboard/TodayJobs";
 import TodayInsights, { TodayInsightsSkeleton } from "@/components/dashboard/TodayInsights";
 import PageHeader from "@/components/dashboard/PageHeader";
+import ToteRentalsTile from "@/components/dashboard/ToteRentalsTile";
 import { PushPrompt } from "@/components/dashboard/PushNotifications";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -28,7 +29,8 @@ import { PushPrompt } from "@/components/dashboard/PushNotifications";
 //   → stats → jobs that need something → analytics peek → setup / coaching
 //   → leaderboard
 //
-// Tools that used to be tiles here live in the tab bar and under More.
+// Tools that used to be tiles here live in the tab bar and under More;
+// the one exception is Tote rentals, for installers who run one too.
 // ═══════════════════════════════════════════════════════════════════════════
 
 interface Alert {
@@ -147,6 +149,11 @@ export default async function TodayPage() {
             </div>
             <ChevronRight className="ml-3 h-4 w-4 shrink-0 text-stone-600" />
           </Link>
+
+          {/* ── Tote rentals (installers who also run a tote rental business) ── */}
+          <Suspense fallback={null}>
+            <ToteRentalsTile userId={user.id} />
+          </Suspense>
 
           {/* ── Jobs that need something ── */}
           <TodayJobs jobs={jobs} serverToday={todayInstallDateKey()} />
