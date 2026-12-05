@@ -6,6 +6,7 @@ import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { siteConfig } from "@/config/site";
 import { ladderJigContent, type LadderJigContent } from "@/lib/ladder-jig-content";
+import { LADDER_JIG_PLAN_ID } from "@/lib/ladder-jig";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Jig Plans — $9 Digital Download for Ladder Building Jig
@@ -15,6 +16,7 @@ import { ladderJigContent, type LadderJigContent } from "@/lib/ladder-jig-conten
 //   2. createJigPlanCheckout() creates a Stripe Checkout Session ($9)
 //   3. On success redirect, verifyJigPlanPurchase() confirms payment
 //   4. Purchase state persisted in profiles.jig_plan_purchased (durable)
+//   Bought on the public plans store first (same email)? That counts too.
 //
 // Admin/owner bypass: checkJigPlanAccess() returns true for is_admin users
 // so the owner can preview plans without purchasing.
@@ -49,9 +51,30 @@ export async function checkJigPlanAccess(): Promise<{
     .single();
 
   const isAdmin = profile?.is_admin === true;
-  const purchased = profile?.jig_plan_purchased === true;
+  const purchased = profile?.jig_plan_purchased === true || (await boughtAsRetail(user));
 
   return { hasAccess: purchased || isAdmin, isAdmin };
+}
+
+/**
+ * Bought the same jig plan on the public plans store (/plans/jig) before
+ * becoming an installer? Those purchases live in public_plan_purchases by
+ * email. Match on the account's confirmed email, then record it on the
+ * profile so the installer side shows it as purchased from now on.
+ */
+async function boughtAsRetail(user: { id: string; email?: string | null; email_confirmed_at?: string | null }): Promise<boolean> {
+  const email = user.email?.trim().toLowerCase();
+  if (!email || !user.email_confirmed_at) return false;
+  const { data } = await supabase
+    .from("public_plan_purchases")
+    .select("id")
+    .eq("email", email)
+    .eq("plan_id", LADDER_JIG_PLAN_ID)
+    .limit(1)
+    .maybeSingle();
+  if (!data) return false;
+  await supabase.from("profiles").update({ jig_plan_purchased: true }).eq("id", user.id);
+  return true;
 }
 
 export async function createJigPlanCheckout(): Promise<{
