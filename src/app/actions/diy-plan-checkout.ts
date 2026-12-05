@@ -1,5 +1,6 @@
 "use server";
 
+import { confirmedAccountEmail } from "@/lib/server/confirmed-email";
 import { resolveFriendCode } from "@/lib/server/plan-friend";
 import { friendPrice } from "@/lib/plan-friend";
 import Stripe from "stripe";
@@ -322,6 +323,7 @@ export async function createDIYPlanCheckout(
     const referralInstallerId = await resolvePlanReferral(rawRef);
 
     const name = totePlanName(design);
+    const accountEmail = await guidesAccountEmail(sourceTag, buyer);
 
     // Embedded Checkout: the payment form renders inside our own page
     // (/plans/checkout) instead of sending the buyer to checkout.stripe.com.
@@ -331,7 +333,7 @@ export async function createDIYPlanCheckout(
       mode: "payment",
       // FRIDAY is once per email: the email it was checked for is the one
       // they pay with (Checkout shows a prefilled email read-only).
-      ...(lockedEmail ? { customer_email: lockedEmail } : {}),
+      ...(lockedEmail ? { customer_email: lockedEmail } : accountEmail ? { customer_email: accountEmail } : {}),
       custom_text: lockedEmail
         ? {
             ...FINAL_SALE_TEXT,
@@ -407,6 +409,15 @@ export async function createDIYPlanCheckout(
 }
 
 /**
+ * Bought from the installer Guides page: pay with the account's confirmed
+ * email, so the purchase shows up in Guides (matched by email).
+ */
+async function guidesAccountEmail(sourceTag: string, buyer: { id: string } | null): Promise<string | null> {
+  if (sourceTag !== "installer_guides" || !buyer) return null;
+  return confirmedAccountEmail(buyer.id).catch(() => null);
+}
+
+/**
  * Mini Tote Rack Plans: $12 (or $9 for 27-gal All-Access owners), lifetime,
  * every mini design. No retention offers or promo codes — they're priced for
  * All-Access — and no installer plan splits.
@@ -432,11 +443,16 @@ async function createMiniPlanCheckout(
     const baseUrl = siteConfig.baseUrl;
     const buyer = await getAuthenticatedUser();
     const attribution = await resolvePromoterAttributionForCheckout(buyer?.id ?? null);
+    const accountEmail = await guidesAccountEmail(sourceTag, buyer);
     const name = totePlanName(design);
     const session = await createEmbeddedCheckoutSession(stripe, {
       mode: "payment",
       // Owner price: pay with the email that owns the 27-gal plans
-      ...(owner && !viaFriend && !sale ? { customer_email: owner.email } : {}),
+      ...(owner && !viaFriend && !sale
+        ? { customer_email: owner.email }
+        : accountEmail
+          ? { customer_email: accountEmail }
+          : {}),
       custom_text: sale ? flashSaleText(TOTE_PLAN_MINI.price) : FINAL_SALE_TEXT,
       line_items: [
         {

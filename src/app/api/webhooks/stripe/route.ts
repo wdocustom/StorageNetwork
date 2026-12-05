@@ -655,6 +655,20 @@ export async function POST(request: NextRequest) {
     // Tote rental business subscription checkout (no lead): record the
     // subscription now so the dashboard can go live without waiting on the
     // customer.subscription.* event.
+    // Installer Guides purchases (jig plans, chair plans/template): unlock them
+    // here as well as on the success redirect, so a lost redirect can't leave
+    // a paid installer locked out. No return: a promoter-attributed chair sale
+    // still needs its commission below.
+    if (!eventAccount && (metadata.type === "jig_plan" || metadata.type?.startsWith("chair_"))) {
+      try {
+        const { recordInstallerDigitalPurchase } = await import("@/lib/server/installer-digital-purchases");
+        await recordInstallerDigitalPurchase(session);
+      } catch (err) {
+        console.error("[Webhook] installer guides purchase failed:", err);
+      }
+      if (metadata.type === "jig_plan") return NextResponse.json({ received: true });
+    }
+
     // A customer's move inventory ($5, paid to the platform).
     if (metadata.type === "tote_move") {
       if (!eventAccount && session.id) {
