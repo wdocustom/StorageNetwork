@@ -42,7 +42,9 @@ function Num({ value, onChange, labelText, suffix }: { value: string; onChange: 
   );
 }
 
-export default function AgreementCard({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBusiness) => void }) {
+export default function AgreementCard({ biz, setBiz, previewKey }: { biz: ToteBusiness; setBiz: (b: ToteBusiness) => void; previewKey: string }) {
+  // Opens even while the site is a draft
+  const agreementUrl = `${storefrontUrl(biz.slug)}/agreement?preview=${previewKey}`;
   const t = resolveTerms(biz.agreement_terms);
   const [legalName, setLegalName] = useState(biz.legal_name ?? "");
   const [county, setCounty] = useState(biz.legal_county ?? "");
@@ -100,7 +102,7 @@ export default function AgreementCard({ biz, setBiz }: { biz: ToteBusiness; setB
           </p>
         </div>
         <a
-          href={`${storefrontUrl(biz.slug)}/agreement`}
+          href={agreementUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="hidden shrink-0 items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700 sm:flex"
@@ -163,7 +165,7 @@ export default function AgreementCard({ biz, setBiz }: { biz: ToteBusiness; setB
         <button type="submit" disabled={busy} className="flex items-center gap-2 rounded-lg bg-yellow-400 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-yellow-300 disabled:opacity-60">
           {busy && <Loader2 className="h-4 w-4 animate-spin" />} Save agreement
         </button>
-        <a href={`${storefrontUrl(biz.slug)}/agreement`} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-yellow-400 hover:underline sm:hidden">
+        <a href={agreementUrl} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-yellow-400 hover:underline sm:hidden">
           Read it
         </a>
         {msg && (

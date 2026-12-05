@@ -160,6 +160,7 @@ export default function RentalsDashboard({
   initialPackages,
   initialBookings,
   links,
+  previewKey,
   builderArea,
   initialCityPages,
   installer = false,
@@ -168,6 +169,8 @@ export default function RentalsDashboard({
   initialPackages: ToteBusinessPackage[];
   initialBookings: ToteBusinessBooking[];
   links: { subdomain: string; path: string };
+  /** Signed key: the Preview button shows the site even before it's live */
+  previewKey: string;
   /** The owner's installer service area, if they're a builder too */
   builderArea: { homeZip: string; radius: number } | null;
   initialCityPages: CityPageLink[];
@@ -220,6 +223,8 @@ export default function RentalsDashboard({
   const live = biz.status === "live";
   const subdomainUrl = `https://${biz.slug}.${TOTE_BUSINESS_ROOT_DOMAIN}`;
   const pathUrl = links.path.replace(/\/t\/[^/]+$/, `/t/${biz.slug}`);
+  // With the owner's preview key, so it opens whether or not the site is public yet
+  const viewUrl = `${pathUrl}?preview=${previewKey}`;
   const lid = biz.plan === "network" ? NETWORK_BRAND.color : biz.brand_color;
 
   const toggleLive = async () => {
@@ -273,7 +278,7 @@ export default function RentalsDashboard({
         {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
         {copied ? "Copied" : "Copy"}
       </button>
-      <a href={pathUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700">
+      <a href={viewUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700">
         <ExternalLink className="h-4 w-4" /> {live ? "View" : "Preview"}
       </a>
       <button type="button" onClick={() => setQrOpen(true)} className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700">
@@ -525,7 +530,7 @@ export default function RentalsDashboard({
                   <PaymentsCard biz={biz} setBiz={setBiz} />
                 </SettingsSection>
                 <SettingsSection id="agreement" title="Rental agreement">
-                  <AgreementCard biz={biz} setBiz={setBiz} />
+                  <AgreementCard biz={biz} setBiz={setBiz} previewKey={previewKey} />
                 </SettingsSection>
                 <SettingsSection id="storefront" title="Booking site">
                   <StorefrontInfoCard biz={biz} setBiz={setBiz} />
