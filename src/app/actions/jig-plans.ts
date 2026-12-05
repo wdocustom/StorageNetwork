@@ -1,5 +1,6 @@
 "use server";
 
+import { confirmedAccountEmail } from "@/lib/server/confirmed-email";
 import Stripe from "stripe";
 import { stripeConfig } from "@/lib/stripe/http";
 import { getAuthenticatedUser } from "@/lib/auth";
@@ -62,9 +63,9 @@ export async function checkJigPlanAccess(): Promise<{
  * email. Match on the account's confirmed email, then record it on the
  * profile so the installer side shows it as purchased from now on.
  */
-async function boughtAsRetail(user: { id: string; email?: string | null; email_confirmed_at?: string | null }): Promise<boolean> {
-  const email = user.email?.trim().toLowerCase();
-  if (!email || !user.email_confirmed_at) return false;
+async function boughtAsRetail(user: { id: string }): Promise<boolean> {
+  const email = await confirmedAccountEmail(user.id);
+  if (!email) return false;
   const { data } = await supabase
     .from("public_plan_purchases")
     .select("id")

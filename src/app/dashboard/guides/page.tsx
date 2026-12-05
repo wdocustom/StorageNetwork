@@ -4,6 +4,7 @@ import { useState, Suspense, useEffect } from "react";
 import { ArrowRight, ArrowUpRight, CheckSquare, Square, ClipboardList, Instagram, MessageSquare, Play, PlayCircle, Camera, Hash, Heart, TrendingUp, Users, BadgeCheck } from "lucide-react";
 import LadderJigPlans from "@/components/dashboard/LadderJigPlans";
 import AdirondackChairPlans from "@/components/dashboard/AdirondackChairPlans";
+import DiyTotePlans from "@/components/dashboard/DiyTotePlans";
 import Link from "next/link";
 import PageHeader from "@/components/dashboard/PageHeader";
 
@@ -93,6 +94,9 @@ export default function GuidesPage() {
       <PageHeader title="Guides & plans" subtitle="Training library" back="/dashboard/more" />
 
       <main className="mx-auto max-w-lg space-y-4 p-4">
+        {/* DIY tote rack plans (All-Access + Mini) from the public store */}
+        <DiyTotePlans />
+
         {/* ═══════════════════════════════════════════════════════════════
             SECTION: Ladder Building Jig Plans ($9 Digital Download)
         ═══════════════════════════════════════════════════════════════ */}
