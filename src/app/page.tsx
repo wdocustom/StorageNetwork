@@ -5,7 +5,7 @@ import { Car, Check, Shield, Flag, Weight, Truck, Star } from "lucide-react";
 import InlineConfigurator from "@/components/landing/InlineConfigurator";
 import { AnimatedBadge } from "@/components/landing/AnimatedTrustBadges";
 import { legible } from "@/app/fonts/legible";
-import { INTRO_OFFER, TOTE_BUSINESS_PLANS, formatCents } from "@/lib/tote-business";
+import { TOTE_BUSINESS_PLANS, formatCents } from "@/lib/tote-business";
 
 export const metadata: Metadata = {
   title: "Storage Network | Tote Storage Systems — Custom Design, Build & Install",
@@ -174,7 +174,7 @@ export default function LandingPage() {
               </Link>
             </div>
             <p className="mt-4 text-base text-[#8FA0B8]">
-              From {formatCents(FROM_CENTS)}/month, half off your first {INTRO_OFFER.months} months.
+              From {formatCents(FROM_CENTS)}/month. No contract, no setup fee.
             </p>
           </div>
 

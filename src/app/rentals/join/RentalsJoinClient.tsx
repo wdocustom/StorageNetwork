@@ -22,7 +22,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 const field =
   "w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-base text-white outline-none placeholder:text-slate-500 focus:border-yellow-400";
 
-export default function RentalsJoinClient({ signedIn }: { signedIn: boolean }) {
+export default function RentalsJoinClient({ signedIn, introOpen }: { signedIn: boolean; introOpen: boolean }) {
   const [plan, setPlan] = useState<ToteBusinessPlan>("network");
   const [f, setF] = useState({ business: "", slug: "", name: "", email: "", password: "", city: "", state: "" });
   const [slugEdited, setSlugEdited] = useState(false);
@@ -106,9 +106,11 @@ export default function RentalsJoinClient({ signedIn }: { signedIn: boolean }) {
 
         <fieldset className="mt-8">
           <legend className="mb-3 text-lg font-extrabold">Pick your plan</legend>
-          <p className="-mt-1 mb-3 inline-flex rounded-full bg-yellow-400 px-3 py-1 text-sm font-extrabold text-slate-950">
-            {INTRO_OFFER.percentOff}% off your first {INTRO_OFFER.months} months, applied for you
-          </p>
+          {introOpen && (
+            <p className="-mt-1 mb-3 inline-flex rounded-full bg-yellow-400 px-3 py-1 text-sm font-extrabold text-slate-950">
+              {INTRO_OFFER.percentOff}% off your first {INTRO_OFFER.months} months, applied for you
+            </p>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             {(Object.keys(TOTE_BUSINESS_PLANS) as ToteBusinessPlan[]).map((id) => {
               const p = TOTE_BUSINESS_PLANS[id];
@@ -131,12 +133,18 @@ export default function RentalsJoinClient({ signedIn }: { signedIn: boolean }) {
                     </span>
                   </div>
                   <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
-                    <s className="text-lg font-bold text-slate-500">{formatCents(p.priceCents)}</s>
-                    <span className="text-2xl font-black">{formatCents(introCents(p.priceCents))}</span>
+                    {introOpen && <s className="text-lg font-bold text-slate-500">{formatCents(p.priceCents)}</s>}
+                    <span className="text-2xl font-black">{formatCents(introOpen ? introCents(p.priceCents) : p.priceCents)}</span>
                     <span className="text-base font-semibold text-slate-400">/month</span>
                   </p>
                   <p className="text-sm text-slate-400">
-                    or <s>{PER_BOOKING_FEE_PERCENT}%</s> {feePercent(true)}% per booking, no monthly fee. First {INTRO_OFFER.months} months.
+                    {introOpen ? (
+                      <>
+                        or <s>{PER_BOOKING_FEE_PERCENT}%</s> {feePercent(true)}% per booking, no monthly fee. First {INTRO_OFFER.months} months.
+                      </>
+                    ) : (
+                      <>or {PER_BOOKING_FEE_PERCENT}% per booking, no monthly fee.</>
+                    )}
                   </p>
                   <p className="mt-2 text-sm text-slate-300">{p.pitch}</p>
                   <ul className="mt-3 space-y-1 text-sm text-slate-300">

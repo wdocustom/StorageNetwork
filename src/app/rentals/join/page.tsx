@@ -3,6 +3,7 @@ import { getAuthenticatedUser } from "@/lib/auth";
 import { getMyToteBusiness } from "@/app/actions/tote-business";
 import { redirect } from "next/navigation";
 import RentalsJoinClient from "./RentalsJoinClient";
+import { introSpotsLeft } from "@/lib/server/intro-spots";
 
 export const dynamic = "force-dynamic";
 
@@ -14,5 +15,6 @@ export const metadata: Metadata = {
 export default async function RentalsJoinPage() {
   const user = await getAuthenticatedUser().catch(() => null);
   if (user && (await getMyToteBusiness())) redirect("/rentals/dashboard");
-  return <RentalsJoinClient signedIn={!!user} />;
+  const introOpen = (await introSpotsLeft().catch(() => 0)) > 0;
+  return <RentalsJoinClient signedIn={!!user} introOpen={introOpen} />;
 }

@@ -5,6 +5,7 @@
 // storefront (see src/lib/tote-business.ts and migration 171).
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { introSpotsLeft } from "@/lib/server/intro-spots";
 import { headers } from "next/headers";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getClientIp } from "@/lib/request-meta";
@@ -280,6 +281,9 @@ export async function onboardToteBusiness(input: {
   // A builder (installer) already has a service area: start from it.
   const builderArea = created ? null : await builderServiceArea(userId);
 
+  // The intro offer, while spots are left (INTRO_SPOTS)
+  const introOpen = (await introSpotsLeft()) > 0;
+
   const { data: biz, error: bizError } = await supabase
     .from("tote_businesses")
     .insert({
@@ -288,7 +292,7 @@ export async function onboardToteBusiness(input: {
       name,
       slug,
       contact_email: ownerEmail || null,
-      intro_ends_at: introEndsFrom(new Date()).toISOString(),
+      intro_ends_at: introOpen ? introEndsFrom(new Date()).toISOString() : null,
       city: city || null,
       state: state || null,
       ...(builderArea
