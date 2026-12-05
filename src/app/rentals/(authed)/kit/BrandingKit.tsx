@@ -3,8 +3,9 @@
 // The branding kit: print-ready sheets generated from the business's own
 // details. Print (or "Save as PDF") from the browser at 100% scale.
 //   Flyer            letter page with the booking-site QR
-//   Tote labels      Avery 5163 / 8163 (4" × 2", 10 per sheet): "rent these totes"
-//   Tote QR labels   same sheet, one per tote with its own code (tote manager on)
+//   Tote labels      "rent these totes", on the Avery sheet picked in the
+//                    dropdown (lib/avery-labels; 4" × 2" 5163 by default)
+//   Tote QR labels   same sheets, one per tote with its own code (tote manager on)
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -12,6 +13,9 @@ import QRCode from "react-qr-code";
 import { ArrowLeft, Printer } from "lucide-react";
 import { NETWORK_BRAND, brandInk, type ToteBusinessPlan } from "@/lib/tote-business";
 import { formatToteCode, toteQrUrl } from "@/lib/tote-codes";
+import { AVERY_TEMPLATES, DEFAULT_AVERY, averyLabel, averyTemplate, perSheet, type AveryTemplate } from "@/lib/avery-labels";
+
+const AVERY_KEY = "sn-kit-avery";
 
 export type KitBrand = {
   plan: ToteBusinessPlan;
@@ -25,19 +29,18 @@ export type KitBrand = {
 
 type Sheet = "flyer" | "labels" | "totes";
 
-/** Logo or the Storage Network wordmark + city, on its brand color. */
-function BrandMark({ brand, size }: { brand: KitBrand; size: "lg" | "sm" }) {
-  const lg = size === "lg";
+/** Logo or the Storage Network wordmark + city, on its brand color. `size` is the mark's height in inches. */
+function BrandMark({ brand, size }: { brand: KitBrand; size: "lg" | "sm" | number }) {
+  const h = size === "lg" ? 1 : size === "sm" ? 0.35 : size;
+  const lg = h >= 0.8;
   if (brand.plan === "network") {
+    const wm = h * 0.82;
     return (
-      <div className="flex items-center gap-[0.12in]" style={{ background: NETWORK_BRAND.navy, padding: lg ? "0.2in 0.3in" : "0.06in 0.1in", borderRadius: lg ? "0.15in" : "0.06in" }}>
+      <div className="flex items-center" style={{ gap: `${h * 0.12}in`, background: NETWORK_BRAND.navy, padding: `${h * 0.18}in ${h * 0.28}in`, borderRadius: `${h * (lg ? 0.15 : 0.17)}in`, width: "fit-content" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand-wordmark.png" alt="Storage Network" style={{ height: lg ? "0.8in" : "0.3in", width: "auto" }} />
+        <img src="/brand-wordmark.png" alt="Storage Network" style={{ height: `${wm}in`, width: "auto" }} />
         {brand.city && (
-          <span
-            className="rounded-full font-extrabold"
-            style={{ background: NETWORK_BRAND.color, color: NETWORK_BRAND.navy, fontSize: lg ? "22pt" : "8pt", padding: lg ? "0.05in 0.2in" : "0.01in 0.07in" }}
-          >
+          <span className="whitespace-nowrap rounded-full font-extrabold" style={{ background: NETWORK_BRAND.color, color: NETWORK_BRAND.navy, fontSize: `${h * 23}pt`, padding: `${h * 0.04}in ${h * 0.2}in` }}>
             {brand.city}
           </span>
         )}
@@ -45,19 +48,16 @@ function BrandMark({ brand, size }: { brand: KitBrand; size: "lg" | "sm" }) {
     );
   }
   return (
-    <div className="flex items-center" style={{ gap: lg ? "0.2in" : "0.07in" }}>
+    <div className="flex min-w-0 items-center" style={{ gap: `${h * 0.2}in` }}>
       {brand.logoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={brand.logoUrl} alt="" style={{ height: lg ? "1in" : "0.35in", width: "auto", maxWidth: lg ? "2.5in" : "0.9in", objectFit: "contain" }} />
+        <img src={brand.logoUrl} alt="" style={{ height: `${h}in`, width: "auto", maxWidth: `${h * 2.6}in`, objectFit: "contain" }} />
       ) : (
-        <span
-          className="flex items-center justify-center rounded-lg font-black"
-          style={{ background: brand.color, color: brandInk(brand.color), width: lg ? "0.9in" : "0.32in", height: lg ? "0.9in" : "0.32in", fontSize: lg ? "40pt" : "14pt" }}
-        >
+        <span className="flex shrink-0 items-center justify-center rounded-lg font-black" style={{ background: brand.color, color: brandInk(brand.color), width: `${h * 0.9}in`, height: `${h * 0.9}in`, fontSize: `${h * 40}pt` }}>
           {brand.name.charAt(0).toUpperCase()}
         </span>
       )}
-      <span className="font-extrabold leading-tight" style={{ fontSize: lg ? "26pt" : "10pt" }}>
+      <span className="min-w-0 font-extrabold leading-tight" style={{ fontSize: `${Math.max(7, h * 27)}pt` }}>
         {brand.name}
       </span>
     </div>
@@ -110,57 +110,120 @@ export function Flyer({ brand }: { brand: KitBrand }) {
   );
 }
 
-/** Avery 5163 / 8163: 2 × 5 labels, 4" × 2", 0.5" top margin, 0.156" sides, 0.188" column gap. */
-function LabelSheet({ children }: { children: React.ReactNode[] }) {
+/** One page of labels laid out to an Avery template. */
+function LabelSheet({ t, children }: { t: AveryTemplate; children: React.ReactNode[] }) {
   return (
     <section
       className="kit-page grid content-start"
-      style={{ padding: "0.5in 0.156in", gridTemplateColumns: "4in 4in", gridAutoRows: "2in", columnGap: "0.188in" }}
+      style={{
+        padding: `${t.top}in ${t.left}in`,
+        gridTemplateColumns: `repeat(${t.cols}, ${t.w}in)`,
+        gridAutoRows: `${t.h}in`,
+        columnGap: `${t.colGap}in`,
+        rowGap: `${t.rowGap}in`,
+      }}
     >
       {children}
     </section>
   );
 }
 
-export function RentLabel({ brand }: { brand: KitBrand }) {
+/**
+ * How a label lays out at its size. Wide labels put the QR beside the text;
+ * squarer and taller ones stack mark, text and a big QR. Everything scales
+ * from the label's short side; tiny labels (1″ tall) drop the logo.
+ */
+function labelLayout(t: AveryTemplate) {
+  const wide = t.w / t.h >= 1.5;
+  const short = Math.min(t.w, t.h);
+  const pad = Math.max(0.08, short * 0.08);
+  const s = wide ? t.h / 2 : short / 2.5; // 1 = the original 4″ × 2″ label
+  return {
+    wide,
+    pad,
+    s,
+    showMark: t.h >= 1.3,
+    qr: wide ? Math.min(t.h - pad * 2, t.w * 0.42) : Math.min(t.w - pad * 2, t.h * 0.42),
+  };
+}
+
+export function RentLabel({ brand, t = averyTemplate(DEFAULT_AVERY) }: { brand: KitBrand; t?: AveryTemplate }) {
+  const L = labelLayout(t);
+  const qr = <QRCode value={brand.bookingUrl} size={512} level="M" style={{ width: `${L.qr}in`, height: `${L.qr}in` }} />;
+  const head = (
+    <p className="font-extrabold leading-tight" style={{ fontSize: `${Math.max(8, 12 * L.s)}pt`, marginTop: L.showMark ? `${0.08 * L.s}in` : 0 }}>
+      Rent these totes
+    </p>
+  );
+  const url = (
+    <p className="font-semibold leading-tight [overflow-wrap:anywhere]" style={{ fontSize: `${Math.max(6, 8.5 * L.s)}pt` }}>
+      {/* Wrap after the subdomain, never mid-word */}
+      {pretty(brand.bookingUrl).split(/(?<=\.)/).map((part, i) => (
+        <span key={i}>
+          {i > 0 && <wbr />}
+          {part}
+        </span>
+      ))}
+    </p>
+  );
+  if (L.wide) {
+    return (
+      <div className="kit-label flex items-center" style={{ padding: `${L.pad}in ${L.pad * 1.3}in`, gap: `${L.pad}in` }}>
+        <div className="min-w-0 flex-1">
+          {L.showMark && <BrandMark brand={brand} size={0.35 * L.s} />}
+          {head}
+          {url}
+        </div>
+        {qr}
+      </div>
+    );
+  }
   return (
-    <div className="kit-label flex items-center gap-[0.12in]" style={{ padding: "0.15in 0.2in" }}>
-      <div className="min-w-0 flex-1">
-        <BrandMark brand={brand} size="sm" />
-        <p className="mt-[0.08in] font-extrabold leading-tight" style={{ fontSize: "12pt" }}>
-          Rent these totes
-        </p>
-        <p className="font-semibold leading-tight" style={{ fontSize: "8.5pt" }}>
-          {pretty(brand.bookingUrl)}
-        </p>
+    <div className="kit-label flex flex-col items-center justify-between text-center" style={{ padding: `${L.pad}in` }}>
+      <BrandMark brand={brand} size={Math.min(1.1, 0.35 * L.s * 1.3)} />
+      <div>
+        {head}
+        {url}
       </div>
-      <div style={{ width: "1.35in" }}>
-        <QRCode value={brand.bookingUrl} size={256} level="M" style={{ width: "100%", height: "auto" }} />
-      </div>
+      {qr}
     </div>
   );
 }
 
-function ToteLabel({ brand, code, label, appUrl }: { brand: KitBrand; code: string; label: string | null; appUrl: string }) {
+function ToteLabel({ brand, code, label, appUrl, t }: { brand: KitBrand; code: string; label: string | null; appUrl: string; t: AveryTemplate }) {
+  const L = labelLayout(t);
+  const qr = <QRCode value={toteQrUrl(code, appUrl)} size={512} level="M" style={{ width: `${L.qr}in`, height: `${L.qr}in`, flexShrink: 0 }} />;
+  const text = (
+    <>
+      <p className="font-mono font-black tracking-wider" style={{ fontSize: `${Math.max(9, 17 * L.s)}pt`, marginTop: L.showMark ? `${0.06 * L.s}in` : 0 }}>
+        {formatToteCode(code)}
+      </p>
+      {label && (
+        <p className="truncate font-semibold" style={{ fontSize: `${Math.max(6, 8 * L.s)}pt` }}>
+          {label}
+        </p>
+      )}
+      <p className="leading-tight" style={{ fontSize: `${Math.max(6, 7.5 * L.s)}pt` }}>
+        Scan to track what&apos;s inside
+      </p>
+    </>
+  );
+  if (L.wide) {
+    return (
+      <div className="kit-label flex items-center" style={{ padding: `${L.pad}in ${L.pad * 1.2}in`, gap: `${L.pad}in` }}>
+        {qr}
+        <div className="min-w-0 flex-1">
+          {L.showMark && <BrandMark brand={brand} size={0.35 * L.s} />}
+          {text}
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className="kit-label flex items-center gap-[0.12in]" style={{ padding: "0.12in 0.18in" }}>
-      <div style={{ width: "1.6in" }}>
-        <QRCode value={toteQrUrl(code, appUrl)} size={256} level="M" style={{ width: "100%", height: "auto" }} />
-      </div>
-      <div className="min-w-0 flex-1">
-        <BrandMark brand={brand} size="sm" />
-        <p className="mt-[0.06in] font-mono font-black tracking-wider" style={{ fontSize: "17pt" }}>
-          {formatToteCode(code)}
-        </p>
-        {label && (
-          <p className="truncate font-semibold" style={{ fontSize: "8pt" }}>
-            {label}
-          </p>
-        )}
-        <p className="leading-tight" style={{ fontSize: "7.5pt" }}>
-          Scan to track what&apos;s inside
-        </p>
-      </div>
+    <div className="kit-label flex flex-col items-center justify-between text-center" style={{ padding: `${L.pad}in` }}>
+      <BrandMark brand={brand} size={Math.min(1.1, 0.35 * L.s * 1.3)} />
+      {qr}
+      <div className="w-full min-w-0">{text}</div>
     </div>
   );
 }
@@ -182,6 +245,24 @@ export default function BrandingKit({
   appUrl: string;
 }) {
   const [sheet, setSheet] = useState<Sheet>("flyer");
+  const [avery, setAvery] = useState(DEFAULT_AVERY);
+  const t = averyTemplate(avery);
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(AVERY_KEY);
+      if (saved) setAvery(averyTemplate(saved).id);
+    } catch {
+      /* storage blocked */
+    }
+  }, []);
+  const pickAvery = (id: string) => {
+    setAvery(id);
+    try {
+      window.localStorage.setItem(AVERY_KEY, id);
+    } catch {
+      /* storage blocked */
+    }
+  };
   // ?sheet=totes from the tote manager's "Print labels"
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("sheet");
@@ -243,16 +324,34 @@ export default function BrandingKit({
             <Printer className="h-4 w-4" /> Print or save PDF
           </button>
         </div>
-        <p className="mx-auto max-w-5xl px-4 pb-3 text-sm text-slate-600">
-          {sheet === "flyer"
-            ? "A letter-size flyer with your booking QR code."
-            : "Prints on Avery 5163 / 8163 sheets (4″ × 2″, 10 per sheet). Print at 100% scale, no margins."}
-        </p>
+        {sheet === "flyer" ? (
+          <p className="mx-auto max-w-5xl px-4 pb-3 text-sm text-slate-600">A letter-size flyer with your booking QR code.</p>
+        ) : (
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-2 px-4 pb-3 text-sm text-slate-600">
+            <label className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 font-bold text-slate-900">Label sheet</span>
+              <select
+                value={avery}
+                onChange={(e) => pickAvery(e.target.value)}
+                className="min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-semibold text-slate-900 focus:border-slate-900 focus:outline-none"
+              >
+                {AVERY_TEMPLATES.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {averyLabel(o)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span>Print at 100% scale (Actual size), margins None. No Avery software needed.</span>
+          </div>
+        )}
       </div>
 
       <div className="kit-preview py-6">
         {sheet === "flyer" && <Flyer brand={brand} />}
-        {sheet === "labels" && <LabelSheet>{Array.from({ length: 10 }, (_, i) => <RentLabel key={i} brand={brand} />)}</LabelSheet>}
+        {sheet === "labels" && (
+          <LabelSheet t={t}>{Array.from({ length: perSheet(t) }, (_, i) => <RentLabel key={i} brand={brand} t={t} />)}</LabelSheet>
+        )}
         {sheet === "totes" &&
           (!totes ? (
             <div className="kit-chrome mx-auto max-w-md rounded-2xl bg-white p-6 text-center">
@@ -268,10 +367,10 @@ export default function BrandingKit({
               <p className="mt-2 text-slate-600">Add totes in the Totes tab, then print their labels here.</p>
             </div>
           ) : (
-            chunk(totes, 10).map((page, i) => (
-              <LabelSheet key={i}>
-                {page.map((t) => (
-                  <ToteLabel key={t.code} brand={brand} code={t.code} label={t.label} appUrl={appUrl} />
+            chunk(totes, perSheet(t)).map((page, i) => (
+              <LabelSheet key={i} t={t}>
+                {page.map((x) => (
+                  <ToteLabel key={x.code} brand={brand} code={x.code} label={x.label} appUrl={appUrl} t={t} />
                 ))}
               </LabelSheet>
             ))
