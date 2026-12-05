@@ -1,8 +1,8 @@
 "use client";
 
-import { closedReason, WEEKDAY_NAMES, type BlockedRange } from "@/lib/tote-schedule";
-import { useEffect, useMemo, useState } from "react";
-import { Check, ExternalLink, FileText, Loader2, Minus, Plus, Tag, X } from "lucide-react";
+import type { BlockedRange } from "@/lib/tote-schedule";
+import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, ExternalLink, Loader2, Mail, Minus, Plus, Tag, X } from "lucide-react";
 import { checkToteDiscount, confirmToteBookingPayment, requestToteBooking, type ToteBusinessPackage } from "@/app/actions/tote-business";
 import { formatCents } from "@/lib/tote-business";
 import { IDLE_LID, ToteGrid } from "@/components/totes/ToteArt";
@@ -21,35 +21,27 @@ function span(days: number) {
   return days % 7 === 0 ? `${days / 7} ${days === 7 ? "week" : "weeks"}` : `${days} days`;
 }
 
-function isoDate(d: Date) {
-  return d.toISOString().slice(0, 10);
-}
-function addDays(date: string, n: number) {
-  const d = new Date(`${date}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return isoDate(d);
-}
-const nice = (d: string) =>
-  new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+// ═══════════════════════════════════════════════════════════════════════════
+// Booking, the short way: package, rental length, extras (if the business
+// has any), name and email, agree, pay. The move details (dates, addresses,
+// phone, times) come after, from the link we email them.
+// ═══════════════════════════════════════════════════════════════════════════
 
 export default function StorefrontBooking({
   slug,
   packages,
-  minNoticeDays,
-  servesZips,
   businessName,
   paysOnline,
   lid,
   agreement,
   extras = [],
-  timeWindows = [],
   hasDiscounts = false,
-  schedule = { closedWeekdays: [], blocks: [] },
 }: {
   slug: string;
   packages: ToteBusinessPackage[];
-  minNoticeDays: number;
-  servesZips: boolean;
+  /** Not asked at checkout any more (the move details form uses them) */
+  minNoticeDays?: number;
+  servesZips?: boolean;
   businessName: string;
   paysOnline: boolean;
   /** Lid color: the business's brand */
@@ -72,10 +64,7 @@ export default function StorefrontBooking({
   const [picks, setPicks] = useState<Record<string, number>>({});
   const priced = priceBooking({ price_cents: tier.price_cents, tote_count: pkg.tote_count, duration_days: tier.duration_days }, extras, picks);
   const setQty = (x: ToteExtra, q: number) => setPicks((p) => ({ ...p, [x.id]: Math.max(0, Math.min(x.max_qty, q)) }));
-  const earliest = useMemo(() => addDays(isoDate(new Date()), minNoticeDays), [minNoticeDays]);
-  const [form, setForm] = useState({ date: "", name: "", email: "", phone: "", address: "", zip: "", notes: "", pickupAddress: "", pickupZip: "" });
-  const [windows, setWindows] = useState({ delivery: "", pickup: "" });
-  const [elsewhere, setElsewhere] = useState(false);
+  const [form, setForm] = useState({ name: "", email: "" });
   // Discount code: checked when they tap Apply, re-checked when they book.
   const [codeOpen, setCodeOpen] = useState(false);
   const [code, setCode] = useState("");
@@ -95,14 +84,18 @@ export default function StorefrontBooking({
   };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ pickup: string; delivery: string; totes: number; paid: boolean } | null>(null);
+  const [done, setDone] = useState<{ email: string; token: string | null; totes: number; paid: boolean } | null>(null);
+  const doneRef = useRef<HTMLElement>(null);
   const [returnNote, setReturnNote] = useState("");
   const [agree, setAgree] = useState(false);
-  const [signature, setSignature] = useState("");
+  const [readAgreement, setReadAgreement] = useState(false);
   // The full agreement sits next to the storefront: /agreement on the
   // business's subdomain, /t/<slug>/agreement on the main site.
-  const [agreementHref, setAgreementHref] = useState("agreement");
-  useEffect(() => setAgreementHref(`${window.location.pathname.replace(/\/$/, "")}/agreement`), []);
+  const [base, setBase] = useState("");
+  useEffect(() => setBase(window.location.pathname.replace(/\/$/, "")), []);
+  useEffect(() => {
+    if (done) doneRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [done]);
 
   // Back from Stripe: ?paid=<session> (record it) or ?unpaid=1 (they backed out).
   useEffect(() => {
@@ -113,8 +106,8 @@ export default function StorefrontBooking({
       setBusy(true);
       confirmToteBookingPayment(slug, session)
         .then((r) => {
-          if ((r.status === "paid" || r.status === "pending") && r.deliveryDate && r.pickupDate) {
-            setDone({ pickup: r.pickupDate, delivery: r.deliveryDate, totes: r.totes ?? 0, paid: r.status === "paid" });
+          if ((r.status === "paid" || r.status === "pending") && r.email) {
+            setDone({ email: r.email, token: r.token ?? null, totes: r.totes ?? 0, paid: r.status === "paid" });
           } else setReturnNote("We couldn't find that payment. If you were charged, contact us and we'll sort it out.");
         })
         .catch(() => setReturnNote("We couldn't check your payment. If you were charged, contact us and we'll sort it out."))
@@ -132,23 +125,12 @@ export default function StorefrontBooking({
     setPkgId(p.id);
     if (!p.pricing_tiers.some((t) => t.duration_days === days)) setDays(p.pricing_tiers[0]?.duration_days ?? 7);
   };
-  // A drop-off or pickup on a closed day can't be booked: say so right away.
-  const dateProblem = useMemo(() => {
-    if (!form.date) return "";
-    const drop = closedReason(form.date, schedule.closedWeekdays, schedule.blocks);
-    if (drop) return `${drop}. Pick another delivery date.`;
-    const pickup = addDays(form.date, priced.days);
-    const back = closedReason(pickup, schedule.closedWeekdays, schedule.blocks);
-    return back ? `Pickup would be ${nice(pickup)}. ${back}, so pick another delivery date.` : "";
-  }, [form.date, priced.days, schedule]);
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!agree) return setError("Read and agree to the rental agreement to book.");
-    if (!validSignature(signature)) return setError("Type your full name to sign the rental agreement.");
-    if (dateProblem) return setError(dateProblem);
-    if (timeWindows.length && (!windows.delivery || !windows.pickup)) return setError("Pick a delivery time and a pickup time.");
+    if (!validSignature(form.name)) return setError("Enter your full name.");
+    if (!agree) return setError("Agree to the rental agreement to book.");
     setBusy(true);
     setError("");
     const res = await requestToteBooking({
@@ -157,18 +139,8 @@ export default function StorefrontBooking({
       durationDays: tier.duration_days,
       name: form.name,
       email: form.email,
-      phone: form.phone,
-      address: form.address,
-      zip: form.zip,
-      deliveryDate: form.date,
-      notes: form.notes,
       agree,
-      signature,
       extras: picks,
-      deliveryWindow: windows.delivery || undefined,
-      pickupWindow: windows.pickup || undefined,
-      pickupAddress: elsewhere ? form.pickupAddress : undefined,
-      pickupZip: elsewhere ? form.pickupZip : undefined,
       discountCode: applied?.code,
     }).catch(() => ({ ok: false as const, error: "Something went wrong. Please try again." }));
     if (res.ok && res.checkoutUrl) {
@@ -177,27 +149,52 @@ export default function StorefrontBooking({
     }
     setBusy(false);
     if (!res.ok) setError(res.error);
-    else setDone({ pickup: res.pickupDate, delivery: form.date, totes: priced.totes, paid: false });
+    else setDone({ email: form.email.trim(), token: res.token ?? null, totes: priced.totes, paid: false });
   };
 
   if (done) {
     return (
-      <section className="mx-auto max-w-xl rounded-3xl bg-white p-6 text-center ring-1 ring-[#DCE2EA] sm:p-10" role="status">
-        <ToteGrid count={done.totes} lid={lid} className="mx-auto w-full max-w-[260px]" />
-        <h2 className="mt-6 text-3xl font-extrabold tracking-tight">{done.paid ? "You're booked and paid" : "Request sent"}</h2>
-        <p className="mx-auto mt-3 max-w-md text-lg leading-relaxed text-[#3F5068]">
-          {done.paid ? "" : `${businessName} will confirm your dates. `}
-          {done.totes} totes arrive {nice(done.delivery)} and are picked up {nice(done.pickup)}. We emailed you a copy.
-        </p>
+      <section ref={doneRef} className="mx-auto max-w-xl scroll-mt-6 overflow-hidden rounded-3xl bg-white ring-1 ring-[#DCE2EA]" role="status" aria-live="polite">
+        <div className="px-6 pb-8 pt-10 text-center sm:px-10" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
+          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-white/90 text-[#0E1A2B]">
+            <Mail className="h-8 w-8" aria-hidden />
+          </span>
+          <h2 className="mt-5 text-[34px] font-extrabold leading-tight tracking-tight sm:text-[40px]">Check your email</h2>
+          <p className="mx-auto mt-2 max-w-sm text-lg leading-snug opacity-90">
+            {done.paid ? "You're booked and paid." : "Your request is in."} One more step, and it&apos;s the important one.
+          </p>
+        </div>
+        <div className="px-6 py-7 sm:px-10">
+          <p className="text-lg leading-relaxed">
+            We sent a link to <strong className="break-all">{done.email}</strong>. Open it and tap <strong>Add your move details</strong> to tell us when and where to bring
+            your {done.totes} totes.
+          </p>
+          <p className="mt-4 rounded-2xl bg-[#FFF6DB] p-4 font-semibold text-[#5C4300] ring-1 ring-[#F5D77A]">
+            {businessName} can&apos;t schedule your drop-off until you do.
+          </p>
+          <p className="mt-5 text-[#56657B]">
+            Don&apos;t see it? Check your spam or promotions folder.
+            {done.token && base && (
+              <>
+                {" "}
+                Or{" "}
+                <a href={`${base}/booking/${done.token}`} className="font-semibold text-[#0E1A2B] underline underline-offset-4">
+                  add your details here
+                </a>
+                .
+              </>
+            )}
+          </p>
+        </div>
       </section>
     );
   }
 
   const summary = `${priced.totes} totes, ${span(priced.days)}`;
-  const action = paysOnline ? `Sign and pay ${formatCents(totalCents)}` : "Sign and request booking";
+  const action = paysOnline ? `Book and pay ${formatCents(totalCents)}` : "Book now";
   const fine = paysOnline
-    ? `Secure card payment. If ${businessName} can't take your dates, you're refunded in full.`
-    : `No payment now. ${businessName} confirms your dates and how to pay.`;
+    ? `Secure card payment. Next, you'll add your dates and addresses from a link we email you. If ${businessName} can't take your dates, you're refunded in full.`
+    : `No payment now. Next, you'll add your dates and addresses from a link we email you.`;
   const button = (extra: string) => (
     <button
       type="submit"
@@ -277,7 +274,7 @@ export default function StorefrontBooking({
 
         <section aria-labelledby="when">
           <h2 id="when" className={h2}>
-            For how long, starting when?
+            For how long?
           </h2>
           <div className="mt-4 inline-flex rounded-xl bg-white p-1 ring-1 ring-[#DCE2EA]" role="radiogroup" aria-labelledby="when">
             {pkg.pricing_tiers.map((t) => {
@@ -299,68 +296,6 @@ export default function StorefrontBooking({
               );
             })}
           </div>
-          <div className="mt-5 flex flex-wrap items-end gap-x-6 gap-y-2">
-            <label className="block w-full max-w-[16rem]">
-              <span className={label}>Delivery date</span>
-              <input
-                type="date"
-                required
-                min={earliest}
-                value={form.date}
-                onChange={set("date")}
-                className={field}
-                aria-invalid={dateProblem ? true : undefined}
-                aria-describedby={dateProblem ? "date-problem" : undefined}
-              />
-            </label>
-            <p className="pb-3 text-[#3F5068]">
-              {form.date ? (
-                <>
-                  Picked up <strong className="text-[#0E1A2B]">{nice(addDays(form.date, priced.days))}</strong>
-                </>
-              ) : (
-                `Earliest delivery ${nice(earliest)}`
-              )}
-            </p>
-            {dateProblem && (
-              <p id="date-problem" role="alert" className="w-full text-sm font-semibold text-red-700">
-                {dateProblem}
-              </p>
-            )}
-            {!form.date && schedule.closedWeekdays.length > 0 && (
-              <p className="w-full text-sm text-[#56657B]">No drop-offs or pickups on {schedule.closedWeekdays.map((d) => `${WEEKDAY_NAMES[d]}s`).join(", ")}.</p>
-            )}
-          </div>
-          {timeWindows.length > 0 && (
-            <div className="mt-5 grid gap-5 sm:grid-cols-2">
-              {(["delivery", "pickup"] as const).map((k) => (
-                <div key={k}>
-                  <p id={`win-${k}`} className={label}>
-                    {k === "delivery" ? "Delivery time" : "Pickup time"}
-                  </p>
-                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby={`win-${k}`}>
-                    {timeWindows.map((w) => {
-                      const on = windows[k] === w;
-                      return (
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={on}
-                          key={w}
-                          onClick={() => setWindows((x) => ({ ...x, [k]: w }))}
-                          className={`min-h-11 rounded-xl px-3.5 font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/25 ${
-                            on ? "bg-[#0E1A2B] text-white" : "bg-white text-[#0E1A2B] ring-1 ring-[#DCE2EA] hover:bg-[#F2F4F7]"
-                          }`}
-                        >
-                          {w}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </section>
 
         {extras.length > 0 && (
@@ -426,57 +361,21 @@ export default function StorefrontBooking({
           </section>
         )}
 
-        <section aria-labelledby="where">
-          <h2 id="where" className={h2}>
-            Where should we bring them?
+        <section aria-labelledby="who">
+          <h2 id="who" className={h2}>
+            Who&apos;s booking?
           </h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label>
-              <span className={label}>Name</span>
+              <span className={label}>Full name</span>
               <input className={field} required value={form.name} onChange={set("name")} autoComplete="name" />
             </label>
             <label>
               <span className={label}>Email</span>
-              <input className={field} type="email" required value={form.email} onChange={set("email")} autoComplete="email" />
-            </label>
-            <label className="sm:col-span-2">
-              <span className={label}>Street address and unit</span>
-              <input className={field} required value={form.address} onChange={set("address")} autoComplete="street-address" />
-            </label>
-            <label>
-              <span className={label}>ZIP code</span>
-              <input className={field} inputMode="numeric" required maxLength={5} value={form.zip} onChange={set("zip")} autoComplete="postal-code" />
-            </label>
-            <label>
-              <span className={label}>
-                Phone <span className="font-normal text-[#56657B]">(optional)</span>
-              </span>
-              <input className={field} type="tel" value={form.phone} onChange={set("phone")} autoComplete="tel" />
-            </label>
-            <label className="sm:col-span-2">
-              <span className={label}>
-                Anything we should know? <span className="font-normal text-[#56657B]">(optional)</span>
-              </span>
-              <textarea className={field} rows={2} placeholder="Gate code, stairs, where to leave them" value={form.notes} onChange={set("notes")} />
+              <input className={field} type="email" required value={form.email} onChange={set("email")} autoComplete="email" inputMode="email" />
             </label>
           </div>
-          {servesZips && <p className="mt-3 text-[#56657B]">If your ZIP is outside our delivery area, we&apos;ll tell you before you book.</p>}
-          <label className="mt-4 flex cursor-pointer items-center gap-3 font-semibold">
-            <input type="checkbox" checked={elsewhere} onChange={(e) => setElsewhere(e.target.checked)} className="h-5 w-5 shrink-0 accent-[#0E1A2B]" />
-            Pick them up from a different address (your new place)
-          </label>
-          {elsewhere && (
-            <div className="mt-4 grid animate-fadeInUp gap-4 sm:grid-cols-[1fr_10rem]">
-              <label>
-                <span className={label}>Pickup address and unit</span>
-                <input className={field} required value={form.pickupAddress} onChange={set("pickupAddress")} />
-              </label>
-              <label>
-                <span className={label}>Pickup ZIP</span>
-                <input className={field} inputMode="numeric" required maxLength={5} value={form.pickupZip} onChange={set("pickupZip")} />
-              </label>
-            </div>
-          )}
+          <p className="mt-3 text-[#56657B]">Dates, addresses and phone come next, from a link we email you.</p>
         </section>
 
         {hasDiscounts && (
@@ -524,41 +423,34 @@ export default function StorefrontBooking({
           </div>
         )}
 
-        <section aria-labelledby="sign">
-          <h2 id="sign" className={h2}>
-            Sign the rental agreement
-          </h2>
-          <p className="mt-1 text-[#3F5068]">What you can expect from {businessName}, and what&apos;s expected of you. It takes a minute to read.</p>
-          <div
-            className="mt-4 max-h-72 overflow-y-auto rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/25"
-            tabIndex={0}
-            role="region"
-            aria-label="Rental agreement"
-          >
-            <AgreementView doc={agreement} compact />
+        <section aria-label="Rental agreement">
+          <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-4 ring-1 ring-[#DCE2EA] sm:p-5">
+            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 h-6 w-6 shrink-0 accent-[#0E1A2B]" required />
+            <span>
+              <span className="block font-bold">I agree to the {businessName} rental agreement.</span>
+              <span className="block text-[15px] text-[#3F5068]">My name above is my signature. You&apos;ll get a signed copy by email.</span>
+            </span>
+          </label>
+          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 px-1 text-sm font-semibold">
+            <button type="button" onClick={() => setReadAgreement((v) => !v)} aria-expanded={readAgreement} aria-controls="agreement-text" className="flex items-center gap-1 underline underline-offset-4">
+              {readAgreement ? "Hide the agreement" : "Read the agreement"}
+              <ChevronDown className={`h-4 w-4 transition ${readAgreement ? "rotate-180" : ""}`} aria-hidden />
+            </button>
+            <a href={`${base}/agreement`} target="_blank" rel="noopener" className="flex items-center gap-1 text-[#56657B] underline underline-offset-4">
+              Open in a new tab <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+            </a>
           </div>
-          <a href={agreementHref} target="_blank" rel="noopener" className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold underline underline-offset-4">
-            <FileText className="h-4 w-4" aria-hidden /> Open the full agreement <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-          </a>
-
-          <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-4 ring-1 ring-[#DCE2EA]">
-            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-[#0E1A2B]" required />
-            <span className="font-semibold">I&apos;ve read and agree to the {agreement.title.replace(/ Rental Agreement$/, "")} rental agreement.</span>
-          </label>
-          <label className="mt-4 block max-w-md">
-            <span className={label}>Type your full name to sign</span>
-            <input
-              className={`${field} text-xl italic`}
-              style={{ fontFamily: "'Brush Script MT', 'Segoe Script', 'Snell Roundhand', cursive" }}
-              value={signature}
-              onChange={(e) => setSignature(e.target.value)}
-              placeholder={form.name || "Your full name"}
-              autoComplete="off"
-              maxLength={120}
-              required
-            />
-          </label>
-          <p className="mt-2 text-sm text-[#56657B]">Signing here counts the same as signing on paper. You&apos;ll get a copy with your booking.</p>
+          {readAgreement && (
+            <div
+              id="agreement-text"
+              className="mt-3 max-h-80 overflow-y-auto rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/25"
+              tabIndex={0}
+              role="region"
+              aria-label={agreement.title}
+            >
+              <AgreementView doc={agreement} compact />
+            </div>
+          )}
 
           <p className="mt-4 text-[#56657B] lg:hidden">{fine}</p>
           {error && (
@@ -576,11 +468,6 @@ export default function StorefrontBooking({
         <p className="text-[#3F5068]">
           {priced.totes} totes for {span(priced.days)}
         </p>
-        {form.date && (
-          <p className="mt-2 text-[#3F5068]">
-            {nice(form.date)} to {nice(addDays(form.date, priced.days))}
-          </p>
-        )}
         {(priced.lines.length > 0 || offCents > 0) && (
           <dl className="mt-4 space-y-1 border-t border-[#DCE2EA] pt-4 text-[15px]">
             <div className="flex justify-between gap-3">

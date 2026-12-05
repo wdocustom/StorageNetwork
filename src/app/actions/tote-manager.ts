@@ -221,7 +221,7 @@ export async function listAssignableBookings(): Promise<{ id: string; label: str
     .neq("payment_status", "pending")
     .order("delivery_date")
     .limit(200);
-  return (data ?? []).map((b) => ({ id: b.id as string, label: `${b.customer_name} · ${b.delivery_date}` }));
+  return (data ?? []).map((b) => ({ id: b.id as string, label: `${b.customer_name} · ${b.delivery_date ?? "dates to come"}` }));
 }
 
 // ── The $25/mo add-on ────────────────────────────────────────────────────

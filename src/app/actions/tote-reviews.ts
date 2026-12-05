@@ -12,7 +12,9 @@
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
-import { emailPickupRequested } from "@/lib/server/tote-business-emails";
+import { emailMoveDetails, emailPickupRequested } from "@/lib/server/tote-business-emails";
+import { addDays, checkMoveDetails, type MoveDetailsInput } from "@/lib/tote-move-details";
+import { normalizeWeekdays, type BlockedRange } from "@/lib/tote-schedule";
 import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
 import { displayName, type BookingStatus, type ToteBusinessPlan } from "@/lib/tote-business";
 import { canRequestPickup, canReview, cleanTags } from "@/lib/tote-reviews";
@@ -58,13 +60,19 @@ export interface CustomerBooking {
     tote_count: number;
     duration_days: number;
     customer_name: string;
-    delivery_address: string;
-    delivery_date: string;
-    pickup_date: string;
+    customer_phone: string | null;
+    /** Move details: empty until the customer adds them */
+    delivery_address: string | null;
+    delivery_zip: string | null;
+    delivery_date: string | null;
+    pickup_date: string | null;
     delivery_window: string | null;
     pickup_window: string | null;
-    /** Picked up somewhere else (the new place) */
+    /** Picked up somewhere else (the new place), with its ZIP */
     pickup_address: string | null;
+    pickup_street: string | null;
+    pickup_zip: string | null;
+    notes: string | null;
     status: BookingStatus;
     payment_status: string;
     pickup_requested_at: string | null;
@@ -72,10 +80,12 @@ export interface CustomerBooking {
     agreement_signed_at: string | null;
   };
   review: { rating: number; body: string | null; customer_name: string; tags: string[] } | null;
+  /** For the move details form: what the business allows */
+  rules: { earliest: string; timeWindows: string[]; closedWeekdays: number[]; blocks: BlockedRange[]; servesZips: boolean };
 }
 
 const BOOKING_COLS =
-  "id, business_id, access_token, package_name, tote_count, duration_days, customer_name, customer_email, customer_phone, delivery_address, delivery_date, pickup_date, status, payment_status, pickup_requested_at, agreement_signed_at, delivery_window, pickup_window, pickup_address, pickup_zip";
+  "id, business_id, access_token, package_name, tote_count, duration_days, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, price_cents, extras, agreement_signed_name, discount_code, discount_cents, status, payment_status, pickup_requested_at, agreement_signed_at, delivery_window, pickup_window, pickup_address, pickup_zip";
 
 /** The booking behind a customer link, if the link belongs to this business's site. */
 async function bookingFor(slug: string, token: string) {
@@ -85,7 +95,7 @@ async function bookingFor(slug: string, token: string) {
   if (!booking || booking.payment_status === "pending") return null;
   const { data: biz } = await db()
     .from("tote_businesses")
-    .select("id, plan, name, slug, logo_url, brand_color, city, contact_phone, contact_email")
+    .select("id, plan, name, slug, logo_url, brand_color, city, contact_phone, contact_email, service_zips, min_notice_days, time_windows, closed_weekdays")
     .eq("id", booking.business_id)
     .single();
   if (!biz || biz.slug !== slug.toLowerCase()) return null;
@@ -96,7 +106,11 @@ export async function getCustomerBooking(slug: string, token: string): Promise<C
   const found = await bookingFor(slug, token);
   if (!found) return null;
   const { booking: b, biz } = found;
-  const { data: review } = await db().from("tote_business_reviews").select("rating, body, customer_name, tags").eq("booking_id", b.id).maybeSingle();
+  const today = new Date().toISOString().slice(0, 10);
+  const [{ data: review }, blocks] = await Promise.all([
+    db().from("tote_business_reviews").select("rating, body, customer_name, tags").eq("booking_id", b.id).maybeSingle(),
+    blockedFrom(biz.id as string, today),
+  ]);
   return {
     business: {
       name: displayName({ plan: biz.plan as ToteBusinessPlan, name: biz.name as string, city: biz.city as string | null }),
@@ -113,9 +127,14 @@ export async function getCustomerBooking(slug: string, token: string): Promise<C
       tote_count: b.tote_count as number,
       duration_days: b.duration_days as number,
       customer_name: b.customer_name as string,
-      delivery_address: b.delivery_address as string,
-      delivery_date: b.delivery_date as string,
-      pickup_date: b.pickup_date as string,
+      customer_phone: (b.customer_phone as string | null) ?? null,
+      delivery_address: (b.delivery_address as string | null) ?? null,
+      delivery_zip: (b.delivery_zip as string | null) ?? null,
+      delivery_date: (b.delivery_date as string | null) ?? null,
+      pickup_date: (b.pickup_date as string | null) ?? null,
+      pickup_street: (b.pickup_address as string | null) ?? null,
+      pickup_zip: (b.pickup_zip as string | null) ?? null,
+      notes: (b.notes as string | null) ?? null,
       delivery_window: (b.delivery_window as string | null) ?? null,
       pickup_window: (b.pickup_window as string | null) ?? null,
       pickup_address: b.pickup_address ? `${b.pickup_address as string}${b.pickup_zip ? `, ${b.pickup_zip as string}` : ""}` : null,
@@ -125,7 +144,67 @@ export async function getCustomerBooking(slug: string, token: string): Promise<C
       agreement_signed_at: (b.agreement_signed_at as string | null) ?? null,
     },
     review: (review as CustomerBooking["review"]) ?? null,
+    rules: {
+      earliest: addDays(today, (biz.min_notice_days as number) ?? 0),
+      timeWindows: (biz.time_windows ?? []) as string[],
+      closedWeekdays: normalizeWeekdays(biz.closed_weekdays),
+      // Just the dates: a block's note is the business's own
+      blocks: blocks.map(({ start_date, end_date }) => ({ start_date, end_date, note: null })),
+      servesZips: ((biz.service_zips ?? []) as string[]).length > 0,
+    },
   };
+}
+
+async function blockedFrom(businessId: string, from: string): Promise<BlockedRange[]> {
+  const { data } = await db()
+    .from("tote_business_blocked_dates")
+    .select("start_date, end_date, note")
+    .eq("business_id", businessId)
+    .gte("end_date", from)
+    .order("start_date")
+    .limit(200);
+  return (data ?? []) as BlockedRange[];
+}
+
+/**
+ * The customer adds their move details (from the link in their email): dates,
+ * addresses, phone, times. They can change them until the business confirms.
+ */
+export async function saveMoveDetails(slug: string, token: string, input: MoveDetailsInput): Promise<Result<{ deliveryDate: string; pickupDate: string }>> {
+  const tooMany = await limited("tote-move-details", 20);
+  if (tooMany) return { ok: false, error: tooMany };
+  const found = await bookingFor(slug, token);
+  if (!found) return { ok: false, error: "We couldn't find this rental." };
+  const { booking: b, biz } = found;
+  if (b.status !== "requested") {
+    return { ok: false, error: b.status === "cancelled" ? "This rental was cancelled." : "Your rental is already scheduled. Contact us to change it." };
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  const name = displayName({ plan: biz.plan as ToteBusinessPlan, name: biz.name as string, city: biz.city as string | null });
+  const checked = checkMoveDetails(input ?? ({} as MoveDetailsInput), {
+    today,
+    minNoticeDays: (biz.min_notice_days as number) ?? 0,
+    durationDays: b.duration_days as number,
+    serviceZips: (biz.service_zips ?? []) as string[],
+    closedWeekdays: normalizeWeekdays(biz.closed_weekdays),
+    blocks: await blockedFrom(biz.id as string, today),
+    timeWindows: (biz.time_windows ?? []) as string[],
+    businessName: name,
+  });
+  if (!checked.ok) return checked;
+  const updated = !!b.delivery_date;
+  const { error } = await db()
+    .from("tote_business_bookings")
+    .update({ ...checked.row, updated_at: new Date().toISOString() })
+    .eq("id", b.id)
+    .eq("status", "requested");
+  if (error) return { ok: false, error: "We couldn't save your details. Please try again." };
+  await emailMoveDetails(
+    { name, slug: biz.slug as string, contact_email: biz.contact_email as string | null, contact_phone: biz.contact_phone as string | null },
+    { ...(b as unknown as Parameters<typeof emailMoveDetails>[1]), ...checked.row, paid: b.payment_status === "paid" },
+    updated,
+  ).catch((err: unknown) => console.error("[ToteReviews] move details email failed:", err));
+  return { ok: true, deliveryDate: checked.row.delivery_date, pickupDate: checked.row.pickup_date };
 }
 
 
@@ -148,7 +227,9 @@ export async function getSignedAgreement(
     doc: data.agreement_doc as AgreementDoc,
     signedName: data.agreement_signed_name as string,
     signedAt: data.agreement_signed_at as string,
-    rental: `${b.package_name}, ${b.tote_count} totes, ${b.delivery_date} to ${b.pickup_date}, ${b.delivery_address}`,
+    rental: b.delivery_date
+      ? `${b.package_name}, ${b.tote_count} totes, ${b.delivery_date} to ${b.pickup_date}, ${b.delivery_address}`
+      : `${b.package_name}, ${b.tote_count} totes, ${b.duration_days} days (dates to be added)`,
   };
 }
 
