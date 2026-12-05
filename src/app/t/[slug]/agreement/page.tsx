@@ -10,15 +10,15 @@ import AgreementView from "@/components/totes/AgreementView";
 import PrintButton from "@/components/totes/PrintButton";
 import CustomerShell from "../CustomerShell";
 
-type Props = { params: Promise<{ slug: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ preview?: string }> };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const s = await getStorefront((await params).slug);
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const s = await getStorefront((await params).slug, (await searchParams).preview);
   return s ? { title: s.agreement.title, robots: s.preview ? { index: false } : undefined } : { title: "Not found", robots: { index: false } };
 }
 
-export default async function AgreementPage({ params }: Props) {
-  const s = await getStorefront((await params).slug);
+export default async function AgreementPage({ params, searchParams }: Props) {
+  const s = await getStorefront((await params).slug, (await searchParams).preview);
   if (!s) notFound();
   return (
     <CustomerShell business={{ ...s.business, slug: s.business.slug }}>

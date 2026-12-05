@@ -11,11 +11,11 @@ import { notFound } from "next/navigation";
 import { getStorefront } from "@/app/actions/tote-business";
 import StorefrontView from "./StorefrontView";
 
-type Props = { params: Promise<{ slug: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ preview?: string }> };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const s = await getStorefront(slug);
+  const s = await getStorefront(slug, (await searchParams).preview);
   if (!s) return { title: "Not found", robots: { index: false } };
   const where = [s.business.city, s.business.state].filter(Boolean).join(", ");
   return {
@@ -25,9 +25,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function StorefrontPage({ params }: Props) {
+export default async function StorefrontPage({ params, searchParams }: Props) {
   const { slug } = await params;
-  const s = await getStorefront(slug);
+  const s = await getStorefront(slug, (await searchParams).preview);
   if (!s) notFound();
   return <StorefrontView storefront={s} />;
 }

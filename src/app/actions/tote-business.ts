@@ -6,6 +6,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { introSpotsLeft } from "@/lib/server/intro-spots";
+import { isStorefrontPreview } from "@/lib/server/storefront-preview";
 import { headers } from "next/headers";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getClientIp } from "@/lib/request-meta";
@@ -992,7 +993,7 @@ export interface Storefront {
 }
 
 /** A storefront by slug: live ones for everyone, drafts only for their owner. */
-export async function getStorefront(slug: string): Promise<Storefront | null> {
+export async function getStorefront(slug: string, previewKey?: string | null): Promise<Storefront | null> {
   const s = (slug ?? "").toLowerCase();
   if (!/^[a-z0-9-]{3,40}$/.test(s)) return null;
   const { data: biz } = await db()
@@ -1003,8 +1004,12 @@ export async function getStorefront(slug: string): Promise<Storefront | null> {
   if (!biz) return null;
   let preview = false;
   if (biz.status !== "live" || !billingAllowsLive(biz as unknown as ToteBusiness)) {
-    const user = await getAuthenticatedUser().catch(() => null);
-    if (!user || user.id !== biz.owner_id) return null;
+    // Not public yet: the owner's Preview link (a signed key), or the owner
+    // signed in on this host, sees it as a preview.
+    if (!isStorefrontPreview(biz.id as string, previewKey)) {
+      const user = await getAuthenticatedUser().catch(() => null);
+      if (!user || user.id !== biz.owner_id) return null;
+    }
     preview = true;
   }
   const { data: pkgs } = await db()

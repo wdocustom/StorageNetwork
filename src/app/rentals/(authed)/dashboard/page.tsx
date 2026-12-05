@@ -7,6 +7,7 @@ import RentalsDashboard from "./RentalsDashboard";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { isInstaller } from "@/lib/account-home";
+import { signStorefrontPreview } from "@/lib/server/storefront-preview";
 
 export const metadata: Metadata = { title: "Rental dashboard | Storage Network", robots: { index: false } };
 
@@ -22,5 +23,5 @@ export default async function RentalsDashboardPage() {
     getMyCityPages().catch(() => []),
     user ? getServiceClient().from("profiles").select("slug, service_zip").eq("id", user.id).maybeSingle().then((r) => r.data) : null,
   ]);
-  return <RentalsDashboard initialBusiness={business} initialPackages={packages} initialBookings={bookings} links={links} builderArea={builderArea} initialCityPages={cityPages} installer={!!profile && isInstaller(profile)} />;
+  return <RentalsDashboard initialBusiness={business} initialPackages={packages} initialBookings={bookings} links={links} previewKey={signStorefrontPreview(business.id)} builderArea={builderArea} initialCityPages={cityPages} installer={!!profile && isInstaller(profile)} />;
 }
