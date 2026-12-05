@@ -125,11 +125,6 @@ const cta =
 const h2 = "text-[32px] font-extrabold leading-[1.08] tracking-tight sm:text-[44px]";
 const lede = "mt-3 max-w-xl text-xl leading-relaxed";
 
-/** The small yellow tag over a headline, as in the promo video */
-function Tag({ children }: { children: React.ReactNode }) {
-  return <p className="inline-flex rounded-full bg-[#FFC42E] px-3 py-1 text-sm font-extrabold text-[#0E1A2B]">{children}</p>;
-}
-
 export default async function RentalsSalesPage() {
   const blueprintFree = blueprintFreeForBusinesses();
   const [markets, spotsLeft] = await Promise.all([getNetworkMarkets().catch(() => []), introSpotsLeft().catch(() => 0)]);
@@ -192,8 +187,7 @@ export default async function RentalsSalesPage() {
 
           <div className="mt-12 grid gap-12 lg:mt-16 lg:grid-cols-[1.1fr_1fr] lg:items-start">
             <div>
-              <Tag>Start a tote rental business</Tag>
-              <h1 className="mt-4 text-[44px] font-extrabold leading-[1.02] tracking-tight sm:text-[66px]">
+              <h1 className="text-[44px] font-extrabold leading-[1.02] tracking-tight sm:text-[66px]">
                 We do the busywork.
                 <span className="block text-[#FFC42E]">You deliver totes.</span>
               </h1>
@@ -235,8 +229,7 @@ export default async function RentalsSalesPage() {
           <div className="mx-auto max-w-6xl px-4 py-16 sm:py-24">
             <div className="grid gap-10 lg:grid-cols-[1fr_1.5fr] lg:items-center">
               <div>
-                <Tag>It all starts in Omaha</Tag>
-                <h2 id="network" className={`${h2} mt-4`}>
+                <h2 id="network" className={h2}>
                   {markets.length > 1 ? `${markets.length} markets and counting.` : "Built in Omaha. Growing fast."}
                 </h2>
                 <p className={`${lede} text-[#C3CEDD]`}>Storage Network started in Omaha. Today it covers the West, the Midwest and the East.</p>
@@ -244,9 +237,9 @@ export default async function RentalsSalesPage() {
               {markets.length > 1 && <NetworkMap markets={markets} />}
             </div>
             {markets.length > 1 && (
-              <ul className="mt-8 flex flex-wrap gap-2" aria-label="Markets covered">
-                {markets.map((m) => (
-                  <li key={`${m.name}-${m.state}`} className="rounded-full border border-[#2A3D5E] px-3 py-1 text-sm font-semibold text-[#C3CEDD]">
+              <ul className="mt-10 columns-2 gap-x-8 text-lg text-[#C3CEDD] sm:columns-3 lg:columns-5" aria-label="Markets covered">
+                {markets.map((m, i) => (
+                  <li key={`${m.name}-${m.state}`} className={`break-inside-avoid py-1 ${i === 0 ? "font-bold text-[#FFC42E]" : ""}`}>
                     {m.name}
                   </li>
                 ))}
@@ -266,11 +259,10 @@ export default async function RentalsSalesPage() {
 
         {/* ── How it works, in 5 ── */}
         <section className="mx-auto max-w-6xl px-4 py-16 sm:py-24" aria-labelledby="how">
-          <Tag>How it works</Tag>
-          <h2 id="how" className={`${h2} mt-4 sr-only`}>
+          <h2 id="how" className={h2}>
             How it works
           </h2>
-          <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ol className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {steps.map((st, i) => (
               <li key={st.mark} className="rounded-2xl bg-white p-6 shadow-[0_18px_40px_-22px_rgba(14,26,43,0.45)] ring-1 ring-[#DCE3EC]">
                 <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0E1A2B] text-lg font-extrabold text-[#FFC42E] tabular-nums" aria-hidden>
@@ -282,7 +274,7 @@ export default async function RentalsSalesPage() {
                   <span className="box-decoration-clone rounded-md bg-[#FFC42E] px-1.5">{st.mark}</span>
                 </p>
                 <p className="mt-3 text-base text-[#3F5068]">{st.sub}</p>
-                {st.badge && <p className="mt-3 inline-flex rounded-full bg-[#0E1A2B] px-3 py-1 text-sm font-bold text-[#FFC42E]">{st.badge}</p>}
+                {st.badge && <p className="mt-2 text-base font-bold">{st.badge}</p>}
               </li>
             ))}
             <li className="flex flex-col justify-center rounded-2xl bg-[#0E1A2B] p-6 text-white">
@@ -327,8 +319,7 @@ export default async function RentalsSalesPage() {
         {/* ── Plans ── */}
         <section className="border-y border-[#DCE3EC] bg-white" aria-labelledby="plans">
           <div className="mx-auto max-w-6xl px-4 py-16 sm:py-24">
-            <Tag>Bring your own brand</Tag>
-            <h2 id="plans" className="mt-4 text-2xl font-extrabold">
+            <h2 id="plans" className="text-2xl font-extrabold">
               Starting at
             </h2>
             <p className="flex items-baseline gap-2">
@@ -448,13 +439,12 @@ export default async function RentalsSalesPage() {
         {offer && (
           <section className="bg-[#FFC42E]" aria-labelledby="offer">
             <div className="mx-auto max-w-6xl px-4 py-16 sm:py-20">
-              <p className="inline-flex rounded-full bg-[#0E1A2B] px-3 py-1 text-sm font-extrabold text-[#FFC42E]">New businesses</p>
-              <h2 id="offer" className="mt-4 text-[64px] font-black leading-none tracking-tight sm:text-[96px]">
+              <h2 id="offer" className="text-[64px] font-black leading-none tracking-tight sm:text-[96px]">
                 {INTRO_OFFER.percentOff}% off
               </h2>
               <p className="mt-3 text-2xl font-extrabold sm:text-3xl">your first {INTRO_OFFER.months} months</p>
-              <p className="mt-5 inline-flex rounded-full bg-[#0E1A2B] px-4 py-2 text-lg font-extrabold text-white">
-                Next {spotsLeft} {spotsLeft === 1 ? "business" : "businesses"} only
+              <p className="mt-2 text-xl font-semibold">
+                For the next {spotsLeft} new {spotsLeft === 1 ? "business" : "businesses"} only.
               </p>
               <div>
                 <Link
@@ -610,7 +600,7 @@ export default async function RentalsSalesPage() {
             </h2>
             <p className={`${lede} text-[#C3CEDD]`}>Join the network in your city, even if we&apos;re already there.</p>
             {offer && (
-              <p className="mt-5 inline-flex rounded-full bg-[#FFC42E] px-3 py-1 text-sm font-extrabold text-[#0E1A2B]">
+              <p className="mt-4 text-lg font-bold text-[#FFC42E]">
                 {INTRO_OFFER.percentOff}% off for the next {spotsLeft} {spotsLeft === 1 ? "business" : "businesses"}
               </p>
             )}
