@@ -77,11 +77,7 @@ const input = {
   durationDays: 7,
   name: "Pat Doe",
   email: "pat@example.com",
-  address: "1 Main St",
-  zip: "68102",
-  deliveryDate: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10),
   agree: true,
-  signature: "Pat Doe",
 };
 
 beforeEach(() => {
@@ -150,9 +146,9 @@ describe("booking a monthly business", () => {
 });
 
 describe("the rental agreement", () => {
-  it("won't book without the box checked and a typed name", async () => {
+  it("won't book without the box checked and a full name (their signature)", async () => {
     expect((await requestToteBooking({ ...input, agree: false })).ok).toBe(false);
-    expect((await requestToteBooking({ ...input, signature: " . " })).ok).toBe(false);
+    expect((await requestToteBooking({ ...input, name: " . " })).ok).toBe(false);
     expect(inserted).toHaveLength(0);
   });
 
@@ -190,56 +186,20 @@ describe("extras", () => {
   });
 });
 
-describe("time windows and a separate pickup address", () => {
-  it("requires a window when the business offers them, and keeps both", async () => {
-    business.time_windows = ["8–11 AM", "2–5 PM"];
-    expect((await requestToteBooking(input)).ok).toBe(false);
-    expect((await requestToteBooking({ ...input, deliveryWindow: "8–11 AM", pickupWindow: "noon" })).ok).toBe(false);
-    const res = await requestToteBooking({ ...input, deliveryWindow: "8–11 AM", pickupWindow: "2–5 PM" });
+describe("booking with just a name and email", () => {
+  it("leaves the move details for later, and keeps them off the payment", async () => {
+    const res = await requestToteBooking(input);
     expect(res.ok).toBe(true);
-    expect(inserted[0]).toMatchObject({ delivery_window: "8–11 AM", pickup_window: "2–5 PM" });
+    expect(inserted[0]).not.toHaveProperty("delivery_date");
+    expect(inserted[0]).not.toHaveProperty("delivery_address");
+    expect(inserted[0]).toMatchObject({ customer_name: "Pat Doe", customer_email: "pat@example.com", agreement_signed_name: "Pat Doe" });
+    const item = (sessions[0].line_items as Row[])[0] as { price_data: { product_data: Row } };
+    expect(item.price_data.product_data.description).toBeUndefined();
   });
 
-  it("ignores windows when the business has none", async () => {
-    await requestToteBooking({ ...input, deliveryWindow: "whenever" });
-    expect(inserted[0].delivery_window).toBeNull();
-  });
-
-  it("picks up at the new place, inside the service area", async () => {
-    expect((await requestToteBooking({ ...input, pickupAddress: "9 Oak Ave", pickupZip: "10001" })).ok).toBe(false);
-    expect((await requestToteBooking({ ...input, pickupAddress: "9 Oak Ave" })).ok).toBe(false);
-    await requestToteBooking({ ...input, pickupAddress: " 9 Oak  Ave ", pickupZip: "68102" });
-    expect(inserted[0]).toMatchObject({ pickup_address: "9 Oak Ave", pickup_zip: "68102" });
-  });
-});
-
-describe("schedule", () => {
-  const plus = (date: string, days: number) => {
-    const d = new Date(`${date}T12:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + days);
-    return d.toISOString().slice(0, 10);
-  };
-  const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
-
-  it("won't drop off on a closed weekday", async () => {
-    business.closed_weekdays = [weekday(input.deliveryDate)];
-    const res = await requestToteBooking(input);
-    expect(res.ok).toBe(false);
+  it("needs a valid email", async () => {
+    expect((await requestToteBooking({ ...input, email: "pat@" })).ok).toBe(false);
     expect(inserted).toHaveLength(0);
-  });
-
-  it("won't book when the pickup lands on a blocked date", async () => {
-    const pickup = plus(input.deliveryDate, 7);
-    blockedRows = [{ start_date: pickup, end_date: pickup, note: "Vacation" }];
-    const res = await requestToteBooking(input);
-    expect(res).toMatchObject({ ok: false });
-    expect(!res.ok && res.error).toMatch(/Vacation/);
-  });
-
-  it("books on an open day", async () => {
-    business.closed_weekdays = [(weekday(input.deliveryDate) + 1) % 7];
-    blockedRows = [{ start_date: plus(input.deliveryDate, 1), end_date: plus(input.deliveryDate, 2), note: null }];
-    expect((await requestToteBooking(input)).ok).toBe(true);
   });
 });
 

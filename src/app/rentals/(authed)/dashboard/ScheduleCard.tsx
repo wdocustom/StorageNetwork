@@ -23,8 +23,8 @@ function workByDay(bookings: ToteBusinessBooking[]) {
   const out = new Map<string, { drop: ToteBusinessBooking[]; pick: ToteBusinessBooking[] }>();
   const at = (d: string) => out.get(d) ?? (out.set(d, { drop: [], pick: [] }), out.get(d)!);
   for (const b of bookings) {
-    if (b.status === "confirmed") at(b.delivery_date).drop.push(b);
-    if (b.status === "confirmed" || b.status === "delivered") at(b.pickup_date).pick.push(b);
+    if (b.status === "confirmed" && b.delivery_date) at(b.delivery_date).drop.push(b);
+    if ((b.status === "confirmed" || b.status === "delivered") && b.pickup_date) at(b.pickup_date).pick.push(b);
   }
   return out;
 }

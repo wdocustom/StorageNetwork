@@ -30,9 +30,11 @@ export type BookingRow = {
   customer_name: string;
   customer_email: string;
   customer_phone?: string | null;
-  delivery_address?: string;
-  delivery_date: string;
-  pickup_date: string;
+  /** Move details: empty until the customer adds them, after booking */
+  delivery_address?: string | null;
+  delivery_zip?: string | null;
+  delivery_date: string | null;
+  pickup_date: string | null;
   notes?: string | null;
   /** Opens the customer's own booking page */
   access_token?: string | null;
@@ -48,7 +50,8 @@ export type BookingRow = {
   discount_cents?: number | null;
 };
 
-const withWindow = (date: string, w?: string | null) => `${fmtDate(date)}${w ? `, ${escapeHtml(w)}` : ""}`;
+const withWindow = (date: string | null, w?: string | null) => (date ? `${fmtDate(date)}${w ? `, ${escapeHtml(w)}` : ""}` : "To be added");
+const addressOf = (b: BookingRow) => (b.delivery_address ? `${escapeHtml(b.delivery_address)}${b.delivery_zip ? `, ${escapeHtml(b.delivery_zip)}` : ""}` : "To be added");
 /** "Pickup at" row, when it's not the delivery address */
 const pickupAt = (b: BookingRow): [string, string][] =>
   b.pickup_address ? [["Pickup at", `${escapeHtml(b.pickup_address)}${b.pickup_zip ? `, ${escapeHtml(b.pickup_zip)}` : ""}`]] : [];
@@ -94,13 +97,15 @@ export async function emailNewBooking(biz: BizRow, b: BookingRow) {
     sends.push(
       sendTransactionalEmail({
         to: biz.contact_email,
-        subject: `${b.paid ? "New paid booking" : "New booking request"}: ${b.customer_name}, ${fmtDate(b.delivery_date)}`,
+        subject: `${b.paid ? "New paid booking" : "New booking request"}: ${b.customer_name}${b.delivery_date ? `, ${fmtDate(b.delivery_date)}` : ""}`,
         html: emailShell(
           "New booking request",
-          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> requested a rental.</p>
+          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> ${b.paid ? "booked and paid for" : "requested"} a rental.${
+            b.delivery_date ? "" : " We've asked them to add their move details (dates, addresses, phone). We'll email you when they do."
+          }</p>
           ${detailsTable([
             ...rows,
-            ["Address", escapeHtml(b.delivery_address ?? "")],
+            ["Address", addressOf(b)],
             ["Email", escapeHtml(b.customer_email)],
             ...(b.customer_phone ? ([["Phone", escapeHtml(b.customer_phone)]] as [string, string][]) : []),
             ...(b.notes ? ([["Notes", escapeHtml(b.notes)]] as [string, string][]) : []),
@@ -112,18 +117,102 @@ export async function emailNewBooking(biz: BizRow, b: BookingRow) {
     );
   }
   sends.push(
+    !b.delivery_date && biz.slug && b.access_token
+      ? sendTransactionalEmail(addMoveDetailsEmail(biz, b, rows, emailShell))
+      : sendTransactionalEmail({
+          to: b.customer_email,
+          toName: b.customer_name,
+          senderName: biz.name,
+          replyTo: biz.contact_email ?? undefined,
+          subject: `We got your tote rental request — ${biz.name}`,
+          html: emailShell(
+            b.paid ? "Booking paid" : "Request received",
+            `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${escapeHtml(b.customer_name)}, thanks for booking with <strong>${escapeHtml(biz.name)}</strong>. ${b.paid ? "Your payment went through. " : ""}We'll confirm your dates shortly.</p>
+            ${detailsTable(rows)}
+            ${bookingButton(biz, b)}
+            ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
+          ),
+        }),
+  );
+  await Promise.all(sends);
+}
+
+type Shell = (title: string, body: string) => string;
+
+/** To the customer, right after booking: the one thing left to do. */
+function addMoveDetailsEmail(biz: BizRow, b: BookingRow, rows: [string, string][], emailShell: Shell, reminder = false) {
+  const page = bookingPageUrl(biz.slug!, b.access_token!);
+  const first = escapeHtml(b.customer_name.split(" ")[0]);
+  return {
+    to: b.customer_email,
+    toName: b.customer_name,
+    senderName: biz.name,
+    replyTo: biz.contact_email ?? undefined,
+    subject: reminder ? `Reminder: add your move details — ${biz.name}` : `Next step: add your move details — ${biz.name}`,
+    html: emailShell(
+      reminder ? "We still need your move details" : b.paid ? "You're booked. One more step." : "Request received. One more step.",
+      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${first}, ${
+        reminder ? `your totes from <strong>${escapeHtml(biz.name)}</strong> can't be scheduled yet.` : `thanks for booking with <strong>${escapeHtml(biz.name)}</strong>.${b.paid ? " Your payment went through." : ""}`
+      } Tell us when and where to bring your totes: your delivery date, addresses and phone number. It takes about a minute.</p>
+      ${button(page, "Add your move details")}
+      <p style="margin:0 0 20px;color:#94a3b8;font-size:13px;text-align:center;">We can't schedule your drop-off until you do.</p>
+      ${detailsTable(rows.filter(([k]) => k !== "Delivery" && k !== "Pickup"))}
+      ${b.agreement_signed_name ? `<p style="text-align:center;margin:16px 0 0;font-size:14px;"><a href="${page}/agreement" style="color:#94a3b8;">Your signed rental agreement</a></p>` : ""}
+      ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
+    ),
+  };
+}
+
+/** A day after booking, if the move details still aren't in. */
+export async function emailMoveDetailsReminder(biz: BizRow & { slug: string }, b: BookingRow & { access_token: string }) {
+  const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
+  await sendTransactionalEmail(addMoveDetailsEmail(biz, b, [["Package", `${escapeHtml(b.package_name)} (${b.tote_count} totes)`]], emailShell, true));
+}
+
+/** The customer added (or changed) their move details: tell the business, and confirm to the customer. */
+export async function emailMoveDetails(biz: BizRow, b: BookingRow, updated: boolean) {
+  const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
+  const { getAppUrl } = await import("@/lib/url-helper");
+  const rows: [string, string][] = [
+    ["Package", `${escapeHtml(b.package_name)} (${b.tote_count} totes)`],
+    ["Delivery", withWindow(b.delivery_date, b.delivery_window)],
+    ["Pickup", withWindow(b.pickup_date, b.pickup_window)],
+    ["Address", addressOf(b)],
+    ...pickupAt(b),
+  ];
+  const sends = [];
+  if (biz.contact_email) {
+    sends.push(
+      sendTransactionalEmail({
+        to: biz.contact_email,
+        replyTo: b.customer_email,
+        subject: `${updated ? "Move details changed" : "Move details in"}: ${b.customer_name}${b.delivery_date ? `, ${fmtDate(b.delivery_date)}` : ""}`,
+        html: emailShell(
+          updated ? "Move details changed" : "Ready to schedule",
+          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> ${updated ? "changed" : "added"} their move details.</p>
+          ${detailsTable([
+            ...rows,
+            ["Email", escapeHtml(b.customer_email)],
+            ...(b.customer_phone ? ([["Phone", escapeHtml(b.customer_phone)]] as [string, string][]) : []),
+            ...(b.notes ? ([["Notes", escapeHtml(b.notes)]] as [string, string][]) : []),
+          ])}
+          ${button(`${getAppUrl()}/rentals/dashboard`, "Confirm it in your dashboard")}`,
+        ),
+      }),
+    );
+  }
+  sends.push(
     sendTransactionalEmail({
       to: b.customer_email,
       toName: b.customer_name,
       senderName: biz.name,
       replyTo: biz.contact_email ?? undefined,
-      subject: `We got your tote rental request — ${biz.name}`,
+      subject: `Got your move details — ${biz.name}`,
       html: emailShell(
-        b.paid ? "Booking paid" : "Request received",
-        `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${escapeHtml(b.customer_name)}, thanks for booking with <strong>${escapeHtml(biz.name)}</strong>. ${b.paid ? "Your payment went through. " : ""}We'll confirm your dates shortly.</p>
+        "Got your move details",
+        `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Thanks, ${escapeHtml(b.customer_name.split(" ")[0])}. <strong>${escapeHtml(biz.name)}</strong> will confirm your drop-off shortly.</p>
         ${detailsTable(rows)}
-        ${bookingButton(biz, b)}
-        ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
+        ${bookingButton(biz, b)}`,
       ),
     }),
   );
@@ -172,8 +261,8 @@ export async function emailPickupRequested(biz: BizRow, b: BookingRow & { access
       `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> says their totes are ready to be picked up.</p>
       ${detailsTable([
         ["Package", `${escapeHtml(b.package_name)} (${b.tote_count} totes)`],
-        ["Scheduled pickup", fmtDate(b.pickup_date)],
-        ["Address", escapeHtml(b.delivery_address ?? "")],
+        ["Scheduled pickup", withWindow(b.pickup_date, b.pickup_window)],
+        ["Address", addressOf(b)],
         ...(b.customer_phone ? ([["Phone", escapeHtml(b.customer_phone)]] as [string, string][]) : []),
       ])}
       ${button(`${getAppUrl()}/rentals/dashboard`, "Open your dashboard")}`,

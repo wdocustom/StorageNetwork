@@ -24,7 +24,7 @@ import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
 import Stripe from "stripe";
 import zipcodes from "zipcodes";
 import { cityPagesForZips, type CityPageLink } from "@/lib/server/tote-rental-cities";
-import { closedReason, normalizeWeekdays, type BlockedRange } from "@/lib/tote-schedule";
+import { normalizeWeekdays, type BlockedRange } from "@/lib/tote-schedule";
 import { sameCountryRadius } from "@/lib/geo/territory-tiers";
 import { stripeConfig } from "@/lib/stripe/http";
 import {
@@ -138,10 +138,11 @@ export interface ToteBusinessBooking {
   customer_name: string;
   customer_email: string;
   customer_phone: string | null;
-  delivery_address: string;
-  delivery_zip: string;
-  delivery_date: string;
-  pickup_date: string;
+  /** Move details: empty until the customer adds them (after booking) */
+  delivery_address: string | null;
+  delivery_zip: string | null;
+  delivery_date: string | null;
+  pickup_date: string | null;
   notes: string | null;
   status: BookingStatus;
   payment_status: "unpaid" | "pending" | "paid" | "refunded";
@@ -914,6 +915,9 @@ export async function setBookingStatus(bookingId: string, next: BookingStatus): 
     }
   }
   if (!NEXT_BOOKING_STATUSES[current].includes(next)) return { ok: false, error: `A ${current} booking can't be marked ${next}.` };
+  if ((next === "confirmed" || next === "delivered") && !b.delivery_date) {
+    return { ok: false, error: "Waiting on the customer's move details. We emailed them a link to add them." };
+  }
 
   const now = new Date().toISOString();
   const stamp = { confirmed: "confirmed_at", delivered: "delivered_at", returned: "returned_at", cancelled: "cancelled_at" } as const;
@@ -1087,37 +1091,23 @@ async function blockedRanges(businessId: string, from: string): Promise<BlockedR
   return (data ?? []) as BlockedRange[];
 }
 
-function addDays(date: string, days: number): string {
-  const d = new Date(`${date}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
+/**
+ * Book: a package, a rental length, name and email, the signed agreement,
+ * and payment. The move details (dates, addresses, phone, times) come after,
+ * from the link in their email: see saveMoveDetails.
+ */
 export async function requestToteBooking(input: {
   slug: string;
   packageId: string;
   durationDays: number;
   name: string;
   email: string;
-  phone?: string;
-  address: string;
-  zip: string;
-  deliveryDate: string;
-  notes?: string;
-  /** Checked "I've read and agree to the rental agreement" */
+  /** Agreed to the rental agreement; their name is their signature */
   agree?: boolean;
-  /** Full name typed as their signature */
-  signature?: string;
   /** Extras picked at checkout: extra id → quantity */
   extras?: Record<string, number>;
-  /** Pick the totes up somewhere else (moving to a new place) */
-  pickupAddress?: string;
-  pickupZip?: string;
-  /** Time windows, from the business's list */
-  deliveryWindow?: string;
-  pickupWindow?: string;
   discountCode?: string;
-}): Promise<Result<{ pickupDate: string; checkoutUrl?: string }>> {
+}): Promise<Result<{ checkoutUrl?: string; token?: string }>> {
   const limited = await limit("tote-booking-request", 5, "1 h", "ip");
   if (limited) return { ok: false, error: limited };
 
@@ -1145,46 +1135,10 @@ export async function requestToteBooking(input: {
 
   const name = (input.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
   const email = (input.email ?? "").trim().toLowerCase();
-  const address = (input.address ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
-  const zip = (input.zip ?? "").trim();
   if (!name) return { ok: false, error: "Enter your name." };
   if (!EMAIL_RE.test(email) || email.length > 200) return { ok: false, error: "Enter a valid email." };
-  if (!address) return { ok: false, error: "Enter the delivery address." };
-  if (!/^\d{5}$/.test(zip)) return { ok: false, error: "Enter a 5-digit ZIP code." };
-  const zips = (biz.service_zips ?? []) as string[];
-  if (zips.length && !zips.includes(zip)) return { ok: false, error: `${displayName(biz)} doesn't deliver to ${zip} yet.` };
-
-  if (!DATE_RE.test(input.deliveryDate ?? "")) return { ok: false, error: "Pick a delivery date." };
-  const earliest = addDays(new Date().toISOString().slice(0, 10), biz.min_notice_days as number);
-  if (input.deliveryDate < earliest) return { ok: false, error: `The earliest delivery date is ${earliest}.` };
-  if (input.deliveryDate > addDays(earliest, 365)) return { ok: false, error: "Pick a date within the next year." };
   // Extras: priced here from the business's own list, never from the browser.
   const priced = priceBooking({ price_cents: tier.price_cents, tote_count: pkg.tote_count as number, duration_days: tier.duration_days }, readExtras(biz.extras), input.extras);
-  const pickupDate = addDays(input.deliveryDate, priced.days);
-
-  // Schedule: no drop-off or pickup on a closed weekday or blocked date.
-  const closedDays = normalizeWeekdays(biz.closed_weekdays);
-  const blocks = await blockedRanges(biz.id as string, input.deliveryDate);
-  const dropClosed = closedReason(input.deliveryDate, closedDays, blocks);
-  if (dropClosed) return { ok: false, error: `${dropClosed}. Pick another delivery date.` };
-  const pickClosed = closedReason(pickupDate, closedDays, blocks);
-  if (pickClosed) return { ok: false, error: `Pickup would land on ${pickupDate}. ${pickClosed}, so pick another delivery date.` };
-
-  // Picking up at the new place: an address of its own, in the service area.
-  const pickupAddress = (input.pickupAddress ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
-  const pickupZip = (input.pickupZip ?? "").trim();
-  if (pickupAddress || pickupZip) {
-    if (!pickupAddress) return { ok: false, error: "Enter the pickup address." };
-    if (!/^\d{5}$/.test(pickupZip)) return { ok: false, error: "Enter a 5-digit pickup ZIP code." };
-    if (zips.length && !zips.includes(pickupZip)) return { ok: false, error: `${displayName(biz)} doesn't pick up in ${pickupZip} yet.` };
-  }
-
-  // Time windows: required when the business offers them.
-  const windows = (biz.time_windows ?? []) as string[];
-  const deliveryWindow = windows.includes(input.deliveryWindow ?? "") ? input.deliveryWindow! : null;
-  const pickupWindow = windows.includes(input.pickupWindow ?? "") ? input.pickupWindow! : null;
-  if (windows.length && !deliveryWindow) return { ok: false, error: "Pick a delivery time." };
-  if (windows.length && !pickupWindow) return { ok: false, error: "Pick a pickup time." };
 
   // Discount code: checked again here, taken off the whole order.
   let discount: ToteDiscount | null = null;
@@ -1196,11 +1150,11 @@ export async function requestToteBooking(input: {
   const offCents = discount ? discountCents(discount, priced.totalCents) : 0;
   const totalCents = priced.totalCents - offCents;
 
-  // The rental agreement: signed with a checkbox and their typed name, and
-  // the exact document they signed kept with the booking.
-  if (input.agree !== true) return { ok: false, error: "Read and agree to the rental agreement to book." };
-  const signature = (input.signature ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
-  if (!validSignature(signature)) return { ok: false, error: "Type your full name to sign the rental agreement." };
+  // The rental agreement: agreed with a checkbox, their full name as the
+  // signature, and the exact document they signed kept with the booking.
+  if (input.agree !== true) return { ok: false, error: "Agree to the rental agreement to book." };
+  const signature = name.slice(0, 120);
+  if (!validSignature(signature)) return { ok: false, error: "Enter your full name." };
   const agreement = await currentAgreement(biz.id as string);
   if (!agreement) return { ok: false, error: "This business isn't taking bookings right now." };
   const signedIp = getClientIp(await headers());
@@ -1216,18 +1170,8 @@ export async function requestToteBooking(input: {
     extras: priced.lines.map(({ name, unit_cents, qty }) => ({ name, unit_cents, qty })),
     customer_name: name,
     customer_email: email,
-    customer_phone: (input.phone ?? "").trim().slice(0, 30) || null,
-    delivery_address: address,
-    delivery_zip: zip,
-    delivery_date: input.deliveryDate,
-    pickup_date: pickupDate,
-    pickup_address: pickupAddress || null,
-    pickup_zip: pickupAddress ? pickupZip : null,
-    delivery_window: deliveryWindow,
-    pickup_window: pickupWindow,
     discount_code: discount && offCents > 0 ? discount.code : null,
     discount_cents: offCents,
-    notes: (input.notes ?? "").trim().slice(0, 500) || null,
     agreement_signed_name: signature,
     agreement_signed_at: new Date().toISOString(),
     agreement_signed_ip: signedIp ? signedIp.slice(0, 60) : null,
@@ -1279,7 +1223,6 @@ export async function requestToteBooking(input: {
                 unit_amount: tier.price_cents,
                 product_data: {
                   name: `${pkg.name}: ${pkg.tote_count} totes, ${tier.duration_days} days`,
-                  description: `Drop-off ${input.deliveryDate}, pickup ${pickupDate}. ${address}, ${zip}`.slice(0, 300),
                 },
               },
             },
@@ -1303,7 +1246,7 @@ export async function requestToteBooking(input: {
       );
       await supabase.from("tote_business_bookings").update({ stripe_checkout_session_id: session.id }).eq("id", inserted.id);
       if (!session.url) throw new Error("no checkout url");
-      return { ok: true, pickupDate, checkoutUrl: session.url };
+      return { ok: true, checkoutUrl: session.url };
     } catch (err) {
       console.error("[ToteBusiness] booking checkout failed:", err);
       await supabase.from("tote_business_bookings").delete().eq("id", inserted.id).eq("payment_status", "pending");
@@ -1311,8 +1254,10 @@ export async function requestToteBooking(input: {
     }
   }
 
-  await emailNewBooking({ ...biz, name: displayName(biz) }, { ...row, access_token: inserted.access_token as string }).catch((err: unknown) => console.error("[ToteBusiness] booking emails failed:", err));
-  return { ok: true, pickupDate };
+  await emailNewBooking({ ...biz, name: displayName(biz) }, { ...row, delivery_date: null, pickup_date: null, access_token: inserted.access_token as string }).catch((err: unknown) =>
+    console.error("[ToteBusiness] booking emails failed:", err),
+  );
+  return { ok: true, token: inserted.access_token as string };
 }
 
 /** Where Stripe sends the customer back: the storefront they booked on. */
@@ -1325,11 +1270,11 @@ async function storefrontReturnBase(slug: string): Promise<string> {
 }
 
 /** The storefront calls this when the customer returns from Stripe. */
-export async function confirmToteBookingPayment(slug: string, sessionId: string): Promise<{ status: "paid" | "pending" | "unknown"; pickupDate?: string; deliveryDate?: string; totes?: number }> {
+export async function confirmToteBookingPayment(slug: string, sessionId: string): Promise<{ status: "paid" | "pending" | "unknown"; email?: string; token?: string; totes?: number }> {
   if (!/^cs_[A-Za-z0-9_]+$/.test(sessionId ?? "")) return { status: "unknown" };
   const { data: booking } = await db()
     .from("tote_business_bookings")
-    .select("business_id, delivery_date, pickup_date, tote_count, tote_businesses!inner ( slug )")
+    .select("business_id, customer_email, access_token, tote_count, tote_businesses!inner ( slug )")
     .eq("stripe_checkout_session_id", sessionId)
     .maybeSingle();
   const bizSlug = (booking?.tote_businesses as unknown as { slug: string } | null)?.slug;
@@ -1337,7 +1282,7 @@ export async function confirmToteBookingPayment(slug: string, sessionId: string)
   const account = await businessStripeAccount(booking.business_id as string);
   if (!account) return { status: "unknown" };
   const status = await finalizeToteBookingPayment(sessionId, account).catch(() => "unknown" as const);
-  return { status, pickupDate: booking.pickup_date as string, deliveryDate: booking.delivery_date as string, totes: booking.tote_count as number };
+  return { status, email: booking.customer_email as string, token: booking.access_token as string, totes: booking.tote_count as number };
 }
 
 /** The storefront link for the dashboard (subdomain, plus the path fallback). */

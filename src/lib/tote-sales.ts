@@ -79,20 +79,21 @@ export interface CustomerSummary {
 
 /** Past customers from bookings: one row per email, most recent first. */
 export function customersFromBookings(
-  bookings: { customer_email: string; customer_name: string; customer_phone: string | null; status: string; price_cents: number; delivery_date: string }[],
+  bookings: { customer_email: string; customer_name: string; customer_phone: string | null; status: string; price_cents: number; delivery_date: string | null; created_at?: string }[],
 ): CustomerSummary[] {
   const by = new Map<string, CustomerSummary>();
   for (const b of bookings) {
     if (b.status === "cancelled" || b.status === "requested") continue;
     const key = b.customer_email.trim().toLowerCase();
+    const when = b.delivery_date ?? (b.created_at ?? "").slice(0, 10);
     const c = by.get(key);
     if (!c) {
-      by.set(key, { email: key, name: b.customer_name, phone: b.customer_phone, bookings: 1, spentCents: b.price_cents, lastMove: b.delivery_date });
+      by.set(key, { email: key, name: b.customer_name, phone: b.customer_phone, bookings: 1, spentCents: b.price_cents, lastMove: when });
     } else {
       c.bookings += 1;
       c.spentCents += b.price_cents;
-      if (b.delivery_date > c.lastMove) {
-        c.lastMove = b.delivery_date;
+      if (when > c.lastMove) {
+        c.lastMove = when;
         c.name = b.customer_name;
         c.phone = b.customer_phone ?? c.phone;
       }

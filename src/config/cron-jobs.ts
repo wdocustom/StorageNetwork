@@ -36,6 +36,8 @@ export const CRON_JOBS: CronJob[] = [
   { path: "/api/cron/referral-payouts", schedule: "0 16 * * *" },
   // Scheduled moves to the $59 installer rate (tote_businesses.installer_rate_from).
   { path: "/api/cron/tote-installer-rate-switch", schedule: "0 16 * * *" },
+  // One reminder to tote rental customers who booked but haven't added their move details.
+  { path: "/api/cron/tote-move-details-reminders", schedule: "0 16 * * *" },
   // Installer emails after onboarding (days 0–7): the network tour on days
   // 10 and 14, then tote rentals on day 18. These replaced nine one-off launch
   // announcements (their routes remain, unscheduled).

@@ -8,10 +8,13 @@ import { ToteGrid } from "@/components/totes/ToteArt";
 import { NETWORK_BRAND } from "@/lib/tote-business";
 import { StarRow } from "@/components/totes/Stars";
 import ReviewForm, { TagPills } from "../../ReviewForm";
+import MoveDetailsForm from "./MoveDetailsForm";
 import { telHref } from "../../CustomerShell";
 
-const day = (d: string) =>
-  new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
+const day = (d: string | null) =>
+  !d
+    ? "To be added"
+    : new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
 const short = (iso: string) => new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 
 const HEADLINE: Record<string, (first: string, biz: string) => [string, string]> = {
@@ -34,6 +37,22 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
   const readyCard = useRef<HTMLElement>(null);
   // Right after "ready for pickup", the review asks from inside the same card
   const reviewInReady = canRequestPickup(b.status) && !!pickupAt && !data.review;
+  const [editing, setEditing] = useState(false);
+
+  // Booked, but no move details yet: that's the whole page.
+  if (b.status === "requested" && !b.delivery_date) {
+    return (
+      <div className="space-y-5">
+        <div>
+          <h1 className="text-[34px] font-extrabold leading-tight tracking-tight sm:text-[42px]">One more step, {first}.</h1>
+          <p className="mt-2 text-lg text-[#3F5068]">
+            Tell {biz.name} when and where to bring your {b.tote_count} totes. They can&apos;t schedule your drop-off until you do.
+          </p>
+        </div>
+        <MoveDetailsForm data={data} token={token} />
+      </div>
+    );
+  }
 
   const askPickup = async () => {
     setBusy(true);
@@ -62,7 +81,16 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
         <p className="mt-2 text-lg text-[#3F5068]">{sub}</p>
       </div>
 
-      {b.status !== "cancelled" && (
+      {editing && (
+        <div>
+          <MoveDetailsForm data={data} token={token} onDone={() => setEditing(false)} />
+          <button type="button" onClick={() => setEditing(false)} className="mt-3 text-sm font-semibold underline underline-offset-4">
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {b.status !== "cancelled" && !editing && (
         <section className="rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA] sm:p-6" aria-label="Your rental">
           <ol className="relative">
             {steps.map(([label, when], i) => {
@@ -100,7 +128,13 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
               </p>
               <p className="flex items-start gap-1.5 text-[#3F5068]">
                 <MapPin className="mt-1 h-4 w-4 shrink-0" aria-hidden /> {b.delivery_address}
+                {b.delivery_zip ? `, ${b.delivery_zip}` : ""}
               </p>
+              {b.status === "requested" && (
+                <button type="button" onClick={() => setEditing(true)} className="mt-1 block font-semibold underline underline-offset-4">
+                  Change your move details
+                </button>
+              )}
               {b.agreement_signed_at && (
                 <a href={`${token}/agreement`} className="mt-1 inline-flex items-center gap-1.5 font-semibold underline underline-offset-4">
                   <FileText className="h-4 w-4" aria-hidden /> Your signed rental agreement

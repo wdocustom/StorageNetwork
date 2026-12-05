@@ -267,7 +267,9 @@ export default function RentalsDashboard({
 
   // What each tile shows at a glance
   const t = today();
-  const upcoming = bookings.filter((b) => b.status === "confirmed" && b.delivery_date >= t).sort((a, b) => a.delivery_date.localeCompare(b.delivery_date));
+  const upcoming = bookings
+    .filter((b): b is ToteBusinessBooking & { delivery_date: string } => b.status === "confirmed" && !!b.delivery_date && b.delivery_date >= t)
+    .sort((a, b) => a.delivery_date.localeCompare(b.delivery_date));
   const activePkgs = packages.filter((p) => p.active);
   const fromCents = activePkgs.length ? Math.min(...activePkgs.flatMap((p) => p.pricing_tiers.map((x) => x.price_cents))) : 0;
   const blueprintFree = blueprintFreeForBusinesses();
@@ -800,8 +802,8 @@ function BookingsPanel({
     const active = bookings.filter((b) => b.status !== "cancelled");
     return {
       requests: bookings.filter((b) => b.status === "requested").length,
-      dropoffs: active.filter((b) => (b.status === "confirmed" || b.status === "requested") && b.delivery_date >= t && b.delivery_date <= week).length,
-      pickups: active.filter((b) => b.status === "delivered" && b.pickup_date <= week).length,
+      dropoffs: active.filter((b) => (b.status === "confirmed" || b.status === "requested") && !!b.delivery_date && b.delivery_date >= t && b.delivery_date <= week).length,
+      pickups: active.filter((b) => b.status === "delivered" && !!b.pickup_date && b.pickup_date <= week).length,
       booked: active.filter((b) => b.status !== "requested").reduce((s, b) => s + b.price_cents, 0),
     };
   }, [bookings, t, week]);
@@ -809,9 +811,11 @@ function BookingsPanel({
   const shown = bookings
     .filter((b) => (view === "open" ? ["requested", "confirmed", "delivered"].includes(b.status) : ["returned", "cancelled"].includes(b.status)))
     .sort((a, b) => {
-      // Open: next action date first (pickup date once delivered)
-      const key = (x: ToteBusinessBooking) => (x.status === "delivered" ? x.pickup_date : x.delivery_date);
-      return view === "open" ? key(a).localeCompare(key(b)) : b.delivery_date.localeCompare(a.delivery_date);
+      // Open: next action date first (pickup date once delivered); still
+      // waiting on move details, first of all.
+      const key = (x: ToteBusinessBooking) => (x.status === "delivered" ? x.pickup_date : x.delivery_date) ?? "";
+      const past = (x: ToteBusinessBooking) => x.delivery_date ?? x.created_at.slice(0, 10);
+      return view === "open" ? key(a).localeCompare(key(b)) : past(b).localeCompare(past(a));
     });
 
   const move = async (b: ToteBusinessBooking, next: BookingStatus) => {
@@ -898,13 +902,20 @@ function BookingsPanel({
                       <span className="text-slate-500"> · {formatCents(b.price_cents - b.platform_fee_cents)} after our {formatCents(b.platform_fee_cents)} fee</span>
                     )}
                   </p>
+                  {!b.delivery_date ? (
+                    <p className="mt-2 rounded-lg bg-amber-400/10 px-3 py-2 text-sm text-amber-200 ring-1 ring-amber-400/30">
+                      <strong>Waiting on move details.</strong> We emailed {b.customer_name.split(" ")[0]} a link to add their dates, addresses and phone. You&apos;ll get an
+                      email when they do.
+                    </p>
+                  ) : (
+                  <>
                   <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                     <span className="flex items-center gap-1.5 whitespace-nowrap">
                       <Truck className="h-4 w-4 text-slate-500" /> Drop-off&nbsp;<strong>{nice(b.delivery_date)}</strong>
                       {b.delivery_window && <span className="text-slate-400">&nbsp;{b.delivery_window}</span>}
                     </span>
                     <span className="flex items-center gap-1.5 whitespace-nowrap">
-                      <Truck className="h-4 w-4 -scale-x-100 text-slate-500" /> Pickup&nbsp;<strong>{nice(b.pickup_date)}</strong>
+                      <Truck className="h-4 w-4 -scale-x-100 text-slate-500" /> Pickup&nbsp;<strong>{b.pickup_date ? nice(b.pickup_date) : "–"}</strong>
                       {b.pickup_window && <span className="text-slate-400">&nbsp;{b.pickup_window}</span>}
                     </span>
                   </p>
@@ -916,6 +927,8 @@ function BookingsPanel({
                     <p className="text-sm text-slate-400">
                       Pickup: {b.pickup_address}, {b.pickup_zip}
                     </p>
+                  )}
+                  </>
                   )}
                   {b.notes && <p className="mt-1 text-sm italic text-slate-400">&ldquo;{b.notes}&rdquo;</p>}
                   <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
@@ -954,7 +967,8 @@ function BookingsPanel({
                       {(scan.counts[b.id] ?? 0) >= b.tote_count ? `Totes ${b.tote_count}/${b.tote_count}` : `Incomplete · ${scan.counts[b.id] ?? 0}/${b.tote_count} totes`}
                     </button>
                   )}
-                  {NEXT_BOOKING_STATUSES[b.status].map((next) => (
+                  {/* No confirming until the customer's move details are in */}
+                  {NEXT_BOOKING_STATUSES[b.status].filter((next) => b.delivery_date || next === "cancelled").map((next) => (
                     <button
                       key={next}
                       type="button"
