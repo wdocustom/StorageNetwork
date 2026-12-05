@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Check, Minus } from "lucide-react";
 import QRCode from "react-qr-code";
 import { legible } from "@/app/fonts/legible";
-import { INTRO_OFFER, PER_BOOKING_FEE_PERCENT, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, feePercent, formatCents, introCents } from "@/lib/tote-business";
+import { INTRO_OFFER, INTRO_SPOTS, PER_BOOKING_FEE_PERCENT, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, feePercent, formatCents, introCents } from "@/lib/tote-business";
 import { INSTALLER_FEE_BASE_CENTS, INSTALLER_FEE_PER_TOTE_CENTS } from "@/lib/realtor-fulfillment-payout";
 import { encodeToteSerial, formatToteCode, toteQrUrl } from "@/lib/tote-codes";
 import { Flyer, RentLabel, type KitBrand } from "./(authed)/kit/BrandingKit";
@@ -11,19 +11,24 @@ import AddressBuilder from "./AddressBuilder";
 import StickyStart from "./StickyStart";
 import EarningsSlider from "./EarningsSlider";
 import Pyramid from "@/components/tote-blueprint/Pyramid";
+import NetworkMap from "./NetworkMap";
+import { getNetworkMarkets } from "@/lib/server/network-markets";
+import { introSpotsLeft } from "@/lib/server/intro-spots";
 import { BLUEPRINT, BLUEPRINT_FREE_UNTIL_LABEL, BLUEPRINT_PRICE_CENTS, BLUEPRINT_STEPS, blueprintFreeForBusinesses } from "@/lib/tote-blueprint";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// /rentals — sells the tote rental business in a box, and gets out of the
-// way. One idea per section, a headline and a line or two each:
-//   the box (packing slip) → the network that feeds itself (loop) → the
-//   back office it replaces → the marketing kit, printed for real → four
-//   steps → plans → the tote manager → questions → start.
+// /rentals — the promo video's story, as a page: we do the busywork, you
+// deliver totes → it started in Omaha, the network now covers N markets
+// (live, from installers) → demand is high → how it works, in 5 → starting
+// at $89/mo → 50% off for the next N businesses (a real cap: INTRO_SPOTS)
+// → your city could be next. Then the details: kit, earnings, write-off,
+// tote manager, Blueprint, questions.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const city = TOTE_BUSINESS_PLANS.network;
 const own = TOTE_BUSINESS_PLANS.own_brand;
 const giftPay = INSTALLER_FEE_BASE_CENTS + INSTALLER_FEE_PER_TOTE_CENTS * 30;
+const fromCents = Math.min(city.priceCents, own.priceCents);
 // A sample label (top of the code space, far from any code issued soon)
 const SAMPLE_CODE = encodeToteSerial(1_000_000_000);
 const SAMPLE_BRAND: KitBrand = {
@@ -36,30 +41,23 @@ const SAMPLE_BRAND: KitBrand = {
   bookingUrl: "https://omaha.storage-network.app",
 };
 
-// The Blueprint's free offer ends on a date: re-render hourly so it ends on time.
-export const revalidate = 3600;
+// Re-render every 5 minutes: the intro spots left and the Blueprint's free
+// offer (which ends on a date) stay current.
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "Start a tote rental business | Storage Network",
-  description: `A tote rental business in a box: booking site, payments, scheduling, customer emails, printed marketing and a network that sends you customers. Bring the totes and a vehicle. From ${formatCents(own.priceCents)}/month, or ${PER_BOOKING_FEE_PERCENT}% per booking.`,
+  description: `We do the busywork. You deliver totes. Start a tote rental business on Storage Network: booking site, payments, scheduling, emails and marketing handled. From ${formatCents(own.priceCents)}/month, no contract, no setup fee.`,
   alternates: { canonical: "/rentals" },
 };
 
 const IN_THE_BOX = [
   "Your booking site, live today",
   "Card payments, straight to you",
-  "Bookings, drop-offs and pickups on one dashboard",
-  "Customer emails sent for you",
+  "Scheduling and customer emails, handled",
+  "Promoted on our social channels",
   "Flyers, tote labels and QR codes",
-  "Customers from the whole network",
-];
-
-const CHORES: [string, string][] = [
-  ["Build a website", "Live the minute you sign up"],
-  ["Chase payments", "Paid by card when they book"],
-  ["Juggle dates in texts", "One dashboard for every drop-off and pickup"],
-  ["Write confirmations", "Sent automatically, in your name"],
-  ["Design flyers", "Your kit prints itself"],
+  "Your brand, or ours",
 ];
 
 type Cell = string | boolean;
@@ -81,7 +79,6 @@ const FAQ: [string, string][] = [
   ["What do I need to start?", "Totes and a vehicle. Everything else is here."],
   ["Who gets the money?", `You. Payments go to your own Stripe account. On a monthly plan we take no cut; with per-booking pricing we take ${PER_BOOKING_FEE_PERCENT}% of each booking instead of a monthly fee. Stripe's card fee applies either way.`],
   ["Is there a contract?", `No. ${formatCents(city.priceCents)} or ${formatCents(own.priceCents)} a month, or ${PER_BOOKING_FEE_PERCENT}% per booking with no monthly fee. Cancel from your dashboard. No setup fee.`],
-  ["What's the intro offer?", `New businesses pay half for their first ${INTRO_OFFER.months} months: ${formatCents(introCents(city.priceCents))} or ${formatCents(introCents(own.priceCents))} a month, or ${feePercent(true)}% per booking. The tote manager is half price too. It's applied for you.`],
   ["Can I switch between monthly and per booking?", "Yes, once every 3 months. Moving to per booking, your plan runs to the end of the month you've paid for."],
   [
     "Is it tax deductible?",
@@ -90,9 +87,17 @@ const FAQ: [string, string][] = [
   ["Can I set it up before paying?", "Yes. Build your site and preview it, then pick monthly or per-booking pricing when you're ready for bookings."],
 ];
 
-/** "$119 → $59.50/month, first 3 months" */
-function IntroPrice({ cents, dark }: { cents: number; dark?: boolean }) {
+/** "$119 → $59.50/month, first 3 months" (just "$119/month" once the offer's spots are gone) */
+function IntroPrice({ cents, dark, offer }: { cents: number; dark?: boolean; offer: boolean }) {
   const muted = dark ? "text-[#C3CEDD]" : "text-[#56657B]";
+  if (!offer) {
+    return (
+      <span className="flex flex-wrap items-baseline gap-x-2">
+        <span className="text-[40px] font-extrabold leading-none tabular-nums">{formatCents(cents)}</span>
+        <span className={`text-lg font-semibold ${muted}`}>/month</span>
+      </span>
+    );
+  }
   return (
     <span className="block">
       <span className="flex flex-wrap items-baseline gap-x-2">
@@ -115,61 +120,41 @@ function Mark({ v }: { v: Cell }) {
   return <span>{v}</span>;
 }
 
-/** The network as a loop: every business sends customers around to the next. */
-function Loop() {
-  const nodes: [string, string, number, number][] = [
-    ["Homeowners", "moving in and out", 160, 34],
-    ["Rack installers", "organize the new place", 300, 160],
-    ["Realtors", "gift totes at closing", 160, 286],
-    ["Tote rentals", "you", 20, 160],
-  ];
-  return (
-    <svg viewBox="-60 0 440 320" className="mx-auto w-full max-w-md" role="img" aria-label="Homeowners, rack installers, realtors and tote rental businesses send customers to each other in a loop">
-      <defs>
-        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" fill="#FFC42E" />
-        </marker>
-        <clipPath id="hub">
-          <circle cx="160" cy="160" r="42" />
-        </clipPath>
-      </defs>
-      <circle cx="160" cy="160" r="118" fill="none" stroke="#2A3D5E" strokeWidth="2" strokeDasharray="6 8" />
-      {[
-        "M 236 70 A 118 118 0 0 1 270 112",
-        "M 270 208 A 118 118 0 0 1 236 250",
-        "M 84 250 A 118 118 0 0 1 50 208",
-        "M 50 112 A 118 118 0 0 1 84 70",
-      ].map((d) => (
-        <path key={d} d={d} fill="none" stroke="#FFC42E" strokeWidth="4" markerEnd="url(#arrow)" />
-      ))}
-      <image href="/Header_avatar_logo.png" x="118" y="118" width="84" height="84" clipPath="url(#hub)" />
-      {nodes.map(([label, sub, x, y]) => {
-        const you = sub === "you";
-        return (
-          <g key={label}>
-            <rect x={x - 68} y={y - 26} width="136" height="52" rx="12" fill={you ? "#FFC42E" : "#15243A"} stroke={you ? "#FFC42E" : "#2A3D5E"} strokeWidth="2" />
-            <text x={x} y={y - 3} textAnchor="middle" fontSize="15" fontWeight="800" fill={you ? "#0E1A2B" : "#FFFFFF"}>
-              {label}
-            </text>
-            <text x={x} y={y + 15} textAnchor="middle" fontSize="11.5" fill={you ? "#0E1A2B" : "#C3CEDD"}>
-              {you ? "that's you" : sub}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
-
 const cta =
   "inline-flex min-h-14 items-center justify-center rounded-xl bg-[#FFC42E] px-7 text-xl font-extrabold text-[#0E1A2B] hover:bg-[#FFD35C] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FFC42E]/40";
 const h2 = "text-[32px] font-extrabold leading-[1.08] tracking-tight sm:text-[44px]";
 const lede = "mt-3 max-w-xl text-xl leading-relaxed";
 
-export default function RentalsSalesPage() {
+/** The small yellow tag over a headline, as in the promo video */
+function Tag({ children }: { children: React.ReactNode }) {
+  return <p className="inline-flex rounded-full bg-[#FFC42E] px-3 py-1 text-sm font-extrabold text-[#0E1A2B]">{children}</p>;
+}
+
+export default async function RentalsSalesPage() {
   const blueprintFree = blueprintFreeForBusinesses();
+  const [markets, spotsLeft] = await Promise.all([getNetworkMarkets().catch(() => []), introSpotsLeft().catch(() => 0)]);
+  const offer = spotsLeft > 0;
+  const steps: { lead: string; mark: string; sub: string; badge?: string }[] = [
+    { lead: "We run the", mark: "back office", sub: "Booking site · payments · scheduling · emails" },
+    { lead: "We market", mark: "your business", sub: "We promote you on our social channels, and print your flyers and tote labels" },
+    {
+      lead: blueprintFree ? "Free interactive" : "The interactive",
+      mark: "Blueprint",
+      sub: `${BLUEPRINT.length} levels · ${BLUEPRINT_STEPS.length} steps · local links for your city`,
+      badge: blueprintFree ? `Free when you start, through ${BLUEPRINT_FREE_UNTIL_LABEL}` : undefined,
+    },
+    { lead: "Your brand", mark: "or ours", sub: "Keep your name and logo, or run on ours" },
+    { lead: "You deliver", mark: "totes.", sub: "Bring the totes and a vehicle" },
+  ];
   const faq: [string, string][] = [
-    ...FAQ.slice(0, -1),
+    ...FAQ.slice(0, 3),
+    [
+      "What's the intro offer?",
+      offer
+        ? `The next ${spotsLeft} new businesses pay half for their first ${INTRO_OFFER.months} months: ${formatCents(introCents(city.priceCents))} or ${formatCents(introCents(own.priceCents))} a month, or ${feePercent(true)}% per booking. The tote manager is half price too. It's applied for you.`
+        : `It was ${INTRO_OFFER.percentOff}% off the first ${INTRO_OFFER.months} months for our first ${INTRO_SPOTS} new businesses, and those spots are taken.`,
+    ],
+    ...FAQ.slice(3, -1),
     [
       "What's the Business Blueprint?",
       `Our step-by-step playbook for starting and growing a tote rental business: ${BLUEPRINT.length} levels, with local resources for your city. It's ${formatCents(BLUEPRINT_PRICE_CENTS)}${blueprintFree ? `, and free for businesses on Storage Network through ${BLUEPRINT_FREE_UNTIL_LABEL}` : ""}.`,
@@ -207,13 +192,12 @@ export default function RentalsSalesPage() {
 
           <div className="mt-12 grid gap-12 lg:mt-16 lg:grid-cols-[1.1fr_1fr] lg:items-start">
             <div>
-              <h1 className="text-[44px] font-extrabold leading-[1.02] tracking-tight sm:text-[66px]">
+              <Tag>Start a tote rental business</Tag>
+              <h1 className="mt-4 text-[44px] font-extrabold leading-[1.02] tracking-tight sm:text-[66px]">
                 We do the busywork.
-                <br />
-                You deliver totes.
-                <span className="block text-[#FFC42E]">Lots of totes.</span>
+                <span className="block text-[#FFC42E]">You deliver totes.</span>
               </h1>
-              <p className={`${lede} text-[#C3CEDD]`}>Your booking site, payments, scheduling and customer emails, all handled. Bring the totes and a vehicle.</p>
+              <p className={`${lede} text-[#C3CEDD]`}>Booking site, payments, scheduling, emails and marketing: handled. Bring the totes and a vehicle.</p>
               <AddressBuilder />
             </div>
 
@@ -246,38 +230,68 @@ export default function RentalsSalesPage() {
       </header>
 
       <main>
-        {/* ── The network that feeds itself ── */}
-        <section className="border-t border-[#2A3D5E] bg-[#0E1A2B] text-white" aria-labelledby="loop">
-          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:py-24 lg:grid-cols-2 lg:items-center">
-            <div>
-              <h2 id="loop" className={h2}>
-                A network that feeds itself.
-              </h2>
-              <p className={`${lede} text-[#C3CEDD]`}>
-                Homeowners, rack installers, realtors and tote rentals all serve the same moves. Every customer one of them helps is offered the others,
-                and keeps being offered them after the job.
-              </p>
-              <p className="mt-5 max-w-xl text-lg text-[#C3CEDD]">
-                Realtor closing gifts in your area come straight to you: a 30-tote gift pays <strong className="text-white">{formatCents(giftPay)}</strong>.
+        {/* ── The network: started in Omaha, now N markets ── */}
+        <section className="border-t border-[#2A3D5E] bg-[#0E1A2B] text-white" aria-labelledby="network">
+          <div className="mx-auto max-w-6xl px-4 py-16 sm:py-24">
+            <div className="grid gap-10 lg:grid-cols-[1fr_1.5fr] lg:items-center">
+              <div>
+                <Tag>It all starts in Omaha</Tag>
+                <h2 id="network" className={`${h2} mt-4`}>
+                  {markets.length > 1 ? `${markets.length} markets and counting.` : "Built in Omaha. Growing fast."}
+                </h2>
+                <p className={`${lede} text-[#C3CEDD]`}>Storage Network started in Omaha. Today it covers the West, the Midwest and the East.</p>
+              </div>
+              {markets.length > 1 && <NetworkMap markets={markets} />}
+            </div>
+            {markets.length > 1 && (
+              <ul className="mt-8 flex flex-wrap gap-2" aria-label="Markets covered">
+                {markets.map((m) => (
+                  <li key={`${m.name}-${m.state}`} className="rounded-full border border-[#2A3D5E] px-3 py-1 text-sm font-semibold text-[#C3CEDD]">
+                    {m.name}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="mt-14 border-t border-[#2A3D5E] pt-10 sm:mt-20 sm:pt-14">
+              <h2 className={h2}>Demand is high.</h2>
+              <p className="mt-3 max-w-xl text-2xl font-bold leading-snug text-[#FFC42E]">Join us to cover more ground, here and in new cities.</p>
+              <p className="mt-4 max-w-xl text-lg text-[#C3CEDD]">
+                Homeowners, installers and realtors in the network send moves your way. A 30-tote realtor closing gift pays{" "}
+                <strong className="text-white">{formatCents(giftPay)}</strong>.
               </p>
             </div>
-            <Loop />
           </div>
         </section>
 
-        {/* ── The back office ── */}
-        <section className="mx-auto max-w-6xl px-4 py-16 sm:py-24" aria-labelledby="office">
-          <h2 id="office" className={`${h2} max-w-2xl`}>
-            The back office runs itself.
+        {/* ── How it works, in 5 ── */}
+        <section className="mx-auto max-w-6xl px-4 py-16 sm:py-24" aria-labelledby="how">
+          <Tag>How it works</Tag>
+          <h2 id="how" className={`${h2} mt-4 sr-only`}>
+            How it works
           </h2>
-          <ul className="mt-10 grid gap-x-10 sm:grid-cols-2">
-            {CHORES.map(([chore, done]) => (
-              <li key={chore} className="flex items-baseline gap-4 border-b border-[#DCE3EC] py-4 text-lg">
-                <span className="w-40 shrink-0 text-[#56657B] line-through decoration-[#C9D3E0] decoration-2 sm:w-44">{chore}</span>
-                <span className="font-semibold">{done}</span>
+          <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {steps.map((st, i) => (
+              <li key={st.mark} className="rounded-2xl bg-white p-6 shadow-[0_18px_40px_-22px_rgba(14,26,43,0.45)] ring-1 ring-[#DCE3EC]">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0E1A2B] text-lg font-extrabold text-[#FFC42E] tabular-nums" aria-hidden>
+                  {i + 1}
+                </span>
+                <p className="mt-4 text-[28px] font-extrabold leading-[1.15]">
+                  {st.lead}
+                  <br />
+                  <span className="box-decoration-clone rounded-md bg-[#FFC42E] px-1.5">{st.mark}</span>
+                </p>
+                <p className="mt-3 text-base text-[#3F5068]">{st.sub}</p>
+                {st.badge && <p className="mt-3 inline-flex rounded-full bg-[#0E1A2B] px-3 py-1 text-sm font-bold text-[#FFC42E]">{st.badge}</p>}
               </li>
             ))}
-          </ul>
+            <li className="flex flex-col justify-center rounded-2xl bg-[#0E1A2B] p-6 text-white">
+              <p className="text-[28px] font-extrabold leading-[1.15]">Open in an afternoon.</p>
+              <Link href="/rentals/join" className={`${cta} mt-5`}>
+                Claim your city
+              </Link>
+            </li>
+          </ol>
         </section>
 
         {/* ── The kit, printed for real ── */}
@@ -287,7 +301,7 @@ export default function RentalsSalesPage() {
               <h2 id="kit" className={h2}>
                 Your marketing, printed on day one.
               </h2>
-              <p className={`${lede} text-[#3F5068]`}>A flyer with your booking QR code and labels for every tote, generated from your business. Print and go.</p>
+              <p className={`${lede} text-[#3F5068]`}>A flyer with your booking QR code and a label for every tote. Print on Avery sheets and go.</p>
             </div>
             <div className="flex flex-col items-center justify-center gap-5 sm:flex-row sm:items-end sm:gap-6" aria-label="Sample flyer and tote labels for Storage Network Omaha">
               {/* Flyer: 8.5×11in shown at 30% */}
@@ -310,46 +324,18 @@ export default function RentalsSalesPage() {
           </div>
         </section>
 
-        {/* ── Four steps (a real sequence) ── */}
-        <section className="mx-auto max-w-6xl px-4 py-16 sm:py-24" aria-labelledby="start">
-          <h2 id="start" className={h2}>
-            Open in an afternoon.
-          </h2>
-          <ol className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {["Claim your city", "Set your prices", "Connect Stripe and go live", "Print your kit, share your link"].map((title, i) => (
-              <li key={title} className="flex items-center gap-4 lg:block">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#0E1A2B] text-xl font-extrabold text-[#FFC42E] tabular-nums" aria-hidden>
-                  {i + 1}
-                </span>
-                <p className="text-xl font-extrabold lg:mt-4">{title}</p>
-              </li>
-            ))}
-          </ol>
-          <Link href="/rentals/join" className={`${cta} mt-10`}>
-            Start my tote business
-          </Link>
-        </section>
-
-        {/* ── What you keep ── */}
-        <section className="bg-[#0E1A2B] text-white" aria-labelledby="earn">
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:py-24">
-            <h2 id="earn" className={`${h2} max-w-2xl`}>
-              Slide to see what you keep.
-            </h2>
-            <p className={`${lede} mb-10 text-[#C3CEDD]`}>Start with 30 totes. Watch them pay for themselves.</p>
-            <EarningsSlider />
-          </div>
-        </section>
-
         {/* ── Plans ── */}
         <section className="border-y border-[#DCE3EC] bg-white" aria-labelledby="plans">
           <div className="mx-auto max-w-6xl px-4 py-16 sm:py-24">
-            <p className="inline-flex items-center rounded-full bg-[#FFC42E] px-4 py-1.5 text-lg font-extrabold text-[#0E1A2B]">
-              New businesses: {INTRO_OFFER.percentOff}% off your first {INTRO_OFFER.months} months
-            </p>
-            <h2 id="plans" className={`${h2} mt-4`}>
-              Two plans. Pay monthly, or per booking.
+            <Tag>Bring your own brand</Tag>
+            <h2 id="plans" className="mt-4 text-2xl font-extrabold">
+              Starting at
             </h2>
+            <p className="flex items-baseline gap-2">
+              <span className="text-[88px] font-black leading-none tracking-tight tabular-nums sm:text-[112px]">{formatCents(fromCents)}</span>
+              <span className="text-2xl font-bold text-[#56657B]">/mo</span>
+            </p>
+            <p className="mt-3 text-lg font-semibold text-[#3F5068]">No contract · No setup fee · Or pay per booking instead</p>
 
             <div className="mt-10 space-y-5 sm:hidden">
               {(
@@ -361,7 +347,7 @@ export default function RentalsSalesPage() {
                 <div key={p.name} className={`rounded-2xl border-2 border-[#0E1A2B] p-5 ${col === 1 ? "bg-[#0E1A2B] text-white" : "bg-white"}`}>
                   <p className="text-xl font-extrabold">{p.name}</p>
                   <div className="mt-2">
-                    <IntroPrice cents={p.priceCents} dark={col === 1} />
+                    <IntroPrice cents={p.priceCents} dark={col === 1} offer={offer} />
                   </div>
                   <ul className="mt-4 space-y-2 text-lg">
                     {COMPARE.filter((r) => r[col] !== false).map((r) => (
@@ -392,7 +378,7 @@ export default function RentalsSalesPage() {
                       <th key={p.name} scope="col" className={`p-5 ${i === 0 ? "bg-[#0E1A2B] text-white" : ""}`}>
                         <span className="block text-xl font-extrabold">{p.name}</span>
                         <span className="mt-2 block">
-                          <IntroPrice cents={p.priceCents} dark={i === 0} />
+                          <IntroPrice cents={p.priceCents} dark={i === 0} offer={offer} />
                         </span>
                       </th>
                     ))}
@@ -436,21 +422,60 @@ export default function RentalsSalesPage() {
             <div className="mt-5 flex flex-col gap-4 rounded-2xl bg-[#F2F4F7] p-5 sm:flex-row sm:items-center sm:gap-6 sm:p-6">
               <p className="shrink-0">
                 <span className="flex items-baseline gap-2">
-                  <s className="text-3xl font-bold tabular-nums text-[#56657B]" aria-label={`was ${PER_BOOKING_FEE_PERCENT}%`}>
-                    {PER_BOOKING_FEE_PERCENT}%
-                  </s>
-                  <span className="text-[56px] font-extrabold leading-none tabular-nums">{feePercent(true)}%</span>
+                  {offer && (
+                    <s className="text-3xl font-bold tabular-nums text-[#56657B]" aria-label={`was ${PER_BOOKING_FEE_PERCENT}%`}>
+                      {PER_BOOKING_FEE_PERCENT}%
+                    </s>
+                  )}
+                  <span className="text-[56px] font-extrabold leading-none tabular-nums">{feePercent(offer)}%</span>
                   <span className="text-lg font-semibold text-[#56657B]">per booking</span>
                 </span>
-                <span className="mt-1 block font-semibold text-[#56657B]">
-                  First {INTRO_OFFER.months} months, then {PER_BOOKING_FEE_PERCENT}%
-                </span>
+                {offer && (
+                  <span className="mt-1 block font-semibold text-[#56657B]">
+                    First {INTRO_OFFER.months} months, then {PER_BOOKING_FEE_PERCENT}%
+                  </span>
+                )}
               </p>
               <p className="text-lg leading-relaxed text-[#3F5068]">
                 <strong className="text-[#0E1A2B]">Rather not pay monthly?</strong> Pick per-booking pricing on either plan. No monthly fee: our cut comes out of the
                 customer&apos;s card payment instead. You can switch between monthly and per booking once every 3 months.
               </p>
             </div>
+          </div>
+        </section>
+
+        {/* ── The intro offer, for a limited number of businesses ── */}
+        {offer && (
+          <section className="bg-[#FFC42E]" aria-labelledby="offer">
+            <div className="mx-auto max-w-6xl px-4 py-16 sm:py-20">
+              <p className="inline-flex rounded-full bg-[#0E1A2B] px-3 py-1 text-sm font-extrabold text-[#FFC42E]">New businesses</p>
+              <h2 id="offer" className="mt-4 text-[64px] font-black leading-none tracking-tight sm:text-[96px]">
+                {INTRO_OFFER.percentOff}% off
+              </h2>
+              <p className="mt-3 text-2xl font-extrabold sm:text-3xl">your first {INTRO_OFFER.months} months</p>
+              <p className="mt-5 inline-flex rounded-full bg-[#0E1A2B] px-4 py-2 text-lg font-extrabold text-white">
+                Next {spotsLeft} {spotsLeft === 1 ? "business" : "businesses"} only
+              </p>
+              <div>
+                <Link
+                  href="/rentals/join"
+                  className="mt-8 inline-flex min-h-14 items-center justify-center rounded-xl bg-[#0E1A2B] px-7 text-xl font-extrabold text-white hover:bg-[#1B2D48] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/40"
+                >
+                  Claim your city
+                </Link>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* ── What you keep ── */}
+        <section className="bg-[#0E1A2B] text-white" aria-labelledby="earn">
+          <div className="mx-auto max-w-6xl px-4 py-16 sm:py-24">
+            <h2 id="earn" className={`${h2} max-w-2xl`}>
+              Slide to see what you keep.
+            </h2>
+            <p className={`${lede} mb-10 text-[#C3CEDD]`}>Start with 30 totes. Watch them pay for themselves.</p>
+            <EarningsSlider introOpen={offer} />
           </div>
         </section>
 
@@ -502,8 +527,14 @@ export default function RentalsSalesPage() {
               their whole move.
             </p>
             <p className="mt-4 text-lg font-bold">
-              Add it for <s className="font-semibold text-[#56657B]">{formatCents(TOTES_ADDON_PRICE_CENTS)}</s> {formatCents(introCents(TOTES_ADDON_PRICE_CENTS))}/month for your
-              first {INTRO_OFFER.months} months, then {formatCents(TOTES_ADDON_PRICE_CENTS)}. On either plan.
+              {offer ? (
+                <>
+                  Add it for <s className="font-semibold text-[#56657B]">{formatCents(TOTES_ADDON_PRICE_CENTS)}</s> {formatCents(introCents(TOTES_ADDON_PRICE_CENTS))}/month for your
+                  first {INTRO_OFFER.months} months, then {formatCents(TOTES_ADDON_PRICE_CENTS)}. On either plan.
+                </>
+              ) : (
+                <>Add it for {formatCents(TOTES_ADDON_PRICE_CENTS)}/month. On either plan.</>
+              )}
             </p>
           </div>
           <div className="mx-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-[0_24px_48px_-16px_rgba(14,26,43,0.35)] ring-1 ring-[#DCE3EC]" aria-hidden>
@@ -573,10 +604,21 @@ export default function RentalsSalesPage() {
         {/* ── Start ── */}
         <section className="bg-[#0E1A2B] text-white">
           <div className="mx-auto max-w-6xl px-4 pb-28 pt-16 sm:py-24">
-            <h2 className={`${h2} max-w-3xl`}>Your totes. Your ride. Our whole system.</h2>
-            <Link href="/rentals/join" className={`${cta} mt-8`}>
-              Start my tote business
-            </Link>
+            <h2 className="text-[44px] font-extrabold leading-[1.02] tracking-tight sm:text-[66px]">
+              Your city
+              <span className="block text-[#FFC42E]">could be next.</span>
+            </h2>
+            <p className={`${lede} text-[#C3CEDD]`}>Join the network in your city, even if we&apos;re already there.</p>
+            {offer && (
+              <p className="mt-5 inline-flex rounded-full bg-[#FFC42E] px-3 py-1 text-sm font-extrabold text-[#0E1A2B]">
+                {INTRO_OFFER.percentOff}% off for the next {spotsLeft} {spotsLeft === 1 ? "business" : "businesses"}
+              </p>
+            )}
+            <div>
+              <Link href="/rentals/join" className={`${cta} mt-8`}>
+                Claim your city
+              </Link>
+            </div>
           </div>
         </section>
       </main>

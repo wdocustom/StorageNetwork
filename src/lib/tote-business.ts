@@ -134,6 +134,14 @@ export function perBookingFeeCents(priceCents: number, intro = false): number {
 
 export const INTRO_OFFER = { percentOff: 50, months: 3 } as const;
 
+/**
+ * The intro offer is for a limited number of new businesses: this many
+ * signups from INTRO_SPOTS_SINCE get it (introSpotsLeft counts them), then
+ * new businesses pay full price.
+ */
+export const INTRO_SPOTS = 22;
+export const INTRO_SPOTS_SINCE = "2026-12-05T00:00:00Z";
+
 /** Half price, rounded to the cent ($14.99 → $7.50). */
 export function introCents(cents: number): number {
   return Math.round((cents * (100 - INTRO_OFFER.percentOff)) / 100);

@@ -33,9 +33,9 @@ function Tote({ on, i }: { on: boolean; i: number }) {
   );
 }
 
-export default function EarningsSlider() {
+export default function EarningsSlider({ introOpen = true }: { introOpen?: boolean }) {
   const [n, setN] = useState(5);
-  const [intro, setIntro] = useState(true);
+  const [intro, setIntro] = useState(introOpen);
   const revenue = n * PRICE;
   const fee = n * perBookingFeeCents(PRICE, intro);
   const net = revenue - fee - STARTUP;
@@ -102,7 +102,8 @@ export default function EarningsSlider() {
       </div>
 
       <div className="rounded-2xl bg-white p-5 text-[#0E1A2B] sm:p-6">
-        <div className="flex rounded-xl bg-[#EEF1F5] p-1" role="group" aria-label="Fee">
+        {introOpen && (
+          <div className="flex rounded-xl bg-[#EEF1F5] p-1" role="group" aria-label="Fee">
           {[
             [true, `First ${INTRO_OFFER.months} months`],
             [false, "After that"],
@@ -117,7 +118,8 @@ export default function EarningsSlider() {
               {label as string}
             </button>
           ))}
-        </div>
+          </div>
+        )}
         <dl className="mt-4 divide-y divide-[#E6EAF0]">
           {rows.map(([label, c]) => (
             <div key={label} className="flex items-baseline justify-between gap-4 py-3 text-lg">
