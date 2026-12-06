@@ -200,7 +200,14 @@ export async function saveMoveDetails(slug: string, token: string, input: MoveDe
     .eq("status", "requested");
   if (error) return { ok: false, error: "We couldn't save your details. Please try again." };
   await emailMoveDetails(
-    { name, slug: biz.slug as string, contact_email: biz.contact_email as string | null, contact_phone: biz.contact_phone as string | null },
+    {
+      name,
+      slug: biz.slug as string,
+      contact_email: biz.contact_email as string | null,
+      contact_phone: biz.contact_phone as string | null,
+      plan: biz.plan as string,
+      logo_url: biz.logo_url as string | null,
+    },
     { ...(b as unknown as Parameters<typeof emailMoveDetails>[1]), ...checked.row, paid: b.payment_status === "paid" },
     updated,
   ).catch((err: unknown) => console.error("[ToteReviews] move details email failed:", err));

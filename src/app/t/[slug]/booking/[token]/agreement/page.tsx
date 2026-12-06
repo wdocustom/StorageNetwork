@@ -15,7 +15,8 @@ type Props = { params: Promise<{ slug: string; token: string }> };
 export const metadata: Metadata = { title: "Your signed rental agreement", robots: { index: false, follow: false } };
 
 const stamp = (iso: string) =>
-  new Date(iso).toLocaleString("en-US", { dateStyle: "long", timeStyle: "short", timeZone: "UTC", timeZoneName: "short" });
+  // (dateStyle/timeStyle can't be combined with timeZoneName: that throws)
+  new Date(iso).toLocaleString("en-US", { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC", timeZoneName: "short" });
 
 export default async function SignedAgreementPage({ params }: Props) {
   const { slug, token } = await params;

@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
       .select("id")
       .maybeSingle();
     if (!claimed) continue;
-    const { data: biz } = await db.from("tote_businesses").select("plan, name, city, slug, contact_email, contact_phone").eq("id", b.business_id).single();
+    const { data: biz } = await db.from("tote_businesses").select("plan, name, city, slug, logo_url, contact_email, contact_phone").eq("id", b.business_id).single();
     if (!biz) continue;
     try {
       await emailMoveDetailsReminder(
@@ -57,6 +57,8 @@ export async function POST(req: NextRequest) {
           slug: biz.slug as string,
           contact_email: biz.contact_email as string | null,
           contact_phone: biz.contact_phone as string | null,
+          plan: biz.plan as string,
+          logo_url: biz.logo_url as string | null,
         },
         { ...(b as unknown as Parameters<typeof emailMoveDetailsReminder>[1]), delivery_date: null, pickup_date: null, paid: b.payment_status === "paid" },
       );

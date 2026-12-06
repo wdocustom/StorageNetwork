@@ -1,7 +1,19 @@
 import { getAppUrl } from "@/lib/url-helper";
 
-export function masterEmailLayout(title: string, body: string): string {
-  const logoUrl = `${getAppUrl()}/landing_page_logo.png`;
+/** A business sending through us under its own brand (tote rental own-brand plan). */
+export interface EmailBrand {
+  name: string;
+  logoUrl: string;
+}
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+export function masterEmailLayout(title: string, body: string, brand?: EmailBrand | null): string {
+  const logoUrl = brand ? brand.logoUrl : `${getAppUrl()}/landing_page_logo.png`;
+  // A business's own logo: shown larger, on a light tile so dark logos read on black.
+  const logo = brand
+    ? `<div style="display:inline-block;background:#ffffff;border-radius:14px;padding:10px 14px;margin-bottom:16px;"><img src="${esc(logoUrl)}" alt="${esc(brand.name)}" style="display:block;color:#0f172a;font-weight:800;max-width:180px;max-height:72px;width:auto;height:auto;" /></div>`
+    : `<img src="${logoUrl}" alt="Storage Network" style="color:#facc15;font-weight:800;max-width:100px;max-height:100px;width:auto;height:auto;margin-bottom:16px;" />`;
 
   return `
 <!DOCTYPE html>
@@ -25,7 +37,7 @@ export function masterEmailLayout(title: string, body: string): string {
 
     <!-- Header -->
     <div style="text-align:center;padding:0 0 32px;">
-      <img src="${logoUrl}" alt="Storage Network" style="color:#facc15;font-weight:800;max-width:100px;max-height:100px;width:auto;height:auto;margin-bottom:16px;" />
+      ${logo}
       <h1 style="margin:0;color:#facc15;font-size:22px;font-weight:800;letter-spacing:-0.3px;">${title}</h1>
       <div style="margin:12px auto 0;width:40px;height:2px;background:#facc15;border-radius:1px;"></div>
     </div>
@@ -36,7 +48,7 @@ export function masterEmailLayout(title: string, body: string): string {
     <!-- Footer -->
     <div style="border-top:1px solid #222;padding:20px 0 0;text-align:center;">
       <p style="margin:0;color:#333;font-size:11px;">
-        Sent by <a href="${getAppUrl()}" style="color:#555;text-decoration:none;font-weight:600;">Storage Network</a> &bull; storage-network.app
+        ${brand ? `Sent for ${esc(brand.name)} by` : "Sent by"} <a href="${getAppUrl()}" style="color:#555;text-decoration:none;font-weight:600;">Storage Network</a> &bull; storage-network.app
       </p>
     </div>
 

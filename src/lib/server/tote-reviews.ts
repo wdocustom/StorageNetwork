@@ -24,7 +24,7 @@ export async function sendReviewRequestOnce(bookingId: string): Promise<boolean>
   if (!claimed) return false;
   const { data: biz } = await db
     .from("tote_businesses")
-    .select("plan, name, city, slug, contact_email, contact_phone")
+    .select("plan, name, city, slug, logo_url, contact_email, contact_phone")
     .eq("id", claimed.business_id)
     .single();
   if (!biz) return false;
