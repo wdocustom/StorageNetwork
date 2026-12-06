@@ -41,12 +41,15 @@ export default function BookingCard({
   /** Tote manager on: totes are scanned out before delivery */
   scanning: boolean;
   loaded: number;
-  onMove: (next: BookingStatus) => void;
+  onMove: (next: BookingStatus, opts?: { skipScan?: boolean }) => void;
   onLoad: () => void;
 }) {
   const first = b.customer_name.split(" ")[0];
   const ready = !!b.pickup_requested_at && (b.status === "confirmed" || b.status === "delivered");
-  const [label, dot] = ready ? ["Ready for pickup", "bg-yellow-400"] : STATUS[b.status];
+  const [status, dot] = ready ? ["Ready for pickup", "bg-yellow-400"] : STATUS[b.status];
+  // Finished: when it ended
+  const ended = b.status === "returned" ? b.returned_at : b.status === "cancelled" ? b.cancelled_at : null;
+  const label = ended ? `${status} ${new Date(ended).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : status;
   const pay =
     b.payment_status === "paid"
       ? `${money(b.price_cents)} paid`
@@ -55,9 +58,10 @@ export default function BookingCard({
         : `${money(b.price_cents)} due`;
 
   // The next step, and whether it can happen yet
-  const nexts = NEXT_BOOKING_STATUSES[b.status].filter((n) => n !== "cancelled" && !!b.delivery_date);
+  // Packed and waiting, even if never marked delivered: pick it up.
+  const nexts: BookingStatus[] = ready ? ["returned"] : NEXT_BOOKING_STATUSES[b.status].filter((n) => n !== "cancelled" && !!b.delivery_date);
   const canCancel = NEXT_BOOKING_STATUSES[b.status].includes("cancelled");
-  const needsLoading = scanning && !!b.delivery_date && (b.status === "requested" || b.status === "confirmed");
+  const needsLoading = scanning && !ready && !!b.delivery_date && (b.status === "requested" || b.status === "confirmed");
   const allLoaded = loaded >= b.tote_count;
   const loadFirst = needsLoading && b.status === "confirmed" && !allLoaded;
 
@@ -150,7 +154,14 @@ export default function BookingCard({
               key={next}
               type="button"
               disabled={busy}
-              onClick={() => onMove(next)}
+              onClick={() => {
+                // Totes not all scanned (some aren't labeled yet): their call
+                if (next === "delivered" && needsLoading && !allLoaded) {
+                  if (!window.confirm(`Only ${loaded} of ${b.tote_count} totes are scanned onto this order. Mark delivered anyway?`)) return;
+                  return onMove(next, { skipScan: true });
+                }
+                onMove(next);
+              }}
               className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold disabled:opacity-60 ${
                 loadFirst ? "bg-slate-800 text-slate-200 hover:bg-slate-700" : "bg-yellow-400 text-slate-950 hover:bg-yellow-300"
               }`}

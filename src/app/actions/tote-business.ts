@@ -168,6 +168,9 @@ export interface ToteBusinessBooking {
   discount_code: string | null;
   discount_cents: number;
   created_at: string;
+  /** When it was picked up / cancelled */
+  returned_at?: string | null;
+  cancelled_at?: string | null;
 }
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -884,7 +887,7 @@ export async function listMyBookings(): Promise<ToteBusinessBooking[]> {
   const { data } = await db()
     .from("tote_business_bookings")
     .select(
-      "id, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, status, payment_status, platform_fee_cents, pickup_requested_at, access_token, agreement_signed_name, agreement_signed_at, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents, created_at",
+      "id, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, status, payment_status, platform_fee_cents, pickup_requested_at, access_token, agreement_signed_name, agreement_signed_at, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents, created_at, returned_at, cancelled_at",
     )
     .eq("business_id", id)
     // A checkout the customer never finished isn't a booking.
@@ -894,26 +897,36 @@ export async function listMyBookings(): Promise<ToteBusinessBooking[]> {
   return (data ?? []) as ToteBusinessBooking[];
 }
 
-export async function setBookingStatus(bookingId: string, next: BookingStatus): Promise<Result<{ status: BookingStatus }>> {
+export async function setBookingStatus(
+  bookingId: string,
+  next: BookingStatus,
+  /** skipScan: the owner chose to deliver before every tote was scanned (totes not labeled yet) */
+  opts: { skipScan?: boolean } = {},
+): Promise<Result<{ status: BookingStatus }>> {
   const id = await myBusinessId();
   if (!id) return { ok: false, error: "Sign in to your rental business account." };
   const supabase = db();
   const { data: b } = await supabase
     .from("tote_business_bookings")
-    .select("status, payment_status, stripe_payment_intent_id, platform_fee_cents, access_token, agreement_signed_name, customer_name, customer_email, package_name, tote_count, delivery_date, pickup_date, delivery_window, pickup_window, pickup_address, pickup_zip")
+    .select("status, payment_status, stripe_payment_intent_id, platform_fee_cents, access_token, agreement_signed_name, customer_name, customer_email, package_name, tote_count, delivery_date, pickup_date, delivery_window, pickup_window, pickup_address, pickup_zip, pickup_requested_at")
     .eq("id", bookingId)
     .eq("business_id", id)
     .maybeSingle();
   if (!b) return { ok: false, error: "Booking not found." };
   const current = b.status as BookingStatus;
-  // With the tote manager on, an order goes out only once every tote it
-  // needs has been scanned onto it.
+  // The customer says they're packed before it was marked delivered: the
+  // totes are plainly with them, so picking up records the delivery too.
+  const pickupSkipsDelivery = next === "returned" && current === "confirmed" && !!b.pickup_requested_at;
+  // With the tote manager on and QR-labeled totes, an order goes out once
+  // every tote it needs is scanned onto it (or the owner chose to go anyway,
+  // with totes still unlabeled). No labeled totes yet: nothing to scan.
   const { data: addon } = await supabase.from("tote_businesses").select("totes_addon_status").eq("id", id).single();
   const tracksTotes = subscriptionAllowsLive((addon?.totes_addon_status as string) ?? "none");
-  if (next === "delivered" && tracksTotes && NEXT_BOOKING_STATUSES[current].includes(next)) {
+  if (next === "delivered" && tracksTotes && !opts.skipScan && NEXT_BOOKING_STATUSES[current].includes(next)) {
+    const { count: labeled } = await supabase.from("totes").select("id", { count: "exact", head: true }).eq("business_id", id).neq("status", "retired");
     const { count } = await supabase.from("totes").select("id", { count: "exact", head: true }).eq("booking_id", bookingId).neq("status", "retired");
-    if ((count ?? 0) < (b.tote_count as number)) {
-      return { ok: false, error: `Scan all ${b.tote_count} totes onto this order first (${count ?? 0}/${b.tote_count} so far).` };
+    if ((labeled ?? 0) > 0 && (count ?? 0) < (b.tote_count as number)) {
+      return { ok: false, error: `Only ${count ?? 0} of ${b.tote_count} totes are scanned onto this order.` };
     }
   }
   // Cancelling a paid booking refunds it in full, from the business's Stripe balance.
@@ -938,7 +951,7 @@ export async function setBookingStatus(bookingId: string, next: BookingStatus): 
       return { ok: false, error: "The refund didn't go through, so the booking is still open. Check your Stripe account." };
     }
   }
-  if (!NEXT_BOOKING_STATUSES[current].includes(next)) return { ok: false, error: `A ${current} booking can't be marked ${next}.` };
+  if (!NEXT_BOOKING_STATUSES[current].includes(next) && !pickupSkipsDelivery) return { ok: false, error: `A ${current} booking can't be marked ${next}.` };
   if ((next === "confirmed" || next === "delivered") && !b.delivery_date) {
     return { ok: false, error: "Waiting on the customer's move details. We emailed them a link to add them." };
   }
@@ -951,6 +964,7 @@ export async function setBookingStatus(bookingId: string, next: BookingStatus): 
       status: next,
       updated_at: now,
       ...(next !== "requested" ? { [stamp[next]]: now } : {}),
+      ...(pickupSkipsDelivery ? { delivered_at: now } : {}),
       ...(refunded ? { payment_status: "refunded", refunded_at: now } : {}),
     })
     .eq("id", bookingId)

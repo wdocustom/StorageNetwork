@@ -792,7 +792,10 @@ function BookingsPanel({
     return {
       requests: bookings.filter((b) => b.status === "requested").length,
       dropoffs: active.filter((b) => (b.status === "confirmed" || b.status === "requested") && !!b.delivery_date && b.delivery_date >= t && b.delivery_date <= week).length,
-      pickups: active.filter((b) => b.status === "delivered" && !!b.pickup_date && b.pickup_date <= week).length,
+      // Out with the customer and due this week, or already packed and waiting
+      pickups: active.filter(
+        (b) => (b.status === "delivered" || (b.status === "confirmed" && !!b.pickup_requested_at)) && (!!b.pickup_requested_at || (!!b.pickup_date && b.pickup_date <= week)),
+      ).length,
       booked: active.filter((b) => b.status !== "requested").reduce((s, b) => s + b.price_cents, 0),
     };
   }, [bookings, t, week]);
@@ -808,7 +811,7 @@ function BookingsPanel({
       return view === "open" ? key(a).localeCompare(key(b)) : past(b).localeCompare(past(a));
     });
 
-  const move = async (b: ToteBusinessBooking, next: BookingStatus) => {
+  const move = async (b: ToteBusinessBooking, next: BookingStatus, opts: { skipScan?: boolean } = {}) => {
     if (
       next === "cancelled" &&
       !window.confirm(
@@ -820,12 +823,21 @@ function BookingsPanel({
       return;
     setBusy(b.id);
     setError("");
-    const res = await setBookingStatus(b.id, next).catch(() => ({ ok: false as const, error: "Something went wrong." }));
+    const res = await setBookingStatus(b.id, next, opts).catch(() => ({ ok: false as const, error: "Something went wrong." }));
     setBusy(null);
     if (!res.ok) setError(res.error);
     else
       setBookings((all) =>
-        all.map((x) => (x.id === b.id ? { ...x, status: res.status, payment_status: res.status === "cancelled" && x.payment_status === "paid" ? "refunded" : x.payment_status } : x)),
+        all.map((x) =>
+          x.id === b.id
+            ? {
+                ...x,
+                status: res.status,
+                payment_status: res.status === "cancelled" && x.payment_status === "paid" ? "refunded" : x.payment_status,
+                ...(res.status === "returned" ? { returned_at: new Date().toISOString() } : res.status === "cancelled" ? { cancelled_at: new Date().toISOString() } : {}),
+              }
+            : x,
+        ),
       );
   };
 
@@ -881,7 +893,7 @@ function BookingsPanel({
               busy={busy === b.id}
               scanning={scan.addonActive}
               loaded={scan.counts[b.id] ?? 0}
-              onMove={(next) => move(b, next)}
+              onMove={(next, opts) => move(b, next, opts)}
               onLoad={() => setLoading(b)}
             />
           ))}
