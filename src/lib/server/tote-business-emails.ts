@@ -1,5 +1,7 @@
 import { escapeHtml } from "@/lib/emails/giftTemplates";
 import { formatCents, storefrontUrl } from "@/lib/tote-business";
+import type { EmailBrand } from "@/lib/emails/components/masterEmailLayout";
+import { bookingIcsPath, googleCalendarUrl, mapsUrl, moveEvents } from "@/lib/tote-booking-links";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Tote rental business emails: a new booking (to the business and the
@@ -51,11 +53,55 @@ export type BookingRow = {
 };
 
 const withWindow = (date: string | null, w?: string | null) => (date ? `${fmtDate(date)}${w ? `, ${escapeHtml(w)}` : ""}` : "To be added");
-const addressOf = (b: BookingRow) => (b.delivery_address ? `${escapeHtml(b.delivery_address)}${b.delivery_zip ? `, ${escapeHtml(b.delivery_zip)}` : ""}` : "To be added");
+const mapLink = (address: string, zip?: string | null) =>
+  `<a href="${mapsUrl(address, zip)}" style="color:#93c5fd;text-decoration:underline;">${escapeHtml(address)}${zip ? `, ${escapeHtml(zip)}` : ""}</a>`;
+/** The delivery address, opening in maps */
+const addressOf = (b: BookingRow) => (b.delivery_address ? mapLink(b.delivery_address, b.delivery_zip) : "To be added");
 /** "Pickup at" row, when it's not the delivery address */
 const pickupAt = (b: BookingRow): [string, string][] =>
-  b.pickup_address ? [["Pickup at", `${escapeHtml(b.pickup_address)}${b.pickup_zip ? `, ${escapeHtml(b.pickup_zip)}` : ""}`]] : [];
-export type BizRow = { name: string; slug?: string; contact_email: string | null; contact_phone: string | null };
+  b.pickup_address ? [["Pickup at", mapLink(b.pickup_address, b.pickup_zip)]] : [];
+export type BizRow = {
+  name: string;
+  slug?: string;
+  contact_email: string | null;
+  contact_phone: string | null;
+  /** Own-brand businesses' customer emails carry their logo */
+  plan?: string | null;
+  logo_url?: string | null;
+};
+
+/** Customer emails from an own-brand business wear its logo; the rest, ours. */
+export function emailBrand(biz: BizRow): EmailBrand | null {
+  // Mail apps only show hosted images (not data: URIs)
+  return biz.plan === "own_brand" && biz.logo_url && /^https:\/\//.test(biz.logo_url) ? { name: biz.name, logoUrl: biz.logo_url } : null;
+}
+const brandShell =
+  (biz: BizRow, emailShell: (title: string, body: string, brand?: EmailBrand | null) => string): Shell =>
+  (title, body) =>
+    emailShell(title, body, emailBrand(biz));
+
+/** "Add to calendar" (an .ics for Apple, Outlook and the rest) plus Google Calendar links, once the dates are in. */
+function calendarButtons(biz: BizRow, b: BookingRow, appUrl: string): string {
+  if (!biz.slug || !b.access_token) return "";
+  const cal = {
+    businessName: biz.name,
+    packageName: b.package_name,
+    toteCount: b.tote_count,
+    delivery_date: b.delivery_date,
+    pickup_date: b.pickup_date,
+    delivery_window: b.delivery_window ?? null,
+    pickup_window: b.pickup_window ?? null,
+    delivery_address: b.delivery_address ? [b.delivery_address, b.delivery_zip].filter(Boolean).join(", ") : null,
+    pickup_address: b.pickup_address ? [b.pickup_address, b.pickup_zip].filter(Boolean).join(", ") : null,
+    pageUrl: bookingPageUrl(biz.slug, b.access_token),
+    token: b.access_token,
+  };
+  const events = moveEvents(cal);
+  if (!events.length) return "";
+  const link = (href: string, label: string) => `<a href="${href}" style="color:#93c5fd;">${label}</a>`;
+  return `<div style="text-align:center;margin:20px 0 4px;"><a href="${appUrl}${bookingIcsPath(biz.slug, b.access_token)}" style="display:inline-block;border:1px solid #facc15;color:#facc15;padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:700;">&#128197; Add to calendar</a></div>
+  <p style="text-align:center;margin:6px 0 0;font-size:13px;color:#94a3b8;">Google Calendar: ${events.map((e) => link(googleCalendarUrl(cal, e), e.kind === "dropoff" ? "drop-off" : "pickup")).join(" &middot; ")}</p>`;
+}
 
 /** The customer's booking page, on the business's own booking site. */
 export function bookingPageUrl(slug: string, token: string): string {
@@ -118,14 +164,14 @@ export async function emailNewBooking(biz: BizRow, b: BookingRow) {
   }
   sends.push(
     !b.delivery_date && biz.slug && b.access_token
-      ? sendTransactionalEmail(addMoveDetailsEmail(biz, b, rows, emailShell))
+      ? sendTransactionalEmail(addMoveDetailsEmail(biz, b, rows, brandShell(biz, emailShell)))
       : sendTransactionalEmail({
           to: b.customer_email,
           toName: b.customer_name,
           senderName: biz.name,
           replyTo: biz.contact_email ?? undefined,
           subject: `We got your tote rental request — ${biz.name}`,
-          html: emailShell(
+          html: brandShell(biz, emailShell)(
             b.paid ? "Booking paid" : "Request received",
             `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${escapeHtml(b.customer_name)}, thanks for booking with <strong>${escapeHtml(biz.name)}</strong>. ${b.paid ? "Your payment went through. " : ""}We'll confirm your dates shortly.</p>
             ${detailsTable(rows)}
@@ -166,7 +212,7 @@ function addMoveDetailsEmail(biz: BizRow, b: BookingRow, rows: [string, string][
 /** A day after booking, if the move details still aren't in. */
 export async function emailMoveDetailsReminder(biz: BizRow & { slug: string }, b: BookingRow & { access_token: string }) {
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
-  await sendTransactionalEmail(addMoveDetailsEmail(biz, b, [["Package", `${escapeHtml(b.package_name)} (${b.tote_count} totes)`]], emailShell, true));
+  await sendTransactionalEmail(addMoveDetailsEmail(biz, b, [["Package", `${escapeHtml(b.package_name)} (${b.tote_count} totes)`]], brandShell(biz, emailShell), true));
 }
 
 /** The customer added (or changed) their move details: tell the business, and confirm to the customer. */
@@ -208,10 +254,11 @@ export async function emailMoveDetails(biz: BizRow, b: BookingRow, updated: bool
       senderName: biz.name,
       replyTo: biz.contact_email ?? undefined,
       subject: `Got your move details — ${biz.name}`,
-      html: emailShell(
+      html: brandShell(biz, emailShell)(
         "Got your move details",
         `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Thanks, ${escapeHtml(b.customer_name.split(" ")[0])}. <strong>${escapeHtml(biz.name)}</strong> will confirm your drop-off shortly.</p>
         ${detailsTable(rows)}
+        ${calendarButtons(biz, b, getAppUrl())}
         ${bookingButton(biz, b)}`,
       ),
     }),
@@ -221,6 +268,7 @@ export async function emailMoveDetails(biz: BizRow, b: BookingRow, updated: bool
 
 export async function emailCustomerStatus(biz: BizRow, b: BookingRow, status: "confirmed" | "cancelled") {
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
+  const { getAppUrl } = await import("@/lib/url-helper");
   const confirmed = status === "confirmed";
   await sendTransactionalEmail({
     to: b.customer_email,
@@ -228,7 +276,7 @@ export async function emailCustomerStatus(biz: BizRow, b: BookingRow, status: "c
     senderName: biz.name,
     replyTo: biz.contact_email ?? undefined,
     subject: confirmed ? `Your tote rental is confirmed — ${biz.name}` : `Your tote rental was cancelled — ${biz.name}`,
-    html: emailShell(
+    html: brandShell(biz, emailShell)(
       confirmed ? "You're booked" : "Booking cancelled",
       `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${escapeHtml(b.customer_name)}, ${
         confirmed
@@ -241,6 +289,7 @@ export async function emailCustomerStatus(biz: BizRow, b: BookingRow, status: "c
         ["Pickup", withWindow(b.pickup_date, b.pickup_window)],
         ...pickupAt(b),
       ])}
+      ${confirmed ? calendarButtons(biz, b, getAppUrl()) : ""}
       ${confirmed ? bookingButton(biz, b) : ""}
       ${confirmed ? `<p style="margin:8px 0 0;color:#94a3b8;font-size:14px;text-align:center;">Packed early? Tap <strong style="color:#e2e8f0;">Ready for pickup</strong> on that page and we'll come get them.</p>` : ""}`,
     ),
@@ -282,7 +331,7 @@ export async function emailReviewRequest(biz: BizRow & { slug: string }, b: Book
     senderName: biz.name,
     replyTo: biz.contact_email ?? undefined,
     subject: `How did your move go? — ${biz.name}`,
-    html: emailShell(
+    html: brandShell(biz, emailShell)(
       "How did we do?",
       `<p style="margin:0 0 8px;color:#e2e8f0;font-size:15px;">Hi ${escapeHtml(b.customer_name.split(" ")[0])}, thanks for moving with <strong>${escapeHtml(biz.name)}</strong>. A quick review helps other people in your area find us.</p>
       <p style="margin:0 0 4px;color:#94a3b8;font-size:14px;text-align:center;">Tap a star to rate us</p>

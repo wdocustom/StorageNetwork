@@ -951,7 +951,7 @@ export async function setBookingStatus(bookingId: string, next: BookingStatus): 
   if (next === "returned") await sendReviewRequestOnce(bookingId).catch((err: unknown) => console.error("[ToteBusiness] review request failed:", err));
 
   if (next === "confirmed" || next === "cancelled") {
-    const { data: biz } = await supabase.from("tote_businesses").select("plan, name, city, slug, contact_email, contact_phone").eq("id", id).single();
+    const { data: biz } = await supabase.from("tote_businesses").select("plan, name, city, slug, logo_url, contact_email, contact_phone").eq("id", id).single();
     if (biz) {
       await emailCustomerStatus({ ...biz, name: displayName(biz) }, b, next).catch((err: unknown) => console.error("[ToteBusiness] status email failed:", err));
     }
@@ -1117,7 +1117,7 @@ export async function requestToteBooking(input: {
   const supabase = db();
   const { data: biz } = await supabase
     .from("tote_businesses")
-    .select("id, plan, name, city, slug, status, subscription_status, billing, service_zips, min_notice_days, contact_email, contact_phone, owner_id, payments_enabled, extras, time_windows, intro_ends_at, closed_weekdays")
+    .select("id, plan, name, city, slug, logo_url, status, subscription_status, billing, service_zips, min_notice_days, contact_email, contact_phone, owner_id, payments_enabled, extras, time_windows, intro_ends_at, closed_weekdays")
     .eq("slug", (input.slug ?? "").toLowerCase())
     .maybeSingle();
   if (!biz) return { ok: false, error: "This business isn't taking bookings right now." };

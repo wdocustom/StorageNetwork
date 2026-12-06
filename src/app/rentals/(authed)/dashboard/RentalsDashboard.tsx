@@ -1,5 +1,6 @@
 "use client";
 
+import { mapsUrl } from "@/lib/tote-booking-links";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -921,11 +922,18 @@ function BookingsPanel({
                   </p>
                   <p className="mt-1 text-sm text-slate-400">
                     {b.pickup_address ? "Drop-off: " : ""}
-                    {b.delivery_address}, {b.delivery_zip}
+                    <a href={mapsUrl(b.delivery_address ?? "", b.delivery_zip)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-slate-300 underline decoration-slate-600 underline-offset-4 hover:text-yellow-400">
+                      <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                      {b.delivery_address}, {b.delivery_zip}
+                    </a>
                   </p>
                   {b.pickup_address && (
                     <p className="text-sm text-slate-400">
-                      Pickup: {b.pickup_address}, {b.pickup_zip}
+                      Pickup:{" "}
+                      <a href={mapsUrl(b.pickup_address, b.pickup_zip)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-slate-300 underline decoration-slate-600 underline-offset-4 hover:text-yellow-400">
+                        <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                        {b.pickup_address}, {b.pickup_zip}
+                      </a>
                     </p>
                   )}
                   </>

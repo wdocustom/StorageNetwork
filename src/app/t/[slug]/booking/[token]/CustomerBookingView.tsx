@@ -1,11 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Check, FileText, Loader2, Mail, MapPin, Phone } from "lucide-react";
+import { CalendarPlus, Check, FileText, Loader2, Mail, MapPin, Phone } from "lucide-react";
 import { requestTotePickup, type CustomerBooking } from "@/app/actions/tote-reviews";
 import { canRequestPickup, canReview } from "@/lib/tote-reviews";
 import { ToteGrid } from "@/components/totes/ToteArt";
-import { NETWORK_BRAND } from "@/lib/tote-business";
+import { NETWORK_BRAND, storefrontUrl } from "@/lib/tote-business";
+import { bookingIcsPath, googleCalendarUrl, mapsUrl, moveEvents } from "@/lib/tote-booking-links";
 import { StarRow } from "@/components/totes/Stars";
 import ReviewForm, { TagPills } from "../../ReviewForm";
 import MoveDetailsForm from "./MoveDetailsForm";
@@ -38,6 +39,20 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
   // Right after "ready for pickup", the review asks from inside the same card
   const reviewInReady = canRequestPickup(b.status) && !!pickupAt && !data.review;
   const [editing, setEditing] = useState(false);
+  const cal = {
+    businessName: biz.name,
+    packageName: b.package_name,
+    toteCount: b.tote_count,
+    delivery_date: b.delivery_date,
+    pickup_date: b.pickup_date,
+    delivery_window: b.delivery_window,
+    pickup_window: b.pickup_window,
+    delivery_address: b.delivery_address ? [b.delivery_address, b.delivery_zip].filter(Boolean).join(", ") : null,
+    pickup_address: b.pickup_address,
+    pageUrl: `${storefrontUrl(biz.slug)}/booking/${token}`,
+    token,
+  };
+  const events = b.status === "returned" ? [] : moveEvents(cal);
 
   // Booked, but no move details yet: that's the whole page.
   if (b.status === "requested" && !b.delivery_date) {
@@ -120,16 +135,56 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
             })}
           </ol>
 
+          {events.length > 0 && (
+            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <a
+                href={bookingIcsPath(biz.slug, token)}
+                className="flex min-h-11 items-center gap-2 rounded-xl px-4 font-bold ring-1 ring-black/10 hover:brightness-95"
+                style={{ background: "var(--brand)", color: "var(--brand-ink)" }}
+              >
+                <CalendarPlus className="h-4 w-4" aria-hidden /> Add to calendar
+              </a>
+              <span className="text-sm text-[#56657B]">
+                Google Calendar:{" "}
+                {events.map((e, i) => (
+                  <span key={e.kind}>
+                    {i > 0 && " · "}
+                    <a href={googleCalendarUrl(cal, e)} target="_blank" rel="noopener" className="font-semibold text-[#0E1A2B] underline underline-offset-4">
+                      {e.kind === "dropoff" ? "drop-off" : "pickup"}
+                    </a>
+                  </span>
+                ))}
+              </span>
+            </div>
+          )}
+
           <div className="mt-6 flex items-center gap-4 border-t border-[#E6EAF0] pt-5">
             <ToteGrid count={b.tote_count} lid={lid} className="w-28 shrink-0" />
             <div className="min-w-0">
               <p className="font-extrabold">
                 {b.package_name}: {b.tote_count} totes
               </p>
-              <p className="flex items-start gap-1.5 text-[#3F5068]">
-                <MapPin className="mt-1 h-4 w-4 shrink-0" aria-hidden /> {b.delivery_address}
-                {b.delivery_zip ? `, ${b.delivery_zip}` : ""}
-              </p>
+              {b.delivery_address && (
+                <a
+                  href={mapsUrl(b.delivery_address, b.delivery_zip)}
+                  target="_blank"
+                  rel="noopener"
+                  className="flex items-start gap-1.5 text-[#3F5068] underline decoration-[#B4BFCD] underline-offset-4 hover:text-[#0E1A2B]"
+                >
+                  <MapPin className="mt-1 h-4 w-4 shrink-0" aria-hidden /> {b.delivery_address}
+                  {b.delivery_zip ? `, ${b.delivery_zip}` : ""}
+                </a>
+              )}
+              {b.pickup_address && (
+                <a
+                  href={mapsUrl(b.pickup_address)}
+                  target="_blank"
+                  rel="noopener"
+                  className="flex items-start gap-1.5 text-[#3F5068] underline decoration-[#B4BFCD] underline-offset-4 hover:text-[#0E1A2B]"
+                >
+                  <MapPin className="mt-1 h-4 w-4 shrink-0" aria-hidden /> Pickup: {b.pickup_address}
+                </a>
+              )}
               {b.status === "requested" && (
                 <button type="button" onClick={() => setEditing(true)} className="mt-1 block font-semibold underline underline-offset-4">
                   Change your move details
