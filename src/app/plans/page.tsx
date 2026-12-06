@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import PlansDesignerSection, { type DesignerProof } from "@/components/plans/PlansDesigner";
+import { planProofCounts } from "@/lib/server/plan-proof";
 import { PUBLIC_PLANS } from "@/lib/plans-config";
 import { BAY_OPENING_IN, MODULE_MAX_COLS, MODULE_MAX_ROWS, TOTE_PLAN_LIMITS, UNIT_DEPTH_IN } from "@/lib/tote-plans";
 import { MINI } from "@/lib/mini-rack";
@@ -92,14 +93,6 @@ export const revalidate = 3600;
 
 const EMPTY_REVIEWS: PlanReviewsData = { summary: summarizeRatings([]), reviews: [] };
 
-// ── Proof ────────────────────────────────────────────────────────────────────
-// Floors, rounded down so they stay true; raise them as the numbers grow.
-// Paid jobs completed by Storage Network installers with the same build
-// system (73 on Nov 12, 2026: leads paid/completed).
-const PRO_INSTALLS = "70+";
-// People who bought tote plans themselves (43 on Dec 1, 2026).
-const PLAN_BUYERS = "40+";
-
 // ── At a glance ──────────────────────────────────────────────────────────────
 // A plain spec table: the format answer engines quote most readily. Shown
 // under "More questions".
@@ -157,8 +150,7 @@ export default async function PlansPage() {
     quote: best
       ? { text: shorten(best.comment ?? best.headline ?? "", 160), name: best.name, meta: best.meta, rating: best.rating }
       : null,
-    buyers: PLAN_BUYERS,
-    proInstalls: PRO_INSTALLS,
+    ...(await planProofCounts()),
   };
   const h2 = "text-[28px] font-extrabold leading-tight sm:text-[32px]";
 
