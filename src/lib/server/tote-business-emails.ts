@@ -1,7 +1,7 @@
 import { escapeHtml } from "@/lib/emails/giftTemplates";
 import { formatCents, storefrontUrl } from "@/lib/tote-business";
 import type { EmailBrand } from "@/lib/emails/components/masterEmailLayout";
-import { bookingIcsPath, googleCalendarUrl, mapsUrl, moveEvents } from "@/lib/tote-booking-links";
+import { bookingIcsPath, googleCalendarUrl, outlookCalendarUrl, mapsUrl, moveEvents } from "@/lib/tote-booking-links";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Tote rental business emails: a new booking (to the business and the
@@ -98,9 +98,17 @@ function calendarButtons(biz: BizRow, b: BookingRow, appUrl: string): string {
   };
   const events = moveEvents(cal);
   if (!events.length) return "";
-  const link = (href: string, label: string) => `<a href="${href}" style="color:#93c5fd;">${label}</a>`;
-  return `<div style="text-align:center;margin:20px 0 4px;"><a href="${appUrl}${bookingIcsPath(biz.slug, b.access_token)}" style="display:inline-block;border:1px solid #facc15;color:#facc15;padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:700;">&#128197; Add to calendar</a></div>
-  <p style="text-align:center;margin:6px 0 0;font-size:13px;color:#94a3b8;">Google Calendar: ${events.map((e) => link(googleCalendarUrl(cal, e), e.kind === "dropoff" ? "drop-off" : "pickup")).join(" &middot; ")}</p>`;
+  // One quiet row per event: open it straight in the customer's calendar
+  const slug = biz.slug;
+  const token = b.access_token;
+  const link = (href: string, label: string) => `<a href="${href}" style="color:#93c5fd;font-weight:600;">${label}</a>`;
+  const row = (e: (typeof events)[number]) =>
+    `${e.kind === "dropoff" ? "Drop-off" : "Pickup"}: ${[
+      link(googleCalendarUrl(cal, e), "Google"),
+      link(`${appUrl}${bookingIcsPath(slug, token, e.kind)}`, "Apple"),
+      link(outlookCalendarUrl(cal, e), "Outlook"),
+    ].join(" &middot; ")}`;
+  return `<p style="text-align:center;margin:20px 0 4px;font-size:13px;line-height:1.9;color:#94a3b8;">Add to your calendar<br>${events.map(row).join("<br>")}</p>`;
 }
 
 /** The customer's booking page, on the business's own booking site. */

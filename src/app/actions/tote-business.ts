@@ -18,6 +18,7 @@ import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 import { getBlockedEmailDomain } from "@/lib/disposable-emails";
 import { emailCustomerStatus, emailNewBooking, emailToteBusinessWelcome, emailToteMessage } from "@/lib/server/tote-business-emails";
+import { pushToToteOwner } from "@/lib/server/push";
 import { bookingStripe, businessStripeAccount, finalizeToteBookingPayment } from "@/lib/server/tote-booking-payments";
 import { introCoupon } from "@/lib/server/tote-business-billing";
 import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
@@ -664,6 +665,7 @@ export async function sendToteMessage(input: { slug: string; name: string; email
   if (!biz || biz.status !== "live") return { ok: false, error: "This business isn't taking messages right now." };
   const { error } = await db().from("tote_business_messages").insert({ business_id: biz.id, name, email, phone: phone || null, body });
   if (error) return { ok: false, error: "Couldn't send. Please try again." };
+  await pushToToteOwner(biz.id as string, { title: `Message from ${name}`, body: body.slice(0, 140), url: "/rentals/dashboard" });
   if (biz.contact_email) {
     await emailToteMessage({ name: displayName(biz), contact_email: biz.contact_email as string }, { name, email, phone, body }).catch((err: unknown) =>
       console.error("[ToteBusiness] contact email failed:", err),
@@ -1260,6 +1262,12 @@ export async function requestToteBooking(input: {
   await emailNewBooking({ ...biz, name: displayName(biz) }, { ...row, delivery_date: null, pickup_date: null, access_token: inserted.access_token as string }).catch((err: unknown) =>
     console.error("[ToteBusiness] booking emails failed:", err),
   );
+  await pushToToteOwner(biz.id as string, {
+    title: `New booking: ${row.customer_name}`,
+    body: `${row.package_name}, ${row.tote_count} totes for ${row.duration_days} days. Move details to come.`,
+    url: "/rentals/dashboard?tab=bookings",
+    tag: `tote-booking-${inserted.id as string}`,
+  });
   return { ok: true, token: inserted.access_token as string };
 }
 

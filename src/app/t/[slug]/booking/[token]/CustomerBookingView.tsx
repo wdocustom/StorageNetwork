@@ -1,21 +1,24 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { CalendarPlus, Check, FileText, Loader2, Mail, MapPin, Phone } from "lucide-react";
+import { Check, FileText, Loader2, Mail, Phone } from "lucide-react";
 import { requestTotePickup, type CustomerBooking } from "@/app/actions/tote-reviews";
 import { canRequestPickup, canReview } from "@/lib/tote-reviews";
 import { ToteGrid } from "@/components/totes/ToteArt";
 import { NETWORK_BRAND, storefrontUrl } from "@/lib/tote-business";
-import { bookingIcsPath, googleCalendarUrl, mapsUrl, moveEvents } from "@/lib/tote-booking-links";
+import { mapsUrl, moveEvents, type MoveEvent } from "@/lib/tote-booking-links";
 import { StarRow } from "@/components/totes/Stars";
 import ReviewForm, { TagPills } from "../../ReviewForm";
 import MoveDetailsForm from "./MoveDetailsForm";
+import CalendarMenu from "./CalendarMenu";
 import { telHref } from "../../CustomerShell";
 
 const day = (d: string | null) =>
   !d
     ? "To be added"
     : new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
+// "8–11 AM" stays on one line
+const nb = (s: string) => s.replace(/ /g, "\u00a0");
 const short = (iso: string) => new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 
 const HEADLINE: Record<string, (first: string, biz: string) => [string, string]> = {
@@ -83,10 +86,12 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
 
   // Where the rental is: drop-off, packing, pickup
   const stage = b.status === "returned" ? 3 : b.status === "delivered" || pickupAt ? (pickupAt ? 2 : 1) : 0;
-  const steps: [string, string][] = [
-    ["Drop-off", `${day(b.delivery_date)}${b.delivery_window ? `, ${b.delivery_window}` : ""}`],
-    ["Packing", pickupAt ? `Ready since ${short(pickupAt)}` : `${b.duration_days} days with your totes`],
-    ["Pickup", `${day(b.pickup_date)}${b.pickup_window ? `, ${b.pickup_window}` : ""}${b.pickup_address ? ` at ${b.pickup_address}` : ""}`],
+  const event = (k: MoveEvent["kind"]) => events.find((e) => e.kind === k);
+  const steps: { label: string; when: string; where?: string | null; event?: MoveEvent }[] = [
+    { label: "Drop-off", when: `${day(b.delivery_date)}${b.delivery_window ? `, ${nb(b.delivery_window)}` : ""}`, where: cal.delivery_address, event: event("dropoff") },
+    { label: "Packing", when: pickupAt ? `Ready since ${short(pickupAt)}` : `${b.duration_days} days with your totes` },
+    // The pickup address only when it's a different place
+    { label: "Pickup", when: `${day(b.pickup_date)}${b.pickup_window ? `, ${nb(b.pickup_window)}` : ""}`, where: b.pickup_address, event: event("pickup") },
   ];
 
   return (
@@ -108,7 +113,7 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
       {b.status !== "cancelled" && !editing && (
         <section className="rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA] sm:p-6" aria-label="Your rental">
           <ol className="relative">
-            {steps.map(([label, when], i) => {
+            {steps.map(({ label, when, where, event: ev }, i) => {
               const done = i < stage;
               const now = i === stage && b.status !== "requested";
               return (
@@ -123,40 +128,28 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
                   >
                     {done ? <Check className="h-4 w-4" /> : i + 1}
                   </span>
-                  <div className="pt-0.5">
+                  <div className="min-w-0 flex-1 pt-0.5">
                     <p className="font-extrabold">
                       {label}
                       {now && <span className="sr-only"> (now)</span>}
                     </p>
                     <p className="text-[#3F5068]">{when}</p>
+                    {where && (
+                      <a
+                        href={mapsUrl(where)}
+                        target="_blank"
+                        rel="noopener"
+                        className="text-[#3F5068] underline decoration-[#B4BFCD] underline-offset-4 hover:text-[#0E1A2B]"
+                      >
+                        {where}
+                      </a>
+                    )}
                   </div>
+                  {ev && <CalendarMenu cal={cal} event={ev} slug={biz.slug} />}
                 </li>
               );
             })}
           </ol>
-
-          {events.length > 0 && (
-            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <a
-                href={bookingIcsPath(biz.slug, token)}
-                className="flex min-h-11 items-center gap-2 rounded-xl px-4 font-bold ring-1 ring-black/10 hover:brightness-95"
-                style={{ background: "var(--brand)", color: "var(--brand-ink)" }}
-              >
-                <CalendarPlus className="h-4 w-4" aria-hidden /> Add to calendar
-              </a>
-              <span className="text-sm text-[#56657B]">
-                Google Calendar:{" "}
-                {events.map((e, i) => (
-                  <span key={e.kind}>
-                    {i > 0 && " · "}
-                    <a href={googleCalendarUrl(cal, e)} target="_blank" rel="noopener" className="font-semibold text-[#0E1A2B] underline underline-offset-4">
-                      {e.kind === "dropoff" ? "drop-off" : "pickup"}
-                    </a>
-                  </span>
-                ))}
-              </span>
-            </div>
-          )}
 
           <div className="mt-6 flex items-center gap-4 border-t border-[#E6EAF0] pt-5">
             <ToteGrid count={b.tote_count} lid={lid} className="w-28 shrink-0" />
@@ -164,27 +157,6 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
               <p className="font-extrabold">
                 {b.package_name}: {b.tote_count} totes
               </p>
-              {b.delivery_address && (
-                <a
-                  href={mapsUrl(b.delivery_address, b.delivery_zip)}
-                  target="_blank"
-                  rel="noopener"
-                  className="flex items-start gap-1.5 text-[#3F5068] underline decoration-[#B4BFCD] underline-offset-4 hover:text-[#0E1A2B]"
-                >
-                  <MapPin className="mt-1 h-4 w-4 shrink-0" aria-hidden /> {b.delivery_address}
-                  {b.delivery_zip ? `, ${b.delivery_zip}` : ""}
-                </a>
-              )}
-              {b.pickup_address && (
-                <a
-                  href={mapsUrl(b.pickup_address)}
-                  target="_blank"
-                  rel="noopener"
-                  className="flex items-start gap-1.5 text-[#3F5068] underline decoration-[#B4BFCD] underline-offset-4 hover:text-[#0E1A2B]"
-                >
-                  <MapPin className="mt-1 h-4 w-4 shrink-0" aria-hidden /> Pickup: {b.pickup_address}
-                </a>
-              )}
               {b.status === "requested" && (
                 <button type="button" onClick={() => setEditing(true)} className="mt-1 block font-semibold underline underline-offset-4">
                   Change your move details
@@ -209,7 +181,7 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
                 <Check className="h-5 w-5" aria-hidden />
               </span>
               <div>
-                <p className="text-lg font-extrabold">We know you&apos;re ready.</p>
+                <p className="text-lg font-extrabold">Thanks, {first}.</p>
                 <p className="text-[#3F5068]">{biz.name} will be in touch to pick up your totes, on or before {day(b.pickup_date)}.</p>
               </div>
             </div>

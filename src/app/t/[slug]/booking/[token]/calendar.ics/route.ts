@@ -8,11 +8,13 @@ import { bookingIcs } from "@/lib/tote-booking-links";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(_req: Request, { params }: { params: Promise<{ slug: string; token: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ slug: string; token: string }> }) {
   const { slug, token } = await params;
   const c = await getCustomerBooking(slug, token).catch(() => null);
   if (!c || !c.booking.delivery_date || c.booking.status === "cancelled") return new Response("Not found", { status: 404 });
   const b = c.booking;
+  const event = new URL(req.url).searchParams.get("event");
+  const only = event === "dropoff" || event === "pickup" ? event : undefined;
   const ics = bookingIcs({
     businessName: c.business.name,
     packageName: b.package_name,
@@ -25,11 +27,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
     pickup_address: b.pickup_address,
     pageUrl: bookingPageUrl(c.business.slug, token),
     token,
-  });
+  }, new Date(), only);
   return new Response(ics, {
     headers: {
       "Content-Type": "text/calendar; charset=utf-8",
-      "Content-Disposition": `inline; filename="tote-rental-${c.business.slug}.ics"`,
+      "Content-Disposition": `inline; filename="tote-${only ?? "rental"}-${c.business.slug}.ics"`,
       "Cache-Control": "private, no-store",
       "X-Robots-Tag": "noindex",
     },

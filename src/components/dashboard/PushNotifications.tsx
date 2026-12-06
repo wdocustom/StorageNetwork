@@ -6,10 +6,12 @@ import { usePushNotifications } from "@/hooks/usePushNotifications";
 
 // What a notification is sent for — kept in one place for both surfaces.
 const EVENTS = "new bookings, payments, customers opening your quotes, quote requests and tomorrow's installs";
+// Tote rental businesses (the rentals dashboard)
+const RENTAL_EVENTS = "new bookings, move details, totes ready for pickup, reviews and messages";
 
 /** Settings → Account: the on/off switch for this device, plus a test send. */
-export function PushSettingsCard() {
-  const { state, busy, enable, disable, test } = usePushNotifications();
+export function PushSettingsCard({ app }: { app?: "rentals" } = {}) {
+  const { state, busy, enable, disable, test } = usePushNotifications(app);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [testing, setTesting] = useState(false);
   if (state === "loading") return null;
@@ -35,11 +37,13 @@ export function PushSettingsCard() {
 
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
-      <div className="mb-2 flex items-center gap-2">
-        <Bell className="h-4 w-4 text-yellow-400" />
-        <h2 className="text-sm font-bold uppercase tracking-wider text-white">Notifications</h2>
-      </div>
-      <p className="mb-4 text-xs text-stone-400">Get a notification on this device for {EVENTS}.</p>
+      {app !== "rentals" && (
+        <div className="mb-2 flex items-center gap-2">
+          <Bell className="h-4 w-4 text-yellow-400" />
+          <h2 className="text-sm font-bold uppercase tracking-wider text-white">Notifications</h2>
+        </div>
+      )}
+      <p className="mb-4 text-xs text-stone-400">Get a notification on this device for {app === "rentals" ? RENTAL_EVENTS : EVENTS}.</p>
 
       {state === "on" ? (
         <div className="flex gap-2">
@@ -79,10 +83,11 @@ export function PushSettingsCard() {
 }
 
 const DISMISS_KEY = "sn-push-prompt-dismissed";
+const dismissKey = (app?: "rentals") => (app ? `${DISMISS_KEY}-${app}` : DISMISS_KEY);
 
-function retire() {
+function retire(app?: "rentals") {
   try {
-    localStorage.setItem(DISMISS_KEY, "1");
+    localStorage.setItem(dismissKey(app), "1");
   } catch {
     // private mode — it just shows again next time
   }
@@ -92,23 +97,23 @@ function retire() {
  * Today: a nudge (same card as the coaching nudge) to turn notifications on.
  * Retired for good on this device once turned on from here or closed with X.
  */
-export function PushPrompt() {
-  const { state, busy, enable } = usePushNotifications();
+export function PushPrompt({ app }: { app?: "rentals" } = {}) {
+  const { state, busy, enable } = usePushNotifications(app);
   const [dismissed, setDismissed] = useState(true);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     try {
-      setDismissed(localStorage.getItem(DISMISS_KEY) === "1");
+      setDismissed(localStorage.getItem(dismissKey(app)) === "1");
     } catch {
       setDismissed(false);
     }
-  }, []);
+  }, [app]);
 
   if (dismissed || (state !== "off" && state !== "needs-install")) return null;
 
   const close = () => {
     setDismissed(true);
-    retire();
+    retire(app);
   };
   const turnOn = async () => {
     setError(null);
@@ -118,7 +123,7 @@ export function PushPrompt() {
       setError(r.error);
       return;
     }
-    retire();
+    retire(app);
     setDismissed(true);
   };
 
@@ -148,7 +153,9 @@ export function PushPrompt() {
           ) : (
             <>
               <p className="mt-0.5 text-[12px] leading-relaxed text-stone-400">
-                Get a notification the moment a customer books, pays or opens your quote.
+                {app === "rentals"
+                  ? "Get a notification the moment a customer books, adds their move details or is ready for pickup."
+                  : "Get a notification the moment a customer books, pays or opens your quote."}
               </p>
               <button
                 onClick={turnOn}
