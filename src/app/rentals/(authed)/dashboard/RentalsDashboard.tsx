@@ -44,7 +44,8 @@ import StorefrontInfoCard from "./StorefrontInfoCard";
 import ExtrasCard from "./ExtrasCard";
 import BlueprintPanel from "./BlueprintPanel";
 import LaunchCallCard from "./LaunchCallCard";
-import { PushPrompt, PushSettingsCard } from "@/components/dashboard/PushNotifications";
+import { PushPrompt } from "@/components/dashboard/PushNotifications";
+import NotificationsCard from "./NotificationsCard";
 import PricingPanel from "./PricingPanel";
 import ScheduleCard from "./ScheduleCard";
 import SalesPanel from "./SalesPanel";
@@ -545,7 +546,7 @@ export default function RentalsDashboard({
                   <BusinessPanel biz={biz} setBiz={setBiz} />
                 </SettingsSection>
                 <SettingsSection id="notifications" title="Notifications">
-                  <PushSettingsCard app="rentals" />
+                  <NotificationsCard />
                 </SettingsSection>
               </div>
             )}

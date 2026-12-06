@@ -14,8 +14,7 @@ import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 import { emailMoveDetails, emailPickupRequested } from "@/lib/server/tote-business-emails";
 import { pushToToteOwner } from "@/lib/server/push";
-
-const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+import { detailsPush, pickupPush, reviewPush } from "@/lib/tote-push";
 import { addDays, checkMoveDetails, type MoveDetailsInput } from "@/lib/tote-move-details";
 import { normalizeWeekdays, type BlockedRange } from "@/lib/tote-schedule";
 import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
@@ -214,9 +213,14 @@ export async function saveMoveDetails(slug: string, token: string, input: MoveDe
     { ...(b as unknown as Parameters<typeof emailMoveDetails>[1]), ...checked.row, paid: b.payment_status === "paid" },
     updated,
   ).catch((err: unknown) => console.error("[ToteReviews] move details email failed:", err));
-  await pushToToteOwner(biz.id as string, {
-    title: `${updated ? "Move details changed" : "Move details in"}: ${b.customer_name as string}`,
-    body: `Drop-off ${shortDay(checked.row.delivery_date)}, pickup ${shortDay(checked.row.pickup_date)}. Ready to confirm.`,
+  await pushToToteOwner(biz.id as string, "details", {
+    ...detailsPush({
+      name: b.customer_name as string,
+      updated,
+      date: checked.row.delivery_date,
+      window: checked.row.delivery_window,
+      address: checked.row.delivery_address,
+    }),
     url: "/rentals/dashboard?tab=bookings",
     tag: `tote-details-${b.id as string}`,
   });
@@ -281,9 +285,14 @@ export async function requestTotePickup(slug: string, token: string): Promise<Re
       },
       b as Parameters<typeof emailPickupRequested>[1],
     ).catch((err: unknown) => console.error("[ToteReviews] pickup email failed:", err));
-    await pushToToteOwner(b.business_id as string, {
-      title: `Ready for pickup: ${b.customer_name as string}`,
-      body: `${b.tote_count as number} totes are packed. Pickup is set for ${b.pickup_date ? shortDay(b.pickup_date as string) : "their pickup date"}.`,
+    await pushToToteOwner(b.business_id as string, "pickup", {
+      ...pickupPush({
+        name: b.customer_name as string,
+        totes: b.tote_count as number,
+        date: b.pickup_date as string | null,
+        window: b.pickup_window as string | null,
+        address: ((b.pickup_address ?? b.delivery_address) as string | null) ?? null,
+      }),
       url: "/rentals/dashboard?tab=bookings",
       tag: `tote-pickup-${b.id as string}`,
     });
@@ -325,9 +334,8 @@ export async function submitToteReview(
   }
   // Only the first time: an edit isn't news
   if (!earlier) {
-    await pushToToteOwner(b.business_id as string, {
-      title: `New ${rating}-star review from ${name}`,
-      body: body ? body.slice(0, 140) : "Tap to see it.",
+    await pushToToteOwner(b.business_id as string, "review", {
+      ...reviewPush({ name, rating, body }),
       url: "/rentals/dashboard?tab=reviews",
       tag: `tote-review-${b.id as string}`,
     });

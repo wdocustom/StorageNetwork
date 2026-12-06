@@ -19,6 +19,7 @@ import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate
 import { getBlockedEmailDomain } from "@/lib/disposable-emails";
 import { emailCustomerStatus, emailNewBooking, emailToteBusinessWelcome, emailToteMessage } from "@/lib/server/tote-business-emails";
 import { pushToToteOwner } from "@/lib/server/push";
+import { bookingPush, isTotePushKind, messagePush, TOTE_PUSH_KINDS, type TotePushKind } from "@/lib/tote-push";
 import { bookingStripe, businessStripeAccount, finalizeToteBookingPayment } from "@/lib/server/tote-booking-payments";
 import { introCoupon } from "@/lib/server/tote-business-billing";
 import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
@@ -665,13 +666,34 @@ export async function sendToteMessage(input: { slug: string; name: string; email
   if (!biz || biz.status !== "live") return { ok: false, error: "This business isn't taking messages right now." };
   const { error } = await db().from("tote_business_messages").insert({ business_id: biz.id, name, email, phone: phone || null, body });
   if (error) return { ok: false, error: "Couldn't send. Please try again." };
-  await pushToToteOwner(biz.id as string, { title: `Message from ${name}`, body: body.slice(0, 140), url: "/rentals/dashboard" });
+  await pushToToteOwner(biz.id as string, "message", { ...messagePush({ name, body }), url: "/rentals/dashboard", tag: `tote-message-${Date.now()}` });
   if (biz.contact_email) {
     await emailToteMessage({ name: displayName(biz), contact_email: biz.contact_email as string }, { name, email, phone, body }).catch((err: unknown) =>
       console.error("[ToteBusiness] contact email failed:", err),
     );
   }
   return { ok: true };
+}
+
+// ── Notifications: which kinds the owner turned off ──────────────────────
+
+export async function getMyTotePushMuted(): Promise<TotePushKind[]> {
+  const id = await myBusinessId();
+  if (!id) return [];
+  const { data } = await db().from("tote_businesses").select("push_muted").eq("id", id).maybeSingle();
+  return ((data?.push_muted ?? []) as string[]).filter(isTotePushKind);
+}
+
+export async function setMyTotePushOn(kind: TotePushKind, on: boolean): Promise<Result<{ muted: TotePushKind[] }>> {
+  if (!isTotePushKind(kind)) return { ok: false, error: "Unknown notification." };
+  const id = await myBusinessId();
+  if (!id) return { ok: false, error: "Sign in to your rental business account." };
+  const current = await getMyTotePushMuted();
+  // Kept in the list's order
+  const muted = TOTE_PUSH_KINDS.map((k) => k.kind).filter((k) => (k === kind ? !on : current.includes(k)));
+  const { error } = await db().from("tote_businesses").update({ push_muted: muted }).eq("id", id);
+  if (error) return { ok: false, error: "Couldn't save. Please try again." };
+  return { ok: true, muted };
 }
 
 // ── Time windows + discount codes ────────────────────────────────────────
@@ -1262,9 +1284,8 @@ export async function requestToteBooking(input: {
   await emailNewBooking({ ...biz, name: displayName(biz) }, { ...row, delivery_date: null, pickup_date: null, access_token: inserted.access_token as string }).catch((err: unknown) =>
     console.error("[ToteBusiness] booking emails failed:", err),
   );
-  await pushToToteOwner(biz.id as string, {
-    title: `New booking: ${row.customer_name}`,
-    body: `${row.package_name}, ${row.tote_count} totes for ${row.duration_days} days. Move details to come.`,
+  await pushToToteOwner(biz.id as string, "booking", {
+    ...bookingPush({ name: row.customer_name, packageName: row.package_name, totes: row.tote_count, days: row.duration_days, paidCents: null }),
     url: "/rentals/dashboard?tab=bookings",
     tag: `tote-booking-${inserted.id as string}`,
   });

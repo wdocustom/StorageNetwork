@@ -2,6 +2,7 @@ import "server-only";
 
 import webpush from "web-push";
 import { getServiceClient } from "@/lib/supabase-server";
+import type { TotePushKind } from "@/lib/tote-push";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Installer push notifications (standard Web Push, VAPID).
@@ -107,11 +108,15 @@ export async function pushToEmail(email: string | null | undefined, msg: PushMes
   return pushToUser(data?.id as string | undefined, msg);
 }
 
-/** For tote rental activity: the business owner's devices. Never throws. */
-export async function pushToToteOwner(businessId: string | null | undefined, msg: PushMessage): Promise<number> {
+/**
+ * For tote rental activity: the business owner's devices, unless they turned
+ * this kind off in Settings → Notifications. Never throws.
+ */
+export async function pushToToteOwner(businessId: string | null | undefined, kind: TotePushKind, msg: PushMessage): Promise<number> {
   if (!businessId || !configure()) return 0;
   try {
-    const { data } = await getServiceClient().from("tote_businesses").select("owner_id").eq("id", businessId).maybeSingle();
+    const { data } = await getServiceClient().from("tote_businesses").select("owner_id, push_muted").eq("id", businessId).maybeSingle();
+    if (((data?.push_muted ?? []) as string[]).includes(kind)) return 0;
     return await pushToUser(data?.owner_id as string | undefined, msg);
   } catch (err) {
     console.error("[Push] pushToToteOwner failed:", err);
