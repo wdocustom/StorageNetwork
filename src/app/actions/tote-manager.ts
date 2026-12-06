@@ -291,9 +291,12 @@ async function scannedFor(bookingId: string) {
 }
 
 /** The add-on's status and how many totes each open order has scanned. */
+/** addonActive: scanning out applies (tote manager on AND some totes have QR labels). */
 export async function getOrderScanCounts(): Promise<{ addonActive: boolean; counts: Record<string, number> }> {
   const biz = await myBusiness();
   if (!biz || !subscriptionAllowsLive(biz.totes_addon_status)) return { addonActive: false, counts: {} };
+  const { count: labeled } = await db().from("totes").select("id", { count: "exact", head: true }).eq("business_id", biz.id).neq("status", "retired");
+  if (!labeled) return { addonActive: false, counts: {} };
   const { data } = await db().from("totes").select("booking_id").eq("business_id", biz.id).not("booking_id", "is", null).neq("status", "retired");
   const counts: Record<string, number> = {};
   for (const r of data ?? []) counts[r.booking_id as string] = (counts[r.booking_id as string] ?? 0) + 1;
