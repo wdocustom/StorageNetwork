@@ -49,6 +49,11 @@ export async function middleware(request: NextRequest) {
   const tenant = slugFromHost(request.headers.get("host"));
   if (tenant) {
     const url = request.nextUrl.clone();
+    // The business's own robots.txt, sitemap and llms.txt (search and AI engines)
+    if (pathname === "/robots.txt" || pathname === "/sitemap.xml" || pathname === "/llms.txt") {
+      url.pathname = `/t/${tenant}${pathname}`;
+      return NextResponse.rewrite(url);
+    }
     // /api and the platform's own static files (logo, icons) pass through.
     if (!pathname.startsWith("/api/") && !/\.[a-z0-9]+$/i.test(pathname)) {
       url.pathname = pathname === "/" ? `/t/${tenant}` : pathname.startsWith(`/t/${tenant}`) ? pathname : `/t/${tenant}${pathname}`;

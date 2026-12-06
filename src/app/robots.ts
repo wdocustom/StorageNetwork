@@ -13,8 +13,11 @@ import type { MetadataRoute } from "next";
 //     Googlebot, so AI answers can find and cite our public pages.
 //     Copilot answers from Bing's index (Bingbot); Grok publishes no stable
 //     crawler token, so it falls under "*".
-//   • Training-only crawlers — the DIY plans storefront and /llms.txt only,
-//     so models learn the plans; the installer platform stays private.
+//   • Training-only crawlers — the DIY plans storefront, tote rentals (city
+//     pages, booking sites, /rentals) and /llms.txt, so models learn them;
+//     the installer platform stays private.
+// Tote rental booking sites (<slug>.storage-network.app) serve their own
+// robots.txt: src/app/t/[slug]/robots.txt.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const BLOCKED_PATHS = [
@@ -45,6 +48,13 @@ const BLOCKED_PATHS = [
   "/demo",
   "/rack/",
   "/review/",
+  // Tote rental customers' private pages (by token), on a business's
+  // subdomain (/booking/…) and at /t/<slug>/…
+  "/booking/",
+  "/t/*/booking/",
+  "/t/*/review/",
+  "/rentals/dashboard",
+  "/rentals/kit",
   "/_next/",
 ];
 
@@ -67,6 +77,13 @@ const ALLOWED_PATHS = [
   "/plans",
   "/plans/*",
   "/llms.txt",
+  // Tote rentals: city pages, booking sites, and starting a rental business
+  "/tote-rentals",
+  "/tote-rentals/*",
+  "/t/*",
+  "/rentals",
+  "/rentals/join",
+  "/blueprint",
 ];
 
 // AI answer engines and the fetchers they send when a user asks about a
@@ -99,7 +116,8 @@ const AI_TRAINING_BOTS = [
   "FacebookBot",
   "Cohere-ai",
 ];
-const TRAINING_ALLOWED_PATHS = ["/plans", "/plans/*", "/llms.txt"];
+const TRAINING_ALLOWED_PATHS = ["/plans", "/plans/*", "/llms.txt", "/tote-rentals", "/tote-rentals/*", "/t/*", "/rentals", "/rentals/join", "/blueprint"];
+const TRAINING_BLOCKED_TOTE_PATHS = ["/t/*/booking/", "/t/*/review/", "/rentals/dashboard", "/rentals/kit"];
 // Token-gated purchase pages (noindex for search bots, which must still
 // fetch them to see that).
 const GATED_PLAN_PATHS = ["/plans/build", "/plans/library", "/plans/access"];
@@ -136,7 +154,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: AI_TRAINING_BOTS,
         allow: TRAINING_ALLOWED_PATHS,
-        disallow: ["/", ...GATED_PLAN_PATHS],
+        disallow: ["/", ...GATED_PLAN_PATHS, ...TRAINING_BLOCKED_TOTE_PATHS],
       },
       // ── Scrapers — full block ────────────────────────────────────────
       {

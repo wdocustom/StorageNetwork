@@ -27,6 +27,9 @@ export const PAGE_UPDATED = {
   "/about/scheduling": "2026-06-11",
   "/legal/privacy": "2026-06-11",
   "/legal/terms": "2026-06-11",
+  "/rentals": "2026-12-06",
+  /** The tote rental city directory (city pages follow their businesses) */
+  "/tote-rentals": "2026-12-06",
   /** /become-installer/[region] template */
   "/become-installer": "2026-06-11",
 } as const satisfies Record<string, string>;

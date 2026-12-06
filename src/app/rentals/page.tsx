@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Check, Minus } from "lucide-react";
 import QRCode from "react-qr-code";
 import { legible } from "@/app/fonts/legible";
+import { ldJson, rentalsPlatformJsonLd } from "@/lib/schema/tote-rentals";
 import { INTRO_OFFER, INTRO_SPOTS, PER_BOOKING_FEE_PERCENT, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, feePercent, formatCents, introCents } from "@/lib/tote-business";
 import { INSTALLER_FEE_BASE_CENTS, INSTALLER_FEE_PER_TOTE_CENTS } from "@/lib/realtor-fulfillment-payout";
 import { encodeToteSerial, formatToteCode, toteQrUrl } from "@/lib/tote-codes";
@@ -156,8 +157,16 @@ export default async function RentalsSalesPage() {
     ],
     ...FAQ.slice(-1),
   ];
+  const schema = rentalsPlatformJsonLd({
+    monthlyCents: [city.priceCents, own.priceCents],
+    perBookingPercent: PER_BOOKING_FEE_PERCENT,
+    faqs: faq.map(([q, a]) => ({ q, a })),
+  });
   return (
     <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`}>
+      {schema.map((x, i) => (
+        <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(x) }} />
+      ))}
       {/* The kit sheets are sized in inches; here they're previews */}
       <style>{`
         .kit-page { width: 8.5in; height: 11in; background: #fff; box-sizing: border-box; overflow: hidden; }

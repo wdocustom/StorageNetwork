@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { createClient } from "@supabase/supabase-js";
 import { planPageSlugs } from "@/lib/plan-pages";
-import { toteRentalCitySlugs } from "@/lib/server/tote-rental-cities";
+import { liveStorefronts, toteRentalCitySlugs } from "@/lib/server/tote-rental-cities";
 import { PAGE_UPDATED, type DatedPage } from "@/lib/sitemap-dates";
 import {
   getInstallerDerivedRegions,
@@ -106,8 +106,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
     // DIY plans storefront (build / library / access are token-gated + noindex)
     { url: `${BASE}/plans`, lastModified: updated("/plans"), changeFrequency: "weekly", priority: 0.9 },
-    // Recruiting tote rental businesses (no lastmod recorded yet)
-    { url: `${BASE}/rentals`, changeFrequency: "monthly", priority: 0.8 },
+    // Recruiting tote rental businesses
+    { url: `${BASE}/rentals`, lastModified: updated("/rentals"), changeFrequency: "monthly", priority: 0.8 },
     { url: `${BASE}/blueprint`, changeFrequency: "monthly", priority: 0.7 },
     { url: `${BASE}/plans/jig`, lastModified: updated("/plans/jig"), changeFrequency: "monthly", priority: 0.6 },
     ...planPageSlugs().map((slug) => ({
@@ -230,7 +230,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       return [] as string[];
     })
   ).map((slug) => ({ url: `${BASE}/tote-rentals/${slug}`, changeFrequency: "weekly" as const, priority: 0.7 }));
-  toteRentalPages.unshift({ url: `${BASE}/tote-rentals`, changeFrequency: "weekly" as const, priority: 0.8 });
+  toteRentalPages.unshift({ url: `${BASE}/tote-rentals`, lastModified: updated("/tote-rentals"), changeFrequency: "weekly" as const, priority: 0.8 });
 
-  return [...staticPages, ...installerPages, ...becomeInstallerPages, ...toteRentalPages, ...portfolioPages];
+  // ── Tote rental booking sites (<slug>.storage-network.app) ────────────
+  // Each site's own robots.txt lists this sitemap too, which is what lets
+  // it name URLs on those subdomains.
+  const storefrontPages: MetadataRoute.Sitemap = (
+    await liveStorefronts().catch((err) => {
+      console.error("[sitemap] Failed to load tote rental booking sites:", err);
+      return [];
+    })
+  ).map((s) => ({ url: s.url, changeFrequency: "weekly" as const, priority: 0.7 }));
+
+  return [...staticPages, ...installerPages, ...becomeInstallerPages, ...toteRentalPages, ...storefrontPages, ...portfolioPages];
 }

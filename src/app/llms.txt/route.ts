@@ -3,6 +3,8 @@ import { getPlanPage, planPageHref } from "@/lib/plan-pages";
 import { BAY_OPENING_IN, MODULE_MAX_COLS, MODULE_MAX_ROWS, TOTE_PLAN_ALL_ACCESS, TOTE_PLAN_LIMITS, UNIT_DEPTH_IN, formatPlanPrice } from "@/lib/tote-plans";
 import { LADDER_JIG_NAME, LADDER_JIG_TAGLINE } from "@/lib/ladder-jig";
 import { PLANS_FAQS, PLANS_PRICES } from "@/lib/schema/plans";
+import { PER_BOOKING_FEE_PERCENT, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, formatCents } from "@/lib/tote-business";
+import { liveStorefronts, type LiveStorefront } from "@/lib/server/tote-rental-cities";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // /llms.txt — plain-markdown site guide for AI assistants (llmstxt.org)
@@ -12,11 +14,43 @@ import { PLANS_FAQS, PLANS_PRICES } from "@/lib/schema/plans";
 // constants so prices and specs never drift from checkout.
 // ═══════════════════════════════════════════════════════════════════════════
 
-export const dynamic = "force-static";
+// Hourly: the tote rental section lists the live rental businesses.
+export const revalidate = 3600;
 
 const BASE = "https://storage-network.app";
 
-function body(): string {
+function toteRentals(stores: LiveStorefront[]): string {
+  const { network, own_brand } = TOTE_BUSINESS_PLANS;
+  const businesses = stores.length
+    ? stores
+        .map((s) => {
+          const where = s.cities.slice(0, 8).map((c) => `${c.city}, ${c.stateCode}`).join("; ");
+          return `- [${s.name}](${s.url}): ${s.tagline ? `${s.tagline} ` : ""}${s.fromCents !== null ? `From ${formatCents(s.fromCents)}. ` : ""}${where ? `Delivers to ${where}${s.cities.length > 8 ? " and more" : ""}.` : ""} Details: ${s.url}/llms.txt`;
+        })
+        .join("\n")
+    : "- None listed right now. See the city directory.";
+  return `## Moving tote rentals
+
+Rent reusable plastic moving totes instead of cardboard boxes: a local rental business delivers clean, stackable totes before the move and picks them up after. Customers book online in about a minute with a package, rental length, name and email, then add their delivery date and addresses from the link in their confirmation email.
+
+- [Find moving tote rentals near you](${BASE}/tote-rentals): directory of cities with a local tote rental business, with ZIP code search
+- City pages: ${BASE}/tote-rentals/<city>-<state>, for example ${BASE}/tote-rentals/omaha-ne
+
+Tote rental businesses on Storage Network (each has its own booking site):
+
+${businesses}
+
+## Start a tote rental business
+
+- [Start a tote rental business](${BASE}/rentals): Storage Network runs the back office for moving tote rental businesses (booking site, online payments, scheduling, customer emails, signed rental agreements, reviews, marketing). The business brings totes and a vehicle.
+- Pricing: ${formatCents(own_brand.priceCents)}/month (${own_brand.name.toLowerCase()}: your name, logo and colors) or ${formatCents(network.priceCents)}/month (${network.name}), or ${PER_BOOKING_FEE_PERCENT}% per booking with no monthly fee. No contract, no setup fee. Payments go to the business's own Stripe account.
+- Optional tote manager: ${formatCents(TOTES_ADDON_PRICE_CENTS)}/month for QR codes on every tote and tracking.
+- [Business Blueprint](${BASE}/blueprint): step-by-step playbook for starting a tote rental business.
+- [Sign up](${BASE}/rentals/join)
+`;
+}
+
+function body(stores: LiveStorefront[]): string {
   const otherPlans = PUBLIC_PLANS.map((plan) => {
     const href = planPageHref(plan.id);
     const page = getPlanPage(href?.split("/").pop() ?? "");
@@ -26,7 +60,7 @@ function body(): string {
 
   return `# Storage Network
 
-> Storage Network (storage-network.app) sells DIY build plans for tote storage racks and other woodworking projects, and connects homeowners with local pros who build and install custom 2×4 tote storage systems for garages, basements, sheds and pantries.
+> Storage Network (storage-network.app) sells DIY build plans for tote storage racks and other woodworking projects, connects homeowners with local pros who build and install custom 2×4 tote storage systems for garages, basements, sheds and pantries, and runs a network of local moving tote rental businesses (reusable totes delivered for a move and picked up after).
 
 ## DIY tote rack plans
 
@@ -52,6 +86,7 @@ ${otherPlans}
 
 ${PLANS_FAQS.map((f) => `### ${f.question}\n${f.answer}`).join("\n\n")}
 
+${toteRentals(stores)}
 ## Professional installation
 
 - [Storage Network home](${BASE}/): design a custom tote storage system in a free 3D configurator and get it built by a local installer
@@ -60,8 +95,12 @@ ${PLANS_FAQS.map((f) => `### ${f.question}\n${f.answer}`).join("\n\n")}
 `;
 }
 
-export function GET() {
-  return new Response(body(), {
+export async function GET() {
+  const stores = await liveStorefronts().catch((err) => {
+    console.error("[llms.txt] Failed to load tote rental businesses:", err);
+    return [] as LiveStorefront[];
+  });
+  return new Response(body(stores), {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "public, max-age=3600",

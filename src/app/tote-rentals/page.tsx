@@ -4,6 +4,7 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ldJson } from "@/lib/schema/tote-rentals";
 import { legible } from "@/app/fonts/legible";
 import { toteRentalDirectory, type DirectoryCity } from "@/lib/server/tote-rental-cities";
 import ZipSearch from "./ZipSearch";
@@ -20,9 +21,27 @@ export default async function ToteRentalsDirectory() {
   const cities = await toteRentalDirectory().catch(() => [] as DirectoryCity[]);
   const byState = new Map<string, DirectoryCity[]>();
   for (const c of cities) byState.set(c.stateName, [...(byState.get(c.stateName) ?? []), c]);
+  const schema = [
+    {
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      name: "Cities with moving tote rentals",
+      url: "https://storage-network.app/tote-rentals",
+      numberOfItems: cities.length,
+      itemListElement: cities.map((c, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        name: `Moving tote rentals in ${c.city}, ${c.stateCode}`,
+        url: `https://storage-network.app/tote-rentals/${c.slug}`,
+      })),
+    },
+  ];
 
   return (
     <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`}>
+      {schema.map((x, i) => (
+        <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(x) }} />
+      ))}
       <header className="bg-[#0E1A2B] text-white">
         <div className="mx-auto max-w-4xl px-4 pb-14 pt-5 sm:pb-20">
           <nav>
