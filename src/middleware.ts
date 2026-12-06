@@ -21,6 +21,18 @@ const EDGE_CACHED_PATHS = new Set(["/design", "/join"]);
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  // ── One address: www → storage-network.app ─────────────────────────────
+  // Each address is its own site to the browser (its own sign-in, its own
+  // notification subscription), so serving both doubled every notification.
+  // /api stays put: webhooks don't follow redirects.
+  if ((request.headers.get("host") ?? "").toLowerCase().split(":")[0] === "www.storage-network.app" && !pathname.startsWith("/api/")) {
+    const to = request.nextUrl.clone();
+    to.protocol = "https:";
+    to.host = "storage-network.app";
+    to.port = "";
+    return NextResponse.redirect(to, 308);
+  }
+
   // ── Rate Limiting ────────────────────────────────────────────────────────
   const ip = getClientIp(request.headers) || "unknown";
 
@@ -216,6 +228,11 @@ export const config = {
     "/api/:path*",
     // Dashboard (auth-guarded)
     "/dashboard/:path*",
+    // www → the bare domain, any page
+    {
+      source: "/((?!_next/|api/).*)",
+      has: [{ type: "host", value: "www\\.storage-network\\.app" }],
+    },
     // Tote rental business subdomains (<slug>.storage-network.app), any page
     {
       source: "/((?!_next/|favicon\\.ico).*)",
