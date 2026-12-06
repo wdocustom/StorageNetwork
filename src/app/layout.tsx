@@ -56,7 +56,8 @@ export const metadata: Metadata = {
       { url: "/icon-192x192.png", sizes: "192x192", type: "image/png" },
       { url: "/icon-512x512.png", sizes: "512x512", type: "image/png" },
     ],
-    apple: "/icon-192x192.png",
+    // Full-bleed: iOS rounds the corners itself
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
   },
   other: {
     "apple-mobile-web-app-capable": "yes",
@@ -578,7 +579,7 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="Storage" />
-        <link rel="apple-touch-icon" href="/icon-192x192.png" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
         {/* ── iOS Splash Screens (black #000000) ─────────────────────────────
             Without these, iOS shows a white splash screen on PWA launch.

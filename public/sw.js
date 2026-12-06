@@ -15,7 +15,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(msg.title || "Storage Network", {
       body: msg.body || "",
-      // Android already shows the app icon (S-N) beside every notification,
+      // Android already shows the app icon beside every notification,
       // so a second logo on the right only crowds the text; desktop uses it.
       // Badge: white S-N mask for the status bar (Android uses its shape).
       icon: /Android/i.test(self.navigator.userAgent) ? undefined : "/notification-icon.png",
