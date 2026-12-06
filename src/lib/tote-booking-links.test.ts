@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingIcs, googleCalendarUrl, mapsUrl, moveEvents, type CalendarBooking } from "./tote-booking-links";
+import { bookingIcs, googleCalendarUrl, mapsUrl, moveEvents, outlookCalendarUrl, type CalendarBooking } from "./tote-booking-links";
 
 const b: CalendarBooking = {
   businessName: "WDO Custom",
@@ -42,5 +42,19 @@ describe("calendar", () => {
     expect(ics).toContain("DTSTART;VALUE=DATE:20261217");
     expect(ics).toContain("LOCATION:3858 Arbor St\\, 68105");
     expect(ics.split("\r\n").every((l) => Buffer.byteLength(l, "utf8") <= 75)).toBe(true);
+  });
+
+  it("can write just one event", () => {
+    const ics = bookingIcs(b, new Date("2026-12-06T00:00:00Z"), "pickup");
+    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+    expect(ics).toContain("UID:pickup-abc@storage-network.app");
+  });
+
+  it("makes an all-day Outlook event", () => {
+    const u = new URL(outlookCalendarUrl(b, moveEvents(b)[0]));
+    expect(u.searchParams.get("startdt")).toBe("2026-12-10");
+    expect(u.searchParams.get("enddt")).toBe("2026-12-11");
+    expect(u.searchParams.get("allday")).toBe("true");
+    expect(u.searchParams.get("location")).toBe("3858 Arbor St, 68105");
   });
 });

@@ -13,6 +13,7 @@ vi.mock("stripe", () => ({
   },
 }));
 vi.mock("@/lib/server/tote-business-emails", () => ({ emailNewBooking: async () => void state.emails++ }));
+vi.mock("@/lib/server/push", () => ({ pushToToteOwner: async () => 0 }));
 vi.mock("@/lib/supabase-server", () => ({
   getServiceClient: () => ({
     from: (table: string) => {

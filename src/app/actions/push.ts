@@ -52,14 +52,14 @@ export async function removePushSubscription(endpoint: string): Promise<{ succes
  * server keys aren't set; `sent` 0 with configured true means no device of
  * theirs accepted it (not subscribed, or the push service refused).
  */
-export async function sendTestPush(): Promise<{ success: boolean; configured: boolean; sent: number }> {
+export async function sendTestPush(app?: "rentals"): Promise<{ success: boolean; configured: boolean; sent: number }> {
   const user = await getAuthenticatedUser();
   if (!user) return { success: false, configured: pushConfigured(), sent: 0 };
-  const sent = await pushToUser(user.id, {
-    title: "Notifications are on",
-    body: "You'll hear about new bookings, payments and customers opening your quotes.",
-    url: "/dashboard",
-    tag: "test",
-  });
+  const sent = await pushToUser(
+    user.id,
+    app === "rentals"
+      ? { title: "Notifications are on", body: "You'll hear about new bookings, move details, pickups and reviews.", url: "/rentals/dashboard", tag: "test" }
+      : { title: "Notifications are on", body: "You'll hear about new bookings, payments and customers opening your quotes.", url: "/dashboard", tag: "test" },
+  );
   return { success: sent > 0, configured: pushConfigured(), sent };
 }

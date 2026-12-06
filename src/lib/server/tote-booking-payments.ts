@@ -3,6 +3,7 @@ import { stripeConfig } from "@/lib/stripe/http";
 import { getServiceClient } from "@/lib/supabase-server";
 import { displayName, type ToteBusinessPlan } from "@/lib/tote-business";
 import { emailNewBooking } from "@/lib/server/tote-business-emails";
+import { pushToToteOwner } from "@/lib/server/push";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Tote rental bookings paid online. Customers pay by card at booking: a
@@ -76,5 +77,11 @@ export async function finalizeToteBookingPayment(sessionId: string, stripeAccoun
       { ...(booking as Parameters<typeof emailNewBooking>[1]), paid: true },
     ).catch((err: unknown) => console.error("[ToteBookingPayments] emails failed:", err));
   }
+  await pushToToteOwner(booking.business_id as string, {
+    title: `New paid booking: ${booking.customer_name as string}`,
+    body: `${booking.package_name as string}, ${booking.tote_count as number} totes, $${((booking.price_cents as number) / 100).toFixed(2)} paid.`,
+    url: "/rentals/dashboard?tab=bookings",
+    tag: `tote-booking-${booking.access_token as string}`,
+  });
   return "paid";
 }

@@ -96,8 +96,23 @@ function fold(line: string): string {
   return out.join("\r\n");
 }
 
-/** Both events in one .ics file (all-day, with a reminder the evening before). */
-export function bookingIcs(b: CalendarBooking, now = new Date()): string {
+/** One event as an Outlook (outlook.com / Microsoft 365) "add" link, all-day. */
+export function outlookCalendarUrl(b: CalendarBooking, e: MoveEvent): string {
+  const p = new URLSearchParams({
+    path: "/calendar/action/compose",
+    rru: "addevent",
+    subject: title(b, e),
+    startdt: e.date,
+    enddt: nextDay(e.date),
+    allday: "true",
+    body: details(b, e),
+    ...(e.address ? { location: e.address } : {}),
+  });
+  return `https://outlook.live.com/calendar/0/deeplink/compose?${p.toString()}`;
+}
+
+/** The events in an .ics file (all-day, with a reminder the evening before): both, or just one. */
+export function bookingIcs(b: CalendarBooking, now = new Date(), only?: MoveEvent["kind"]): string {
   const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
   const lines = [
     "BEGIN:VCALENDAR",
@@ -105,7 +120,9 @@ export function bookingIcs(b: CalendarBooking, now = new Date()): string {
     "PRODID:-//Storage Network//Tote rentals//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
-    ...moveEvents(b).flatMap((e) => [
+    ...moveEvents(b)
+      .filter((e) => !only || e.kind === only)
+      .flatMap((e) => [
       "BEGIN:VEVENT",
       `UID:${e.kind}-${b.token}@storage-network.app`,
       `DTSTAMP:${stamp}`,
@@ -128,7 +145,7 @@ export function bookingIcs(b: CalendarBooking, now = new Date()): string {
   return lines.map(fold).join("\r\n") + "\r\n";
 }
 
-/** Where the .ics lives: on the main site (a business subdomain serves no files under /booking). */
-export function bookingIcsPath(slug: string, token: string): string {
-  return `/t/${slug}/booking/${token}/calendar.ics`;
+/** Where the .ics lives: on the main site (a business subdomain serves no files under /booking). Apple Calendar opens it straight from the link. */
+export function bookingIcsPath(slug: string, token: string, only?: MoveEvent["kind"]): string {
+  return `/t/${slug}/booking/${token}/calendar.ics${only ? `?event=${only}` : ""}`;
 }

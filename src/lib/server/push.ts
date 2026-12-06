@@ -106,3 +106,15 @@ export async function pushToEmail(email: string | null | undefined, msg: PushMes
     .maybeSingle();
   return pushToUser(data?.id as string | undefined, msg);
 }
+
+/** For tote rental activity: the business owner's devices. Never throws. */
+export async function pushToToteOwner(businessId: string | null | undefined, msg: PushMessage): Promise<number> {
+  if (!businessId || !configure()) return 0;
+  try {
+    const { data } = await getServiceClient().from("tote_businesses").select("owner_id").eq("id", businessId).maybeSingle();
+    return await pushToUser(data?.owner_id as string | undefined, msg);
+  } catch (err) {
+    console.error("[Push] pushToToteOwner failed:", err);
+    return 0;
+  }
+}

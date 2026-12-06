@@ -44,6 +44,7 @@ import StorefrontInfoCard from "./StorefrontInfoCard";
 import ExtrasCard from "./ExtrasCard";
 import BlueprintPanel from "./BlueprintPanel";
 import LaunchCallCard from "./LaunchCallCard";
+import { PushPrompt, PushSettingsCard } from "@/components/dashboard/PushNotifications";
 import PricingPanel from "./PricingPanel";
 import ScheduleCard from "./ScheduleCard";
 import SalesPanel from "./SalesPanel";
@@ -410,6 +411,7 @@ export default function RentalsDashboard({
 
             {/* Until the first real booking: a 15-minute launch call with us */}
             <LaunchCallCard show={!bookings.some((b) => b.status !== "cancelled")} />
+            <PushPrompt app="rentals" />
 
             {/* The four you use most: two big on the left, Totes and Settings on the right */}
             <div data-tour="tiles" className="grid grid-cols-[1.55fr_1fr] grid-rows-[repeat(6,minmax(2.6rem,auto))] gap-3 sm:grid-cols-[7fr_3fr] sm:grid-rows-[repeat(6,3.4rem)]">
@@ -507,6 +509,7 @@ export default function RentalsDashboard({
                       ["agreement", "Agreement"],
                       ["storefront", "Booking site"],
                       ["profile", "Profile"],
+                      ["notifications", "Notifications"],
                     ] as const
                   ).map(([id, label]) => (
                     <button
@@ -540,6 +543,9 @@ export default function RentalsDashboard({
                 </SettingsSection>
                 <SettingsSection id="profile" title="Profile">
                   <BusinessPanel biz={biz} setBiz={setBiz} />
+                </SettingsSection>
+                <SettingsSection id="notifications" title="Notifications">
+                  <PushSettingsCard app="rentals" />
                 </SettingsSection>
               </div>
             )}

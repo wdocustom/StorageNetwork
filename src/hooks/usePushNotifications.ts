@@ -72,7 +72,8 @@ function isStandalone(): boolean {
   );
 }
 
-export function usePushNotifications() {
+/** `app` "rentals": the tote rental dashboard (its test notification opens there). */
+export function usePushNotifications(app?: "rentals") {
   const [state, setState] = useState<PushState>("loading");
   const [busy, setBusy] = useState(false);
 
@@ -125,7 +126,7 @@ export function usePushNotifications() {
       const saved = await savePushSubscription(json, navigator.userAgent);
       if (!saved.success) return { ok: false, error: saved.error ?? "Couldn't save this device. Try again." };
       setState("on");
-      const test = await sendTestPush().catch(() => null);
+      const test = await sendTestPush(app).catch(() => null);
       return { ok: true, testSent: !!test?.success };
     } catch (err) {
       console.error("[Push] enable failed:", err);
@@ -133,7 +134,7 @@ export function usePushNotifications() {
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [app]);
 
   const disable = useCallback(async () => {
     setBusy(true);
@@ -152,12 +153,12 @@ export function usePushNotifications() {
 
   /** Re-send the test notification to this installer's devices. */
   const test = useCallback(async () => {
-    const r = await sendTestPush().catch(() => null);
+    const r = await sendTestPush(app).catch(() => null);
     if (!r) return "Couldn't reach the server. Try again.";
     if (!r.configured) return "The server's notification keys aren't set — add them to the hosting settings and redeploy.";
     if (r.sent === 0) return "No device accepted it. Turn notifications off and on again on this device.";
     return null;
-  }, []);
+  }, [app]);
 
   return { state, busy, enable, disable, test };
 }

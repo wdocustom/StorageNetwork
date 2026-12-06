@@ -13,6 +13,9 @@ import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 import { emailMoveDetails, emailPickupRequested } from "@/lib/server/tote-business-emails";
+import { pushToToteOwner } from "@/lib/server/push";
+
+const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 import { addDays, checkMoveDetails, type MoveDetailsInput } from "@/lib/tote-move-details";
 import { normalizeWeekdays, type BlockedRange } from "@/lib/tote-schedule";
 import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
@@ -211,6 +214,12 @@ export async function saveMoveDetails(slug: string, token: string, input: MoveDe
     { ...(b as unknown as Parameters<typeof emailMoveDetails>[1]), ...checked.row, paid: b.payment_status === "paid" },
     updated,
   ).catch((err: unknown) => console.error("[ToteReviews] move details email failed:", err));
+  await pushToToteOwner(biz.id as string, {
+    title: `${updated ? "Move details changed" : "Move details in"}: ${b.customer_name as string}`,
+    body: `Drop-off ${shortDay(checked.row.delivery_date)}, pickup ${shortDay(checked.row.pickup_date)}. Ready to confirm.`,
+    url: "/rentals/dashboard?tab=bookings",
+    tag: `tote-details-${b.id as string}`,
+  });
   return { ok: true, deliveryDate: checked.row.delivery_date, pickupDate: checked.row.pickup_date };
 }
 
@@ -272,6 +281,12 @@ export async function requestTotePickup(slug: string, token: string): Promise<Re
       },
       b as Parameters<typeof emailPickupRequested>[1],
     ).catch((err: unknown) => console.error("[ToteReviews] pickup email failed:", err));
+    await pushToToteOwner(b.business_id as string, {
+      title: `Ready for pickup: ${b.customer_name as string}`,
+      body: `${b.tote_count as number} totes are packed. Pickup is set for ${b.pickup_date ? shortDay(b.pickup_date as string) : "their pickup date"}.`,
+      url: "/rentals/dashboard?tab=bookings",
+      tag: `tote-pickup-${b.id as string}`,
+    });
     await sendReviewRequestOnce(b.id as string).catch((err: unknown) => console.error("[ToteReviews] review request failed:", err));
   }
   return { ok: true, pickupRequestedAt: now };
@@ -297,6 +312,7 @@ export async function submitToteReview(
   if (!name) return { ok: false, error: "Add the name to show with your review." };
   const body = (input.body ?? "").trim().slice(0, 1000) || null;
   const tags = cleanTags(input.tags, rating);
+  const { data: earlier } = await db().from("tote_business_reviews").select("id").eq("booking_id", b.id).maybeSingle();
   const { error } = await db()
     .from("tote_business_reviews")
     .upsert(
@@ -306,6 +322,15 @@ export async function submitToteReview(
   if (error) {
     console.error("[ToteReviews] save failed:", error.message);
     return { ok: false, error: "We couldn't save your review. Please try again." };
+  }
+  // Only the first time: an edit isn't news
+  if (!earlier) {
+    await pushToToteOwner(b.business_id as string, {
+      title: `New ${rating}-star review from ${name}`,
+      body: body ? body.slice(0, 140) : "Tap to see it.",
+      url: "/rentals/dashboard?tab=reviews",
+      tag: `tote-review-${b.id as string}`,
+    });
   }
   return { ok: true };
 }
