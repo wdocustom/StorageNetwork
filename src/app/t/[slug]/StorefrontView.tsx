@@ -175,6 +175,21 @@ export default function StorefrontView({ storefront: s }: { storefront: Storefro
               )}
             </ul>
           )}
+          {s.cities.length > 0 && (
+            <nav className="w-full" aria-label="Where we deliver">
+              <p className="font-bold text-[#0E1A2B]">Where we deliver</p>
+              <p className="mt-1 leading-relaxed">
+                {s.cities.map((c, i) => (
+                  <span key={c.slug}>
+                    {i > 0 && ", "}
+                    <a href={`https://storage-network.app/tote-rentals/${c.slug}`} className="hover:underline">
+                      {c.city}
+                    </a>
+                  </span>
+                ))}
+              </p>
+            </nav>
+          )}
           <p className="max-w-sm">
             {network ? (
               <>

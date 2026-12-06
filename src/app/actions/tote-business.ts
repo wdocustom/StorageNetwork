@@ -992,6 +992,8 @@ export interface Storefront {
   /** Their questions, then ours from their terms */
   faqs: Faq[];
   links: { instagram: string | null; facebook: string | null; google: string | null };
+  /** Cities it delivers to (each has a /tote-rentals/<city> page), home city first */
+  cities: CityPageLink[];
   /** The owner is looking at their own draft storefront */
   preview: boolean;
 }
@@ -1075,6 +1077,7 @@ export async function getStorefront(slug: string, previewKey?: string | null): P
           }),
     ),
     links: { instagram: biz.instagram_url ?? null, facebook: biz.facebook_url ?? null, google: biz.google_url ?? null },
+    cities: cityPagesForZips((biz.service_zips ?? []) as string[], biz.home_zip as string | null).slice(0, 40),
     preview,
   };
 }

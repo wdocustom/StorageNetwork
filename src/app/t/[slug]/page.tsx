@@ -9,6 +9,8 @@ export const dynamic = "force-dynamic";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getStorefront } from "@/app/actions/tote-business";
+import { storefrontUrl, titleCase } from "@/lib/tote-business";
+import { ldJson, storefrontJsonLd } from "@/lib/schema/tote-rentals";
 import StorefrontView from "./StorefrontView";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ preview?: string }> };
@@ -17,10 +19,17 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const { slug } = await params;
   const s = await getStorefront(slug, (await searchParams).preview);
   if (!s) return { title: "Not found", robots: { index: false } };
-  const where = [s.business.city, s.business.state].filter(Boolean).join(", ");
+  const where = [s.business.city ? titleCase(s.business.city) : null, s.business.state].filter(Boolean).join(", ");
+  const title = `${s.business.name} — Moving tote rentals${where ? ` in ${where}` : ""}`;
+  const description = s.business.tagline ?? `Rent reusable moving totes from ${s.business.name}. Delivered to your door and picked up when you're done.`;
+  const url = storefrontUrl(s.business.slug);
   return {
-    title: `${s.business.name} — Moving tote rentals${where ? ` in ${where}` : ""}`,
-    description: s.business.tagline ?? `Rent reusable moving totes from ${s.business.name}. Delivered to your door and picked up when you're done.`,
+    title,
+    description,
+    // One address for search and AI engines: the business's own subdomain,
+    // not the /t/<slug> fallback.
+    alternates: { canonical: url },
+    openGraph: { title, description, url, type: "website", siteName: s.business.name },
     robots: s.preview ? { index: false } : undefined,
   };
 }
@@ -29,5 +38,30 @@ export default async function StorefrontPage({ params, searchParams }: Props) {
   const { slug } = await params;
   const s = await getStorefront(slug, (await searchParams).preview);
   if (!s) notFound();
-  return <StorefrontView storefront={s} />;
+  const b = s.business;
+  const schema = s.preview
+    ? []
+    : storefrontJsonLd({
+        url: storefrontUrl(b.slug),
+        name: b.name,
+        description: b.tagline,
+        logoUrl: b.plan === "own_brand" ? b.logo_url : null,
+        phone: b.contact_phone,
+        email: b.contact_email,
+        city: b.city ? titleCase(b.city) : null,
+        state: b.state,
+        areaServed: s.cities,
+        packages: s.packages,
+        reviews: s.reviews,
+        faqs: s.faqs,
+        sameAs: [s.links.google, s.links.instagram, s.links.facebook, b.website_url].filter((x): x is string => !!x),
+      });
+  return (
+    <>
+      {schema.map((x, i) => (
+        <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(x) }} />
+      ))}
+      <StorefrontView storefront={s} />
+    </>
+  );
 }

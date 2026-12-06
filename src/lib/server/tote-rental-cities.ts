@@ -176,3 +176,31 @@ export function citySlugForZip(zip: string): string | null {
   const info = zipcodes.lookup(zip);
   return info ? regionSlug(info.city, info.state) : null;
 }
+
+export interface LiveStorefront {
+  name: string;
+  slug: string;
+  url: string;
+  tagline: string | null;
+  homeCity: string | null;
+  /** Lowest package price, cents */
+  fromCents: number | null;
+  /** Cities it delivers to, home city first */
+  cities: CityPageLink[];
+}
+
+/** Every live rental business's booking site (sitemap, llms.txt). */
+export async function liveStorefronts(): Promise<LiveStorefront[]> {
+  return (await liveBusinesses()).map((b) => {
+    const prices = (b.tote_business_packages ?? []).filter((p) => p.active).flatMap((p) => (p.pricing_tiers ?? []).map((t) => t.price_cents));
+    return {
+      name: displayName({ plan: b.plan, name: b.name, city: b.city }),
+      slug: b.slug,
+      url: storefrontUrl(b.slug),
+      tagline: b.tagline,
+      homeCity: b.city ? titleCase(b.city) : null,
+      fromCents: prices.length ? Math.min(...prices) : null,
+      cities: cityPagesForZips(b.service_zips ?? []),
+    };
+  });
+}

@@ -12,6 +12,7 @@ import { legible } from "@/app/fonts/legible";
 import { brandInk, formatCents } from "@/lib/tote-business";
 import { businessesForCity, resolveToteRentalCity } from "@/lib/server/tote-rental-cities";
 import { getInstallersForRegionSlug } from "@/lib/server/region-pages";
+import { cityRentalsJsonLd, ldJson } from "@/lib/schema/tote-rentals";
 
 export const revalidate = 3600;
 export const dynamicParams = true;
@@ -56,9 +57,13 @@ export default async function ToteRentalCityPage({ params }: Props) {
   if (!data) notFound();
   const { city, businesses, hasInstallers } = data;
   const served = businesses.length > 0;
+  const schema = served ? cityRentalsJsonLd(city, businesses) : [];
 
   return (
     <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`}>
+      {schema.map((x, i) => (
+        <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(x) }} />
+      ))}
       <header className="bg-[#0E1A2B] text-white">
         <div className="mx-auto max-w-4xl px-4 pb-14 pt-5 sm:pb-20">
           <nav className="flex items-center justify-between">
