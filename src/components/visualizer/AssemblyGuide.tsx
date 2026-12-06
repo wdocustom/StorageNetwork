@@ -1511,15 +1511,20 @@ function GuideCameraRig({
 
   // Smooth camera transitions between steps — stops once close enough
   // so OrbitControls has full authority for user zoom/pan/rotate
-  useFrame(() => {
+  // The moment the user touches the view, the glide stops and the camera is
+  // theirs (otherwise it drags them back to the step's angle).
+  useFrame((_, delta) => {
     if (!isAnimating.current) return;
-    camera.position.lerp(targetPos.current, 0.06);
+    // Frame-rate independent ease: about 0.6s to arrive on any screen
+    camera.position.lerp(targetPos.current, 1 - Math.exp(-Math.min(delta, 0.1) * 7));
     if (controlsRef.current) {
       controlsRef.current.target.set(0, 0, 0);
       controlsRef.current.update();
     }
-    // Stop animating once close enough to target
-    if (camera.position.distanceTo(targetPos.current) < 0.005) {
+    // Close enough: land exactly and hand over
+    if (camera.position.distanceTo(targetPos.current) < dist * 0.01) {
+      camera.position.copy(targetPos.current);
+      controlsRef.current?.update();
       isAnimating.current = false;
     }
   });
@@ -1540,6 +1545,9 @@ function GuideCameraRig({
       target={[0, 0, 0]}
       enableDamping
       dampingFactor={0.08}
+      onStart={() => {
+        isAnimating.current = false;
+      }}
     />
   );
 }
