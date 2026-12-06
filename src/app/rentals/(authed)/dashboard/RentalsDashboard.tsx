@@ -1,6 +1,5 @@
 "use client";
 
-import { mapsUrl } from "@/lib/tote-booking-links";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -14,12 +13,10 @@ import {
   Copy,
   CreditCard,
   ExternalLink,
-  FileSignature,
   Gift,
   Handshake,
   Loader2,
   LogOut,
-  Mail,
   MapPin,
   Phone,
   Plus,
@@ -30,7 +27,6 @@ import {
   Store,
   Target,
   Trophy,
-  Truck,
   Upload,
   Hammer,
 } from "lucide-react";
@@ -44,6 +40,7 @@ import StorefrontInfoCard from "./StorefrontInfoCard";
 import ExtrasCard from "./ExtrasCard";
 import BlueprintPanel from "./BlueprintPanel";
 import LaunchCallCard from "./LaunchCallCard";
+import BookingCard from "./BookingCard";
 import { PushPrompt } from "@/components/dashboard/PushNotifications";
 import NotificationsCard from "./NotificationsCard";
 import PricingPanel from "./PricingPanel";
@@ -78,7 +75,6 @@ import {
 } from "@/app/actions/tote-business";
 import {
   NETWORK_BRAND,
-  NEXT_BOOKING_STATUSES,
   TOTE_BUSINESS_PLANS,
   planPriceCents,
   INSTALLER_TOTE_PRICE_CENTS,
@@ -142,21 +138,6 @@ function headerDate(d: Date): string {
   const suffix = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
   return `${DAY_ABBR[d.getDay()]} ${d.toLocaleDateString("en-US", { month: "short" })} ${n}${suffix}`;
 }
-
-const STATUS_STYLE: Record<BookingStatus, string> = {
-  requested: "bg-yellow-400/15 text-yellow-300",
-  confirmed: "bg-sky-400/15 text-sky-300",
-  delivered: "bg-emerald-400/15 text-emerald-300",
-  returned: "bg-slate-700/60 text-slate-300",
-  cancelled: "bg-red-400/10 text-red-300",
-};
-const ACTION_LABEL: Record<BookingStatus, string> = {
-  requested: "Requested",
-  confirmed: "Confirm",
-  delivered: "Mark delivered",
-  returned: "Mark picked up",
-  cancelled: "Cancel",
-};
 
 export default function RentalsDashboard({
   initialBusiness,
@@ -816,6 +797,7 @@ function BookingsPanel({
     };
   }, [bookings, t, week]);
 
+  const openCount = bookings.filter((b) => ["requested", "confirmed", "delivered"].includes(b.status)).length;
   const shown = bookings
     .filter((b) => (view === "open" ? ["requested", "confirmed", "delivered"].includes(b.status) : ["returned", "cancelled"].includes(b.status)))
     .sort((a, b) => {
@@ -849,29 +831,31 @@ function BookingsPanel({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <dl className="grid grid-cols-4 divide-x divide-slate-800 rounded-2xl border border-slate-800 bg-slate-900/60 py-3">
         {[
-          ["New requests", String(stats.requests)],
-          ["Drop-offs next 7 days", String(stats.dropoffs)],
-          ["Pickups next 7 days", String(stats.pickups)],
-          ["Booked (confirmed)", formatCents(stats.booked)],
+          ["Requests", String(stats.requests)],
+          ["Drop-offs, 7 days", String(stats.dropoffs)],
+          ["Pickups, 7 days", String(stats.pickups)],
+          ["Booked", formatCents(stats.booked)],
         ].map(([k, v]) => (
-          <div key={k} className={card}>
-            <p className="text-2xl font-black">{v}</p>
-            <p className="text-xs text-slate-400">{k}</p>
+          <div key={k} className="flex flex-col-reverse px-3">
+            <dt className="text-[11px] leading-tight text-slate-400">{k}</dt>
+            <dd className="text-xl font-black tabular-nums">{v}</dd>
           </div>
         ))}
-      </div>
+      </dl>
 
-      <div className="flex gap-2">
+      <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-900 p-1" role="tablist" aria-label="Bookings">
         {(["open", "done", "calendar"] as const).map((v) => (
           <button
             key={v}
             type="button"
+            role="tab"
+            aria-selected={view === v}
             onClick={() => setView(v)}
-            className={`rounded-full px-4 py-1.5 text-sm font-bold ${view === v ? "bg-white text-slate-950" : "bg-slate-900 text-slate-400"}`}
+            className={`rounded-lg py-2 text-sm font-bold transition ${view === v ? "bg-slate-700 text-white" : "text-slate-400 hover:text-white"}`}
           >
-            {v === "open" ? "Open" : v === "done" ? "Past" : "Calendar"}
+            {v === "open" ? `Open${openCount ? ` ${openCount}` : ""}` : v === "done" ? "Past" : "Calendar"}
           </button>
         ))}
       </div>
@@ -890,116 +874,16 @@ function BookingsPanel({
       ) : (
         <ul className="space-y-3">
           {shown.map((b) => (
-            <li key={b.id} className={card}>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-extrabold">{b.customer_name}</p>
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${STATUS_STYLE[b.status]}`}>{b.status}</span>
-                    {b.payment_status === "paid" && <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-xs font-bold text-emerald-300">paid</span>}
-                    {b.payment_status === "refunded" && <span className="rounded-full bg-slate-700/60 px-2 py-0.5 text-xs font-bold text-slate-300">refunded</span>}
-                    {b.pickup_requested_at && (b.status === "confirmed" || b.status === "delivered") && (
-                      <span className="rounded-full bg-yellow-400 px-2 py-0.5 text-xs font-black text-slate-950">ready for pickup</span>
-                    )}
-                  </div>
-                  <p className="mt-0.5 text-sm text-slate-300">
-                    {b.package_name} · {b.tote_count} totes · {b.duration_days} days · {formatCents(b.price_cents)}
-                    {b.extras?.length > 0 && <span className="text-slate-400"> · with {b.extras.map((x) => `${x.name}${x.qty > 1 ? ` × ${x.qty}` : ""}`).join(", ")}</span>}
-                    {b.discount_cents > 0 && <span className="text-slate-400"> · {b.discount_code} −{formatCents(b.discount_cents)}</span>}
-                    {b.platform_fee_cents > 0 && b.payment_status === "paid" && (
-                      <span className="text-slate-500"> · {formatCents(b.price_cents - b.platform_fee_cents)} after our {formatCents(b.platform_fee_cents)} fee</span>
-                    )}
-                  </p>
-                  {!b.delivery_date ? (
-                    <p className="mt-2 rounded-lg bg-amber-400/10 px-3 py-2 text-sm text-amber-200 ring-1 ring-amber-400/30">
-                      <strong>Waiting on move details.</strong> We emailed {b.customer_name.split(" ")[0]} a link to add their dates, addresses and phone. You&apos;ll get an
-                      email when they do.
-                    </p>
-                  ) : (
-                  <>
-                  <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                    <span className="flex items-center gap-1.5 whitespace-nowrap">
-                      <Truck className="h-4 w-4 text-slate-500" /> Drop-off&nbsp;<strong>{nice(b.delivery_date)}</strong>
-                      {b.delivery_window && <span className="text-slate-400">&nbsp;{b.delivery_window}</span>}
-                    </span>
-                    <span className="flex items-center gap-1.5 whitespace-nowrap">
-                      <Truck className="h-4 w-4 -scale-x-100 text-slate-500" /> Pickup&nbsp;<strong>{b.pickup_date ? nice(b.pickup_date) : "–"}</strong>
-                      {b.pickup_window && <span className="text-slate-400">&nbsp;{b.pickup_window}</span>}
-                    </span>
-                  </p>
-                  <p className="mt-1 text-sm text-slate-400">
-                    {b.pickup_address ? "Drop-off: " : ""}
-                    <a href={mapsUrl(b.delivery_address ?? "", b.delivery_zip)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-slate-300 underline decoration-slate-600 underline-offset-4 hover:text-yellow-400">
-                      <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                      {b.delivery_address}, {b.delivery_zip}
-                    </a>
-                  </p>
-                  {b.pickup_address && (
-                    <p className="text-sm text-slate-400">
-                      Pickup:{" "}
-                      <a href={mapsUrl(b.pickup_address, b.pickup_zip)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-slate-300 underline decoration-slate-600 underline-offset-4 hover:text-yellow-400">
-                        <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                        {b.pickup_address}, {b.pickup_zip}
-                      </a>
-                    </p>
-                  )}
-                  </>
-                  )}
-                  {b.notes && <p className="mt-1 text-sm italic text-slate-400">&ldquo;{b.notes}&rdquo;</p>}
-                  <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                    <a href={`mailto:${b.customer_email}`} className="flex items-center gap-1 text-yellow-400 hover:underline">
-                      <Mail className="h-4 w-4" /> {b.customer_email}
-                    </a>
-                    {b.customer_phone && (
-                      <a href={`tel:${b.customer_phone.replace(/[^\d+]/g, "")}`} className="flex items-center gap-1 text-yellow-400 hover:underline">
-                        <Phone className="h-4 w-4" /> {b.customer_phone}
-                      </a>
-                    )}
-                    {b.agreement_signed_at && (
-                      <a
-                        href={`https://${slug}.${TOTE_BUSINESS_ROOT_DOMAIN}/booking/${b.access_token}/agreement`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-1 text-slate-300 hover:underline"
-                      >
-                        <FileSignature className="h-4 w-4" /> Agreement signed
-                      </a>
-                    )}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {scan.addonActive && (b.status === "requested" || b.status === "confirmed") && (
-                    <button
-                      type="button"
-                      onClick={() => setLoading(b)}
-                      className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-bold ${
-                        (scan.counts[b.id] ?? 0) >= b.tote_count
-                          ? "bg-emerald-400/15 text-emerald-300"
-                          : "bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/40"
-                      }`}
-                    >
-                      <QrCode className="h-4 w-4" />
-                      {(scan.counts[b.id] ?? 0) >= b.tote_count ? `Totes ${b.tote_count}/${b.tote_count}` : `Incomplete · ${scan.counts[b.id] ?? 0}/${b.tote_count} totes`}
-                    </button>
-                  )}
-                  {/* No confirming until the customer's move details are in */}
-                  {NEXT_BOOKING_STATUSES[b.status].filter((next) => b.delivery_date || next === "cancelled").map((next) => (
-                    <button
-                      key={next}
-                      type="button"
-                      disabled={busy === b.id}
-                      onClick={() => move(b, next)}
-                      className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-bold disabled:opacity-60 ${
-                        next === "cancelled" ? "bg-slate-800 text-slate-300 hover:text-red-300" : "bg-yellow-400 text-slate-950 hover:bg-yellow-300"
-                      }`}
-                    >
-                      {busy === b.id && next !== "cancelled" && <Loader2 className="h-4 w-4 animate-spin" />}
-                      {ACTION_LABEL[next]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </li>
+            <BookingCard
+              key={b.id}
+              b={b}
+              slug={slug}
+              busy={busy === b.id}
+              scanning={scan.addonActive}
+              loaded={scan.counts[b.id] ?? 0}
+              onMove={(next) => move(b, next)}
+              onLoad={() => setLoading(b)}
+            />
           ))}
         </ul>
       )}
