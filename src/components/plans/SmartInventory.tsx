@@ -33,9 +33,10 @@ const TOTES = [
 const FOUND = 1; // "Camping"
 
 /** A rack of totes; searching "camping" lights up the right one. */
-export function InventoryIllustration({ compact = false }: { compact?: boolean }) {
+export function InventoryIllustration({ compact = false, strip = false }: { compact?: boolean; strip?: boolean }) {
+  const totes = strip ? TOTES.slice(0, 8) : TOTES;
   return (
-    <div className={`relative overflow-hidden rounded-2xl border border-slate-700 bg-slate-950 ${compact ? "p-2.5" : "p-4"}`}>
+    <div className={`relative overflow-hidden rounded-2xl border border-slate-700 bg-slate-950 ${compact ? "p-2.5" : strip ? "p-3" : "p-4"}`}>
       <style>{`
         @keyframes sni-type { 0%,12% { width: 0 } 40%,100% { width: 7ch } }
         @keyframes sni-found { 0%,42% { box-shadow: 0 0 0 0 rgba(250,204,21,0); border-color: rgb(51 65 85) } 50%,92% { box-shadow: 0 0 0 3px rgba(250,204,21,.85); border-color: rgb(250 204 21) } 100% { box-shadow: 0 0 0 0 rgba(250,204,21,0) } }
@@ -44,14 +45,14 @@ export function InventoryIllustration({ compact = false }: { compact?: boolean }
         @media (prefers-reduced-motion: reduce) { .sni-type { animation: none; width: 7ch } .sni-found { animation: none; box-shadow: 0 0 0 3px rgba(250,204,21,.85); border-color: rgb(250 204 21) } }
       `}</style>
       {!compact && (
-        <div className="mb-3 flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-stone-300">
+        <div className={`${strip ? "mb-2" : "mb-3"} flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-stone-300`}>
           <Search className="h-4 w-4 shrink-0 text-yellow-400" aria-hidden />
           <span className="sni-type inline-block overflow-hidden whitespace-nowrap align-bottom font-mono">camping</span>
           <span className="ml-auto text-[11px] text-emerald-400">Tote B1 · Garage rack</span>
         </div>
       )}
       <div className="grid grid-cols-4 gap-1.5 rounded-lg border-x-4 border-y-2 border-amber-700/80 bg-amber-900/20 p-1.5">
-        {TOTES.map((t, i) => (
+        {totes.map((t, i) => (
           <div
             key={t}
             className={`flex flex-col overflow-hidden rounded-md border border-slate-700 bg-slate-900 ${i === FOUND ? "sni-found" : ""}`}
@@ -63,7 +64,7 @@ export function InventoryIllustration({ compact = false }: { compact?: boolean }
                 <span className="h-0.5 w-3 rounded bg-slate-600" />
               </div>
             ) : (
-              <div className="flex flex-1 items-center justify-center px-1 py-2.5">
+              <div className={`flex flex-1 items-center justify-center px-1 ${strip ? "py-2" : "py-2.5"}`}>
                 <span className="text-center text-[10px] font-semibold leading-tight text-stone-300">{t}</span>
               </div>
             )}
@@ -204,10 +205,13 @@ function ShowcaseSheet({ hubUrl, onClose }: { hubUrl: string; onClose: () => voi
 export function SmartInventoryCta({
   inventoryKey,
   placement,
+  preview = false,
 }: {
   /** A plan link, or { account: true } for a signed-in admin / Pro */
   inventoryKey: DiyInventoryKey;
   placement: "plan" | "library";
+  /** Admin: show the card buyers see, with your own inventory linked below */
+  preview?: boolean;
 }) {
   const hubUrl = diyInventoryUrl(inventoryKey);
   const keyId = JSON.stringify(inventoryKey);
@@ -252,18 +256,18 @@ export function SmartInventoryCta({
         <ChevronRight className="h-5 w-5 shrink-0 text-stone-500" />
       </Link>
     );
-    if (!state.included) return owner;
-    // Admin / Pro: it's included for you — but you can still see the buyer pitch.
+    if (!state.included || !preview) return owner;
+    // Admin: it's included, so show the card buyers see, with yours linked.
     return (
       <div>
-        {owner}
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="mt-2 w-full text-center text-[11px] font-semibold text-stone-500 hover:text-yellow-300"
+        <SmartInventoryTeaser onOpen={() => setOpen(true)} />
+        <Link
+          href={hubUrl}
+          onClick={() => rememberInventoryReturn(placement === "plan" ? "Build plan" : "My Plans")}
+          className="mt-2 block text-center text-xs font-semibold text-stone-500 hover:text-yellow-300"
         >
-          Included with your account · Preview what buyers see ($5 offer)
-        </button>
+          Buyers see this card. Yours is included: open My Inventory
+        </Link>
         {open && <ShowcaseSheet hubUrl={hubUrl} onClose={() => setOpen(false)} />}
       </div>
     );
@@ -282,25 +286,33 @@ export function SmartInventoryCta({
   );
 }
 
-/** The calm "Built it? Let's get organized." card (opens the explainer). */
+/** The upsell card: the search finding a tote, the payoff, the price. Opens the explainer. */
 export function SmartInventoryTeaser({ onOpen }: { onOpen: () => void }) {
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="group flex w-full items-center gap-4 rounded-2xl border border-yellow-400/25 bg-gradient-to-br from-slate-900 to-slate-950 p-4 text-left transition hover:border-yellow-400/60"
+      className="group relative block w-full overflow-hidden rounded-2xl border border-yellow-400/30 bg-gradient-to-b from-slate-900 to-slate-950 p-4 text-left transition hover:border-yellow-400/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400 sm:flex sm:items-center sm:gap-5 sm:p-5"
     >
-        <div className="w-28 shrink-0">
-          <InventoryIllustration compact />
-        </div>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[11px] font-black uppercase tracking-widest text-yellow-400">Built it?</span>
-          <span className="block text-base font-black leading-tight text-white">Let&apos;s get organized.</span>
-          <span className="mt-0.5 block text-xs text-stone-400">Know what&apos;s in every tote, without opening one.</span>
-          <span className="mt-1.5 inline-flex items-center gap-1 text-xs font-bold text-yellow-300 group-hover:text-yellow-200">
-            See how it works <ArrowRight className="h-3.5 w-3.5" />
+      <div className="sm:w-72 sm:shrink-0">
+        <InventoryIllustration strip />
+      </div>
+      <div className="mt-4 min-w-0 flex-1 sm:mt-0">
+        <p className="text-xl font-black leading-tight text-white">Find anything in seconds.</p>
+        <p className="mt-1 text-sm text-stone-400">
+          List what&apos;s in each tote once. Then search &ldquo;camping&rdquo; and your phone points to the exact one.
+        </p>
+        <div className="mt-3.5 flex items-center gap-3">
+          <span className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 px-4 text-sm font-black text-gray-950 shadow-lg shadow-yellow-500/20 transition group-hover:from-amber-300 group-hover:to-yellow-400 sm:flex-none">
+            <Search className="h-4 w-4" aria-hidden />
+            See how it works
           </span>
-        </span>
+          <span className="shrink-0 text-right leading-tight">
+            <span className="block text-lg font-black text-white">{PRICE}</span>
+            <span className="block text-[11px] text-stone-500">once, for life</span>
+          </span>
+        </div>
+      </div>
     </button>
   );
 }

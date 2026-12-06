@@ -24,7 +24,6 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import {
   AlertCircle,
-  Box,
   Check,
   Crown,
   ChevronRight,
@@ -215,83 +214,71 @@ function PdfCard({ data }: { data: Ready }) {
   const pct = state.phase === "rendering" ? Math.round((state.done / totalRenders) * 100) : 0;
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+    <div className="px-5 py-4">
       {state.phase === "rendering" && (
         <PlanSnapshots types={data.plan.moduleTypes} onProgress={handleProgress} onComplete={handleSnapshots} />
       )}
-
-      <div className="mb-3 flex items-center gap-2">
-        <FileText className="h-4 w-4 text-yellow-400" />
-        <h2 className="text-sm font-bold text-white">Printable PDF Plan</h2>
-      </div>
-      <p className="mb-4 text-xs text-stone-400">
-        {totalRenders} illustrated steps
-        {data.plan.moduleTypes.length > 1 ? ` across ${data.plan.moduleTypes.length} module types` : ""}, cut diagrams,
-        shopping and tool checklists. Prints on US Letter.
-      </p>
-
-      {state.phase === "rendering" && (
-        <div className="mb-3">
-          <div className="mb-1.5 flex justify-between text-[11px] text-stone-400">
-            <span>Rendering step {Math.min(state.done + 1, totalRenders)} of {totalRenders}…</span>
-            <span>{pct}%</span>
-          </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-slate-800">
-            <div className="h-full rounded-full bg-yellow-400 transition-all" style={{ width: `${pct}%` }} />
-          </div>
+      <div className="flex items-center gap-3">
+        <FileText className="h-5 w-5 shrink-0 text-stone-500" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold text-white">Printable PDF</p>
+          <p className="truncate text-xs text-stone-500">
+            {state.phase === "rendering"
+              ? `Drawing step ${Math.min(state.done + 1, totalRenders)} of ${totalRenders}. Keep this tab open.`
+              : state.phase === "writing"
+                ? "Putting it together…"
+                : state.phase === "error"
+                  ? "That didn't work. Try again."
+                  : `${totalRenders} steps, cut list, checklists`}
+          </p>
         </div>
-      )}
-      {state.phase === "error" && (
-        <p className="mb-3 text-xs font-medium text-red-400">Something went wrong building the PDF. Please try again.</p>
-      )}
-
-      <button
-        onClick={start}
-        disabled={busy}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 py-3 text-sm font-black uppercase tracking-wider text-gray-950 transition hover:bg-yellow-300 disabled:opacity-60"
-      >
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-        {state.phase === "writing"
-          ? "Building PDF…"
-          : state.phase === "rendering"
-            ? "Rendering…"
-            : state.phase === "done"
-              ? "Download Again"
-              : "Download PDF"}
-      </button>
+        <button
+          onClick={start}
+          disabled={busy}
+          className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-700 px-3.5 text-xs font-bold text-stone-200 transition hover:border-yellow-400/60 hover:text-yellow-300 disabled:opacity-60"
+        >
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+          {busy ? `${pct}%` : state.phase === "done" ? "Again" : "Download"}
+        </button>
+      </div>
       {state.phase === "rendering" && (
-        <p className="mt-2 text-center text-[10px] text-stone-600">
-          Keep this tab open — about {Math.max(10, Math.round(totalRenders * 0.6))} seconds.
-        </p>
+        <div className="mt-3 h-1 overflow-hidden rounded-full bg-slate-800">
+          <div className="h-full rounded-full bg-yellow-400 transition-all" style={{ width: `${pct}%` }} />
+        </div>
       )}
     </div>
   );
 }
 
-// ── Interactive guide card ───────────────────────────────────────────────
+// ── Start building: the guide first, the PDF beneath ─────────────────────
 
-function GuideCard({ data, onLaunch }: { data: Ready; onLaunch: () => void }) {
+function BuildStart({ data, onLaunch }: { data: Ready; onLaunch: () => void }) {
+  const steps = data.plan.moduleTypes.reduce((s, t) => s + t.steps.length, 0);
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-yellow-400/30 bg-slate-900 p-5">
-      <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-yellow-400/10 blur-3xl" />
-      <div className="mb-3 flex items-center gap-2">
-        <Box className="h-4 w-4 text-yellow-400" />
-        <h2 className="text-sm font-bold text-white">Interactive 3D Build Guide</h2>
-      </div>
-      <p className="mb-4 text-xs text-stone-400">
-        {data.plan.moduleCount > 1
-          ? "Builds one module at a time — a live map shows which module you're on and where it goes."
-          : "Step through the build in 3D. Rotate and zoom, tap any part for its exact size."}{" "}
-        Prop your phone up in the garage and go.
-      </p>
+    <section className="overflow-hidden rounded-2xl border border-yellow-400/30 bg-slate-900">
       <button
+        type="button"
         onClick={onLaunch}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 py-3 text-sm font-black uppercase tracking-wider text-gray-950 transition hover:from-amber-300 hover:to-yellow-400"
+        className="group relative flex w-full items-center gap-4 overflow-hidden p-5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-yellow-400"
       >
-        <Play className="h-4 w-4" />
-        Launch Build Guide
+        <span className="pointer-events-none absolute -left-10 -top-16 h-44 w-44 rounded-full bg-yellow-400/15 blur-3xl" />
+        <span className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-300 to-yellow-500 shadow-lg shadow-yellow-500/25 transition group-hover:scale-105">
+          <Play className="ml-0.5 h-6 w-6 fill-gray-950 text-gray-950" aria-hidden />
+        </span>
+        <span className="relative min-w-0 flex-1">
+          <span className="block text-lg font-black leading-tight text-white">Start building</span>
+          <span className="mt-0.5 block text-sm text-stone-400">
+            {data.plan.moduleCount > 1
+              ? `3D guide, ${steps} steps. A live map shows which module goes where.`
+              : `3D guide, ${steps} steps. Tap any part for its exact size.`}
+          </span>
+        </span>
+        <ChevronRight className="relative h-6 w-6 shrink-0 text-yellow-400 transition group-hover:translate-x-0.5" aria-hidden />
       </button>
-    </div>
+      <div className="border-t border-slate-800">
+        <PdfCard data={data} />
+      </div>
+    </section>
   );
 }
 
@@ -741,6 +728,8 @@ function BuildPlanInner() {
       )}
 
       <main className="mx-auto max-w-3xl space-y-5 px-4 py-8">
+        <BuildStart data={result} onLaunch={() => setGuideOpen(true)} />
+
         {/* Right after purchase: put My Plans on the home screen (or bookmark it) */}
         {result.access === "purchase" && result.token && <SaveToHomeScreen token={result.token} />}
 
@@ -773,11 +762,6 @@ function BuildPlanInner() {
               </div>
             ))}
           </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <GuideCard data={result} onLaunch={() => setGuideOpen(true)} />
-          <PdfCard data={result} />
         </div>
 
         {result.jig && (
@@ -814,7 +798,7 @@ function BuildPlanInner() {
         )}
         {/* Admins and paid Pro installers: included, through their account */}
         {(result.access === "admin" || result.access === "pro") && (
-          <SmartInventoryCta inventoryKey={{ account: true }} placement="plan" />
+          <SmartInventoryCta inventoryKey={{ account: true }} placement="plan" preview={result.access === "admin"} />
         )}
 
         <Checklists data={result} />
