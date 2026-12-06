@@ -15,7 +15,8 @@ export default async function ToteRentalsTile({ userId }: { userId: string }) {
 
   const today = new Date().toISOString().slice(0, 10);
   const [{ count: requests }, { data: next }] = await Promise.all([
-    db.from("tote_business_bookings").select("id", { count: "exact", head: true }).eq("business_id", biz.id).eq("status", "requested"),
+    // An unfinished card checkout isn't a booking (same as the rentals dashboard)
+    db.from("tote_business_bookings").select("id", { count: "exact", head: true }).eq("business_id", biz.id).eq("status", "requested").neq("payment_status", "pending"),
     db
       .from("tote_business_bookings")
       .select("delivery_date")
