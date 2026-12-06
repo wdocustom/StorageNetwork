@@ -6,12 +6,12 @@
 // set of that package).
 
 import { useState } from "react";
-import { INTRO_OFFER, STARTER_PACKAGES, TOTE_BUSINESS_PLANS, feePercent, formatCents, perBookingFeeCents } from "@/lib/tote-business";
+import { INTRO_OFFER, STARTER_PACKAGES, TOTE_BUSINESS_PLANS, TOTE_UNIT_CENTS, feePercent, formatCents, perBookingFeeCents } from "@/lib/tote-business";
 
 const PKG = STARTER_PACKAGES[1]; // "Home": 2–3 bedrooms, 30 totes
 const PRICE = PKG.pricing_tiers[0].price_cents; // one week
 const FLEET = PKG.tote_count; // 30: one set of the popular package
-const TOTE_CENTS = 697;
+const TOTE_CENTS = TOTE_UNIT_CENTS;
 const STARTUP = FLEET * TOTE_CENTS;
 const MAX = 20;
 

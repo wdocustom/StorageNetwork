@@ -241,6 +241,9 @@ export const NEXT_BOOKING_STATUSES: Record<BookingStatus, BookingStatus[]> = {
 };
 
 /** A starter catalog so a new business isn't empty (they edit prices). */
+/** What one moving tote costs a new business (before sales tax): the earnings math on /rentals. */
+export const TOTE_UNIT_CENTS = 697;
+
 export const STARTER_PACKAGES: { name: string; description: string; tote_count: number; pricing_tiers: PricingTier[] }[] = [
   { name: "Studio", description: "Studio or 1-bedroom move", tote_count: 15, pricing_tiers: [{ duration_days: 7, price_cents: 7900 }, { duration_days: 14, price_cents: 9900 }] },
   { name: "Home", description: "2–3 bedroom home", tote_count: 30, pricing_tiers: [{ duration_days: 7, price_cents: 12900 }, { duration_days: 14, price_cents: 15900 }] },
