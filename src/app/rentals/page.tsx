@@ -4,8 +4,7 @@ import { Check, Minus } from "lucide-react";
 import QRCode from "react-qr-code";
 import { legible } from "@/app/fonts/legible";
 import { ldJson, rentalsPlatformJsonLd } from "@/lib/schema/tote-rentals";
-import { INTRO_OFFER, INTRO_SPOTS, PER_BOOKING_FEE_PERCENT, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, feePercent, formatCents, introCents } from "@/lib/tote-business";
-import { INSTALLER_FEE_BASE_CENTS, INSTALLER_FEE_PER_TOTE_CENTS } from "@/lib/realtor-fulfillment-payout";
+import { INTRO_OFFER, INTRO_SPOTS, PER_BOOKING_FEE_PERCENT, STARTER_PACKAGES, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, TOTE_UNIT_CENTS, feePercent, formatCents, introCents, perBookingFeeCents } from "@/lib/tote-business";
 import { encodeToteSerial, formatToteCode, toteQrUrl } from "@/lib/tote-codes";
 import { Flyer, RentLabel, type KitBrand } from "./(authed)/kit/BrandingKit";
 import AddressBuilder from "./AddressBuilder";
@@ -28,7 +27,12 @@ import { BLUEPRINT, BLUEPRINT_FREE_UNTIL_LABEL, BLUEPRINT_PRICE_CENTS, BLUEPRINT
 
 const city = TOTE_BUSINESS_PLANS.network;
 const own = TOTE_BUSINESS_PLANS.own_brand;
-const giftPay = INSTALLER_FEE_BASE_CENTS + INSTALLER_FEE_PER_TOTE_CENTS * 30;
+// The tote math (same as the earnings slider): the popular 30-tote package,
+// one week, after the per-booking fee, against one set of 30 totes.
+const HOME = STARTER_PACKAGES[1];
+const setCents = HOME.tote_count * TOTE_UNIT_CENTS;
+const weekCents = HOME.pricing_tiers[0].price_cents;
+const paidOffIn = Math.ceil(setCents / (weekCents - perBookingFeeCents(weekCents)));
 const fromCents = Math.min(city.priceCents, own.priceCents);
 // A sample label (top of the code space, far from any code issued soon)
 const SAMPLE_CODE = encodeToteSerial(1_000_000_000);
@@ -259,8 +263,9 @@ export default async function RentalsSalesPage() {
               <h2 className={h2}>Demand is high.</h2>
               <p className="mt-3 max-w-xl text-2xl font-bold leading-snug text-[#FFC42E]">Join us to cover more ground, here and in new cities.</p>
               <p className="mt-4 max-w-xl text-lg text-[#C3CEDD]">
-                Homeowners, installers and realtors in the network send moves your way. A 30-tote realtor closing gift pays{" "}
-                <strong className="text-white">{formatCents(giftPay)}</strong>.
+                Homeowners, installers and realtors in the network send moves your way. A set of {HOME.tote_count} totes costs about{" "}
+                {formatCents(Math.round(setCents / 100) * 100)} and rents for <strong className="text-white">{formatCents(weekCents)} a week</strong>. It pays for itself in{" "}
+                <strong className="text-white">{paidOffIn} bookings</strong>, then keeps earning.
               </p>
             </div>
           </div>
