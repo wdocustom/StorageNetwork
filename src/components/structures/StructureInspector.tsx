@@ -8,8 +8,10 @@
 // control edits the spec through designer/edits.ts; sliders send one
 // gesture per drag, so a drag undoes in one step.
 //
-// What the engine can't frame yet (coops, trusses) is shown but
+// What the engine can't frame yet (trusses, coop tractors) is shown but
 // disabled, so the buyer sees it's coming without being able to pick it.
+// A coop adds the Flock section (birds, nests, roosts) and pop doors,
+// clean-out doors and vents to the openings.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useRef, type ReactNode } from "react";
@@ -17,8 +19,12 @@ import { Plus, X } from "lucide-react";
 import { newGesture, type Designer } from "@/components/structures/useStructureDesigner";
 import { formatInches } from "@/lib/builder/units";
 import {
-  DESIGNER_OPENING_TYPES,
+  COOP_OPENING_SIZES,
   OPENING_NAMES,
+  openingTypesFor,
+  setCoop,
+  setKind,
+  sizeForFlock,
   SIZE_LIMITS,
   addOpening,
   applyPreset,
@@ -32,7 +38,10 @@ import {
   updateOpening,
   type DesignerOpeningType,
 } from "@/lib/structures/designer/edits";
-import { PRESETS, type PresetId } from "@/lib/structures/presets";
+import { COOP_PRESETS, PRESETS, SHED_PRESETS, type PresetId } from "@/lib/structures/presets";
+import { nestsFor } from "@/lib/structures/framing/coop";
+import { isCoopOpening } from "@/lib/structures/framing/openings";
+import { COOP_LEGS, COOP_SPACE, HENS_PER_NEST, ROOST_HEIGHT } from "@/lib/structures/rules/coop";
 import { ROOF_COLORS, SIDING_COLORS, TRIM_COLORS, type Swatch } from "@/lib/structures/render/finishes";
 import { GAMBREL_DEFAULT } from "@/lib/structures/framing/roof-gambrel";
 import { GAMBREL_TRUSS } from "@/lib/structures/rules/framing";
@@ -177,6 +186,10 @@ const sizeKey = (w: number, h: number) => `${w}x${h}`;
 const sizeLabel = (w: number, h: number) => `${formatInches(w)} × ${formatInches(h)}`;
 
 function sizeOptions(o: Opening): { key: string; w: number; h: number }[] {
+  if (o.type === "pop-door" || o.type === "cleanout" || o.type === "vent") {
+    const c = COOP_OPENING_SIZES[o.type];
+    return c.widths.flatMap((w) => c.heights.map((h) => ({ key: sizeKey(w, h), w, h })));
+  }
   if (o.type === "window") return MIDCO_WINDOW_SIZES.map(([w, h]) => ({ key: sizeKey(w, h), w, h }));
   if (o.type === "door-barn-sitebuilt") return SITE_DOOR_SIZES.widths.flatMap((w) => SITE_DOOR_SIZES.heights.map((h) => ({ key: sizeKey(w, h), w, h })));
   const widths = o.type === "door-double" ? MIDCO_DOOR_SIZES.widths.french : MIDCO_DOOR_SIZES.widths.single;
@@ -189,7 +202,8 @@ function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
   const sizes = sizeOptions(o);
   const current = sizeKey(o.width, o.height);
   const custom = !sizes.some((s) => s.key === current);
-  const door = o.type !== "window";
+  const coopOpening = isCoopOpening(o.type);
+  const door = o.type !== "window" && !coopOpening;
   const siteBuilt = o.type === "door-barn-sitebuilt";
   const errors = d.validation.errors.filter((e) => e.ref === o.id);
   return (
@@ -201,7 +215,7 @@ function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
           value={o.type}
           onChange={(e) => d.change((s) => updateOpening(s, o.id, { type: e.target.value as DesignerOpeningType }))}
         >
-          {DESIGNER_OPENING_TYPES.map((t) => (
+          {openingTypesFor(d.spec).map((t) => (
             <option key={t} value={t}>
               {OPENING_NAMES[t]}
             </option>
@@ -218,7 +232,7 @@ function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
       </div>
       <div className="mt-2 flex gap-2">
         <select
-          aria-label={siteBuilt ? "Door opening" : door ? "Door size (MIDCO)" : "Window size (MIDCO)"}
+          aria-label={siteBuilt || coopOpening ? "Opening size" : door ? "Door size (MIDCO)" : "Window size (MIDCO)"}
           className={selectClass}
           value={current}
           onChange={(e) => {
@@ -226,7 +240,7 @@ function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
             if (s) d.change((spec) => updateOpening(spec, o.id, { width: s.w, height: s.h }));
           }}
         >
-          {custom && <option value={current}>{sizeLabel(o.width, o.height)} (not stock)</option>}
+          {custom && <option value={current}>{sizeLabel(o.width, o.height)}{coopOpening ? "" : " (not stock)"}</option>}
           {sizes.map((s) => (
             <option key={s.key} value={s.key}>
               {sizeLabel(s.w, s.h)}
@@ -309,8 +323,8 @@ function AddOpening({ d }: { d: Designer }) {
   const wall = useRef<HTMLSelectElement>(null);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,.8fr)_auto] gap-2">
-      <select ref={type} aria-label="New opening type" className={selectClass} defaultValue="window">
-        {DESIGNER_OPENING_TYPES.map((t) => (
+      <select key={d.spec.kind} ref={type} aria-label="New opening type" className={selectClass} defaultValue={d.spec.kind === "coop" ? "vent" : "window"}>
+        {openingTypesFor(d.spec).map((t) => (
           <option key={t} value={t}>
             {OPENING_NAMES[t]}
           </option>
@@ -334,6 +348,127 @@ function AddOpening({ d }: { d: Designer }) {
   );
 }
 
+// ── Flock (coops) ────────────────────────────────────────────────────────
+
+type CoopSpec = NonNullable<StructureSpec["coop"]>;
+
+function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
+  const info = d.framing.coop;
+  const put = (patch: Partial<CoopSpec>, gesture?: string) => d.change((s) => setCoop(s, patch), gesture);
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  const space = COOP_SPACE[coop.birdSize].value;
+  return (
+    <Section title="Flock" aside={info ? `${r1(info.area)} sq ft inside` : undefined}>
+      <Row label="Birds" htmlFor="birds">
+        <input
+          id="birds"
+          type="number"
+          min={1}
+          max={100}
+          step={1}
+          value={coop.birds}
+          className="w-20 rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-[15px]"
+          onChange={(e) => {
+            const v = Math.round(Number(e.target.value));
+            if (e.target.value !== "" && Number.isFinite(v)) put({ birds: v });
+          }}
+        />
+        <select aria-label="Bird size" className={selectClass} value={coop.birdSize} onChange={(e) => put({ birdSize: e.target.value as CoopSpec["birdSize"] })}>
+          <option value="standard">Standard hens</option>
+          <option value="bantam">Bantams</option>
+          <option value="large">Large breeds</option>
+        </select>
+      </Row>
+      {info && (
+        <p className="mb-2 text-[13px] text-stone-500">
+          {space.design} sq ft a bird inside is the recommended room ({r1(info.needArea.design)} sq ft); {space.min} is the least.{" "}
+          <button type="button" onClick={() => d.change(sizeForFlock)} className="font-semibold text-blue-700 underline underline-offset-2">
+            Size it for {coop.birds} {coop.birds === 1 ? "bird" : "birds"}
+          </button>
+        </p>
+      )}
+      <Row label="Style">
+        <Segmented
+          label="Coop style"
+          value={coop.style}
+          options={[
+            { value: "raised", label: "Raised" },
+            { value: "walk-in", label: "Walk-in" },
+            { value: "tractor", label: "Tractor", disabled: "Coop tractors are coming in a later release" },
+          ]}
+          onChange={(v) => put({ style: v })}
+        />
+      </Row>
+      {coop.style === "raised" && (
+        <Row label="Legs (in)" htmlFor="legs">
+          <Slider id="legs" value={coop.legHeight} min={12} max={COOP_LEGS.value.maxHeight} step={1} unit="inches" onChange={(v, g) => put({ legHeight: v }, g)} />
+        </Row>
+      )}
+      <Row label="Nests" htmlFor="nests">
+        <select id="nests" className={`${selectClass} max-w-[5.5rem]`} value={coop.nests.count} onChange={(e) => put({ nests: { ...coop.nests, count: Number(e.target.value) } })}>
+          {Array.from({ length: 13 }, (_, i) => (
+            <option key={i} value={i}>
+              {i}
+            </option>
+          ))}
+        </select>
+        <select aria-label="Nest wall" className={selectClass} value={coop.nests.side} onChange={(e) => put({ nests: { ...coop.nests, side: e.target.value as WallId } })}>
+          {WALL_IDS.map((w) => (
+            <option key={w} value={w}>
+              {WALL_NAMES[w]} wall
+            </option>
+          ))}
+        </select>
+      </Row>
+      <Row label="Eggs from">
+        <Segmented
+          label="Egg access"
+          value={coop.nests.access}
+          options={[
+            { value: "exterior-lid", label: "Outside lid" },
+            { value: "interior", label: "Inside" },
+          ]}
+          onChange={(v) => put({ nests: { ...coop.nests, access: v } })}
+        />
+      </Row>
+      {coop.nests.count !== nestsFor(coop.birds) && (
+        <p className="mb-2 text-[13px] text-stone-500">
+          One nest for every {HENS_PER_NEST.value} hens: {nestsFor(coop.birds)} for {coop.birds}.{" "}
+          <button type="button" className="font-semibold text-blue-700 underline underline-offset-2" onClick={() => put({ nests: { ...coop.nests, count: nestsFor(coop.birds) } })}>
+            Use {nestsFor(coop.birds)}
+          </button>
+        </p>
+      )}
+      <Row label="Roosts" htmlFor="roost-rows">
+        <select
+          id="roost-rows"
+          className={selectClass}
+          value={coop.roosts === "auto" ? "auto" : coop.roosts.rows}
+          onChange={(e) => put({ roosts: e.target.value === "auto" ? "auto" : { rows: Number(e.target.value) } })}
+        >
+          <option value="auto">Enough rows for the flock</option>
+          {[1, 2, 3, 4, 5, 6].map((n) => (
+            <option key={n} value={n}>
+              {n} {n === 1 ? "row" : "rows"}
+            </option>
+          ))}
+        </select>
+      </Row>
+      <label className="my-2 flex items-center gap-2 text-sm text-stone-700">
+        <input type="checkbox" className="h-5 w-5 accent-blue-700" checked={coop.droppingsBoard} onChange={(e) => put({ droppingsBoard: e.target.checked })} />
+        Droppings board under the roosts
+      </label>
+      {info && (
+        <p className="text-[13px] text-stone-500">
+          {info.roosts.rows} {info.roosts.rows === 1 ? "row" : "rows"} of 2×4 roost bar on the {info.roosts.wall} wall, {formatInches(Math.round(info.roosts.total))} of bar ({formatInches(info.roosts.needed)} needed),{" "}
+          {formatInches(ROOST_HEIGHT.value)} up. Vents: {r1(info.ventArea)} of {r1(info.ventNeeded)} sq ft.
+          {info.popRamp && ` Pop-door ramp ${formatInches(Math.round(info.popRamp.length))} long with ${info.popRamp.cleats} cleats.`}
+        </p>
+      )}
+    </Section>
+  );
+}
+
 // ── Inspector ────────────────────────────────────────────────────────────
 
 export default function StructureInspector({ d }: { d: Designer }) {
@@ -344,7 +479,8 @@ export default function StructureInspector({ d }: { d: Designer }) {
   const ft = (inches: number) => inches / 12;
   const heightChoice =
     Math.abs(spec.wallHeight - PRECUT_WALL_HEIGHT) < 1e-6 ? "precut" : Math.abs(spec.wallHeight - TALL_PRECUT_WALL_HEIGHT) < 1e-6 ? "tall" : "custom";
-  const presetActive = (id: PresetId) => PRESETS[id].width === spec.width && PRESETS[id].depth === spec.depth;
+  const presetActive = (id: PresetId) => PRESETS[id].kind === spec.kind && PRESETS[id].width === spec.width && PRESETS[id].depth === spec.depth;
+  const presets: readonly PresetId[] = spec.kind === "coop" ? COOP_PRESETS : SHED_PRESETS;
   const numberOrUndefined = (text: string) => (text.trim() === "" || !Number.isFinite(Number(text)) ? undefined : Number(text));
 
   return (
@@ -356,13 +492,13 @@ export default function StructureInspector({ d }: { d: Designer }) {
             value={spec.kind}
             options={[
               { value: "shed", label: "Shed" },
-              { value: "coop", label: "Chicken coop", disabled: "Coops are coming in a later release" },
+              { value: "coop", label: "Chicken coop" },
             ]}
-            onChange={() => {}}
+            onChange={(v) => d.change((s) => setKind(s, v))}
           />
         </div>
         <div className="mb-2 flex flex-wrap gap-2">
-          {(Object.keys(PRESETS) as PresetId[]).map((id) => (
+          {presets.map((id) => (
             <button
               key={id}
               type="button"
@@ -434,6 +570,8 @@ export default function StructureInspector({ d }: { d: Designer }) {
           </Row>
         )}
       </Section>
+
+      {spec.kind === "coop" && spec.coop && <FlockSection d={d} coop={spec.coop} />}
 
       <Section title="Roof">
         <Segmented
@@ -581,17 +719,20 @@ export default function StructureInspector({ d }: { d: Designer }) {
         </Row>
       </Section>
 
-      <Section title="Doors & windows" aside={spec.openings.length ? `${spec.openings.length} placed` : undefined}>
+      <Section title={spec.kind === "coop" ? "Doors, vents & windows" : "Doors & windows"} aside={spec.openings.length ? `${spec.openings.length} placed` : undefined}>
         {spec.openings.length === 0 && <p className="mb-2 text-sm text-stone-500">No doors or windows yet.</p>}
         {spec.openings.map((o) => (
           <OpeningCard key={o.id} d={d} o={o} />
         ))}
         <AddOpening d={d} />
         <p className="mt-2 text-[13px] text-stone-500">
-          Prehung, French doors and windows are MIDCO stock units; barn doors are an opening you build doors for. Position is the center from the left end of the wall, seen from outside.
+          Prehung, French doors and windows are MIDCO stock units; barn doors are an opening you build doors for.
+          {spec.kind === "coop" && " Pop doors, clean-out doors and vents are framed to the size you pick; vents get 1/2″ hardware cloth."} Position is the center from the left end of
+          the wall, seen from outside.
         </p>
       </Section>
 
+      {spec.kind !== "coop" && (
       <Section title="Loft & ramp">
         <Row label="Loft">
           <Segmented
@@ -654,6 +795,7 @@ export default function StructureInspector({ d }: { d: Designer }) {
           </p>
         )}
       </Section>
+      )}
 
       <Section title="Walls & floor">
         <Row label="Siding" htmlFor="siding">

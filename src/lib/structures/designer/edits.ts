@@ -13,20 +13,36 @@
 // Client-safe.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { nestsFor } from "@/lib/structures/framing/coop";
 import { roughOpening } from "@/lib/structures/framing/openings";
 import { PRESETS, type PresetId } from "@/lib/structures/presets";
+import { COOP_SPACE, POP_DOOR, ROOST_HEIGHT } from "@/lib/structures/rules/coop";
 import { MIDCO_DOOR_SIZES } from "@/lib/structures/rules/products";
 import { StructureSpecSchema, type Opening, type StructureSpec, type WallId } from "@/lib/structures/spec";
 
-/** The opening types the designer offers (the ones Phase 1 frames) */
-export const DESIGNER_OPENING_TYPES = ["door-prehung", "door-double", "door-barn-sitebuilt", "window"] as const;
+/** The opening types the designer offers (the ones the engine frames; the coop ones on coops) */
+export const DESIGNER_OPENING_TYPES = ["door-prehung", "door-double", "door-barn-sitebuilt", "window", "pop-door", "cleanout", "vent"] as const;
 export type DesignerOpeningType = (typeof DESIGNER_OPENING_TYPES)[number];
+const COOP_ONLY: DesignerOpeningType[] = ["pop-door", "cleanout", "vent"];
+
+/** What can be added to this design */
+export const openingTypesFor = (spec: StructureSpec): DesignerOpeningType[] => DESIGNER_OPENING_TYPES.filter((t) => spec.kind === "coop" || !COOP_ONLY.includes(t));
 
 export const OPENING_NAMES: Record<DesignerOpeningType, string> = {
   "door-prehung": "Prehung door",
   "door-double": "French doors",
   "door-barn-sitebuilt": "Barn doors (build them)",
   window: "Window",
+  "pop-door": "Pop door",
+  cleanout: "Clean-out door",
+  vent: "Vent (hardware cloth)",
+};
+
+/** Coop openings are framed to the size given; these are the sizes offered */
+export const COOP_OPENING_SIZES: Record<"pop-door" | "cleanout" | "vent", { widths: number[]; heights: number[] }> = {
+  "pop-door": { widths: [10, 12, 14], heights: [12, 14, 16] },
+  cleanout: { widths: [18, 24, 30, 36], heights: [12, 18, 24] },
+  vent: { widths: [12, 16, 24, 32, 36, 40], heights: [6, 8, 12, 16, 24] },
 };
 
 /** Rough openings offered for site-built doors, inches: built to fit, so any of these */
@@ -51,6 +67,12 @@ const DEFAULT_SIZE: Record<DesignerOpeningType, { width: number; height: number;
   "door-barn-sitebuilt": { width: 60, height: 78, sill: 0 },
   // MIDCO 24 × 36 aluminum, the presets' window and sill
   window: { width: 24, height: 36, sill: 46 },
+  // POP_DOOR's size, its rough opening on a rough sill on the bottom plate
+  "pop-door": { ...POP_DOOR.value, sill: 3 },
+  // Low, for raking bedding out
+  cleanout: { width: 24, height: 18, sill: 3 },
+  // At roost height, the lowest a vent should start
+  vent: { width: 24, height: 12, sill: ROOST_HEIGHT.value },
 };
 
 /** Copy, change, re-check. Returns the original spec when the result isn't valid. */
@@ -108,7 +130,7 @@ export function setSize(spec: StructureSpec, size: { width?: number; depth?: num
 
 /** A fresh id for a new opening of this type: "door", "door-2", "window-3" */
 function newOpeningId(spec: StructureSpec, type: DesignerOpeningType): string {
-  const base = type === "window" ? "window" : "door";
+  const base = type === "window" || type === "pop-door" || type === "cleanout" || type === "vent" ? type : "door";
   const taken = new Set(spec.openings.map((o) => o.id));
   if (!taken.has(base)) return base;
   for (let i = 2; ; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
@@ -183,7 +205,7 @@ export function updateOpening(spec: StructureSpec, id: string, patch: Partial<Om
     const typeChanged = patch.type !== undefined && patch.type !== o.type;
     Object.assign(o, patch);
     if (typeChanged) {
-      if (o.type === "window") Object.assign(o, DEFAULT_SIZE.window);
+      if (o.type === "window" || o.type === "pop-door" || o.type === "cleanout" || o.type === "vent") Object.assign(o, DEFAULT_SIZE[o.type]);
       else if (o.type === "door-barn-sitebuilt") {
         o.width = SITE_DOOR_SIZES.widths.reduce((a, b) => (Math.abs(b - o.width) < Math.abs(a - o.width) ? b : a));
         o.height = SITE_DOOR_SIZES.heights.reduce((a, b) => (Math.abs(b - o.height) < Math.abs(a - o.height) ? b : a));
@@ -198,5 +220,78 @@ export function updateOpening(spec: StructureSpec, id: string, patch: Partial<Om
     }
     if (patch.wall !== undefined && patch.offset === undefined) o.offset = bestOffset(d, o);
     o.offset = clamp(o.offset, offsetRange(d, o));
+  });
+}
+
+// ── Coops ───────────────────────────────────────────────────────────────
+
+/** Switch between a shed and a coop: each starts from its middle preset */
+export function setKind(spec: StructureSpec, kind: StructureSpec["kind"]): StructureSpec {
+  if (spec.kind === kind) return spec;
+  return applyPreset(spec, kind === "coop" ? "coop-8x8" : "shed-10x12");
+}
+
+type Coop = NonNullable<StructureSpec["coop"]>;
+
+/**
+ * Change the flock or the fittings. A raised coop stands on legs (24" if it
+ * had none); a walk-in sits on skids on gravel, like a shed.
+ */
+export function setCoop(spec: StructureSpec, patch: Partial<Coop>): StructureSpec {
+  return edit(spec, (d) => {
+    if (!d.coop) return;
+    const was = d.coop.style;
+    Object.assign(d.coop, patch);
+    if (d.coop.style !== was) {
+      if (d.coop.style === "raised") {
+        d.foundation = { type: "legs", skid: "4x4", skidCount: "auto" };
+        if (d.coop.legHeight === 0) d.coop.legHeight = 24;
+      } else if (d.coop.style === "walk-in") {
+        d.foundation = { type: "gravel-skids", skid: "4x6", skidCount: "auto" };
+        d.coop.legHeight = 0;
+      }
+    }
+  });
+}
+
+/** Footprints "size for my flock" picks from, smallest first: low ones for raised coops, walk-in ones from 8 ft wide */
+const FLOCK_FOOTPRINTS = {
+  raised: [
+    [48, 48],
+    [48, 72],
+    [48, 96],
+    [72, 96],
+    [96, 96],
+  ],
+  "walk-in": [
+    [96, 96],
+    [96, 120],
+    [96, 144],
+    [120, 144],
+    [144, 168],
+    [144, 192],
+    [168, 240],
+    [192, 288],
+    [240, 336],
+  ],
+} as const;
+
+/**
+ * The smallest footprint (keeping the coop's style) whose inside floor gives
+ * the flock COOP_SPACE's recommended room, and a nest for every
+ * HENS_PER_NEST birds. Openings are kept on their walls.
+ */
+export function sizeForFlock(spec: StructureSpec): StructureSpec {
+  const coop = spec.coop;
+  if (!coop) return spec;
+  const t = spec.walls.stud === "2x6" ? 5.5 : 3.5;
+  const need = coop.birds * COOP_SPACE[coop.birdSize].value.design * 144;
+  const list = FLOCK_FOOTPRINTS[coop.style === "raised" ? "raised" : "walk-in"];
+  const fit = list.find(([w, dd]) => (w - 2 * t) * (dd - 2 * t) >= need - 1e-6) ?? list[list.length - 1];
+  return edit(spec, (d) => {
+    d.width = fit[0];
+    d.depth = fit[1];
+    d.coop!.nests.count = nestsFor(coop.birds);
+    keepOpeningsOnWalls(d);
   });
 }

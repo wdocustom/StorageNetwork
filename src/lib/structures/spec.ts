@@ -42,6 +42,8 @@ export const OPENING_TYPES = [
   "pop-door",
   "cleanout",
   "egg-door",
+  /** A screened opening (coops). Added within version 1: an enum value, so earlier designs still read. */
+  "vent",
 ] as const;
 export type OpeningType = (typeof OPENING_TYPES)[number];
 

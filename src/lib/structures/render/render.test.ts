@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { coopOpenings } from "@/lib/structures/framing/coop";
 import { frameStructure } from "@/lib/structures/framing";
 import { PRESETS } from "@/lib/structures/presets";
 import { groupMembers } from "@/lib/structures/render/instances";
@@ -45,7 +46,8 @@ describe("surfaces", () => {
       const slabs = buildSurfaces(spec, frameStructure(spec));
       for (const w of WALL_IDS) {
         const siding = slabs.find((s) => s.id === `siding:${w}`)!;
-        expect(siding.holes ?? []).toHaveLength(spec.openings.filter((o) => o.wall === w).length);
+        // A coop's walls also frame its nest bank
+        expect(siding.holes ?? []).toHaveLength([...spec.openings, ...coopOpenings(spec)].filter((o) => o.wall === w).length);
         expect(siding.n1 - siding.n0).toBe(SIDING_THICKNESS);
       }
     }

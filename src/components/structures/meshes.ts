@@ -235,6 +235,8 @@ export function finishMaterials(spec: StructureSpec): FinishMaterials {
     trim: new MeshStandardMaterial({ color: trim, roughness: 0.7 }),
     door: new MeshStandardMaterial({ color: new Color(trim).multiplyScalar(0.93), roughness: 0.6 }),
     glass: new MeshStandardMaterial({ color: "#9cc3d8", roughness: 0.08, metalness: 0.35, transparent: true, opacity: 0.55 }),
+    // 1/2" hardware cloth over a coop's vents: dark, see-through
+    mesh: new MeshStandardMaterial({ color: "#3b3f42", roughness: 0.5, metalness: 0.6, transparent: true, opacity: 0.45 }),
     subfloor,
   };
   return {

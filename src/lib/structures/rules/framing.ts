@@ -124,7 +124,7 @@ export const LADDER_SPACING: Rule<number> = {
 
 // ── Walls ──────────────────────────────────────────────────────────────
 
-export type RoughOpeningType = "door-prehung" | "door-double" | "door-barn-sitebuilt" | "window";
+export type RoughOpeningType = "door-prehung" | "door-double" | "door-barn-sitebuilt" | "window" | "pop-door" | "cleanout" | "egg-door" | "vent";
 
 /** Door rough openings: the MIDCO frame plus 1" wide and 1/2" tall (rules/products.ts). */
 export const DOOR_ROUGH_OPENING: Rule<{ width: number; height: number }> = {

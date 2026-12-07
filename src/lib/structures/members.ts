@@ -32,6 +32,7 @@ export type Assembly =
   | "roof"
   | "loft"
   | "ramp"
+  | "coop"
   | `door:${string}`;
 
 export type MemberRole =
@@ -69,7 +70,21 @@ export type MemberRole =
   | "ramp-top"
   | "door-rail"
   | "door-stile"
-  | "door-brace";
+  | "door-brace"
+  // Coops
+  | "leg"
+  | "leg-brace"
+  | "nest-panel"
+  | "nest-lid"
+  | "nest-lip"
+  | "nest-support"
+  | "roost"
+  | "roost-cleat"
+  | "droppings-board"
+  | "droppings-cleat"
+  | "coop-door"
+  | "pop-ramp"
+  | "pop-ramp-cleat";
 
 /** How the ends are cut, beyond square */
 export type MemberCut =
