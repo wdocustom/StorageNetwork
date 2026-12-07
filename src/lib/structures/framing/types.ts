@@ -91,11 +91,36 @@ export interface RafterCut {
   count: number;
 }
 
+/**
+ * One flat plane of the roof framing's top surface (where sheathing goes),
+ * across X, running the roof's length along Z. `low` is the edge at the
+ * plane's lower end, `high` its upper end; y is the top of the framing.
+ */
+export interface RoofPlane {
+  id: string;
+  low: { x: number; y: number; edge: RoofEdge };
+  high: { x: number; y: number; edge: RoofEdge };
+  /** Rise per 12 */
+  pitch: number;
+  /** Plumb depth of the framing at this plane's edges (fascia height) */
+  plumb: number;
+  /** Along Z, including rake overhangs */
+  z0: number;
+  z1: number;
+}
+
+/** eave: a tail with fascia (low or high); ridge: meets another plane at the top; knee: a gambrel's slope break */
+export type RoofEdge = "eave" | "ridge" | "knee";
+
 export interface RoofInfo {
+  style: "gable" | "saltbox" | "lean-to" | "gambrel";
+  /** Top-of-framing planes, left to right */
+  planes: RoofPlane[];
   pitch: number;
   rafter: Nominal;
   spacing: number;
-  ridge: Nominal;
+  /** Ridge board size; null for a lean-to (no ridge) or a gambrel (truss peaks) */
+  ridge: Nominal | null;
   /** Horizontal rafter span, inside face of the wall to the ridge face */
   rafterSpan: number;
   maxSpan: number | null;
@@ -105,6 +130,8 @@ export interface RoofInfo {
   ridgeTop: number;
   rafterZ: number[];
   commonRafter: RafterCut;
+  /** Every rafter pattern (gable: one; saltbox, lean-to, gambrel: one per side or chord) */
+  cuts: RafterCut[];
   /** 16d (or 10d) common nails per rafter-tie heel joint, Table R802.5.2(1); null without a ground snow load or outside the table */
   heelNails: { common16d: number; common10d: number } | null;
   /** Collar tie pairs, or, where a tie can't sit in the attic's upper third, ridge straps (RIDGE_STRAP) at those pairs */

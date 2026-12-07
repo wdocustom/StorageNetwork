@@ -7,13 +7,16 @@
 // so the skin always fits the members under it:
 //
 //   siding     on the outside face of each wall, from the bottom of the
-//              floor frame to the plates (eave walls) or to the top of the
-//              rafters (gable ends), with the rough openings cut out
+//              floor frame to the plates (eave walls; up to the roof where
+//              it has no eave overhang) or up the roof's profile (end
+//              walls), with the rough openings cut out
 //   subfloor   over the joists
-//   roof       sheathing on the rafters' top edges from the ridge line to
-//              the tails and out to the fly rafters, covering on top
+//   roof       per roof plane (framing.roof.planes): sheathing on the
+//              framing's top edges from the ridge or knee line to the
+//              tails and out to the fly rafters, covering on top
 //   trim       corner boards, fascia on the rafter tails, rake boards on
-//              the fly rafters, casing around doors and windows
+//              the fly rafters (one per plane, mitred), casing around
+//              doors and windows
 //   doors      slabs in the rough openings (two leaves for French doors)
 //   glass      window units in their rough openings
 //
@@ -24,7 +27,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { FramingResult } from "@/lib/structures/framing";
-import { pitchAngle, type Vec2, type Vec3 } from "@/lib/structures/geometry";
+import type { Vec2, Vec3 } from "@/lib/structures/geometry";
 import type { StructureSpec, WallId } from "@/lib/structures/spec";
 import { isDoor } from "@/lib/structures/framing/openings";
 
@@ -79,7 +82,6 @@ export function buildSurfaces(spec: StructureSpec, framing: FramingResult): Slab
   const W = spec.width;
   const D = spec.depth;
   const floorTop = framing.floor.floorTop;
-  const plateTop = floorTop + spec.wallHeight;
   const floorFrame = framing.members.filter((m) => m.assembly === "floor");
   // Bottom of the floor frame (top of the skids) and top of the joists
   const frameBottom = floorFrame.length ? Math.min(...floorFrame.map((m) => m.position[1] - m.thickness / 2)) : floorTop;
@@ -99,25 +101,44 @@ export function buildSurfaces(spec: StructureSpec, framing: FramingResult): Slab
 
   // ── Roof lines ──────────────────────────────────────────────────────
   const roof = framing.roof;
-  const theta = roof ? pitchAngle(roof.pitch) : 0;
-  const tan = Math.tan(theta);
-  const plumb = roof ? roof.commonRafter.plumbDepth : 0;
-  /** Top edge of the common rafters at |x| */
-  const rafterTop = (x: number) => plateTop + plumb + (W / 2 - Math.abs(x)) * tan;
+  const sheath = SHEATHING_THICKNESS[spec.roof.sheathing];
+  const cover = COVERING_THICKNESS[spec.roof.covering];
+  /** Each roof plane's top-of-framing line, left end first, planes left to right */
+  const segs = (roof?.planes ?? [])
+    .map((p) => {
+      const [a, b] = p.low.x <= p.high.x ? [p.low, p.high] : [p.high, p.low];
+      return { plane: p, a, b, k: (b.y - a.y) / (b.x - a.x) };
+    })
+    .sort((m, n) => m.a.x - n.a.x);
+  type Seg = (typeof segs)[number];
+  /** Top of the roof framing at x (clamped to the roof's ends) */
+  const roofTop = (x: number) => {
+    const seg = segs.find((g) => x <= g.b.x + 1e-9) ?? segs[segs.length - 1];
+    return seg.a.y + (Math.min(Math.max(x, seg.a.x), seg.b.x) - seg.a.x) * seg.k;
+  };
+  /** Joints between planes (ridge, knee) strictly between x0 and x1 */
+  const jointsIn = (x0: number, x1: number) => segs.slice(1).map((g) => g.a.x).filter((x) => x > x0 + 1e-9 && x < x1 - 1e-9);
+  const heightOf = new Map(framing.walls.map((w) => [w.id, w.height]));
+  /** Where an eave edge is flush with an eave wall (no overhang), that wall's siding runs up to it */
+  const flushEave = (wall: WallId) => {
+    const x = wall === "left" ? -W / 2 : W / 2;
+    return segs.flatMap((g) => [g.a, g.b]).find((p) => p.edge === "eave" && Math.abs(p.x - x) < 1e-6)?.y ?? null;
+  };
 
   // ── Siding, openings, casing ─────────────────────────────────────────
   for (const wall of framing.walls) {
     const frame = wallFrame(spec, wall.id);
-    const gableEnd = roof !== null && (wall.id === "front" || wall.id === "back");
-    const outline: Vec2[] = gableEnd
-      ? [
-          [0, frameBottom],
-          [W, frameBottom],
-          [W, rafterTop(W / 2)],
-          [W / 2, rafterTop(0)],
-          [0, rafterTop(W / 2)],
-        ]
-      : rect(0, frameBottom, wall.length, plateTop);
+    const endWall = wall.id === "front" || wall.id === "back";
+    let outline: Vec2[];
+    if (roof !== null && endWall) {
+      // Up the roof's profile: s runs left to right on the front, right to left on the back
+      const toS = (x: number) => (wall.id === "front" ? x + W / 2 : W / 2 - x);
+      const top = [-W / 2, ...jointsIn(-W / 2, W / 2), W / 2].map((x): Vec2 => [toS(x), roofTop(x)]).sort((p, q) => q[0] - p[0]);
+      outline = [[0, frameBottom], [W, frameBottom], ...top];
+    } else {
+      const eave = roof !== null && !endWall ? flushEave(wall.id) : null;
+      outline = rect(0, frameBottom, wall.length, eave ?? floorTop + wall.height);
+    }
     const holes = wall.openings.map((o) => rect(o.ro.s0, floorTop + o.ro.bottom, o.ro.s1, floorTop + o.ro.top));
     slabs.push({ id: `siding:${wall.id}`, material: "siding", outline, holes, frame, n0: 0, n1: SIDING_THICKNESS });
 
@@ -126,13 +147,15 @@ export function buildSurfaces(spec: StructureSpec, framing: FramingResult): Slab
     const casing = (id: string, u0: number, v0: number, u1: number, v1: number) =>
       slabs.push({ id, material: "trim", outline: rect(u0, v0, u1, v1), frame, n0: t0, n1: t1 });
 
-    // Corner boards. A gable end's boards reach past the corner over the
-    // ends of the eave wall's siding and corner board; an eave wall's reach
-    // over the gable end's siding.
-    const reach = wall.id === "front" || wall.id === "back" ? t1 : t0;
-    const cornerTop = plateTop;
-    casing(`corner:${wall.id}:start`, -reach, frameBottom, TRIM.width, cornerTop);
-    casing(`corner:${wall.id}:end`, wall.length - TRIM.width, frameBottom, wall.length + reach, cornerTop);
+    // Corner boards, up to the eave wall's plates at that corner. A gable
+    // end's boards reach past the corner over the ends of the eave wall's
+    // siding and corner board; an eave wall's reach over the gable end's
+    // siding.
+    const reach = endWall ? t1 : t0;
+    const [atStart, atEnd]: [WallId, WallId] = wall.id === "front" ? ["left", "right"] : wall.id === "back" ? ["right", "left"] : [wall.id, wall.id];
+    const cornerTop = (w: WallId) => floorTop + (heightOf.get(w) ?? spec.wallHeight);
+    casing(`corner:${wall.id}:start`, -reach, frameBottom, TRIM.width, cornerTop(atStart));
+    casing(`corner:${wall.id}:end`, wall.length - TRIM.width, frameBottom, wall.length + reach, cornerTop(atEnd));
 
     for (const o of wall.openings) {
       const s0 = o.ro.s0;
@@ -165,59 +188,65 @@ export function buildSurfaces(spec: StructureSpec, framing: FramingResult): Slab
 
   // ── Roof ────────────────────────────────────────────────────────────
   if (roof) {
-    const cos = Math.cos(theta);
-    const sin = Math.sin(theta);
-    const o = spec.roof.eaveOverhang;
-    const rake = spec.roof.rakeOverhang;
-    const zEdge = D / 2 + rake;
-    const slope = (W / 2 + o) / cos;
-    const sheath = SHEATHING_THICKNESS[spec.roof.sheathing];
-    const cover = COVERING_THICKNESS[spec.roof.covering];
-    const ridgeY = rafterTop(0);
-    for (const side of [1, -1] as const) {
-      const frame = {
-        origin: [0, ridgeY, side * zEdge] as Vec3,
-        u: [side * cos, -sin, 0] as Vec3,
-        v: [0, 0, -side] as Vec3,
-      };
-      const name = side > 0 ? "right" : "left";
-      slabs.push({ id: `sheathing:${name}`, material: "sheathing", outline: rect(0, 0, slope, 2 * zEdge), frame, n0: 0, n1: sheath });
-      if (cover > 0) slabs.push({ id: `roofing:${name}`, material: "roof", outline: rect(0, 0, slope, 2 * zEdge), frame, n0: sheath, n1: sheath + cover });
+    for (const { plane, a, b } of segs) {
+      // From the high end down the slope (u), along the roof (v): u × v points up out of the roof
+      const [hi, lo] = plane.high.x === b.x ? [b, a] : [a, b];
+      const len = Math.hypot(lo.x - hi.x, lo.y - hi.y);
+      const dx = Math.sign(lo.x - hi.x);
+      const frame = { origin: [hi.x, hi.y, dx > 0 ? plane.z1 : plane.z0] as Vec3, u: [(lo.x - hi.x) / len, (lo.y - hi.y) / len, 0] as Vec3, v: [0, 0, -dx] as Vec3 };
+      const outline = rect(0, 0, len, plane.z1 - plane.z0);
+      slabs.push({ id: `sheathing:${plane.id}`, material: "sheathing", outline, frame, n0: 0, n1: sheath });
+      if (cover > 0) slabs.push({ id: `roofing:${plane.id}`, material: "roof", outline, frame, n0: sheath, n1: sheath + cover });
+
+      // Fascia over the tail plumb cuts, at each eave edge past the walls
+      for (const [end, p, q] of [
+        ["low", plane.low, plane.high],
+        ["high", plane.high, plane.low],
+      ] as const) {
+        if (p.edge !== "eave" || Math.abs(p.x) <= W / 2 + 1e-6) continue;
+        const out = Math.sign(p.x - q.x);
+        slabs.push({
+          id: `fascia:${plane.id}:${end}`,
+          material: "trim",
+          // u along -out·z, so the outline's u runs from -z1 to -z0 (out > 0) or z0 to z1
+          outline: out > 0 ? rect(-plane.z1, p.y - plane.plumb, -plane.z0, p.y + sheath) : rect(plane.z0, p.y - plane.plumb, plane.z1, p.y + sheath),
+          // In the plane x = p.x: u along z, v up, normal (u × v) outward
+          frame: { origin: [p.x, 0, 0], u: [0, 0, -out], v: [0, 1, 0] },
+          n0: 0,
+          n1: TRIM.thickness,
+        });
+      }
     }
 
-    // Fascia over the tail plumb cuts
-    const xTail = W / 2 + o;
-    const tailTop = rafterTop(xTail);
+    // Rake boards on the outside of the fly rafters (or the end rafters):
+    // one per plane, mitred where planes meet. Each bottom edge is its
+    // plane's top line dropped by the plane's plumb depth; the ends reach
+    // past the eaves by the fascia's thickness.
+    const T = TRIM.thickness;
+    const under = (g: Seg) => (x: number) => g.a.y + (x - g.a.x) * g.k - g.plane.plumb;
+    const miter = (g: Seg, h: Seg): Vec2 => {
+      // Where the two dropped lines cross
+      const x = (under(h)(0) - under(g)(0)) / (g.k - h.k);
+      return [x, under(g)(x)];
+    };
+    const pieces = segs.map((g, i) => {
+      const first = i === 0;
+      const last = i === segs.length - 1;
+      const x0 = g.a.x - (first && g.a.edge === "eave" ? T : 0);
+      const x1 = g.b.x + (last && g.b.edge === "eave" ? T : 0);
+      const outline: Vec2[] = [
+        first ? [x0, g.a.y - g.plane.plumb] : miter(segs[i - 1], g),
+        last ? [x1, g.b.y - g.plane.plumb] : miter(g, segs[i + 1]),
+        [x1, g.b.y + sheath],
+        [x0, g.a.y + sheath],
+      ];
+      return { id: g.plane.id, outline };
+    });
     for (const side of [1, -1] as const) {
-      slabs.push({
-        id: `fascia:${side > 0 ? "right" : "left"}`,
-        material: "trim",
-        outline: rect(-zEdge, tailTop - plumb, zEdge, tailTop + sheath),
-        // In the plane x = ±xTail: u along z, v up, normal (u × v) outward
-        frame: { origin: [side * xTail, 0, 0], u: [0, 0, -side], v: [0, 1, 0] },
-        n0: 0,
-        n1: TRIM.thickness,
-      });
-    }
-
-    // Rake boards on the outside of the fly rafters (or the end rafters)
-    const chevron: Vec2[] = [
-      [-xTail - TRIM.thickness, rafterTop(xTail) - plumb],
-      [0, rafterTop(0) - plumb],
-      [xTail + TRIM.thickness, rafterTop(xTail) - plumb],
-      [xTail + TRIM.thickness, rafterTop(xTail) + sheath],
-      [0, ridgeY + sheath],
-      [-xTail - TRIM.thickness, rafterTop(xTail) + sheath],
-    ];
-    for (const side of [1, -1] as const) {
-      slabs.push({
-        id: `rake:${side > 0 ? "front" : "back"}`,
-        material: "trim",
-        outline: chevron,
-        frame: { origin: [0, 0, side > 0 ? zEdge : -zEdge - TRIM.thickness], u: [1, 0, 0], v: [0, 1, 0] },
-        n0: 0,
-        n1: TRIM.thickness,
-      });
+      const zEdge = side > 0 ? segs[0].plane.z1 : -segs[0].plane.z0;
+      for (const p of pieces) {
+        slabs.push({ id: `rake:${side > 0 ? "front" : "back"}:${p.id}`, material: "trim", outline: p.outline, frame: { origin: [0, 0, side > 0 ? zEdge : -zEdge - T], u: [1, 0, 0], v: [0, 1, 0] }, n0: 0, n1: T });
+      }
     }
   }
 

@@ -56,13 +56,15 @@ export type MemberRole =
   | "fly-rafter"
   | "ladder-block"
   | "rafter-tie"
-  | "collar-tie";
+  | "collar-tie"
+  | "truss-chord"
+  | "gusset";
 
 /** How the ends are cut, beyond square */
 export type MemberCut =
   | { kind: "square" }
   /** One or both ends cut at `degrees` off square; long and short point lengths */
-  | { kind: "angle"; ends: 1 | 2; degrees: number; longPoint: number; shortPoint: number }
+  | { kind: "angle"; ends: 1 | 2; degrees: number; longPoint: number; shortPoint: number; /** The other end, when the two differ (a saltbox collar tie) */ degrees2?: number }
   /** See the roof result's rafter cut sheet */
   | { kind: "rafter"; pattern: "common" | "fly" };
 

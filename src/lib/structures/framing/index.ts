@@ -6,14 +6,16 @@
 // drawings and validation need. Pure and fast: it runs in the browser for
 // the live 3D view and on the server behind the access check.
 //
-// Phase 1 frames sheds with a gable rafter roof on skids. Other roof styles
-// and foundations frame floor and walls only; validate.ts says why.
+// Sheds on skids with a gable, saltbox, lean-to or gambrel roof. Trusses
+// and other foundations frame floor and walls only; validate.ts says why.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { Member, MemberRole } from "@/lib/structures/members";
 import type { StructureSpec } from "@/lib/structures/spec";
 import { frameFloor } from "@/lib/structures/framing/floor";
 import { frameGableRoof } from "@/lib/structures/framing/roof-gable";
+import { frameGambrelRoof } from "@/lib/structures/framing/roof-gambrel";
+import { frameLeanToRoof } from "@/lib/structures/framing/roof-lean";
 import { frameWalls } from "@/lib/structures/framing/walls";
 import type { FloorInfo, FramingIssue, RoofInfo, WallFrame } from "@/lib/structures/framing/types";
 
@@ -33,11 +35,24 @@ export interface FramingResult {
   };
 }
 
+function frameRoof(spec: StructureSpec, plateTop: number) {
+  if (spec.roof.framing !== "rafters") return null;
+  switch (spec.roof.style) {
+    case "gable":
+    case "saltbox":
+      return frameGableRoof(spec, plateTop);
+    case "lean-to":
+      return frameLeanToRoof(spec, plateTop);
+    case "gambrel":
+      return frameGambrelRoof(spec, plateTop);
+  }
+}
+
 export function frameStructure(spec: StructureSpec): FramingResult {
   const floor = frameFloor(spec);
   const walls = frameWalls(spec, floor.info.floorTop);
   const plateTop = floor.info.floorTop + spec.wallHeight;
-  const roof = spec.roof.style === "gable" && spec.roof.framing === "rafters" ? frameGableRoof(spec, plateTop) : null;
+  const roof = frameRoof(spec, plateTop);
 
   const members = [...floor.members, ...walls.members, ...(roof?.members ?? [])];
   const byRole: Partial<Record<MemberRole, number>> = {};

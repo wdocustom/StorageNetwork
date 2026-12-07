@@ -8,7 +8,7 @@
 // control edits the spec through designer/edits.ts; sliders send one
 // gesture per drag, so a drag undoes in one step.
 //
-// What the engine can't frame yet (coops, other roof styles) is shown but
+// What the engine can't frame yet (coops, trusses) is shown but
 // disabled, so the buyer sees it's coming without being able to pick it.
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -31,6 +31,8 @@ import {
 } from "@/lib/structures/designer/edits";
 import { PRESETS, type PresetId } from "@/lib/structures/presets";
 import { ROOF_COLORS, SIDING_COLORS, TRIM_COLORS, type Swatch } from "@/lib/structures/render/finishes";
+import { GAMBREL_DEFAULT } from "@/lib/structures/framing/roof-gambrel";
+import { GAMBREL_TRUSS } from "@/lib/structures/rules/framing";
 import { MIDCO_DOOR_SIZES, MIDCO_WINDOW_SIZES } from "@/lib/structures/rules/products";
 import { PRECUT_WALL_HEIGHT, WALL_IDS, type Opening, type StructureSpec, type WallId } from "@/lib/structures/spec";
 
@@ -329,6 +331,7 @@ function AddOpening({ d }: { d: Designer }) {
 
 export default function StructureInspector({ d }: { d: Designer }) {
   const { spec } = d;
+  const gambrel = spec.roof.gambrel ?? GAMBREL_DEFAULT;
   const set = (fn: (draft: StructureSpec) => void) => d.change((s) => edit(s, fn));
   const ft = (inches: number) => inches / 12;
   const heightChoice =
@@ -430,30 +433,105 @@ export default function StructureInspector({ d }: { d: Designer }) {
           value={spec.roof.style}
           options={[
             { value: "gable", label: "Gable" },
-            { value: "lean-to", label: "Lean-to", disabled: "Coming in a later release" },
-            { value: "gambrel", label: "Gambrel", disabled: "Coming in a later release" },
-            { value: "saltbox", label: "Saltbox", disabled: "Coming in a later release" },
+            { value: "lean-to", label: "Lean-to" },
+            { value: "gambrel", label: "Gambrel" },
+            { value: "saltbox", label: "Saltbox" },
           ]}
-          onChange={(v) => set((s) => void (s.roof.style = v))}
+          onChange={(v) =>
+            set((s) => {
+              s.roof.style = v;
+              // A lean-to's high wall rises with the pitch: start low so it stays within the stud height limit
+              if (v === "lean-to") s.roof.pitch = 2;
+              // A ridge board needs at least 3/12 (RIDGE_BOARD_MIN_PITCH): back to the usual 6/12 coming from a low lean-to
+              if ((v === "gable" || v === "saltbox") && s.roof.pitch < 3) s.roof.pitch = 6;
+              if (v === "saltbox" && !s.roof.saltbox) s.roof.saltbox = { steepPitch: Math.min(18, Math.max(s.roof.pitch + 4, 10)) };
+              if (v === "gambrel") {
+                s.roof.gambrel ??= { ...GAMBREL_DEFAULT };
+                s.roof.pitch = s.roof.gambrel.upperPitch;
+                // Gambrel trusses end flush with the walls
+                s.roof.eaveOverhang = 0;
+              }
+            })
+          }
         />
-        <Row label="Pitch">
-          <select aria-label="Roof pitch" className={selectClass} value={spec.roof.pitch} onChange={(e) => set((s) => void (s.roof.pitch = Number(e.target.value)))}>
-            {[3, 4, 5, 6, 7, 8, 9, 10, 12].map((p) => (
-              <option key={p} value={p}>
-                {p}/12
-              </option>
-            ))}
-          </select>
-        </Row>
-        <Row label="Eave overhang" htmlFor="eave">
-          <select id="eave" className={selectClass} value={spec.roof.eaveOverhang} onChange={(e) => set((s) => void (s.roof.eaveOverhang = Number(e.target.value)))}>
-            {[0, 6, 12, 18, 24].map((v) => (
-              <option key={v} value={v}>
-                {v === 0 ? "None" : formatInches(v)}
-              </option>
-            ))}
-          </select>
-        </Row>
+        {spec.roof.style === "gambrel" ? (
+          <>
+            <Row label="Upper slope">
+              <select
+                aria-label="Upper slope"
+                className={selectClass}
+                value={gambrel.upperPitch}
+                onChange={(e) => set((s) => void ((s.roof.gambrel = { ...gambrel, upperPitch: Number(e.target.value) }), (s.roof.pitch = Number(e.target.value))))}
+              >
+                {[3, 4, 5, 6, 7, 8].map((p) => (
+                  <option key={p} value={p}>
+                    {p}/12
+                  </option>
+                ))}
+              </select>
+            </Row>
+            <Row label="Lower slope">
+              <select aria-label="Lower slope" className={selectClass} value={gambrel.lowerPitch} onChange={(e) => set((s) => void (s.roof.gambrel = { ...gambrel, lowerPitch: Number(e.target.value) }))}>
+                {[18, 21, 24, 29, 36].map((p) => (
+                  <option key={p} value={p}>
+                    {p}/12
+                  </option>
+                ))}
+              </select>
+            </Row>
+            <Row label="Knee">
+              <select aria-label="Knee position" className={selectClass} value={gambrel.kneeRatio} onChange={(e) => set((s) => void (s.roof.gambrel = { ...gambrel, kneeRatio: Number(e.target.value) }))}>
+                {[0.2, 0.25, 0.29, 0.33, 0.4].map((r) => (
+                  <option key={r} value={r}>
+                    {formatInches(Math.round(r * (spec.width / 2)))} in from each wall
+                  </option>
+                ))}
+              </select>
+            </Row>
+          </>
+        ) : (
+          <Row label={spec.roof.style === "saltbox" ? "Long side" : "Pitch"}>
+            <select aria-label="Roof pitch" className={selectClass} value={spec.roof.pitch} onChange={(e) => set((s) => void (s.roof.pitch = Number(e.target.value)))}>
+              {(spec.roof.style === "lean-to" ? [2, 3, 4, 5, 6] : [3, 4, 5, 6, 7, 8, 9, 10, 12]).map((p) => (
+                <option key={p} value={p}>
+                  {p}/12
+                </option>
+              ))}
+            </select>
+          </Row>
+        )}
+        {spec.roof.style === "saltbox" && (
+          <Row label="Short side">
+            <select
+              aria-label="Short side pitch"
+              className={selectClass}
+              value={spec.roof.saltbox?.steepPitch ?? 12}
+              onChange={(e) => set((s) => void (s.roof.saltbox = { steepPitch: Number(e.target.value) }))}
+            >
+              {[6, 7, 8, 9, 10, 12, 14, 16, 18].map((p) => (
+                <option key={p} value={p} disabled={p <= spec.roof.pitch}>
+                  {p}/12
+                </option>
+              ))}
+            </select>
+          </Row>
+        )}
+        {spec.roof.style === "lean-to" && (
+          <p className="mb-2 text-xs text-stone-500">
+            The roof slopes down to the left wall; the right wall is framed {formatInches(d.framing.walls.find((w) => w.id === "right")?.height ?? spec.wallHeight)} tall.
+          </p>
+        )}
+        {spec.roof.style !== "gambrel" && (
+          <Row label="Eave overhang" htmlFor="eave">
+            <select id="eave" className={selectClass} value={spec.roof.eaveOverhang} onChange={(e) => set((s) => void (s.roof.eaveOverhang = Number(e.target.value)))}>
+              {[0, 6, 12, 18, 24].map((v) => (
+                <option key={v} value={v}>
+                  {v === 0 ? "None" : formatInches(v)}
+                </option>
+              ))}
+            </select>
+          </Row>
+        )}
         <Row label="Rake overhang" htmlFor="rake">
           <select id="rake" className={selectClass} value={spec.roof.rakeOverhang} onChange={(e) => set((s) => void (s.roof.rakeOverhang = Number(e.target.value)))}>
             {[0, 4.5, 6, 12].map((v) => (
@@ -463,15 +541,19 @@ export default function StructureInspector({ d }: { d: Designer }) {
             ))}
           </select>
         </Row>
-        <Row label="Rafters" htmlFor="rafter">
-          <select id="rafter" className={selectClass} value={spec.roof.rafter} onChange={(e) => set((s) => void (s.roof.rafter = e.target.value as StructureSpec["roof"]["rafter"]))}>
-            <option value="auto">Sized for the span{d.framing.roof ? ` (${d.framing.roof.rafter})` : ""}</option>
-            {["2x4", "2x6", "2x8", "2x10", "2x12"].map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
+        <Row label={spec.roof.style === "gambrel" ? "Trusses" : "Rafters"} htmlFor="rafter">
+          {spec.roof.style === "gambrel" ? (
+            <span className="flex-1 text-sm text-stone-600">{GAMBREL_TRUSS.value.chord} chords, plywood gussets</span>
+          ) : (
+            <select id="rafter" className={selectClass} value={spec.roof.rafter} onChange={(e) => set((s) => void (s.roof.rafter = e.target.value as StructureSpec["roof"]["rafter"]))}>
+              <option value="auto">Sized for the span{d.framing.roof ? ` (${d.framing.roof.rafter})` : ""}</option>
+              {["2x4", "2x6", "2x8", "2x10", "2x12"].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          )}
           <select
             aria-label="Rafter spacing"
             className={`${selectClass} max-w-[6.5rem]`}

@@ -36,7 +36,7 @@ import type { Slab } from "@/lib/structures/render/surfaces";
 import type { StructureSpec } from "@/lib/structures/spec";
 import type { Vec2 } from "@/lib/structures/geometry";
 import { isDoor } from "@/lib/structures/framing/openings";
-import { RIDGE_STRAP } from "@/lib/structures/rules/framing";
+import { GAMBREL_TRUSS, RIDGE_STRAP, SHINGLE_MIN_SLOPE } from "@/lib/structures/rules/framing";
 import { BASELINE_PRICES } from "@/lib/structures/pricing/home-depot-baseline";
 import type { TakeoffGroup, TakeoffLine } from "@/lib/structures/pricing/types";
 
@@ -248,6 +248,12 @@ function memberNails(m: Member, framing: FramingResult): Nails {
     // Items 6 and 7: rafter to plate, 3-10d common toe nail; to ridge, 3-10d common toe nail
     case "rafter":
       return { "10d": 6 };
+    // Item 6: roof truss to plate, 3-10d common toe nail at each end (the bottom chord bears on the plates)
+    case "truss-chord":
+      return m.id.endsWith("/bottom-chord") ? { "10d": 6 } : {};
+    // Truss gussets: GAMBREL_TRUSS (placeholder), each chord the gusset joins
+    case "gusset":
+      return { [GAMBREL_TRUSS.value.nail]: 2 * GAMBREL_TRUSS.value.nailsPerChord };
     // Item 5: collar tie, 3-10d common each rafter
     case "collar-tie":
       return { "10d": 6 };
@@ -313,6 +319,8 @@ const ROLE_NAMES: Partial<Record<MemberRole, string>> = {
   "ladder-block": "ladder blocks",
   "rafter-tie": "rafter ties",
   "collar-tie": "collar ties",
+  "truss-chord": "truss chords",
+  gusset: "truss gussets",
 };
 
 function rolesText(members: Member[]): string {
@@ -376,41 +384,54 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
   const roofSheathing = slabs.filter((s) => s.id.startsWith("sheathing:"));
   const roofPieces: Piece[] = [];
   let roofArea = 0;
-  let slope = 0;
-  let ridge = 0;
+  /** Each plane's length down the slope, by plane id */
+  const slopeOf = new Map<string, number>();
   for (const s of roofSheathing) {
     const b = bounds(s.outline);
-    slope = b.u1 - b.u0;
-    ridge = b.v1 - b.v0;
-    roofArea += slope * ridge;
+    const slope = b.u1 - b.u0;
+    const along = b.v1 - b.v0;
+    slopeOf.set(s.id.slice("sheathing:".length), slope);
+    roofArea += slope * along;
     // Long side along the ridge, across the rafters
-    roofPieces.push(...tileRect(ridge, slope));
+    roofPieces.push(...tileRect(along, slope));
   }
   const sheathStock = spec.roof.sheathing === "osb-7/16" ? "osb-7/16" : "ply-15/32";
   if (roofPieces.length) add({ key: sheathStock, group: "roof", label: pricedStock(sheathStock)!.label, qty: sheetsFor(sheathStock, roofPieces), unit: "sheet", detail: `roof sheathing, ${Math.round(roofArea / 144)} sq ft` });
 
   const roofSqFt = roofArea / 144;
-  const eaves = 2 * ridge;
-  const rakes = roofSheathing.length ? 4 * slope : 0;
+  // Edges from the roof planes: eaves where a plane ends in a tail, one ridge where two planes meet at the top, rakes up both ends of every plane
+  const planes = framing.roof?.planes ?? [];
+  const edgeRun = (edge: "eave" | "ridge") => planes.reduce((n, p) => n + (p.z1 - p.z0) * ((p.low.edge === edge ? 1 : 0) + (p.high.edge === edge ? 1 : 0)), 0);
+  const eaves = edgeRun("eave");
+  const ridge = edgeRun("ridge") / 2;
+  const rakes = 2 * [...slopeOf.values()].reduce((n, l) => n + l, 0);
   if (roofSheathing.length && spec.roof.covering === "asphalt") {
     const bundles = Math.ceil(roofSqFt / PACKS["shingles-architectural"].per);
     add({ key: "shingles-architectural", group: "roof", label: "Architectural shingles", qty: bundles, unit: "bundle", detail: `${Math.round(roofSqFt)} sq ft of roof at ${PACKS["shingles-architectural"].per} sq ft a bundle` });
     add({ key: "shingles-starter", group: "roof", label: "Starter strip", qty: Math.ceil((eaves + rakes) / 12 / PACKS["shingles-starter"].per), unit: "bundle", detail: `${Math.round((eaves + rakes) / 12)} ft of eaves and rakes` });
-    add({ key: "shingles-ridge-cap", group: "roof", label: "Hip and ridge cap", qty: Math.ceil(ridge / 12 / PACKS["shingles-ridge-cap"].per), unit: "bundle", detail: `${Math.round(ridge / 12)} ft of ridge` });
-    add({ key: "underlayment-synthetic", group: "roof", label: "Synthetic underlayment", qty: Math.ceil(roofSqFt / PACKS["underlayment-synthetic"].per), unit: "roll", detail: `${Math.round(roofSqFt)} sq ft, laps not included` });
+    if (ridge > 0) add({ key: "shingles-ridge-cap", group: "roof", label: "Hip and ridge cap", qty: Math.ceil(ridge / 12 / PACKS["shingles-ridge-cap"].per), unit: "bundle", detail: `${Math.round(ridge / 12)} ft of ridge` });
+    // Two layers on planes below SHINGLE_MIN_SLOPE's double-underlayment slope (IRC R905.1.1)
+    const lowArea = planes.reduce((a, p) => a + (p.pitch < SHINGLE_MIN_SLOPE.value.doubleUnderlaymentBelow - 1e-9 ? (slopeOf.get(p.id) ?? 0) * (p.z1 - p.z0) : 0), 0) / 144;
+    const underSqFt = roofSqFt + lowArea;
+    add({ key: "underlayment-synthetic", group: "roof", label: "Synthetic underlayment", qty: Math.ceil(underSqFt / PACKS["underlayment-synthetic"].per), unit: "roll", detail: `${Math.round(underSqFt)} sq ft${lowArea > 0 ? " (two layers on the low slope)" : ""}, laps not included` });
     add({ key: "drip-edge-10", group: "roof", label: "Drip edge, 10 ft", qty: Math.ceil((eaves + rakes) / 120), unit: "piece", detail: `${Math.round((eaves + rakes) / 12)} ft of eaves and rakes, laps not included` });
     const nails = Math.ceil(roofSqFt / PACKS["shingles-architectural"].per) * SHINGLE_NAILING.perBundle * SHINGLE_NAILING.nailsPerShingle;
     add({ key: "nail-roofing", group: "fasteners", label: "Roofing nails, 1-1/4\"", qty: Math.ceil(nails / PACKS["nail-roofing"].per), unit: "box", detail: `${nails.toLocaleString("en-US")} nails for the shingles, 4 a shingle` });
     assumptions.push("Shingle bundles, underlayment and drip edge are counted from the roof's area and edges with no waste or lap allowance; add what your roofer usually does.");
   }
   if (roofSheathing.length && spec.roof.covering === "metal") {
-    // ~3 ft panels running down the slope, cut from the shortest length sold that reaches
+    // ~3 ft panels running down each plane, cut from the shortest length sold that reaches
     const lengths = [96, 120, 144, 192].filter((l) => PRICED.has(`metal-panel-${l / 12}`));
-    const length = lengths.find((l) => l >= slope - 1e-6);
-    const perSide = Math.ceil(ridge / 36);
-    if (length) add({ key: `metal-panel-${length / 12}`, group: "roof", label: `Metal roof panel × ${length / 12} ft`, qty: perSide * roofSheathing.length, unit: "panel", detail: `${perSide} a side at 3 ft wide` });
-    else tooLong.push(`metal roof panel: ${(slope / 12).toFixed(1)} ft slope is longer than any panel listed`);
-    add({ key: "metal-ridge-cap", group: "roof", label: "Metal ridge cap, 10 ft", qty: Math.ceil(ridge / 120), unit: "piece", detail: `${Math.round(ridge / 12)} ft of ridge, laps not included` });
+    roofSheathing.forEach((sheet) => {
+      const slope = slopeOf.get(sheet.id.slice("sheathing:".length)) ?? 0;
+      const b = bounds(sheet.outline);
+      const length = lengths.find((l) => l >= slope - 1e-6);
+      const count = Math.ceil((b.v1 - b.v0) / 36);
+      if (length) add({ key: `metal-panel-${length / 12}`, group: "roof", label: `Metal roof panel × ${length / 12} ft`, qty: count, unit: "panel", detail: `3 ft wide, down each roof plane` });
+      else tooLong.push(`metal roof panel: ${(slope / 12).toFixed(1)} ft slope is longer than any panel listed`);
+    });
+    if (ridge > 0) add({ key: "metal-ridge-cap", group: "roof", label: "Metal ridge cap, 10 ft", qty: Math.ceil(ridge / 120), unit: "piece", detail: `${Math.round(ridge / 12)} ft of ridge, laps not included` });
+    if (planes.some((p) => p.low.edge === "knee")) assumptions.push("A metal gambrel roof needs transition flashing at the knees; it isn't counted.");
     add({ key: "metal-roof-screws", group: "fasteners", label: "Metal roof screws", qty: 0, unit: "box", detail: "follow the panel maker's screw pattern" });
     assumptions.push("Metal roof screws aren't counted: the number depends on the panel maker's pattern and your purlins.");
   }
@@ -480,9 +501,9 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
     const b = bounds(s.outline);
     if (s.id.startsWith("fascia:")) trim1x6.push(...splitRun(b.u1 - b.u0));
     else if (s.id.startsWith("rake:")) {
-      // Two legs from the ridge down to the tails
-      const leg = Math.hypot(b.u1, s.outline[1][1] - s.outline[0][1]);
-      trim1x6.push(...splitRun(leg), ...splitRun(leg));
+      // One board per roof plane, along its top edge
+      const [tr, tl] = [s.outline[2], s.outline[3]];
+      trim1x6.push(...splitRun(Math.hypot(tr[0] - tl[0], tr[1] - tl[1])));
     } else trim1x4.push(...splitRun(Math.max(b.u1 - b.u0, b.v1 - b.v0)));
   }
   add({ key: "trim-1x4-16", group: "trim", label: "1×4 trim, 16 ft", qty: boardsFor("trim-1x4", trim1x4), unit: "board", detail: "corner boards and casings" });
@@ -508,7 +529,7 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
     add({ key, group: "fasteners", label, qty: Math.ceil(count / PACKS[key].per), unit: "box", detail: `${count.toLocaleString("en-US")} nails ${what}` });
   box("nail-16d-common", "16d common nails, 5 lb", nails["16d"], "for framing");
   box("nail-10d-common", "10d common nails, 5 lb", nails["10d"], "for rafters, ties and straps");
-  box("nail-8d-common", "8d common nails, 5 lb", nails["8d"], "for sheathing, subfloor and toe nails");
+  box("nail-8d-common", "8d common nails, 5 lb", nails["8d"], framing.roof?.style === "gambrel" ? "for sheathing, subfloor, toe nails and truss gussets" : "for sheathing, subfloor and toe nails");
   if (framing.roof?.ridgeStraps) add({ key: "ridge-strap", group: "fasteners", label: "Strap tie, 1-1/4\" × 20 ga", qty: framing.roof.ridgeStraps, unit: "strap", detail: "over the ridge at each rafter pair without a collar tie" });
   assumptions.push("Nail counts follow IRC Table R602.3(1) using its common-nail choices, in whole 5 lb boxes with no spare.");
 

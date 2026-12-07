@@ -130,6 +130,12 @@ export const StructureSpecSchema = z.object({
     /** Rise per 12 */
     pitch: num(1, 18),
     gambrel: z.object({ lowerPitch: num(1, 36), upperPitch: num(1, 18), kneeRatio: num(0.1, 0.9) }).optional(),
+    /**
+     * Saltbox: `pitch` is the long (left) slope and this the short, steeper
+     * (right) one; the walls stay level and the ridge moves toward the right.
+     * Added within version 1: optional, so earlier designs still read.
+     */
+    saltbox: z.object({ steepPitch: num(1, 18) }).optional(),
     framing: z.enum(["rafters", "trusses"]),
     rafter: RafterSizeSchema,
     spacing: oneOf(16, 24),
