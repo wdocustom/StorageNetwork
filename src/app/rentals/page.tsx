@@ -50,10 +50,28 @@ const SAMPLE_BRAND: KitBrand = {
 // offer (which ends on a date) stay current.
 export const revalidate = 300;
 
+const SHARE_TITLE = "Start a tote rental business | Storage Network";
+// Link previews (Instagram, Facebook, iMessage…) show this, not the site's
+// tote-rack default. The card image is ./opengraph-image.tsx.
+const SHARE_DESCRIPTION = `We do the busywork, you deliver totes. Booking site, payments, scheduling and marketing handled. From ${formatCents(fromCents)}/mo, no contract, no setup fee.`;
+
 export const metadata: Metadata = {
-  title: "Start a tote rental business | Storage Network",
+  title: SHARE_TITLE,
   description: `We do the busywork. You deliver totes. Start a tote rental business on Storage Network: booking site, payments, scheduling, emails and marketing handled. From ${formatCents(own.priceCents)}/month, no contract, no setup fee.`,
   alternates: { canonical: "/rentals" },
+  openGraph: {
+    title: SHARE_TITLE,
+    description: SHARE_DESCRIPTION,
+    url: "/rentals",
+    type: "website",
+    siteName: "Storage Network",
+    locale: "en_US",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SHARE_TITLE,
+    description: SHARE_DESCRIPTION,
+  },
 };
 
 const IN_THE_BOX = [
