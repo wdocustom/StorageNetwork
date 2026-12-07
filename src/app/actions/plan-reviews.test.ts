@@ -57,6 +57,7 @@ vi.mock("@/lib/emails/planReviewTemplates", () => ({
   sendPlanReviewHeldEmail: async (d: unknown) => (heldEmails.push(d), { success: true }),
 }));
 vi.mock("@/lib/auth", () => ({ getAuthenticatedUser: async () => null }));
+vi.mock("next/cache", () => ({ revalidateTag: () => undefined }));
 
 import { getMyPlanReview, getPlanReviews, submitPlanReview } from "./plan-reviews";
 

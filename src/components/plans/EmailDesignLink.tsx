@@ -9,8 +9,11 @@ import { Check, Loader2, Mail } from "lucide-react";
 
 export default function EmailDesignLink({
   onSend,
+  quiet = false,
 }: {
   onSend: (email: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** A small plain-text link (the Options step), not the bigger one under the offer */
+  quiet?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
@@ -30,9 +33,13 @@ export default function EmailDesignLink({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="mx-auto mt-3 flex min-h-12 items-center gap-2 text-lg font-semibold text-[#C3CEDD] underline underline-offset-4 hover:text-white"
+        className={
+          quiet
+            ? "flex min-h-11 items-center text-base text-[#C3CEDD] underline underline-offset-4 hover:text-white"
+            : "mx-auto mt-3 flex min-h-12 items-center gap-2 text-lg font-semibold text-[#C3CEDD] underline underline-offset-4 hover:text-white"
+        }
       >
-        <Mail className="h-5 w-5" aria-hidden /> Not ready? Email this design to yourself
+        {!quiet && <Mail className="h-5 w-5" aria-hidden />} Not ready? Email this design to yourself
       </button>
     );
   }

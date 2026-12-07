@@ -104,7 +104,6 @@ export default function ExitOffer({
         {bonus}
 
         <div className="mt-5 space-y-3">
-          {wallet}
           <button
             type="button"
             onClick={onBuy}
@@ -112,8 +111,10 @@ export default function ExitOffer({
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 py-4 text-base font-black uppercase tracking-wide text-gray-950 shadow-lg shadow-yellow-500/20 transition hover:from-amber-300 hover:to-yellow-400 disabled:opacity-60"
           >
             {buying && <Loader2 className="h-4 w-4 animate-spin" />}
-            {buying ? "Opening checkout…" : `${wallet ? "Pay here" : "Get my plans"} — ${price}`}
+            {buying ? "Opening checkout…" : `Get my plans — ${price}`}
           </button>
+          {/* Card first; the wallet hand-off (in Facebook / Instagram) is the quiet option */}
+          {wallet}
         </div>
 
         <div className="mt-5 border-t border-slate-800 pt-4">

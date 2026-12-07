@@ -93,7 +93,7 @@ export const PLANS_FAQS: PlansFaq[] = [
   },
   {
     question: "Can I get a refund?",
-    answer: "No. Plans are digital and you get full access the moment payment is confirmed, so all sales are final. Before you buy, design your rack free in 3D and open the sample 3D guide and PDF to see exactly what you'll get.",
+    answer: "Plans are digital with instant access: you can download the PDF the moment payment is confirmed, so all sales are final. Before you buy, design your rack free in 3D and open the sample 3D guide and PDF to see exactly what you'll get.",
   },
   {
     question: "Are these tote rack plans free?",

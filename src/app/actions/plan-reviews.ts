@@ -14,6 +14,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { getServiceClient } from "@/lib/supabase-server";
+import { revalidateTag } from "next/cache";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { isKnownPlanDevice } from "@/lib/server/plan-device";
 import { photoFiles, uploadReviewPhotos } from "@/lib/server/review-photos";
@@ -175,6 +176,8 @@ export async function submitPlanReview(form: FormData): Promise<{ ok: true; held
       photos: row.photos.length,
     }).catch((e) => ({ success: false, error: String(e) }));
     if (!sent.success) console.error("[PlanReviews] held email failed:", sent.error);
+  } else {
+    revalidateTag("plan-reviews"); // /plans shows it now, not within the hour
   }
   return { ok: true, held };
 }
@@ -302,6 +305,7 @@ export async function setPlanReviewStatus(id: string, status: "published" | "hid
   if (!(await isAdmin())) return { ok: false, error: "Not authorized." };
   if (status !== "published" && status !== "hidden") return { ok: false, error: "Bad status." };
   const { error } = await db().from("plan_reviews").update({ status, updated_at: new Date().toISOString() }).eq("id", id);
+  if (!error) revalidateTag("plan-reviews");
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 
