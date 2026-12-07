@@ -66,7 +66,7 @@ export const TOTE_BUSINESS_PLANS: Record<ToteBusinessPlan, { name: string; price
     name: "Storage Network city site",
     priceCents: 11900,
     pitch: "Run under the Storage Network name in your city. No branding to set up.",
-    points: ["yourcity.storage-network.app", "Branded “Storage Network <City>”", "Built-in trust from the network name"],
+    points: ["yourcity.storage-network.app", "Branded “Storage Network <City>”"],
   },
   own_brand: {
     name: "Your own brand",
@@ -75,6 +75,22 @@ export const TOTE_BUSINESS_PLANS: Record<ToteBusinessPlan, { name: string; price
     points: ["yourname.storage-network.app", "Your logo and brand color", "Link your own website"],
   },
 };
+
+/**
+ * What every plan includes besides the booking site, payments and
+ * scheduling. The sales page (/rentals), its plan cards and signup's plan
+ * cards (/rentals/join) all list these, word for word.
+ */
+export const PLAN_INCLUDES = [
+  "Featured on your city's main page from day one",
+  "Automated marketing that reaches locals and refers you to realtors and movers",
+  "Guided Google Business Profile setup (home address stays hidden)",
+  "Automatic review requests after every pickup",
+  "A book-now form where customers add move details after booking",
+] as const;
+
+/** The add-on business, offered alongside either plan. */
+export const TOTE_RACK_ADDON = "Add-on business: build and install tote racks for your customers";
 
 /**
  * Installers (builders already on the network) get tote rentals for this a

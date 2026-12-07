@@ -5,7 +5,7 @@
 // storefront (see src/lib/tote-business.ts and migration 171).
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { introSpotsLeft } from "@/lib/server/intro-spots";
+import { introSpotTaken, introSpotsLeft } from "@/lib/server/intro-spots";
 import { isStorefrontPreview } from "@/lib/server/storefront-preview";
 import { headers } from "next/headers";
 import { getAuthenticatedUser } from "@/lib/auth";
@@ -218,6 +218,18 @@ export async function checkToteBusinessSlug(slug: string): Promise<{ ok: boolean
  * password). Signed in (e.g. an installer adding a rental business):
  * attaches the business to the current account.
  */
+/**
+ * Signup's page is cached for everyone, so it asks this on load: signed in
+ * (skip the account fields) and already running a business (go to the
+ * dashboard).
+ */
+export async function getJoinState(): Promise<{ signedIn: boolean; hasBusiness: boolean }> {
+  const user = await getAuthenticatedUser().catch(() => null);
+  if (!user) return { signedIn: false, hasBusiness: false };
+  const { data } = await db().from("tote_businesses").select("id").eq("owner_id", user.id).maybeSingle();
+  return { signedIn: true, hasBusiness: !!data };
+}
+
 export async function onboardToteBusiness(input: {
   plan: ToteBusinessPlan;
   businessName: string;
@@ -316,6 +328,7 @@ export async function onboardToteBusiness(input: {
       error: bizError?.code === "23505" ? "That subdomain was just taken. Try another." : "We couldn't create your business. Please try again.",
     };
   }
+  if (introOpen) introSpotTaken();
   await seedStarterPackages(biz.id as string);
   // Bought the Blueprint before starting the business: the dashboard knows.
   const { data: owned } = await supabase.from("tote_blueprints").select("created_at").eq("user_id", userId).maybeSingle();

@@ -5,7 +5,7 @@ import { legible } from "@/app/fonts/legible";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { formatCents } from "@/lib/tote-business";
-import { BLUEPRINT, BLUEPRINT_FREE_UNTIL_LABEL, BLUEPRINT_PRICE_CENTS, BLUEPRINT_STEPS, STARTING_RANK, blueprintFreeForBusinesses } from "@/lib/tote-blueprint";
+import { BLUEPRINT, BLUEPRINT_OFFER, BLUEPRINT_PRICE_CENTS, BLUEPRINT_STEPS, STARTING_RANK, blueprintFreeForBusinesses } from "@/lib/tote-blueprint";
 import Pyramid from "@/components/tote-blueprint/Pyramid";
 import BuyBlueprint from "./BuyBlueprint";
 
@@ -156,15 +156,14 @@ export default async function BlueprintSalesPage() {
                 <h2 id="free" className="text-2xl font-extrabold sm:text-3xl">
                   Free when you start your business with us
                 </h2>
-                <p className="mt-1 text-lg">
-                  Tote rental businesses on Storage Network get the Blueprint free through {BLUEPRINT_FREE_UNTIL_LABEL}, plus the booking site and payments to run it.
-                </p>
+                <p className="mt-1 text-lg">{BLUEPRINT_OFFER} Plus the booking site and payments to run your business.</p>
               </div>
+              {/* Straight to signup: "See how it works" only looped back to /rentals, where most people came from */}
               <Link
-                href="/rentals"
+                href="/rentals/join"
                 className="inline-flex min-h-14 shrink-0 items-center justify-center rounded-xl bg-[#0E1A2B] px-6 text-lg font-extrabold text-white hover:bg-[#1C2B40] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/30"
               >
-                See how it works
+                Start my business
               </Link>
             </div>
           </section>

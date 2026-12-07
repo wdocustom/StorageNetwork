@@ -11,6 +11,8 @@ export const BLUEPRINT_PRICE_CENTS = 5900;
  */
 export const BLUEPRINT_FREE_UNTIL = new Date("2027-02-01T06:00:00Z");
 export const BLUEPRINT_FREE_UNTIL_LABEL = "Jan 31";
+/** The offer in one line, the same on /rentals, /rentals/join and /blueprint while it runs. */
+export const BLUEPRINT_OFFER = `Free interactive Business Blueprint (${"$"}${BLUEPRINT_PRICE_CENTS / 100} value) when you start before Jan 31, 2027.`;
 export function blueprintFreeForBusinesses(now: Date = new Date()): boolean {
   return now.getTime() < BLUEPRINT_FREE_UNTIL.getTime();
 }
