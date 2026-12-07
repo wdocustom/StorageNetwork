@@ -36,7 +36,8 @@ import type { Slab } from "@/lib/structures/render/surfaces";
 import type { StructureSpec } from "@/lib/structures/spec";
 import type { Vec2 } from "@/lib/structures/geometry";
 import { isDoor } from "@/lib/structures/framing/openings";
-import { GAMBREL_TRUSS, RIDGE_STRAP, SHINGLE_MIN_SLOPE } from "@/lib/structures/rules/framing";
+import { LOFT_DECK } from "@/lib/structures/framing/loft";
+import { GAMBREL_TRUSS, LOFT_LEDGER, RAMP, RIDGE_STRAP, SHINGLE_MIN_SLOPE, SITE_DOOR } from "@/lib/structures/rules/framing";
 import { BASELINE_PRICES } from "@/lib/structures/pricing/home-depot-baseline";
 import type { TakeoffGroup, TakeoffLine } from "@/lib/structures/pricing/types";
 
@@ -251,14 +252,26 @@ function memberNails(m: Member, framing: FramingResult): Nails {
     // Item 6: roof truss to plate, 3-10d common toe nail at each end (the bottom chord bears on the plates)
     case "truss-chord":
       return m.id.endsWith("/bottom-chord") ? { "10d": 6 } : {};
+    // Loft ledger: LOFT_LEDGER (placeholder) at each gable stud it crosses
+    case "loft-ledger": {
+      const wall = m.id.endsWith("/front") ? "wall:front" : "wall:back";
+      const [x0, x1] = [m.position[0] - m.length / 2, m.position[0] + m.length / 2];
+      const studs = framing.members.filter((g) => g.assembly === wall && (g.role === "gable-stud" || g.role === "ridge-post") && Math.abs(g.position[0] - (x0 + x1) / 2) < (x1 - x0) / 2);
+      return { "16d": studs.length * LOFT_LEDGER.value.nailsPerStud };
+    }
+    // Site-built door frame: SITE_DOOR (placeholder) at each end of each stile and the brace
+    case "door-stile":
+    case "door-brace":
+      return { [SITE_DOOR.value.nail]: 2 * SITE_DOOR.value.nailsPerJoint };
     // Truss gussets: GAMBREL_TRUSS (placeholder), each chord the gusset joins
     case "gusset":
       return { [GAMBREL_TRUSS.value.nail]: 2 * GAMBREL_TRUSS.value.nailsPerChord };
     // Item 5: collar tie, 3-10d common each rafter
     case "collar-tie":
       return { "10d": 6 };
-    // Heel joint: Table R802.5.2(1), each end
+    // Heel joint: Table R802.5.2(1), each end (a loft joist is its pair's rafter tie)
     case "rafter-tie":
+    case "loft-joist":
       return framing.roof?.heelNails ? { "16d": 2 * framing.roof.heelNails.common16d } : {};
     // Item 27: band or rim to joist, 3-16d common end nail each end; item 22: joist to sill, 3-8d common toe nail at each skid
     case "floor-joist":
@@ -291,7 +304,7 @@ function sheetNails(p: Piece, supportSpacing: number, field: number): number {
 // ── The takeoff ─────────────────────────────────────────────────────────
 
 const GROUP_OF = (m: Member): TakeoffGroup =>
-  m.assembly === "foundation" ? "foundation" : m.assembly === "floor" ? "floor" : m.assembly === "roof" ? "roof" : "walls";
+  m.assembly === "foundation" || m.assembly === "floor" || m.assembly === "roof" || m.assembly === "loft" || m.assembly === "ramp" ? m.assembly : m.assembly.startsWith("door:") ? "doors" : "walls";
 
 const ROLE_NAMES: Partial<Record<MemberRole, string>> = {
   skid: "skids",
@@ -321,6 +334,13 @@ const ROLE_NAMES: Partial<Record<MemberRole, string>> = {
   "collar-tie": "collar ties",
   "truss-chord": "truss chords",
   gusset: "truss gussets",
+  "loft-joist": "loft joists",
+  "loft-ledger": "loft ledgers",
+  "ramp-stringer": "ramp stringers",
+  "ramp-deck": "ramp decking",
+  "door-rail": "door rails",
+  "door-stile": "door stiles",
+  "door-brace": "door braces",
 };
 
 function rolesText(members: Member[]): string {
@@ -509,8 +529,32 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
   add({ key: "trim-1x4-16", group: "trim", label: "1×4 trim, 16 ft", qty: boardsFor("trim-1x4", trim1x4), unit: "board", detail: "corner boards and casings" });
   add({ key: "trim-1x6-16", group: "trim", label: "1×6 trim, 16 ft", qty: boardsFor("trim-1x6", trim1x6), unit: "board", detail: "fascia and rake boards" });
 
+  // ── Loft deck ────────────────────────────────────────────────────────
+  const loftPieces: Piece[] = [];
+  for (const deck of framing.loft?.decks ?? []) {
+    // Sheets across the joists, long side along the width
+    loftPieces.push(...tileRect(deck.x1 - deck.x0, deck.z1 - deck.z0));
+  }
+  if (loftPieces.length) {
+    const area = (framing.loft?.decks ?? []).reduce((a, d) => a + (d.x1 - d.x0) * (d.z1 - d.z0), 0);
+    add({ key: LOFT_DECK.stock, group: "loft", label: pricedStock(LOFT_DECK.stock)!.label, qty: sheetsFor(LOFT_DECK.stock, loftPieces), unit: "sheet", detail: `loft deck, ${Math.round(area / 144)} sq ft` });
+  }
+
+  // ── Site-built doors ─────────────────────────────────────────────────
+  const skinStock = spec.walls.siding === "t1-11" ? "siding-t1-11" : "siding-lp-panel";
+  const skins: Piece[] = framing.doors.flatMap((d) => d.leaves.map((l) => ({ length: l.y1 - l.y0, width: l.s1 - l.s0 })));
+  if (skins.length) {
+    add({ key: skinStock, group: "doors", label: pricedStock(skinStock)!.label, qty: sheetsFor(skinStock, skins), unit: "sheet", detail: "the skin of the site-built doors" });
+    // Skins nailed like panel siding to the frame: 6" at the edges, 12" in the field over the brace
+    add({ key: "nail-siding", group: "fasteners", label: "Galvanized siding nails", qty: skins.reduce((n, p) => n + sheetNails({ length: p.width, width: p.length }, 24, 12), 0), unit: "nail", detail: "the price list doesn't say how many are in a box", priceable: false });
+    const leaves = skins.length;
+    add({ key: "door-hinge", group: "doors", label: "Strap hinge", qty: leaves * SITE_DOOR.value.hingesPerLeaf, unit: "hinge", detail: `${SITE_DOOR.value.hingesPerLeaf} a leaf; not on the price list`, priceable: false });
+    add({ key: "door-latch", group: "doors", label: "Door latch or hasp", qty: framing.doors.length, unit: "each", detail: "one a door; not on the price list", priceable: false });
+  }
+
   // ── Doors and windows (MIDCO) ────────────────────────────────────────
   for (const o of spec.openings) {
+    if (o.type === "door-barn-sitebuilt") continue;
     const name = o.type === "door-double" ? "French door pair" : isDoor(o.type) ? "Prehung door" : "Window";
     add({ key: `midco:${o.id}`, group: "doors", label: `${name} ${o.width}" × ${o.height}"`, qty: 1, unit: "unit", detail: `MIDCO, ${o.wall} wall`, priceable: false });
   }
@@ -530,6 +574,11 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
   box("nail-16d-common", "16d common nails, 5 lb", nails["16d"], "for framing");
   box("nail-10d-common", "10d common nails, 5 lb", nails["10d"], "for rafters, ties and straps");
   box("nail-8d-common", "8d common nails, 5 lb", nails["8d"], framing.roof?.style === "gambrel" ? "for sheathing, subfloor, toe nails and truss gussets" : "for sheathing, subfloor and toe nails");
+  if (framing.ramp) {
+    const r = framing.ramp;
+    const rampNails = r.stringers.length * (RAMP.value.nailsPerStringer + r.deckBoards * RAMP.value.nailsPerCrossing);
+    add({ key: "nail-ramp", group: "fasteners", label: "Hot-dip galvanized 16d nails", qty: rampNails, unit: "nail", detail: "for the treated ramp; the price list has no galvanized box", priceable: false });
+  }
   if (framing.roof?.ridgeStraps) add({ key: "ridge-strap", group: "fasteners", label: "Strap tie, 1-1/4\" × 20 ga", qty: framing.roof.ridgeStraps, unit: "strap", detail: "over the ridge at each rafter pair without a collar tie" });
   assumptions.push("Nail counts follow IRC Table R602.3(1) using its common-nail choices, in whole 5 lb boxes with no spare.");
 

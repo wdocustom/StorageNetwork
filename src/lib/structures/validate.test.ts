@@ -18,7 +18,7 @@ describe("validateStructure", () => {
       openings: [{ id: "pop", type: "pop-door", wall: "left", offset: 40, width: 12, height: 14, sill: 4, header: "auto", swing: "out" }],
     };
     const unsupported = validateStructure(spec).errors.filter((e) => e.code === "unsupported").map((e) => e.ref);
-    expect(unsupported).toEqual(["kind", "roof", "walls", "walls", "foundation", "loft", "ramp", "pop"]);
+    expect(unsupported).toEqual(["kind", "roof", "walls", "walls", "foundation", "loft", "pop"]);
   });
 
   it("holds wall height to IRC Table R602.3(5)", () => {

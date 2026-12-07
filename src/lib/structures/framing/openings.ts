@@ -2,8 +2,9 @@
 // STRUCTURES — rough openings
 //
 // The spec stores the product: a standard MIDCO door size (prehung single or
-// French double) or a window's exact unit size. The rough opening comes from
-// the door's frame table or the window allowance (rules/products.ts). Wall
+// French double), a window's exact unit size, or, for site-built barn doors,
+// the rough opening itself. The rough opening comes from the door's frame
+// table, the window allowance (rules/products.ts) or that size. Wall
 // framing (walls.ts) builds kings, jacks, header, sill and cripples around it.
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -12,7 +13,7 @@ import { midcoDoor } from "@/lib/structures/rules/products";
 import type { Opening, OpeningType } from "@/lib/structures/spec";
 
 /** Opening types Phase 1 frames */
-export const FRAMED_OPENING_TYPES: OpeningType[] = ["door-prehung", "door-double", "window"];
+export const FRAMED_OPENING_TYPES: OpeningType[] = ["door-prehung", "door-double", "door-barn-sitebuilt", "window"];
 
 export const isDoor = (type: OpeningType): boolean => type.startsWith("door") || type === "rollup";
 
@@ -37,6 +38,8 @@ export function roughOpening(opening: Opening): { s0: number; s1: number; bottom
       top: opening.sill + opening.height + allow.top,
     };
   }
+  // Site-built doors are made to fit: the buyer picks the opening itself
+  if (opening.type === "door-barn-sitebuilt") return { s0: opening.offset - opening.width / 2, s1: opening.offset + opening.width / 2, bottom: 0, top: opening.height };
   const door = midcoDoor(opening.type === "door-double" ? "french" : "single", opening.width, opening.height, opening.swing);
   if (!door) return null;
   return { s0: opening.offset - door.roughWidth / 2, s1: opening.offset + door.roughWidth / 2, bottom: 0, top: door.roughHeight };

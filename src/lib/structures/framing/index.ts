@@ -6,8 +6,9 @@
 // drawings and validation need. Pure and fast: it runs in the browser for
 // the live 3D view and on the server behind the access check.
 //
-// Sheds on skids with a gable, saltbox, lean-to or gambrel roof. Trusses
-// and other foundations frame floor and walls only; validate.ts says why.
+// Sheds on skids with a gable, saltbox, lean-to or gambrel roof, a loft
+// (gable and saltbox), a ramp and site-built doors. Trusses and other
+// foundations frame floor and walls only; validate.ts says why.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { Member, MemberRole } from "@/lib/structures/members";
@@ -17,15 +18,25 @@ import { frameGableRoof } from "@/lib/structures/framing/roof-gable";
 import { frameGambrelRoof } from "@/lib/structures/framing/roof-gambrel";
 import { frameLeanToRoof } from "@/lib/structures/framing/roof-lean";
 import { frameWalls } from "@/lib/structures/framing/walls";
+import { frameSiteDoors, type SiteDoor } from "@/lib/structures/framing/doors";
+import type { LoftInfo } from "@/lib/structures/framing/loft";
+import { frameRamp, type RampInfo } from "@/lib/structures/framing/ramp";
 import type { FloorInfo, FramingIssue, RoofInfo, WallFrame } from "@/lib/structures/framing/types";
 
 export type * from "@/lib/structures/framing/types";
+export type { LoftInfo, LoftDeck } from "@/lib/structures/framing/loft";
+export type { RampInfo } from "@/lib/structures/framing/ramp";
+export type { SiteDoor, DoorLeaf } from "@/lib/structures/framing/doors";
 
 export interface FramingResult {
   members: Member[];
   floor: FloorInfo;
   walls: WallFrame[];
   roof: RoofInfo | null;
+  loft: LoftInfo | null;
+  ramp: RampInfo | null;
+  /** Site-built doors and their leaves */
+  doors: SiteDoor[];
   issues: FramingIssue[];
   stats: {
     memberCount: number;
@@ -35,7 +46,7 @@ export interface FramingResult {
   };
 }
 
-function frameRoof(spec: StructureSpec, plateTop: number) {
+function frameRoof(spec: StructureSpec, plateTop: number): { members: Member[]; issues: FramingIssue[]; info: RoofInfo; loft?: LoftInfo | null } | null {
   if (spec.roof.framing !== "rafters") return null;
   switch (spec.roof.style) {
     case "gable":
@@ -53,8 +64,12 @@ export function frameStructure(spec: StructureSpec): FramingResult {
   const walls = frameWalls(spec, floor.info.floorTop);
   const plateTop = floor.info.floorTop + spec.wallHeight;
   const roof = frameRoof(spec, plateTop);
+  const doors = frameSiteDoors(spec, floor.info.floorTop);
+  // Grade: the bottom of the floor frame (top of the skids' gravel)
+  const grade = Math.min(0, ...floor.members.map((m) => m.position[1] - m.thickness / 2));
+  const ramp = frameRamp(spec, floor.info.floorTop, grade);
 
-  const members = [...floor.members, ...walls.members, ...(roof?.members ?? [])];
+  const members = [...floor.members, ...walls.members, ...(roof?.members ?? []), ...doors.members, ...ramp.members];
   const byRole: Partial<Record<MemberRole, number>> = {};
   for (const m of members) byRole[m.role] = (byRole[m.role] ?? 0) + 1;
 
@@ -63,7 +78,10 @@ export function frameStructure(spec: StructureSpec): FramingResult {
     floor: floor.info,
     walls: walls.walls,
     roof: roof?.info ?? null,
-    issues: [...floor.issues, ...walls.issues, ...(roof?.issues ?? [])],
+    loft: roof?.loft ?? null,
+    ramp: ramp.info,
+    doors: doors.doors,
+    issues: [...floor.issues, ...walls.issues, ...(roof?.issues ?? []), ...ramp.issues],
     stats: { memberCount: members.length, byRole, area: (spec.width * spec.depth) / 144 },
   };
 }

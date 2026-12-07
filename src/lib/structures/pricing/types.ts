@@ -28,7 +28,7 @@ export interface PriceSource {
   how: "baseline" | "search";
 }
 
-export type TakeoffGroup = "foundation" | "floor" | "walls" | "roof" | "siding" | "trim" | "doors" | "fasteners";
+export type TakeoffGroup = "foundation" | "floor" | "walls" | "roof" | "loft" | "siding" | "trim" | "doors" | "ramp" | "fasteners";
 
 export interface TakeoffLine {
   /** Price key, or "midco:<opening id>" for doors and windows bought from MIDCO */

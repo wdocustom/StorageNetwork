@@ -15,9 +15,11 @@ const GROUPS: { id: TakeoffGroup; label: string }[] = [
   { id: "floor", label: "Floor" },
   { id: "walls", label: "Walls" },
   { id: "roof", label: "Roof" },
+  { id: "loft", label: "Loft" },
   { id: "siding", label: "Siding" },
   { id: "trim", label: "Trim" },
   { id: "doors", label: "Doors and windows" },
+  { id: "ramp", label: "Ramp" },
   { id: "fasteners", label: "Fasteners" },
 ];
 
@@ -123,7 +125,7 @@ export default function StructureMaterials({ d }: { d: Designer }) {
       </div>
 
       <div className="mt-4 space-y-1 text-xs text-stone-500">
-        {priced.unpriced.length > 0 && <p>Not in the total: {priced.unpriced.map((l) => l.label).join(", ")}. Doors and windows come from MIDCO.</p>}
+        {priced.unpriced.length > 0 && <p>Not in the total: {priced.unpriced.map((l) => l.label).join(", ")}. Doors and windows come from MIDCO; hinges and latches for site-built doors are your pick.</p>}
         {materials.tooLong.length > 0 && <p className="text-red-700">Longer than any board sold (needs a splice): {materials.tooLong.join("; ")}</p>}
         {materials.assumptions.map((a) => (
           <p key={a}>{a}</p>

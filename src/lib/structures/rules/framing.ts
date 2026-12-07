@@ -124,7 +124,7 @@ export const LADDER_SPACING: Rule<number> = {
 
 // ── Walls ──────────────────────────────────────────────────────────────
 
-export type RoughOpeningType = "door-prehung" | "door-double" | "window";
+export type RoughOpeningType = "door-prehung" | "door-double" | "door-barn-sitebuilt" | "window";
 
 /** Door rough openings: the MIDCO frame plus 1" wide and 1/2" tall (rules/products.ts). */
 export const DOOR_ROUGH_OPENING: Rule<{ width: number; height: number }> = {
@@ -254,6 +254,37 @@ export const METAL_MIN_SLOPE: Rule<number> = {
   source: "IRC R905.10.2: the minimum slope for lapped, nonsoldered seam metal roofs without applied lap sealant is 3 units vertical in 12 units horizontal",
 };
 
+// ── Site-built doors, ramp, loft ──────────────────────────────────────
+
+/**
+ * Site-built shed doors: siding on a flat 2×4 Z-brace frame (rails top and
+ * bottom, stiles, a diagonal up from the hinge side), hung in a rough
+ * opening the size the buyer picks. `gap` all round and between leaves;
+ * two leaves when the opening is wider than `singleLeafMax`.
+ */
+export const SITE_DOOR: Rule<{ gap: number; frame: "2x4"; singleLeafMax: number; hingesPerLeaf: number; nailsPerJoint: number; nail: "8d" }> = {
+  id: "site-door",
+  value: { gap: 0.25, frame: "2x4", singleLeafMax: 42, hingesPerLeaf: 3, nailsPerJoint: 4, nail: "8d" },
+  status: "placeholder",
+  source: "TODO(source): site-built shed door construction: clearance gaps, Z-brace frame, the widest single leaf, hinges per leaf and frame nailing, from a published shed door detail",
+};
+
+/** Ramp: treated stringers off the floor's rim, treated 2×6 decking across them. */
+export const RAMP: Rule<{ risePer12: number; stringer: "2x6"; maxStringerSpacing: number; deck: "2x6"; deckGap: number; nailsPerCrossing: number; nailsPerStringer: number }> = {
+  id: "ramp",
+  value: { risePer12: 3, stringer: "2x6", maxStringerSpacing: 16, deck: "2x6", deckGap: 0.25, nailsPerCrossing: 2, nailsPerStringer: 3 },
+  status: "placeholder",
+  source: "TODO(source): shed ramp slope, stringer size and spacing, deck board gap and nailing (no IRC section covers a shed ramp)",
+};
+
+/** Loft deck edge along a gable wall: a 2×4 ledger nailed to the gable studs. */
+export const LOFT_LEDGER: Rule<{ nominal: "2x4"; nailsPerStud: number }> = {
+  id: "loft-ledger",
+  value: { nominal: "2x4", nailsPerStud: 2 },
+  status: "placeholder",
+  source: "TODO(source): the ledger carrying the loft deck's edge along the gable wall, its size and its nailing to the gable studs",
+};
+
 /** Every rule, for the design-basis printout and the placeholder check. */
 export const FRAMING_RULES: Rule<unknown>[] = [
   RIDGE_BOARD_MIN_PITCH,
@@ -280,4 +311,7 @@ export const FRAMING_RULES: Rule<unknown>[] = [
   GAMBREL_TRUSS,
   SHINGLE_MIN_SLOPE,
   METAL_MIN_SLOPE,
+  SITE_DOOR,
+  RAMP,
+  LOFT_LEDGER,
 ];

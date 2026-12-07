@@ -48,6 +48,7 @@ import { heelNails } from "@/lib/structures/rules/rafter-ties";
 import { RAFTER_TABLE_FOR_SNOW, maxSpan } from "@/lib/structures/rules/spans";
 import type { StructureSpec } from "@/lib/structures/spec";
 import type { FramingIssue, RafterCut, RoofInfo, RoofPlane } from "@/lib/structures/framing/types";
+import { frameLoft, inLoft, type LoftInfo } from "@/lib/structures/framing/loft";
 
 const PLY = 1.5;
 const EPS = 1e-6;
@@ -114,7 +115,7 @@ export function pitchedLayout(spec: StructureSpec) {
 export function frameGableRoof(
   spec: StructureSpec,
   plateTop: number,
-): { members: Member[]; issues: FramingIssue[]; info: RoofInfo } {
+): { members: Member[]; issues: FramingIssue[]; info: RoofInfo; loft: LoftInfo | null } {
   const issues: FramingIssue[] = [];
   const members: Member[] = [];
   const W = spec.width;
@@ -289,9 +290,11 @@ export function frameGableRoof(
   const tieSide = (z: number) => (z > 0 ? -1 : 1); // away from the nearest gable end
   const tieNominal = RAFTER_TIE.value.nominal;
   const tieDepth = NOMINAL_DEPTH[tieNominal];
+  const tieZ0 = (z: number) => (tieSide(z) === 1 ? z + HALF : z - HALF - PLY);
   interior.forEach((z, i) => {
-    const s = tieSide(z);
-    const z0 = s === 1 ? z + HALF : z - HALF - PLY;
+    // In a loft, the loft joist is this pair's tie (loft.ts)
+    if (inLoft(spec, z)) return;
+    const z0 = tieZ0(z);
     members.push(
       boxMember(
         { id: `roof/rafter-tie/${pad(i + 1)}`, stock: tieNominal, role: "rafter-tie", assembly: "roof", label: "Rafter tie" },
@@ -542,9 +545,15 @@ export function frameGableRoof(
     z1: zEdge,
   });
 
+  const topLine = (x: number) => (x >= xa ? yTop(right, x) : yTop(left, -x));
+  const loft = frameLoft(spec, plateTop, interior, tieZ0, underside, topLine);
+  members.push(...loft.members);
+  issues.push(...loft.issues);
+
   return {
     members,
     issues,
+    loft: loft.info,
     info: {
       style: spec.roof.style === "saltbox" ? "saltbox" : "gable",
       planes: [planeFor(left), planeFor(right)],
