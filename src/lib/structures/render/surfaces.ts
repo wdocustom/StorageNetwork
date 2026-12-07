@@ -17,7 +17,9 @@
 //   trim       corner boards, fascia on the rafter tails, rake boards on
 //              the fly rafters (one per plane, mitred), casing around
 //              doors and windows
-//   doors      slabs in the rough openings (two leaves for French doors)
+//   doors      slabs in the rough openings (two leaves for French doors);
+//              site-built doors are siding on their leaves' frames
+//   loft       the loft's plywood deck on its joists
 //   glass      window units in their rough openings
 //
 // Every surface is a flat outline (with holes) in a world plane, extruded
@@ -30,6 +32,10 @@ import type { FramingResult } from "@/lib/structures/framing";
 import type { Vec2, Vec3 } from "@/lib/structures/geometry";
 import type { StructureSpec, WallId } from "@/lib/structures/spec";
 import { isDoor } from "@/lib/structures/framing/openings";
+import { wallFrame } from "@/lib/structures/framing/wall-frame";
+import { LOFT_DECK } from "@/lib/structures/framing/loft";
+
+export { wallFrame };
 
 export type SurfaceMaterial = "siding" | "roof" | "sheathing" | "trim" | "door" | "glass" | "subfloor";
 
@@ -53,22 +59,6 @@ const SHEATHING_THICKNESS: Record<StructureSpec["roof"]["sheathing"], number> = 
 const COVERING_THICKNESS: Record<StructureSpec["roof"]["covering"], number> = { asphalt: 0.25, metal: 0.125, none: 0 };
 /** Door slab thickness, set back in the opening */
 const DOOR_SLAB = 1.75;
-
-/** A wall's outside plane: s along the wall from its left end seen from outside, y up, n outward */
-export function wallFrame(spec: StructureSpec, wall: WallId): { origin: Vec3; u: Vec3; v: Vec3 } {
-  const W = spec.width / 2;
-  const D = spec.depth / 2;
-  switch (wall) {
-    case "front":
-      return { origin: [-W, 0, D], u: [1, 0, 0], v: [0, 1, 0] };
-    case "back":
-      return { origin: [W, 0, -D], u: [-1, 0, 0], v: [0, 1, 0] };
-    case "left":
-      return { origin: [-W, 0, -D], u: [0, 0, 1], v: [0, 1, 0] };
-    case "right":
-      return { origin: [W, 0, D], u: [0, 0, -1], v: [0, 1, 0] };
-  }
-}
 
 const rect = (u0: number, v0: number, u1: number, v1: number): Vec2[] => [
   [u0, v0],
@@ -168,7 +158,11 @@ export function buildSurfaces(spec: StructureSpec, framing: FramingResult): Slab
       casing(`casing:${o.id}:head`, s0 - w, y1, s1 + w, y1 + w);
       if (!isDoor(o.type)) casing(`casing:${o.id}:sill`, s0 - w, y0 - w, s1 + w, y0);
 
-      if (isDoor(o.type)) {
+      const site = framing.doors.find((sd) => sd.id === o.id);
+      if (site) {
+        // Site-built: the siding on each leaf's frame, flush with the wall's siding
+        site.leaves.forEach((l, i) => slabs.push({ id: `doorskin:${o.id}:${i}`, material: "siding", outline: rect(l.s0, floorTop + l.y0, l.s1, floorTop + l.y1), frame, n0: 0, n1: SIDING_THICKNESS }));
+      } else if (isDoor(o.type)) {
         // Set back in the opening, outside face 1/4" behind the wall line
         const leaves = o.type === "door-double" ? 2 : 1;
         const gap = 0.125;
@@ -184,6 +178,19 @@ export function buildSurfaces(spec: StructureSpec, framing: FramingResult): Slab
         slabs.push({ id: `rail:${o.id}`, material: "trim", outline: rect(mid - 0.75, y0, mid + 0.75, y1), frame, n0: -0.75, n1: -0.25 });
       }
     }
+  }
+
+  // ── Loft deck ───────────────────────────────────────────────────────
+  for (const deck of framing.loft?.decks ?? []) {
+    slabs.push({
+      id: `loft:${deck.end}`,
+      material: "subfloor",
+      outline: rect(0, 0, deck.x1 - deck.x0, deck.z1 - deck.z0),
+      // u across, v toward the back: u × v points up
+      frame: { origin: [deck.x0, deck.y, deck.z1], u: [1, 0, 0], v: [0, 0, -1] },
+      n0: 0,
+      n1: LOFT_DECK.thickness,
+    });
   }
 
   // ── Roof ────────────────────────────────────────────────────────────

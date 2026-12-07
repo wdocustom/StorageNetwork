@@ -25,7 +25,10 @@ import {
   edit,
   offsetRange,
   removeOpening,
+  setLoft,
+  setRamp,
   setSize,
+  SITE_DOOR_SIZES,
   updateOpening,
   type DesignerOpeningType,
 } from "@/lib/structures/designer/edits";
@@ -175,6 +178,7 @@ const sizeLabel = (w: number, h: number) => `${formatInches(w)} × ${formatInche
 
 function sizeOptions(o: Opening): { key: string; w: number; h: number }[] {
   if (o.type === "window") return MIDCO_WINDOW_SIZES.map(([w, h]) => ({ key: sizeKey(w, h), w, h }));
+  if (o.type === "door-barn-sitebuilt") return SITE_DOOR_SIZES.widths.flatMap((w) => SITE_DOOR_SIZES.heights.map((h) => ({ key: sizeKey(w, h), w, h })));
   const widths = o.type === "door-double" ? MIDCO_DOOR_SIZES.widths.french : MIDCO_DOOR_SIZES.widths.single;
   return widths.flatMap((w) => MIDCO_DOOR_SIZES.heights.map((h) => ({ key: sizeKey(w, h), w, h })));
 }
@@ -186,6 +190,7 @@ function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
   const current = sizeKey(o.width, o.height);
   const custom = !sizes.some((s) => s.key === current);
   const door = o.type !== "window";
+  const siteBuilt = o.type === "door-barn-sitebuilt";
   const errors = d.validation.errors.filter((e) => e.ref === o.id);
   return (
     <div className="mb-2 rounded-xl border border-stone-200 p-3">
@@ -213,7 +218,7 @@ function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
       </div>
       <div className="mt-2 flex gap-2">
         <select
-          aria-label={door ? "Door size (MIDCO)" : "Window size (MIDCO)"}
+          aria-label={siteBuilt ? "Door opening" : door ? "Door size (MIDCO)" : "Window size (MIDCO)"}
           className={selectClass}
           value={current}
           onChange={(e) => {
@@ -258,7 +263,9 @@ function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
         <span className="w-16 text-right font-mono text-xs text-stone-500">{formatInches(o.offset)}</span>
       </div>
       <div className="mt-1 flex items-center gap-2 text-sm">
-        {door ? (
+        {siteBuilt ? (
+          <span className="text-stone-500">Opening size; you build the doors to fit (Z-brace on the back)</span>
+        ) : door ? (
           <Segmented
             label="Swing"
             value={o.swing}
@@ -332,6 +339,7 @@ function AddOpening({ d }: { d: Designer }) {
 export default function StructureInspector({ d }: { d: Designer }) {
   const { spec } = d;
   const gambrel = spec.roof.gambrel ?? GAMBREL_DEFAULT;
+  const loftOk = spec.roof.style === "gable" || spec.roof.style === "saltbox";
   const set = (fn: (draft: StructureSpec) => void) => d.change((s) => edit(s, fn));
   const ft = (inches: number) => inches / 12;
   const heightChoice =
@@ -580,8 +588,71 @@ export default function StructureInspector({ d }: { d: Designer }) {
         ))}
         <AddOpening d={d} />
         <p className="mt-2 text-[13px] text-stone-500">
-          Sizes are MIDCO stock units. Position is the unit&apos;s center from the left end of the wall, seen from outside.
+          Prehung, French doors and windows are MIDCO stock units; barn doors are an opening you build doors for. Position is the center from the left end of the wall, seen from outside.
         </p>
+      </Section>
+
+      <Section title="Loft & ramp">
+        <Row label="Loft">
+          <Segmented
+            label="Loft"
+            value={spec.loft?.side ?? "none"}
+            options={[
+              { value: "none", label: "None" },
+              ...(["front", "back", "both"] as const).map((side) => ({
+                value: side,
+                label: side === "both" ? "Both ends" : `${WALL_NAMES[side]} end`,
+                disabled: loftOk ? undefined : "A loft needs a gable or saltbox roof",
+              })),
+            ]}
+            onChange={(v) => d.change((s) => setLoft(s, v === "none" ? undefined : { side: v, depth: spec.loft?.depth ?? 48 }))}
+          />
+        </Row>
+        {spec.loft && (
+          <Row label="Loft depth" htmlFor="loft-depth">
+            <select id="loft-depth" className={selectClass} value={spec.loft.depth} onChange={(e) => d.change((s) => setLoft(s, { ...spec.loft!, depth: Number(e.target.value) }))}>
+              {[24, 36, 48, 60, 72, 96].map((v) => (
+                <option key={v} value={v}>
+                  {formatInches(v)} from the end wall
+                </option>
+              ))}
+            </select>
+          </Row>
+        )}
+        {d.framing.loft && (
+          <p className="mb-2 text-xs text-stone-500">
+            {d.framing.loft.joist} loft joists, {d.framing.loft.spacing}″ on center, on the rafter layout (they tie the rafters too).
+          </p>
+        )}
+        <Row label="Ramp" htmlFor="ramp-wall">
+          <select
+            id="ramp-wall"
+            className={selectClass}
+            value={spec.ramp?.wall ?? "none"}
+            onChange={(e) => d.change((s) => setRamp(s, e.target.value === "none" ? undefined : { wall: e.target.value as WallId, width: spec.ramp?.width ?? 48 }))}
+          >
+            <option value="none">None</option>
+            {WALL_IDS.map((w) => (
+              <option key={w} value={w} disabled={!spec.openings.some((o) => o.wall === w && o.type !== "window")}>
+                At the {WALL_NAMES[w].toLowerCase()} wall&apos;s door
+              </option>
+            ))}
+          </select>
+          {spec.ramp && (
+            <select aria-label="Ramp width" className={`${selectClass} max-w-[7rem]`} value={spec.ramp.width} onChange={(e) => d.change((s) => setRamp(s, { ...spec.ramp!, width: Number(e.target.value) }))}>
+              {[36, 48, 60, 72, 84].map((v) => (
+                <option key={v} value={v}>
+                  {formatInches(v)} wide
+                </option>
+              ))}
+            </select>
+          )}
+        </Row>
+        {d.framing.ramp && (
+          <p className="mb-2 text-xs text-stone-500">
+            Runs {formatInches(Math.round(d.framing.ramp.run))} out from the wall on {d.framing.ramp.stringers.length} treated stringers.
+          </p>
+        )}
       </Section>
 
       <Section title="Walls & floor">

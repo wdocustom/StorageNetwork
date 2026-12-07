@@ -181,6 +181,8 @@ export const DESIGN_BASIS = {
   floorDeadLoadPsf: 10,
   /** Treated floor framing near grade: wet-service table (the more conservative of the two) */
   floorTable: "floor-40-10-wet" as SpanTableId,
+  /** Loft joists: the same loads, indoors and untreated, so the dry-service table */
+  loftTable: "floor-40-10-dry" as SpanTableId,
   roofDeadLoadPsf: 10,
   /** No ceiling attached to the rafters: L/180 */
   rafterDeflection: 180,

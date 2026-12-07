@@ -1,0 +1,140 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// Golden extras: the 10×12 gable preset (120 × 144, 6/12, 2×6 rafters) with
+// a loft over both ends 48" deep, a 48"-wide ramp at the front door, and
+// that door made a 60 × 78 opening for site-built barn doors. Every
+// expected number is worked by hand.
+//
+// Rafter marks: ±71.25 at the gable ends, and −56, −40, −24, −8, 8, 24, 40,
+// 56. Floor top 9.71875"; plate top 106.84375".
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { describe, expect, it } from "vitest";
+import { getStructureStock, longestLength } from "@/lib/structures/catalog";
+import { frameStructure } from "@/lib/structures/framing";
+import { doorLeaves } from "@/lib/structures/framing/doors";
+import { overlappingMembers } from "@/lib/structures/members";
+import { takeoff } from "@/lib/structures/pricing/takeoff";
+import { PRESETS } from "@/lib/structures/presets";
+import { buildSurfaces } from "@/lib/structures/render/surfaces";
+import type { StructureSpec } from "@/lib/structures/spec";
+import { validateStructure } from "@/lib/structures/validate";
+
+const base = PRESETS["shed-10x12"];
+const FLOOR_TOP = 3.5 + 5.5 + 23 / 32;
+const PLATE_TOP = FLOOR_TOP + 97.125;
+const spec: StructureSpec = {
+  ...base,
+  loft: { side: "both", depth: 48 },
+  ramp: { wall: "front", width: 48 },
+  openings: base.openings.map((o) => (o.id === "door" ? { ...o, type: "door-barn-sitebuilt" as const, width: 60, height: 78 } : o)),
+};
+const f = frameStructure(spec);
+const slabs = buildSurfaces(spec, f);
+
+describe("10×12 with a loft, a ramp and site-built doors", () => {
+  it("has no two members in the same space, unique ids, and stock that's sold", () => {
+    expect(overlappingMembers(f.members)).toEqual([]);
+    expect(new Set(f.members.map((m) => m.id)).size).toBe(f.members.length);
+    for (const m of f.members) {
+      const stock = getStructureStock(m.stock)!;
+      expect(stock, m.id).toBeDefined();
+      expect(m.length, m.id).toBeLessThanOrEqual(longestLength(stock) + 1e-6);
+    }
+  });
+
+  describe("loft", () => {
+    it("turns the ties within 48 inches of each end into joists sized from the dry floor table", () => {
+      // Front: marks at or past 72 − 48 = 24; back: at or before −24
+      expect(f.loft!.joistZ).toEqual([-56, -40, -24, 24, 40, 56]);
+      // Clear span 120 − 2 × 3.5 = 113": 2×6 No.2 at 16" goes 112" (9-4), 2×8 142" (11-10)
+      expect(f.loft!.span).toBe(113);
+      expect(f.loft!.joist).toBe("2x8");
+      expect(f.loft!.limit).toBe(142);
+      expect(f.stats.byRole["loft-joist"]).toBe(6);
+      // The other two interior pairs keep their 2×4 ties
+      expect(f.stats.byRole["rafter-tie"]).toBe(2);
+    });
+
+    it("cuts the joist ends down to the rafters' top line", () => {
+      // 2×8 (7.25") is deeper than the 2×6 rafter's plumb cut (5.5 √5 / 2 = 6.149"): the
+      // ends drop from 7.25 to 6.149 over (7.25 − 6.149) / (1/2) = 2.202" at each wall
+      const joist = f.members.find((m) => m.id === "loft/joist/01")!;
+      expect(joist.profile).toBeDefined();
+      expect(joist.length).toBe(120);
+    });
+
+    it("decks from the innermost joist's far face to the gable wall, where the rafters clear it", () => {
+      const front = f.loft!.decks.find((d) => d.end === "front")!;
+      // Joist at mark 24 sits on its center side: 24 − 3/4 − 1-1/2 = 21.75; gable wall inside face 72 − 3.5
+      expect(front.z0).toBe(21.75);
+      expect(front.z1).toBe(68.5);
+      // Rafter underside rises 1/2" a inch from the wall's outside corner; it must clear 7.25 + 23/32 = 7.96875
+      expect(front.x0).toBeCloseTo(-60 + 7.96875 / 0.5, 9);
+      expect(front.y).toBe(PLATE_TOP + 7.25);
+      expect(slabs.filter((s) => s.id.startsWith("loft:"))).toHaveLength(2);
+    });
+
+    it("hangs each deck's gable-end edge on a ledger", () => {
+      expect(f.stats.byRole["loft-ledger"]).toBe(2);
+      const ledger = f.members.find((m) => m.id === "loft/ledger/front")!;
+      // From x = −44.0625 to 44.0625
+      expect(ledger.length).toBeCloseTo(88.125, 9);
+    });
+  });
+
+  describe("ramp", () => {
+    it("runs down at 3/12 from a deck board below the floor to grade", () => {
+      const r = f.ramp!;
+      expect(r.rise).toBeCloseTo(FLOOR_TOP, 9);
+      // Stringer top at the wall: 9.71875 − 1.5 / cos θ, cos θ = 4/√17; run = 4 × that, plus the 3/4" standoff
+      const top = FLOOR_TOP - (1.5 * Math.sqrt(17)) / 4;
+      expect(r.run).toBeCloseTo(4 * top + 0.75, 9);
+      // Centered on the door at 60: 36 to 84; (48 − 1.5) / 16 → 3 gaps, 4 stringers 15.5" apart
+      expect([r.s0, r.s1]).toEqual([36, 84]);
+      expect(r.stringers).toEqual([36.75, 52.25, 67.75, 83.25]);
+      // Slope top × √17 = 33.70"; boards every 5.75": floor((33.70 + 0.25) / 5.75) = 5
+      expect(r.deckBoards).toBe(5);
+      expect(f.members.filter((m) => m.assembly === "ramp").every((m) => m.stock === "pt-2x6")).toBe(true);
+    });
+
+    it("needs a door on its wall", () => {
+      const v = validateStructure({ ...spec, ramp: { wall: "back", width: 48 } });
+      expect(v.errors.map((e) => e.code)).toContain("ramp-door");
+    });
+  });
+
+  describe("site-built doors", () => {
+    it("splits a 60-inch opening into two leaves, 1/4 inch gaps all round", () => {
+      const [l, r] = f.doors[0].leaves;
+      // (60 − 2 × 0.25 − 0.25) / 2 = 29.625; the opening runs 30 to 90 on the front wall
+      expect(l).toEqual({ s0: 30.25, s1: 59.875, y0: 0.25, y1: 77.75, hinge: "left" });
+      expect(r).toEqual({ s0: 60.125, s1: 89.75, y0: 0.25, y1: 77.75, hinge: "right" });
+      expect(doorLeaves({ s0: 0, s1: 36, bottom: 0, top: 78 })).toHaveLength(1);
+    });
+
+    it("frames each leaf with two rails, two stiles and a brace, inside the wall", () => {
+      const leaf = f.members.filter((m) => m.id.startsWith("door:door/leaf-1/"));
+      expect(leaf.map((m) => m.id.split("/").pop()).sort()).toEqual(["brace", "rail-bottom", "rail-top", "stile-hinge", "stile-latch"]);
+      // Rails the leaf's width; stiles between them: 77.5 − 2 × 3.5
+      expect(leaf.find((m) => m.id.endsWith("rail-top"))!.length).toBeCloseTo(29.625, 9);
+      expect(leaf.find((m) => m.id.endsWith("stile-hinge"))!.length).toBeCloseTo(70.5, 9);
+    });
+
+    it("lists door skins, hinges and a latch, and no MIDCO unit for the door", () => {
+      const t = takeoff(spec, f, slabs);
+      const doors = t.lines.filter((l) => l.group === "doors");
+      // Two 29.625 × 77.5 skins from one 4×8 sheet each
+      expect(doors.find((l) => l.key === "siding-t1-11")!.qty).toBe(2);
+      expect(doors.find((l) => l.key === "door-hinge")!.qty).toBe(6);
+      expect(doors.find((l) => l.key === "door-latch")!.qty).toBe(1);
+      expect(doors.some((l) => l.key === "midco:door")).toBe(false);
+      // Two loft decks, 88.125 × 46.75: a sheet each
+      expect(t.lines.find((l) => l.key === "ply-23/32-tg" && l.group === "loft")!.qty).toBe(2);
+    });
+  });
+
+  it("reports the three unsourced rules it leans on, and nothing else", () => {
+    const v = validateStructure(spec, f);
+    expect(v.errors.map((e) => e.ref).sort()).toEqual(["loft-ledger", "ramp", "site-door"]);
+  });
+});

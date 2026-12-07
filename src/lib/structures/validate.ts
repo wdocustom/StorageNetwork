@@ -18,7 +18,10 @@ import {
   COLLAR_TIE,
   DOUBLE_SILL_OVER,
   GAMBREL_TRUSS,
+  LOFT_LEDGER,
   METAL_MIN_SLOPE,
+  RAMP,
+  SITE_DOOR,
   SHINGLE_MIN_SLOPE,
   HEADER_SPANS,
   JACKS_PER_SIDE,
@@ -52,8 +55,7 @@ function unsupportedFeatures(spec: StructureSpec): FramingIssue[] {
   if (spec.walls.stud !== "2x4") out.push(unsupported("walls", "2×6 wall framing"));
   if (spec.walls.corners !== "three-stud") out.push(unsupported("walls", "California corners"));
   if (spec.foundation.type !== "skids" && spec.foundation.type !== "gravel-skids") out.push(unsupported("foundation", `A ${spec.foundation.type} foundation`));
-  if (spec.loft) out.push(unsupported("loft", "A loft"));
-  if (spec.ramp) out.push(unsupported("ramp", "A ramp"));
+  if (spec.loft && spec.roof.style !== "gable" && spec.roof.style !== "saltbox") out.push(unsupported("loft", `A loft under a ${spec.roof.style} roof`));
   for (const o of spec.openings) {
     if (!isFramedType(o.type)) out.push(unsupported(o.id, `A ${o.type} opening`));
   }
@@ -65,7 +67,7 @@ function unsourced(spec: StructureSpec, framing: FramingResult): FramingIssue[] 
   const used: Rule<unknown>[] = [STUD_HEIGHT_LIMIT];
   const framed = framing.walls.flatMap((w) => w.openings);
   if (framed.length > 0) used.push(JACKS_PER_SIDE);
-  if (framed.some((o) => isDoor(o.type))) used.push(DOOR_ROUGH_OPENING);
+  if (framed.some((o) => isDoor(o.type) && o.type !== "door-barn-sitebuilt")) used.push(DOOR_ROUGH_OPENING);
   if (framed.some((o) => !isDoor(o.type))) used.push(WINDOW_ROUGH_OPENING);
   if (framed.some((o) => o.header.kind === "bearing")) used.push(HEADER_SPANS);
   if (framed.some((o) => o.header.kind === "flat")) used.push(NONBEARING_HEADER);
@@ -78,6 +80,9 @@ function unsourced(spec: StructureSpec, framing: FramingResult): FramingIssue[] 
   if ([...plates.values()].some((n) => n > 1)) used.push(PLATE_SPLICE_OFFSET);
   if (framing.roof && (framing.roof.style === "gable" || framing.roof.style === "saltbox")) used.push(RAFTER_TIE, COLLAR_TIE);
   if (framing.roof?.style === "gambrel") used.push(GAMBREL_TRUSS);
+  if (framing.doors.length > 0) used.push(SITE_DOOR);
+  if (framing.ramp) used.push(RAMP);
+  if (framing.loft?.decks.length) used.push(LOFT_LEDGER);
   if (framing.roof && spec.roof.rakeOverhang > 0) used.push(LADDER_SPACING);
 
   const out: FramingIssue[] = used

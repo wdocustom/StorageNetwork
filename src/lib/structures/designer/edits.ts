@@ -19,14 +19,18 @@ import { MIDCO_DOOR_SIZES } from "@/lib/structures/rules/products";
 import { StructureSpecSchema, type Opening, type StructureSpec, type WallId } from "@/lib/structures/spec";
 
 /** The opening types the designer offers (the ones Phase 1 frames) */
-export const DESIGNER_OPENING_TYPES = ["door-prehung", "door-double", "window"] as const;
+export const DESIGNER_OPENING_TYPES = ["door-prehung", "door-double", "door-barn-sitebuilt", "window"] as const;
 export type DesignerOpeningType = (typeof DESIGNER_OPENING_TYPES)[number];
 
 export const OPENING_NAMES: Record<DesignerOpeningType, string> = {
   "door-prehung": "Prehung door",
   "door-double": "French doors",
+  "door-barn-sitebuilt": "Barn doors (build them)",
   window: "Window",
 };
+
+/** Rough openings offered for site-built doors, inches: built to fit, so any of these */
+export const SITE_DOOR_SIZES = { widths: [36, 48, 60, 72], heights: [72, 76, 78] } as const;
 
 /**
  * Clearance kept between a rough opening and the wall's outside end: a 2×4
@@ -43,6 +47,8 @@ const DEFAULT_SIZE: Record<DesignerOpeningType, { width: number; height: number;
   "door-prehung": { width: 35.75, height: 79.25, sill: 0 },
   // A 5/0 × 6/8 French pair
   "door-double": { width: 60, height: 79.25, sill: 0 },
+  // A 5 ft × 6 ft 6 in opening for a pair of site-built doors
+  "door-barn-sitebuilt": { width: 60, height: 78, sill: 0 },
   // MIDCO 24 × 36 aluminum, the presets' window and sill
   window: { width: 24, height: 36, sill: 46 },
 };
@@ -143,6 +149,22 @@ export function addOpening(spec: StructureSpec, type: DesignerOpeningType, wall:
   return { spec: next, id: next === spec ? "" : id };
 }
 
+/** Turn the loft on or off, or change it */
+export function setLoft(spec: StructureSpec, loft: StructureSpec["loft"]): StructureSpec {
+  return edit(spec, (d) => {
+    if (loft) d.loft = { ...loft, depth: clamp(loft.depth, [24, Math.min(240, loft.side === "both" ? d.depth / 2 : d.depth - 24)]) };
+    else delete d.loft;
+  });
+}
+
+/** Add a ramp on a wall (at its first door), change it, or take it off */
+export function setRamp(spec: StructureSpec, ramp: StructureSpec["ramp"]): StructureSpec {
+  return edit(spec, (d) => {
+    if (ramp) d.ramp = ramp;
+    else delete d.ramp;
+  });
+}
+
 export function removeOpening(spec: StructureSpec, id: string): StructureSpec {
   return edit(spec, (d) => {
     d.openings = d.openings.filter((o) => o.id !== id);
@@ -162,7 +184,12 @@ export function updateOpening(spec: StructureSpec, id: string, patch: Partial<Om
     Object.assign(o, patch);
     if (typeChanged) {
       if (o.type === "window") Object.assign(o, DEFAULT_SIZE.window);
-      else {
+      else if (o.type === "door-barn-sitebuilt") {
+        o.width = SITE_DOOR_SIZES.widths.reduce((a, b) => (Math.abs(b - o.width) < Math.abs(a - o.width) ? b : a));
+        o.height = SITE_DOOR_SIZES.heights.reduce((a, b) => (Math.abs(b - o.height) < Math.abs(a - o.height) ? b : a));
+        o.sill = 0;
+        o.swing = "out";
+      } else {
         const widths = o.type === "door-double" ? MIDCO_DOOR_SIZES.widths.french : MIDCO_DOOR_SIZES.widths.single;
         o.width = widths.reduce((a, b) => (Math.abs(b - o.width) < Math.abs(a - o.width) ? b : a));
         o.sill = 0;

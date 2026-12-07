@@ -29,7 +29,10 @@ export type Assembly =
   | "foundation"
   | "floor"
   | `wall:${"front" | "back" | "left" | "right"}`
-  | "roof";
+  | "roof"
+  | "loft"
+  | "ramp"
+  | `door:${string}`;
 
 export type MemberRole =
   | "skid"
@@ -58,7 +61,14 @@ export type MemberRole =
   | "rafter-tie"
   | "collar-tie"
   | "truss-chord"
-  | "gusset";
+  | "gusset"
+  | "loft-joist"
+  | "loft-ledger"
+  | "ramp-stringer"
+  | "ramp-deck"
+  | "door-rail"
+  | "door-stile"
+  | "door-brace";
 
 /** How the ends are cut, beyond square */
 export type MemberCut =
@@ -370,6 +380,8 @@ const ASSEMBLY_NAMES: Record<string, string> = {
   "wall:left": "Left wall",
   "wall:right": "Right wall",
   roof: "Roof",
+  loft: "Loft",
+  ramp: "Ramp",
 };
 
 /** Builder-shaped pieces (one group per assembly) for the 3D view and snapshots. */
