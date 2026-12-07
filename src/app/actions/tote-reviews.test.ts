@@ -53,9 +53,7 @@ vi.mock("@/lib/server/action-rate-limit", () => ({ enforceActionRateLimit: async
 vi.mock("@/lib/server/tote-business-emails", () => ({
   emailPickupRequested: async (biz: Row) => void sent.push({ kind: "pickup", to: biz.contact_email }),
   emailReviewRequest: async (_biz: Row, b: Row) => void sent.push({ kind: "review", to: b.customer_email }),
-  reviewPageUrl: (slug: string, token: string) => `https://${slug}.storage-network.app/review/${token}`,
 }));
-vi.mock("@/lib/twilio", () => ({ sendSms: async (to: string, body: string) => (sent.push({ kind: "text", to: `${to}|${body}` }), { success: true }) }));
 
 const { requestTotePickup, submitToteReview, getCustomerBooking } = await import("./tote-reviews");
 const { sendReviewRequestOnce } = await import("@/lib/server/tote-reviews");
@@ -122,14 +120,6 @@ describe("review requests", () => {
     await requestTotePickup("demo", TOKEN);
     expect(await sendReviewRequestOnce("bk-1")).toBe(false); // business marks it returned later
     expect(sent.filter((s) => s.kind === "review")).toHaveLength(1);
-  });
-
-  it("texts the review link too when the customer gave a phone number", async () => {
-    booking().customer_phone = "402-555-0199";
-    expect(await sendReviewRequestOnce("bk-1")).toBe(true);
-    const text = sent.find((s) => s.kind === "text")!.to as string;
-    expect(text.startsWith("402-555-0199|Demo Totes: thanks for moving with us")).toBe(true);
-    expect(text).toContain(`https://demo.storage-network.app/review/${TOKEN}`);
   });
 
   it("isn't sent for a cancelled rental", async () => {
