@@ -1,7 +1,7 @@
 import { Facebook, Instagram, Phone, Star } from "lucide-react";
 import type { Storefront } from "@/app/actions/tote-business";
 import { legible } from "@/app/fonts/legible";
-import { NETWORK_BRAND, brandInk, titleCase } from "@/lib/tote-business";
+import { NETWORK_BRAND, brandInk, isDemoSlug, titleCase } from "@/lib/tote-business";
 import { ToteStacks } from "@/components/totes/ToteArt";
 import StorefrontBooking from "./StorefrontBooking";
 import StorefrontReviews from "./StorefrontReviews";
@@ -189,6 +189,13 @@ export default function StorefrontView({ storefront: s }: { storefront: Storefro
                 ))}
               </p>
             </nav>
+          )}
+          {!s.preview && !isDemoSlug(b.slug) && (
+            <p className="w-full">
+              <a href={`https://storage-network.app/providers/${b.slug}`} className="font-bold text-[#0E1A2B] underline underline-offset-4">
+                Verified provider on Storage Network{s.cities[0] ? ` ${s.cities[0].city}` : ""}
+              </a>
+            </p>
           )}
           <p className="max-w-sm">
             {network ? (

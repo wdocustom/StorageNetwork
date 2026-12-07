@@ -55,7 +55,7 @@ export default async function StorefrontPage({ params, searchParams }: Props) {
         packages: s.packages,
         reviews: s.reviews,
         faqs: s.faqs,
-        sameAs: [s.links.google, s.links.instagram, s.links.facebook, b.website_url].filter((x): x is string => !!x),
+        sameAs: [`https://storage-network.app/providers/${b.slug}`, s.links.google, s.links.instagram, s.links.facebook, b.website_url].filter((x): x is string => !!x),
       });
   return (
     <>

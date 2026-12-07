@@ -11,7 +11,8 @@ import { isDemoSlug } from "@/lib/tote-business";
 // for a crawl. Google doesn't take IndexNow; it reads the sitemap's lastmod.
 //
 // Needs INDEXNOW_KEY (8–128 letters, digits or dashes); the key is served
-// at /indexnow-key.txt, which proves we own the host. Without the key, or
+// as plain text at /<key>.txt (next.config.mjs rewrites it to
+// app/indexnow-key.txt), which proves we own the host. Without the key, or
 // outside production, nothing is sent.
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -33,7 +34,7 @@ export async function submitToIndexNow(urls: string[]): Promise<void> {
     const res = await fetch(ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify({ host: HOST, key, keyLocation: `${BASE}/indexnow-key.txt`, urlList: list }),
+      body: JSON.stringify({ host: HOST, key, keyLocation: `${BASE}/${key}.txt`, urlList: list }),
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok && res.status !== 202) console.error("[IndexNow] submit failed:", res.status);

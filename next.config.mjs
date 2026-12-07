@@ -49,6 +49,13 @@ const nextConfig = {
   // installer link ever sent) is now /plans itself. Permanent, and Next.js
   // carries the query string over: ?design=…&offer=…&member=… all survive.
   // Only the exact path: /plans/checkout/success keeps its own forward.
+  // IndexNow's key file, /<INDEXNOW_KEY>.txt (app/indexnow-key.txt answers
+  // only for the real key). After files and routes, so robots.txt, llms.txt
+  // and the rest keep their own.
+  async rewrites() {
+    return { beforeFiles: [], afterFiles: [{ source: "/:k([A-Za-z0-9-]{8,128}).txt", destination: "/indexnow-key.txt" }], fallback: [] };
+  },
+
   async redirects() {
     return [{ source: "/plans/checkout", destination: "/plans", permanent: true }];
   },
