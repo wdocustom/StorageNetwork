@@ -581,9 +581,10 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   };
 
   const handleBuy = async (from: "offer" | "sticky" | "auto" = "offer") => {
-    // Bought from the bar while still sizing: that's the rack, sized.
+    // Bought from the bar while sizing: that's the rack, sized.
     if (from === "sticky" && step === 2) trackPlanEvent("size_done");
-    trackPlanEvent("buy_click", from);
+    // Which step the bar's buy came from (step 1 = bought before designing)
+    trackPlanEvent("buy_click", from === "sticky" ? `sticky_step${step}` : from);
     boughtTapped.current = true;
     setBuying(true);
     setError("");
@@ -786,8 +787,6 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   const plansIncluded = hasFree || !!activeMember;
   /** The buy bar: only for visitors who'd pay (not Pro / admin / owners), and not while checkout is open */
   const showBuyBar = !plansIncluded && !checkout;
-  /** "Your 4×3 rack": totes across × high; several racks read as a count */
-  const rackLabel = multi ? `Your ${design.units.length} racks` : `Your ${unit.cols}×${unit.rows} rack`;
   const dollars = (n: number) => `$${Math.round(n).toLocaleString()}`;
 
   return (
@@ -1045,7 +1044,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
                   { value: false, label: "Open" },
                 ]}
               />
-              {!plansIncluded && <EmailDesignLink onSend={sendDesign} />}
+              {!plansIncluded && <EmailDesignLink onSend={sendDesign} quiet />}
             </section>
           )}
 
@@ -1204,46 +1203,52 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
           )}
         </div>
 
-        {/* ── Pinned to the bottom on phones so it's always in reach: from the
-            size step on, buying this design is one tap (beside Next); on the
-            Plans step, the buy bar shows while the card's button is off screen ── */}
+        {/* ── Pinned to the bottom on phones so it's always in reach: one yellow
+            Next, and under it a small "or get the plans now" for anyone already
+            sold (the plans cover every size, so they can design after buying).
+            On the Plans step, a buy button shows while the card's is off screen ── */}
         {(step < 4 || (showBuyBar && !buyInView)) && (
           <div
-            className={`sticky bottom-0 z-30 -mx-4 mt-5 border-t border-[#2A3D5E] bg-[#15243A]/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:-mx-5 sm:px-5 lg:static lg:mx-0 lg:mt-6 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none ${
+            className={`sticky bottom-0 z-30 -mx-4 mt-5 border-t border-[#2A3D5E] bg-[#15243A]/95 px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:-mx-5 sm:px-5 lg:static lg:mx-0 lg:mt-6 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none ${
               step === 4 ? "lg:hidden" : ""
             }`}
           >
-            {step > 1 && step < 4 && error && (
+            {step < 4 && error && (
               <p role="alert" className="mb-2 text-base text-red-300">
                 {error}
               </p>
             )}
-            {showBuyBar && step > 1 && (
-              <div className={`flex items-center gap-3 ${step < 4 ? "mb-2.5" : ""}`}>
-                <p className="min-w-0 flex-1 whitespace-nowrap text-base font-bold leading-tight">{rackLabel}:</p>
+            {step < 4 ? (
+              <>
                 <button
                   type="button"
-                  onClick={() => handleBuy("sticky")}
-                  disabled={buying}
-                  className={`flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl px-3 text-lg font-extrabold transition disabled:opacity-60 ${
-                    step === 4
-                      ? "bg-[#FFC42E] text-[#0E1A2B] shadow-[0_2px_0_#F0B200] hover:bg-[#FFD35C]"
-                      : "border-2 border-[#FFC42E] text-[#FFC42E] hover:bg-[#FFC42E]/10"
-                  }`}
+                  onClick={() => goTo((step + 1) as Step)}
+                  className="flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl bg-[#FFC42E] text-xl font-extrabold text-[#0E1A2B] shadow-[0_2px_0_#F0B200] transition hover:bg-[#FFD35C] active:translate-y-px"
                 >
-                  {buying && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-                  {buying ? "Opening…" : `Get the plans — ${formatPlanPrice(priceCents)}`}
+                  {NEXT_LABEL[step as 1 | 2 | 3]}
+                  <ChevronRight className="h-6 w-6" aria-hidden />
                 </button>
-              </div>
-            )}
-            {step < 4 && (
+                {showBuyBar && (
+                  <button
+                    type="button"
+                    onClick={() => handleBuy("sticky")}
+                    disabled={buying}
+                    className="mx-auto flex min-h-11 items-center justify-center gap-2 text-base font-semibold text-[#C3CEDD] underline underline-offset-4 hover:text-white disabled:opacity-60"
+                  >
+                    {buying && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+                    {buying ? "Opening checkout…" : `or get the plans now — ${formatPlanPrice(priceCents)}`}
+                  </button>
+                )}
+              </>
+            ) : (
               <button
                 type="button"
-                onClick={() => goTo((step + 1) as Step)}
-                className="flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl bg-[#FFC42E] text-xl font-extrabold text-[#0E1A2B] shadow-[0_2px_0_#F0B200] transition hover:bg-[#FFD35C] active:translate-y-px"
+                onClick={() => handleBuy("sticky")}
+                disabled={buying}
+                className="mb-1 flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#FFC42E] text-xl font-extrabold text-[#0E1A2B] shadow-[0_2px_0_#F0B200] transition hover:bg-[#FFD35C] disabled:opacity-60"
               >
-                {NEXT_LABEL[step as 1 | 2 | 3]}
-                <ChevronRight className="h-6 w-6" aria-hidden />
+                {buying && <Loader2 className="h-5 w-5 animate-spin" aria-hidden />}
+                {buying ? "Opening checkout…" : `Get the plans — ${formatPlanPrice(priceCents)}`}
               </button>
             )}
           </div>
