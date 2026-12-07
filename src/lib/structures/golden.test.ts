@@ -56,7 +56,9 @@ const GOLDEN: Golden[] = [
   {
     id: "shed-8x10",
     // 96 × 120. Joists across 96 at marks 16…112 (7). 2 skids.
-    // Studs: front 16, 80 (32/48/64 fall in the door RO 29–67 → top
+    // Door: MIDCO 3/0 × 6/8 outswing, frame 37-1/2 × 81-1/4, RO 38-1/2 ×
+    // 81-3/4 at 28.75–67.25; jacks 27.25/67.25, kings 25.75/68.75.
+    // Studs: front 16, 80 (32/48/64 fall in the door RO → top
     // cripples); back 16…80 (5); left 16…112 (7); right 7.
     // Rafters: ends ±59.25 + marks −44…52 (7) = 9 pairs. Collar ties
     // (≤ 48" gaps from the gable ends): −12, 36. Gable studs at x = ±16,
@@ -69,12 +71,12 @@ const GOLDEN: Golden[] = [
     },
     total: 129,
     walls: {
-      front: { stud: [15.25, 79.25], "corner-stud": [3.5, 91], "king-stud": [26, 68.5], "jack-stud": [27.5, 67], "top-cripple": [31.25, 47.25, 63.25] },
+      front: { stud: [15.25, 79.25], "corner-stud": [3.5, 91], "king-stud": [25.75, 68.75], "jack-stud": [27.25, 67.25], "top-cripple": [31.25, 47.25, 63.25] },
       back: { stud: marks(16, 80), "corner-stud": [3.5, 91] },
       left: { stud: marks(16, 112), "corner-stud": [0, 3.5, 115, 118.5] },
       right: { stud: mirrored(120, 16, 112), "corner-stud": [0, 3.5, 115, 118.5] },
     },
-    ro: { door: { s0: 29, s1: 67, bottom: 0, top: 82 } },
+    ro: { door: { s0: 28.75, s1: 67.25, bottom: 0, top: 81.75 } },
     rafterZ: [-59.25, -44, -28, -12, 4, 20, 36, 52, 59.25],
     run: 47.25,
     width: 96,
@@ -82,10 +84,11 @@ const GOLDEN: Golden[] = [
   {
     id: "shed-10x12",
     // 120 × 144. 3 skids (2 would leave 109" > 2×6's 9'-0" wet span).
-    // Front: double door RO 29–91 (62" span): 2-2×8 header, NJ 1, and 2
-    // kings each side (Table R602.7.5, 6 ft row) at 24.5/26 and 92.5/94,
-    // so mark 96 (95.25–96.75) lands on a king and is dropped; 16 and 112
-    // are studs, 32…80 top cripples. Back: marks 16…112 from the right. Right wall: window RO
+    // Front: MIDCO 5/0 French outswing, frame 62 × 81-1/4, RO 63 × 81-3/4
+    // at 28.5–91.5 (5.25 ft): 2-2×8 header (91 × 0.7 = 63.7 ≥ 63), NJ 1, 2
+    // kings each side (6 ft row) at 24/25.5 and 93/94.5, so mark 96
+    // (95.25–96.75) lands on a king and is dropped; 16 and 112 are studs,
+    // 32…80 top cripples. Back: marks 16…112 from the right. Right wall: window RO
     // 59.75–84.25 (kings 56.75 and 85.75); marks 80 and 64 (s = 64, 80)
     // fall in it → top and bottom cripples, plus end cripples at 59.75 and
     // 82.75.
@@ -97,7 +100,7 @@ const GOLDEN: Golden[] = [
     },
     total: 159,
     walls: {
-      front: { stud: [15.25, 111.25], "corner-stud": [3.5, 115], "king-stud": [24.5, 26, 92.5, 94], "jack-stud": [27.5, 91], "top-cripple": [31.25, 47.25, 63.25, 79.25] },
+      front: { stud: [15.25, 111.25], "corner-stud": [3.5, 115], "king-stud": [24, 25.5, 93, 94.5], "jack-stud": [27, 91.5], "top-cripple": [31.25, 47.25, 63.25, 79.25] },
       back: { stud: mirrored(120, 16, 112), "corner-stud": [3.5, 115] },
       left: { stud: marks(16, 128), "corner-stud": [0, 3.5, 139, 142.5] },
       right: {
@@ -109,17 +112,18 @@ const GOLDEN: Golden[] = [
         "corner-stud": [0, 3.5, 139, 142.5],
       },
     },
-    ro: { door: { s0: 29, s1: 91, bottom: 0, top: 82 }, "window-right": { s0: 59.75, s1: 84.25, bottom: 45.75, top: 82.25 } },
+    ro: { door: { s0: 28.5, s1: 91.5, bottom: 0, top: 81.75 }, "window-right": { s0: 59.75, s1: 84.25, bottom: 45.75, top: 82.25 } },
     rafterZ: [-71.25, -56, -40, -24, -8, 8, 24, 40, 56, 71.25],
     run: 59.25,
     width: 120,
   },
   {
     id: "shed-12x16",
-    // 144 × 192. Front: door RO 35–109 (74" span): 2-2×10 header (2×8
-    // fails footnote f's 0.70 with cripples above), NJ 1, 2 kings each side
-    // (8 ft row) at 30.5/32 and 110.5/112, so marks 32 and 112 land on the
-    // kings (dropped); 48…96 top cripples. Side walls:
+    // 144 × 192. Front: MIDCO 6/0 French outswing, frame 74 × 81-1/4, RO
+    // 75 × 81-3/4 at 34.5–109.5 (6.25 ft): 2-2×10 header (108 × 0.7 = 75.6
+    // ≥ 75; a 2×8 fails footnote f), NJ 1, 2 kings each side (8 ft row) at
+    // 30/31.5 and 111/112.5, so marks 32 and 112 land on the kings
+    // (dropped); 48…96 top cripples. Side walls:
     // window RO 83.75–108.25 centered at 96; marks 80 and 112 just touch
     // the kings (80.75, 109.75) and stay studs; 96 becomes cripples. The
     // right wall mirrors the left exactly (192 is a multiple of 16).
@@ -131,7 +135,7 @@ const GOLDEN: Golden[] = [
     },
     total: 195,
     walls: {
-      front: { stud: [15.25, 127.25], "corner-stud": [3.5, 139], "king-stud": [30.5, 32, 110.5, 112], "jack-stud": [33.5, 109], "top-cripple": [47.25, 63.25, 79.25, 95.25] },
+      front: { stud: [15.25, 127.25], "corner-stud": [3.5, 139], "king-stud": [30, 31.5, 111, 112.5], "jack-stud": [33, 109.5], "top-cripple": [47.25, 63.25, 79.25, 95.25] },
       back: { stud: mirrored(144, 16, 128), "corner-stud": [3.5, 139] },
       left: {
         stud: [15.25, 31.25, 47.25, 63.25, 79.25, 111.25, 127.25, 143.25, 159.25, 175.25],
@@ -148,7 +152,7 @@ const GOLDEN: Golden[] = [
         "corner-stud": [0, 3.5, 187, 190.5],
       },
     },
-    ro: { door: { s0: 35, s1: 109, bottom: 0, top: 82 }, "window-left": { s0: 83.75, s1: 108.25, bottom: 45.75, top: 82.25 }, "window-right": { s0: 83.75, s1: 108.25, bottom: 45.75, top: 82.25 } },
+    ro: { door: { s0: 34.5, s1: 109.5, bottom: 0, top: 81.75 }, "window-left": { s0: 83.75, s1: 108.25, bottom: 45.75, top: 82.25 }, "window-right": { s0: 83.75, s1: 108.25, bottom: 45.75, top: 82.25 } },
     rafterZ: [-95.25, -80, -64, -48, -32, -16, 0, 16, 32, 48, 64, 80, 95.25],
     run: 71.25,
     width: 144,
@@ -236,10 +240,10 @@ describe.each(GOLDEN)("$id", (g) => {
     expect(new Set(f.members.map((m) => m.id)).size).toBe(f.members.length);
   });
 
-  it("finds nothing wrong with the frame itself; only unsourced rules block it", () => {
+  it("passes validation: every rule it uses is sourced or the owner's", () => {
     const v = validateStructure(spec, f);
-    expect(v.errors.filter((e) => e.code !== "unsourced-rule" && e.code !== "design-basis")).toEqual([]);
-    expect(v.ok).toBe(false);
+    expect(v.errors).toEqual([]);
+    expect(v.ok).toBe(true);
   });
 
   it("frames in well under the 50 ms budget", () => {
@@ -264,7 +268,7 @@ describe("8×10 gable details", () => {
   });
 
   it("makes the door header in the gable wall bearing, since the ridge post sits over it", () => {
-    expect(wall(f, "front").openings[0].header).toMatchObject({ kind: "bearing", nominal: "2x8", length: 41, top: 82 + 7.25 });
+    expect(wall(f, "front").openings[0].header).toMatchObject({ kind: "bearing", nominal: "2x8", length: 41.5, top: 81.75 + 7.25 });
   });
 
   it("keeps the collar ties in the upper third of the attic (R802.4.6)", () => {

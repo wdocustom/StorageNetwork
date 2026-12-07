@@ -15,7 +15,7 @@ describe("validateStructure", () => {
       foundation: { ...base.foundation, type: "slab" },
       loft: { depth: 48, side: "back" },
       ramp: { wall: "front", width: 48 },
-      openings: [{ id: "pop", type: "pop-door", wall: "left", offset: 40, width: 12, height: 14, sill: 4, header: "auto" }],
+      openings: [{ id: "pop", type: "pop-door", wall: "left", offset: 40, width: 12, height: 14, sill: 4, header: "auto", swing: "out" }],
     };
     const unsupported = validateStructure(spec).errors.filter((e) => e.code === "unsupported").map((e) => e.ref);
     expect(unsupported).toEqual(["kind", "roof", "roof", "walls", "walls", "foundation", "loft", "ramp", "pop"]);
@@ -37,14 +37,19 @@ describe("validateStructure", () => {
     expect(validateStructure(spec).warnings.map((w) => w.code)).toContain("door-sill");
   });
 
-  it("blocks purchase on every placeholder rule the design uses", () => {
+  it("has no placeholder left: the presets validate", () => {
     const v = validateStructure(base);
-    expect(v.ok).toBe(false);
-    expect(v.errors.filter((e) => e.code === "unsourced-rule").map((e) => e.ref)).toEqual([
-      "rough-opening",
-    ]);
-    // The owner confirmed the design basis
-    expect(v.errors.map((e) => e.code)).not.toContain("design-basis");
+    expect(v.errors).toEqual([]);
+    expect(v.ok).toBe(true);
+  });
+
+  it("blocks on a door that isn't a MIDCO size, and warns on a window that isn't stock", () => {
+    const door = { ...base.openings[0], width: 36, height: 80 };
+    expect(validateStructure({ ...base, openings: [door] }).errors.map((e) => e.code)).toContain("door-size");
+    const odd = { ...base.openings[1], width: 25 };
+    const v = validateStructure({ ...base, openings: [base.openings[0], odd] });
+    expect(v.warnings.map((w) => w.code)).toContain("window-size");
+    expect(v.ok).toBe(true);
   });
 
   it("only cites the rules a design actually uses", () => {

@@ -40,7 +40,7 @@ import { boxMember, type Assembly, type Member, type MemberRole } from "@/lib/st
 import { DOUBLE_SILL_OVER, HEADER_BUILD, JACKS_PER_SIDE, PLATE_SPLICE_OFFSET } from "@/lib/structures/rules/framing";
 import { NONBEARING_FLAT_HEADER, fullHeightStuds, headerCapacity, windColumn, type HeaderCell, type HeaderSize } from "@/lib/structures/rules/headers";
 import type { Opening, StructureSpec, WallId } from "@/lib/structures/spec";
-import { isDoor, roughOpening } from "@/lib/structures/framing/openings";
+import { isDoor, isFramedType, roughOpening } from "@/lib/structures/framing/openings";
 import type { FramingIssue, OpeningFrame, WallFrame, WallVertical } from "@/lib/structures/framing/types";
 
 const PLY = 1.5;
@@ -208,7 +208,19 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
     const doorGaps: [number, number][] = [];
     for (const opening of spec.openings.filter((o) => o.wall === g.id)) {
       const ro = roughOpening(opening);
-      if (!ro) continue; // not framed yet; validate.ts reports it
+      if (!ro) {
+        // Unframed types are reported by validate.ts; a framed door type here isn't a stock size
+        if (isFramedType(opening.type)) {
+          const kind = opening.type === "door-double" ? "French (double) door" : "prehung door";
+          issues.push({
+            level: "error",
+            code: "door-size",
+            ref: opening.id,
+            message: `"${opening.id}" (${opening.width}" × ${opening.height}") isn't a standard MIDCO ${kind} size, so its rough opening is unknown.`,
+          });
+        }
+        continue;
+      }
       const span = ro.s1 - ro.s0;
       if (ro.top > plateTopBottom - EPS) {
         issues.push({ level: "error", code: "header-fit", ref: opening.id, message: `"${opening.id}" is too tall: its rough opening reaches the top plate.` });

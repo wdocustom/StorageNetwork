@@ -26,6 +26,7 @@ describe("parseSpec", () => {
     expect(spec?.foundation).toEqual({ type: "skids", skid: "4x6", skidCount: "auto" });
     expect(spec?.walls.corners).toBe("three-stud");
     expect(spec?.openings[0].header).toBe("auto");
+    expect(spec?.openings[0].swing).toBe("out");
   });
 
   it("rejects what it can't trust", () => {

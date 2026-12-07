@@ -126,16 +126,20 @@ export const LADDER_SPACING: Rule<number> = {
 
 export type RoughOpeningType = "door-prehung" | "door-double" | "window";
 
-/** Rough opening = unit + allowance. Inches. */
-export const ROUGH_OPENING: Rule<Record<RoughOpeningType, { width: number; top: number; bottom: number }>> = {
-  id: "rough-opening",
-  value: {
-    "door-prehung": { width: 2, top: 2, bottom: 0 },
-    "door-double": { width: 2, top: 2, bottom: 0 },
-    window: { width: 0.5, top: 0.25, bottom: 0.25 },
-  },
-  status: "placeholder",
-  source: "TODO(source): rough-opening allowances from the door and window product lines the plans assume",
+/** Door rough openings: the MIDCO frame plus 1" wide and 1/2" tall (rules/products.ts). */
+export const DOOR_ROUGH_OPENING: Rule<{ width: number; height: number }> = {
+  id: "door-rough-opening",
+  value: { width: 1, height: 0.5 },
+  status: "sourced",
+  source: "MIDCO Building Products 2026/2027 Product Catalog p. 19 (frame sizes; \"For Rough Opening height add 1/2\", for Rough Opening width add 1\"\")",
+};
+
+/** Window rough openings: the exact-size MIDCO aluminum unit plus 1/2" each way, centered. */
+export const WINDOW_ROUGH_OPENING: Rule<{ width: number; top: number; bottom: number }> = {
+  id: "window-rough-opening",
+  value: { width: 0.5, top: 0.25, bottom: 0.25 },
+  status: "owner",
+  source: "Owner, relaying a MIDCO sales rep: MIDCO aluminum windows are exact unit size; frame the rough opening 1/2\" larger in width and height",
 };
 
 /**
@@ -233,7 +237,8 @@ export const FRAMING_RULES: Rule<unknown>[] = [
   HEEL_MIN_FRACTION,
   RAFTER_NOTCH,
   LADDER_SPACING,
-  ROUGH_OPENING,
+  DOOR_ROUGH_OPENING,
+  WINDOW_ROUGH_OPENING,
   JACKS_PER_SIDE,
   HEADER_BUILD,
   HEADER_SPANS,

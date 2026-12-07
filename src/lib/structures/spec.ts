@@ -53,13 +53,19 @@ export const OpeningSchema = z.object({
   wall: WallIdSchema,
   /** Center of the unit, inches from the wall's left end as seen from outside (outside corner) */
   offset: num(0, 600),
-  /** Unit size; the rough opening is derived */
+  /**
+   * Doors: the standard door (slab) size from the MIDCO tables, e.g. 35.75 ×
+   * 79.25 for a 3/0 × 6/8, or a French pair's 60/64/68/72 × height. Windows:
+   * the exact unit size. The rough opening is derived (rules/products.ts).
+   */
   width: num(6, 240),
   height: num(6, 144),
   /** Bottom of the unit above the top of the subfloor (0 for doors) */
   sill: num(0, 120),
   /** Header size in a bearing wall; 'auto' sizes from the header table */
   header: HeaderSizeSchema.default("auto"),
+  /** Doors: which way the door swings. Outswing frames are 3/4" shorter (MIDCO). */
+  swing: z.enum(["out", "in"]).default("out"),
 });
 export type Opening = z.infer<typeof OpeningSchema>;
 

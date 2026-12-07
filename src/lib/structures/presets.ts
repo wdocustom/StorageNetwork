@@ -33,18 +33,19 @@ const window24x36 = (id: string, wall: Opening["wall"], offset: number): Opening
   height: 36,
   sill: 46,
   header: "2x6",
+  swing: "out",
 });
 
 export const PRESETS = {
   "shed-8x10": shed("8×10 garden shed", 96, 120, 2, [
-    { id: "door", type: "door-prehung", wall: "front", offset: 48, width: 36, height: 80, sill: 0, header: "2x8" },
+    { id: "door", type: "door-prehung", wall: "front", offset: 48, width: 35.75, height: 79.25, sill: 0, header: "2x8", swing: "out" },
   ]),
   "shed-10x12": shed("10×12 storage shed", 120, 144, 3, [
-    { id: "door", type: "door-double", wall: "front", offset: 60, width: 60, height: 80, sill: 0, header: "2x8" },
+    { id: "door", type: "door-double", wall: "front", offset: 60, width: 60, height: 79.25, sill: 0, header: "2x8", swing: "out" },
     window24x36("window-right", "right", 72),
   ]),
   "shed-12x16": shed("12×16 workshop", 144, 192, 3, [
-    { id: "door", type: "door-double", wall: "front", offset: 72, width: 72, height: 80, sill: 0, header: "2x10" },
+    { id: "door", type: "door-double", wall: "front", offset: 72, width: 72, height: 79.25, sill: 0, header: "2x10", swing: "out" },
     window24x36("window-left", "left", 96),
     window24x36("window-right", "right", 96),
   ]),

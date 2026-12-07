@@ -23,10 +23,12 @@ import {
   NONBEARING_HEADER,
   PLATE_SPLICE_OFFSET,
   RAFTER_TIE,
-  ROUGH_OPENING,
+  DOOR_ROUGH_OPENING,
+  WINDOW_ROUGH_OPENING,
   STUD_HEIGHT_LIMIT,
   type Rule,
 } from "@/lib/structures/rules/framing";
+import { isMidcoWindow } from "@/lib/structures/rules/products";
 import { DESIGN_BASIS } from "@/lib/structures/rules/spans";
 import type { StructureSpec } from "@/lib/structures/spec";
 
@@ -60,7 +62,9 @@ function unsupportedFeatures(spec: StructureSpec): FramingIssue[] {
 function unsourced(spec: StructureSpec, framing: FramingResult): FramingIssue[] {
   const used: Rule<unknown>[] = [STUD_HEIGHT_LIMIT];
   const framed = framing.walls.flatMap((w) => w.openings);
-  if (framed.length > 0) used.push(ROUGH_OPENING, JACKS_PER_SIDE);
+  if (framed.length > 0) used.push(JACKS_PER_SIDE);
+  if (framed.some((o) => isDoor(o.type))) used.push(DOOR_ROUGH_OPENING);
+  if (framed.some((o) => !isDoor(o.type))) used.push(WINDOW_ROUGH_OPENING);
   if (framed.some((o) => o.header.kind === "bearing")) used.push(HEADER_SPANS);
   if (framed.some((o) => o.header.kind === "flat")) used.push(NONBEARING_HEADER);
   if (framed.some((o) => !isDoor(o.type))) used.push(DOUBLE_SILL_OVER);
@@ -114,6 +118,14 @@ export function validateStructure(spec: StructureSpec, framing: FramingResult = 
     }
   }
   for (const o of spec.openings) {
+    if (o.type === "window" && !isMidcoWindow(o.width, o.height)) {
+      issues.push({
+        level: "warning",
+        code: "window-size",
+        ref: o.id,
+        message: `"${o.id}" (${o.width}" × ${o.height}") isn't a MIDCO aluminum stock size; its rough opening assumes an exact-size unit (+1/2").`,
+      });
+    }
     if (isDoor(o.type) && o.sill !== 0) {
       issues.push({ level: "warning", code: "door-sill", ref: o.id, message: `"${o.id}" is a door; its sill height is ignored (doors start at the floor).` });
     }
