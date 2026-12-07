@@ -1,6 +1,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // Golden extras: the 10×12 gable preset (120 × 144, 6/12, 2×6 rafters) with
-// a loft over both ends 48" deep, a 48"-wide ramp at the front door, and
+// a loft over both ends 48" deep, a 48"-wide ramp at the front door (the
+// owner's wedge ramp at 1" a foot), and
 // that door made a 60 × 78 opening for site-built barn doors. Every
 // expected number is worked by hand.
 //
@@ -83,18 +84,32 @@ describe("10×12 with a loft, a ramp and site-built doors", () => {
   });
 
   describe("ramp", () => {
-    it("runs down at 3/12 from a deck board below the floor to grade", () => {
+    it("falls 1 inch a foot on wedges from a ledger, its top flush with the floor", () => {
       const r = f.ramp!;
       expect(r.rise).toBeCloseTo(FLOOR_TOP, 9);
-      // Stringer top at the wall: 9.71875 − 1.5 / cos θ, cos θ = 4/√17; run = 4 × that, plus the 3/4" standoff
-      const top = FLOOR_TOP - (1.5 * Math.sqrt(17)) / 4;
-      expect(r.run).toBeCloseTo(4 * top + 0.75, 9);
-      // Centered on the door at 60: 36 to 84; (48 − 1.5) / 16 → 3 gaps, 4 stringers 15.5" apart
+      // tan θ = 1/12, cos θ = 12/√145. The top's underside at the wall: 9.71875 − 0.71875 √145 / 12 = 8.99751;
+      // the wedges start 1-1/2" out (past the ledger), so they stand 1.5/12 lower: 8.87251, and run 12× that
+      const yWall = FLOOR_TOP - (0.71875 * Math.sqrt(145)) / 12;
+      const h = yWall - 1.5 / 12;
+      expect(r.wedgeHeight).toBeCloseTo(h, 9);
+      expect(r.wedgeLength).toBeCloseTo(12 * h, 9);
+      // 3/4" standoff + 1-1/2" ledger + 106.47"
+      expect(r.run).toBeCloseTo(2.25 + 12 * h, 9);
+      // 8.87" fits a 2×10 (9-1/4") and not a 2×8 (7-1/4")
+      expect(r.wedgeStock).toBe("pt-2x10");
+      // Centered on the door at 60: 36 to 84; (48 − 1.5) / 6 → 8 gaps, 9 wedges 5.8125" apart
       expect([r.s0, r.s1]).toEqual([36, 84]);
-      expect(r.stringers).toEqual([36.75, 52.25, 67.75, 83.25]);
-      // Slope top × √17 = 33.70"; boards every 5.75": floor((33.70 + 0.25) / 5.75) = 5
-      expect(r.deckBoards).toBe(5);
-      expect(f.members.filter((m) => m.assembly === "ramp").every((m) => m.stock === "pt-2x6")).toBe(true);
+      expect(r.wedges).toEqual(Array.from({ length: 9 }, (_, k) => 36.75 + 5.8125 * k));
+      expect(f.stats.byRole["ramp-ledger"]).toBe(1);
+      // Top down the slope (108.72 − 0.75) √145 / 12 = 108.35": a 48 × 96 piece and a 48 × 12.35 piece
+      expect(f.stats.byRole["ramp-top"]).toBe(2);
+    });
+
+    it("rips two wedges from each 10-foot 2×10", () => {
+      const t = takeoff(spec, f, slabs);
+      const ramp = t.lines.filter((l) => l.group === "ramp");
+      expect(ramp.find((l) => l.key === "pt-2x10-10")!.qty).toBe(5);
+      expect(ramp.find((l) => l.key === "ply-23/32-tg")!.qty).toBe(2);
     });
 
     it("needs a door on its wall", () => {
@@ -135,6 +150,6 @@ describe("10×12 with a loft, a ramp and site-built doors", () => {
 
   it("reports the three unsourced rules it leans on, and nothing else", () => {
     const v = validateStructure(spec, f);
-    expect(v.errors.map((e) => e.ref).sort()).toEqual(["loft-ledger", "ramp", "site-door"]);
+    expect(v.errors.map((e) => e.ref).sort()).toEqual(["loft-ledger", "ramp-fastening", "site-door"]);
   });
 });

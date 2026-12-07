@@ -650,7 +650,7 @@ export default function StructureInspector({ d }: { d: Designer }) {
         </Row>
         {d.framing.ramp && (
           <p className="mb-2 text-xs text-stone-500">
-            Runs {formatInches(Math.round(d.framing.ramp.run))} out from the wall on {d.framing.ramp.stringers.length} treated stringers.
+            Runs {formatInches(Math.round(d.framing.ramp.run))} out from the wall at 1″ a foot: {d.framing.ramp.wedges.length} treated wedges under a plywood top, flush with the floor.
           </p>
         )}
       </Section>
