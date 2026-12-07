@@ -218,7 +218,7 @@ function Frame({
 
 // ── Skin ─────────────────────────────────────────────────────────────────
 
-const DRAW_ORDER: SurfaceMaterial[] = ["subfloor", "sheathing", "roof", "siding", "trim", "door", "glass"];
+const DRAW_ORDER: SurfaceMaterial[] = ["subfloor", "sheathing", "roof", "siding", "trim", "door", "glass", "mesh"];
 
 function Skin({ spec, slabs, view }: { spec: StructureSpec; slabs: Slab[]; view: StructureView }) {
   const geometries = useMemo(() => slabGeometries(slabs), [slabs]);
@@ -237,7 +237,7 @@ function Skin({ spec, slabs, view }: { spec: StructureSpec; slabs: Slab[]; view:
   useEffect(() => {
     const xray = view === "xray";
     for (const [name, m] of Object.entries(finish.materials)) {
-      if (name === "glass") continue;
+      if (name === "glass" || name === "mesh") continue;
       m.transparent = xray;
       m.opacity = xray ? 0.16 : 1;
       m.depthWrite = !xray;

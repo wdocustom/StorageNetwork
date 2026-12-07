@@ -12,8 +12,13 @@ import { WINDOW_ROUGH_OPENING, type RoughOpeningType } from "@/lib/structures/ru
 import { midcoDoor } from "@/lib/structures/rules/products";
 import type { Opening, OpeningType } from "@/lib/structures/spec";
 
-/** Opening types Phase 1 frames */
-export const FRAMED_OPENING_TYPES: OpeningType[] = ["door-prehung", "door-double", "door-barn-sitebuilt", "window"];
+/** Coop openings: framed to the size given (the rough opening), bottom at the sill */
+export const COOP_OPENING_TYPES = ["pop-door", "cleanout", "egg-door", "vent"] as const;
+export type CoopOpeningType = (typeof COOP_OPENING_TYPES)[number];
+export const isCoopOpening = (type: OpeningType): type is CoopOpeningType => (COOP_OPENING_TYPES as readonly string[]).includes(type);
+
+/** Opening types the engine frames */
+export const FRAMED_OPENING_TYPES: OpeningType[] = ["door-prehung", "door-double", "door-barn-sitebuilt", "window", ...COOP_OPENING_TYPES];
 
 export const isDoor = (type: OpeningType): boolean => type.startsWith("door") || type === "rollup";
 
@@ -38,6 +43,8 @@ export function roughOpening(opening: Opening): { s0: number; s1: number; bottom
       top: opening.sill + opening.height + allow.top,
     };
   }
+  // Coop openings are built to fit: the size given is the rough opening
+  if (isCoopOpening(opening.type)) return { s0: opening.offset - opening.width / 2, s1: opening.offset + opening.width / 2, bottom: opening.sill, top: opening.sill + opening.height };
   // Site-built doors are made to fit: the buyer picks the opening itself
   if (opening.type === "door-barn-sitebuilt") return { s0: opening.offset - opening.width / 2, s1: opening.offset + opening.width / 2, bottom: 0, top: opening.height };
   const door = midcoDoor(opening.type === "door-double" ? "french" : "single", opening.width, opening.height, opening.swing);

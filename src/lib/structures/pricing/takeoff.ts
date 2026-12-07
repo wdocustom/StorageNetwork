@@ -35,7 +35,8 @@ import type { Member, MemberRole } from "@/lib/structures/members";
 import type { Slab } from "@/lib/structures/render/surfaces";
 import type { StructureSpec } from "@/lib/structures/spec";
 import type { Vec2 } from "@/lib/structures/geometry";
-import { isDoor } from "@/lib/structures/framing/openings";
+import { isCoopOpening, isDoor } from "@/lib/structures/framing/openings";
+import { NEST_BANK_ID } from "@/lib/structures/framing/coop";
 import { LOFT_DECK } from "@/lib/structures/framing/loft";
 import { GAMBREL_TRUSS, LOFT_LEDGER, RAMP, RAMP_FASTENING, RIDGE_STRAP, SHINGLE_MIN_SLOPE, SITE_DOOR } from "@/lib/structures/rules/framing";
 import { BASELINE_PRICES } from "@/lib/structures/pricing/home-depot-baseline";
@@ -304,7 +305,11 @@ function sheetNails(p: Piece, supportSpacing: number, field: number): number {
 // ── The takeoff ─────────────────────────────────────────────────────────
 
 const GROUP_OF = (m: Member): TakeoffGroup =>
-  m.assembly === "foundation" || m.assembly === "floor" || m.assembly === "roof" || m.assembly === "loft" || m.assembly === "ramp" ? m.assembly : m.assembly.startsWith("door:") ? "doors" : "walls";
+  m.assembly === "foundation" || m.assembly === "floor" || m.assembly === "roof" || m.assembly === "loft" || m.assembly === "ramp" || m.assembly === "coop"
+    ? m.assembly
+    : m.assembly.startsWith("door:")
+      ? "doors"
+      : "walls";
 
 const ROLE_NAMES: Partial<Record<MemberRole, string>> = {
   skid: "skids",
@@ -342,6 +347,19 @@ const ROLE_NAMES: Partial<Record<MemberRole, string>> = {
   "door-rail": "door rails",
   "door-stile": "door stiles",
   "door-brace": "door braces",
+  leg: "legs",
+  "leg-brace": "knee braces",
+  "nest-panel": "nest boxes",
+  "nest-lid": "nest lid",
+  "nest-lip": "nest lip",
+  "nest-support": "nest supports",
+  roost: "roost bars",
+  "roost-cleat": "roost cleats",
+  "droppings-board": "droppings board",
+  "droppings-cleat": "droppings board supports",
+  "coop-door": "pop and clean-out doors",
+  "pop-ramp": "pop-door ramp",
+  "pop-ramp-cleat": "ramp cleats",
 };
 
 function rolesText(members: Member[]): string {
@@ -556,9 +574,26 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
 
   // ── Doors and windows (MIDCO) ────────────────────────────────────────
   for (const o of spec.openings) {
-    if (o.type === "door-barn-sitebuilt") continue;
+    if (o.type === "door-barn-sitebuilt" || isCoopOpening(o.type)) continue;
     const name = o.type === "door-double" ? "French door pair" : isDoor(o.type) ? "Prehung door" : "Window";
     add({ key: `midco:${o.id}`, group: "doors", label: `${name} ${o.width}" × ${o.height}"`, qty: 1, unit: "unit", detail: `MIDCO, ${o.wall} wall`, priceable: false });
+  }
+
+  // ── Coop hardware ────────────────────────────────────────────────────
+  if (spec.kind === "coop" && framing.coop) {
+    // 1/2" hardware cloth over each vent, lapped 1" onto the framing all round
+    const vents = spec.openings.filter((o) => o.type === "vent");
+    const cloth = vents.reduce((a, o) => a + ((o.width + 2) * (o.height + 2)) / 144, 0);
+    if (cloth > 0) add({ key: "hardware-cloth", group: "coop", label: '1/2" hardware cloth, 19 gauge', qty: Math.ceil(cloth), unit: "sq ft", detail: `over ${vents.length} ${vents.length === 1 ? "vent" : "vents"}, lapped 1" all round; not on the price list`, priceable: false });
+    if (vents.length) add({ key: "staples-cloth", group: "coop", label: "Galvanized staples or washer-head screws", qty: 1, unit: "box", detail: "to fasten the hardware cloth; not on the price list", priceable: false });
+    const nest = framing.coop.nests;
+    if (nest?.access === "exterior-lid") add({ key: "nest-lid-hinge", group: "coop", label: "Lid hinge", qty: 2, unit: "hinge", detail: `the nest bank lid (${NEST_BANK_ID}); not on the price list`, priceable: false });
+    const latched = spec.openings.filter((o) => o.type === "cleanout").length + (nest?.access === "exterior-lid" ? 1 : 0);
+    const cleanouts = spec.openings.filter((o) => o.type === "cleanout").length;
+    if (cleanouts) add({ key: "coop-door-hinge", group: "coop", label: "Door hinge", qty: 2 * cleanouts, unit: "hinge", detail: "two a clean-out door; not on the price list", priceable: false });
+    if (latched) add({ key: "latch-two-step", group: "coop", label: "Two-step latch", qty: latched, unit: "each", detail: "on every clean-out door and the nest lid (predator-proofing); not on the price list", priceable: false });
+    const pops = spec.openings.filter((o) => o.type === "pop-door").length;
+    if (pops) add({ key: "pop-door-track", group: "coop", label: "Pop-door slide track or hinges", qty: pops, unit: "set", detail: "your pick: a vertical slide or a hinged door; not on the price list", priceable: false });
   }
 
   // ── Fasteners ────────────────────────────────────────────────────────

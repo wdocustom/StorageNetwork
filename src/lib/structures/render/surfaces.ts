@@ -21,6 +21,8 @@
 //              site-built doors are siding on their leaves' frames
 //   loft       the loft's plywood deck on its joists
 //   glass      window units in their rough openings
+//   mesh       hardware cloth over a coop's vents (its pop-door and
+//              clean-out leaves and nest bank are framing members)
 //
 // Every surface is a flat outline (with holes) in a world plane, extruded
 // along the plane's normal: slab.frame.u × slab.frame.v.
@@ -31,13 +33,13 @@
 import type { FramingResult } from "@/lib/structures/framing";
 import type { Vec2, Vec3 } from "@/lib/structures/geometry";
 import type { StructureSpec, WallId } from "@/lib/structures/spec";
-import { isDoor } from "@/lib/structures/framing/openings";
+import { isCoopOpening, isDoor } from "@/lib/structures/framing/openings";
 import { wallFrame } from "@/lib/structures/framing/wall-frame";
 import { LOFT_DECK } from "@/lib/structures/framing/loft";
 
 export { wallFrame };
 
-export type SurfaceMaterial = "siding" | "roof" | "sheathing" | "trim" | "door" | "glass" | "subfloor";
+export type SurfaceMaterial = "siding" | "roof" | "sheathing" | "trim" | "door" | "glass" | "mesh" | "subfloor";
 
 export interface Slab {
   id: string;
@@ -153,6 +155,17 @@ export function buildSurfaces(spec: StructureSpec, framing: FramingResult): Slab
       const y0 = floorTop + o.ro.bottom;
       const y1 = floorTop + o.ro.top;
       const w = TRIM.width;
+      if (isCoopOpening(o.type)) {
+        // Vents: cased, hardware cloth stapled over the opening. Doors and the nest bank cover their own openings.
+        if (o.type === "vent") {
+          casing(`casing:${o.id}:left`, s0 - w, y0 - w, s0, y1 + w);
+          casing(`casing:${o.id}:right`, s1, y0 - w, s1 + w, y1 + w);
+          casing(`casing:${o.id}:head`, s0, y1, s1, y1 + w);
+          casing(`casing:${o.id}:sill`, s0, y0 - w, s1, y0);
+          slabs.push({ id: `mesh:${o.id}`, material: "mesh", outline: rect(s0, y0, s1, y1), frame, n0: 0, n1: 0.0625 });
+        }
+        continue;
+      }
       casing(`casing:${o.id}:left`, s0 - w, y0, s0, y1);
       casing(`casing:${o.id}:right`, s1, y0, s1 + w, y1);
       casing(`casing:${o.id}:head`, s0 - w, y1, s1 + w, y1 + w);

@@ -47,6 +47,8 @@ import { ridgeCenter, wallHeights } from "@/lib/structures/framing/roof-shape";
 
 const PLY = 1.5;
 const EPS = 1e-6;
+/** How a member's label names the opening it frames */
+const OPENING_TAG: Partial<Record<Opening["type"], string>> = { "pop-door": "pop door", cleanout: "clean-out door", "egg-door": "nest bank", vent: "vent" };
 
 interface WallGeom {
   id: WallId;
@@ -304,14 +306,15 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
       // Window sill stack
       const sills = !isDoor(opening.type) ? (ro.s1 - ro.s0 >= DOUBLE_SILL_OVER.value - EPS ? 2 : 1) : 0;
       const sillBottom = ro.bottom - sills * PLY;
-      if (sills > 0 && sillBottom < PLY + EPS) {
+      // A rough sill may sit right on the bottom plate (a coop's pop door), with no cripples under it
+      if (sills > 0 && sillBottom < PLY - EPS) {
         issues.push({ level: "error", code: "sill-fit", ref: opening.id, message: `"${opening.id}" sits too low for a rough sill above the bottom plate.` });
         continue;
       }
 
       const frame: OpeningFrame = { id: opening.id, type: opening.type, ro, header: { kind, nominal, length: headerLength, top: headerTop }, jacks, kings, extent };
       placed.push({ opening, frame });
-      const tag = isDoor(opening.type) ? "door" : "window";
+      const tag = isDoor(opening.type) ? "door" : (OPENING_TAG[opening.type] ?? "window");
 
       // Kings and jacks
       for (let k = 0; k < kings; k++) {
@@ -340,8 +343,10 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
         for (let i = 0; i < sills; i++) {
           parts.push({ role: "sill", label: "Rough sill", stock: lumber, s0: ro.s0, s1: ro.s1, y0: ro.bottom - (i + 1) * PLY, y1: ro.bottom - i * PLY, n0: 0, n1: t, lengthAlong: "s", widthAlong: "n" });
         }
-        parts.push(vertical("bottom-cripple", "Bottom cripple", ro.s0, PLY, sillBottom));
-        parts.push(vertical("bottom-cripple", "Bottom cripple", ro.s1 - PLY, PLY, sillBottom));
+        if (sillBottom - PLY > 1 / 16) {
+          parts.push(vertical("bottom-cripple", "Bottom cripple", ro.s0, PLY, sillBottom));
+          parts.push(vertical("bottom-cripple", "Bottom cripple", ro.s1 - PLY, PLY, sillBottom));
+        }
       }
       if (isDoor(opening.type)) doorGaps.push([ro.s0, ro.s1]);
     }
@@ -363,7 +368,7 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
         if (!isDoor(inside.opening.type)) {
           const sillBottom = ro.bottom - (ro.s1 - ro.s0 >= DOUBLE_SILL_OVER.value - EPS ? 2 : 1) * PLY;
           const ends = parts.filter((p) => p.role === "bottom-cripple" && overlaps(p.s0, p.s1, s0, s1));
-          if (ends.length === 0) parts.push(vertical("bottom-cripple", "Bottom cripple", s0, PLY, sillBottom));
+          if (ends.length === 0 && sillBottom - PLY > 1 / 16) parts.push(vertical("bottom-cripple", "Bottom cripple", s0, PLY, sillBottom));
         }
         continue;
       }

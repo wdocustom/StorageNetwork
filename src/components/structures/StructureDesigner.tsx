@@ -63,14 +63,14 @@ export default function StructureDesigner() {
       <header className="bg-[#e6cfa6] px-4 pb-5 pt-4 sm:px-[5vw]">
         <div className="mx-auto max-w-[1400px]">
           <p className="text-sm font-semibold uppercase tracking-wide text-stone-700">Storage Network Plans · Preview</p>
-          <h1 className="mt-1 max-w-[28ch] text-[clamp(26px,3.4vw,40px)] font-extrabold leading-[1.05]">Design a shed in 3D, framed member by member</h1>
+          <h1 className="mt-1 max-w-[28ch] text-[clamp(26px,3.4vw,40px)] font-extrabold leading-[1.05]">Design a shed or chicken coop in 3D, framed member by member</h1>
           <p className="mt-2 max-w-[62ch] text-stone-700">
-            Pick a size, a roof and where the doors go. The framing updates with every change: every stud, header and rafter is the one the plans will
-            call for.
+            Pick a size, a roof and where the doors go. For a coop, say how many birds: nests, roosts and vents are sized for the flock. The framing
+            updates with every change: every stud, header and rafter is the one the plans will call for.
           </p>
           {/* Nothing to buy here yet: say so, and point to the plans that are for sale */}
           <p className="mt-3 inline-block rounded-lg bg-white/70 px-3 py-1.5 text-sm font-semibold text-stone-800">
-            Shed plans are coming soon. This designer is a preview.{" "}
+            Shed and coop plans are coming soon. This designer is a preview.{" "}
             <a href="/plans" className="underline underline-offset-2">
               Tote rack plans are available now
             </a>

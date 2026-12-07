@@ -17,8 +17,24 @@ describe("validateStructure", () => {
       ramp: { wall: "front", width: 48 },
       openings: [{ id: "pop", type: "pop-door", wall: "left", offset: 40, width: 12, height: 14, sill: 4, header: "auto", swing: "out" }],
     };
-    const unsupported = validateStructure(spec).errors.filter((e) => e.code === "unsupported").map((e) => e.ref);
-    expect(unsupported).toEqual(["kind", "roof", "walls", "walls", "foundation", "loft", "pop"]);
+    const errors = validateStructure(spec).errors;
+    expect(errors.filter((e) => e.code === "unsupported").map((e) => e.ref)).toEqual(["roof", "walls", "walls", "foundation", "loft"]);
+    // A coop with no flock set
+    expect(errors.map((e) => e.code)).toContain("coop-missing");
+  });
+
+  it("coops: tractors and runs aren't framed yet; legs only under a raised coop", () => {
+    const coop = PRESETS["coop-8x8"];
+    const unsupported = (spec: StructureSpec) => validateStructure(spec).errors.filter((e) => e.code === "unsupported").map((e) => e.message);
+    expect(unsupported(coop)).toEqual([]);
+    expect(unsupported({ ...coop, coop: { ...coop.coop!, style: "tractor" } })[0]).toMatch(/tractor/);
+    expect(unsupported({ ...coop, coop: { ...coop.coop!, run: { length: 120, height: 72, side: "front", roof: "cloth", apron: "buried", door: true } } })[0]).toMatch(/run/);
+    expect(unsupported({ ...base, foundation: { ...base.foundation, type: "legs" } })[0]).toMatch(/Legs/);
+    // A raised coop must stand on legs
+    const raised = PRESETS["coop-4x8"];
+    expect(validateStructure({ ...raised, foundation: { ...raised.foundation, type: "gravel-skids" } }).errors.map((e) => e.code)).toContain("coop-style");
+    // Coop openings belong on coops
+    expect(validateStructure({ ...base, openings: [...base.openings, { id: "pop", type: "pop-door", wall: "left", offset: 40, width: 12, height: 14, sill: 3, header: "auto", swing: "out" }] }).errors.map((e) => e.code)).toContain("coop-opening");
   });
 
   it("holds wall height to IRC Table R602.3(5)", () => {

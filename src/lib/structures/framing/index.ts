@@ -21,12 +21,14 @@ import { frameWalls } from "@/lib/structures/framing/walls";
 import { frameSiteDoors, type SiteDoor } from "@/lib/structures/framing/doors";
 import type { LoftInfo } from "@/lib/structures/framing/loft";
 import { frameRamp, type RampInfo } from "@/lib/structures/framing/ramp";
+import { coopOpenings, frameCoop, raiseOnLegs, type CoopInfo } from "@/lib/structures/framing/coop";
 import type { FloorInfo, FramingIssue, RoofInfo, WallFrame } from "@/lib/structures/framing/types";
 
 export type * from "@/lib/structures/framing/types";
 export type { LoftInfo, LoftDeck } from "@/lib/structures/framing/loft";
 export type { RampInfo } from "@/lib/structures/framing/ramp";
 export type { SiteDoor, DoorLeaf } from "@/lib/structures/framing/doors";
+export type { CoopInfo } from "@/lib/structures/framing/coop";
 
 export interface FramingResult {
   members: Member[];
@@ -37,6 +39,8 @@ export interface FramingResult {
   ramp: RampInfo | null;
   /** Site-built doors and their leaves */
   doors: SiteDoor[];
+  /** Coops: what the fittings came to and the flock needs */
+  coop: CoopInfo | null;
   issues: FramingIssue[];
   stats: {
     memberCount: number;
@@ -59,17 +63,30 @@ function frameRoof(spec: StructureSpec, plateTop: number): { members: Member[]; 
   }
 }
 
-export function frameStructure(spec: StructureSpec): FramingResult {
-  const floor = frameFloor(spec);
+export function frameStructure(input: StructureSpec): FramingResult {
+  // A coop's walls also frame the openings its fittings need (the nest bank)
+  const extra = coopOpenings(input);
+  const spec = extra.length ? { ...input, openings: [...input.openings, ...extra] } : input;
+  const legHeight = spec.foundation.type === "legs" && spec.kind === "coop" && spec.coop ? spec.coop.legHeight : null;
+  let floor = frameFloor(legHeight !== null ? { ...spec, foundation: { ...spec.foundation, skid: "4x4" } } : spec);
+  let legs: Member[] = [];
+  const legIssues: FramingIssue[] = [];
+  if (legHeight !== null) {
+    const raised = raiseOnLegs(floor, legHeight);
+    floor = { ...floor, members: raised.members, info: raised.info };
+    legs = raised.legs;
+    legIssues.push(...raised.issues);
+  }
   const walls = frameWalls(spec, floor.info.floorTop);
   const plateTop = floor.info.floorTop + spec.wallHeight;
   const roof = frameRoof(spec, plateTop);
   const doors = frameSiteDoors(spec, floor.info.floorTop);
-  // Grade: the bottom of the floor frame (top of the skids' gravel)
-  const grade = Math.min(0, ...floor.members.map((m) => m.position[1] - m.thickness / 2));
+  // Grade: the bottom of the floor frame (top of the skids' gravel), or of the legs
+  const grade = Math.min(0, ...[...floor.members, ...legs].map((m) => m.position[1] - m.thickness / 2));
   const ramp = frameRamp(spec, floor.info.floorTop, grade);
+  const coop = frameCoop(spec, floor.info.floorTop, grade, walls.walls, legs);
 
-  const members = [...floor.members, ...walls.members, ...(roof?.members ?? []), ...doors.members, ...ramp.members];
+  const members = [...legs, ...floor.members, ...walls.members, ...(roof?.members ?? []), ...doors.members, ...ramp.members, ...(coop?.members ?? [])];
   const byRole: Partial<Record<MemberRole, number>> = {};
   for (const m of members) byRole[m.role] = (byRole[m.role] ?? 0) + 1;
 
@@ -81,7 +98,8 @@ export function frameStructure(spec: StructureSpec): FramingResult {
     loft: roof?.loft ?? null,
     ramp: ramp.info,
     doors: doors.doors,
-    issues: [...floor.issues, ...walls.issues, ...(roof?.issues ?? []), ...ramp.issues],
+    coop: coop?.info ?? null,
+    issues: [...floor.issues, ...legIssues, ...walls.issues, ...(roof?.issues ?? []), ...ramp.issues, ...(coop?.issues ?? [])],
     stats: { memberCount: members.length, byRole, area: (spec.width * spec.depth) / 144 },
   };
 }
