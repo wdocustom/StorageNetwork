@@ -4,7 +4,7 @@ import { Check, Minus } from "lucide-react";
 import QRCode from "react-qr-code";
 import { legible } from "@/app/fonts/legible";
 import { ldJson, rentalsPlatformJsonLd } from "@/lib/schema/tote-rentals";
-import { INTRO_OFFER, INTRO_SPOTS, PER_BOOKING_FEE_PERCENT, STARTER_PACKAGES, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, TOTE_UNIT_CENTS, feePercent, formatCents, introCents, perBookingFeeCents } from "@/lib/tote-business";
+import { INTRO_OFFER, INTRO_SPOTS, PER_BOOKING_FEE_PERCENT, PLAN_INCLUDES, STARTER_PACKAGES, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, TOTE_RACK_ADDON, TOTE_UNIT_CENTS, feePercent, formatCents, introCents } from "@/lib/tote-business";
 import { encodeToteSerial, formatToteCode, toteQrUrl } from "@/lib/tote-codes";
 import { Flyer, RentLabel, type KitBrand } from "./(authed)/kit/BrandingKit";
 import AddressBuilder from "./AddressBuilder";
@@ -13,8 +13,8 @@ import EarningsSlider from "./EarningsSlider";
 import Pyramid from "@/components/tote-blueprint/Pyramid";
 import NetworkMap from "./NetworkMap";
 import { getNetworkMarkets } from "@/lib/server/network-markets";
-import { introSpotsLeft } from "@/lib/server/intro-spots";
-import { BLUEPRINT, BLUEPRINT_FREE_UNTIL_LABEL, BLUEPRINT_PRICE_CENTS, BLUEPRINT_STEPS, blueprintFreeForBusinesses } from "@/lib/tote-blueprint";
+import { introSpotsLeftCached } from "@/lib/server/intro-spots";
+import { BLUEPRINT, BLUEPRINT_OFFER, BLUEPRINT_PRICE_CENTS, BLUEPRINT_STEPS, blueprintFreeForBusinesses } from "@/lib/tote-blueprint";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // /rentals — the promo video's story, as a page: we do the busywork, you
@@ -28,11 +28,10 @@ import { BLUEPRINT, BLUEPRINT_FREE_UNTIL_LABEL, BLUEPRINT_PRICE_CENTS, BLUEPRINT
 const city = TOTE_BUSINESS_PLANS.network;
 const own = TOTE_BUSINESS_PLANS.own_brand;
 // The tote math (same as the earnings slider): the popular 30-tote package,
-// one week, after the per-booking fee, against one set of 30 totes.
+// one week, against one set of 30 totes.
 const HOME = STARTER_PACKAGES[1];
 const setCents = HOME.tote_count * TOTE_UNIT_CENTS;
 const weekCents = HOME.pricing_tiers[0].price_cents;
-const paidOffIn = Math.ceil(setCents / (weekCents - perBookingFeeCents(weekCents)));
 const fromCents = Math.min(city.priceCents, own.priceCents);
 // A sample label (top of the code space, far from any code issued soon)
 const SAMPLE_CODE = encodeToteSerial(1_000_000_000);
@@ -78,7 +77,7 @@ const IN_THE_BOX = [
   "Your booking site, live today",
   "Card payments, straight to you",
   "Scheduling and customer emails, handled",
-  "Promoted on our social channels",
+  "Featured on your city's main page",
   "Flyers, tote labels and QR codes",
   "Your brand, or ours",
 ];
@@ -90,7 +89,17 @@ const COMPARE: [string, Cell, Cell][] = [
   ["Logo and colors", "Storage Network's", "Yours"],
   ["Link to your own website", false, true],
   ["Bookings, payments, dashboard", true, true],
-  ["Network referrals and realtor jobs", true, true],
+  ...PLAN_INCLUDES.map((x): [string, Cell, Cell] => [x, true, true]),
+];
+
+/** "A website is the easy part": what keeps a booking page found, as short cards. */
+const KEPT_FOUND: [string, string][] = [
+  ["Featured from day one", "On your city's main page from the day you go live."],
+  ["Marketing that runs itself", "Automated marketing reaches locals one step away from needing a rental."],
+  ["Referrals", "We refer you to realtors and moving companies."],
+  ["Your Google profile", "We set up your Google Business Profile with you, with your home address hidden."],
+  ["Reviews after every pickup", "We ask each customer for a review once their totes are picked up."],
+  ["Always up to date", "Your page shows your real prices and reviews, kept fresh."],
 ];
 
 // What a deduction is worth: 22% federal bracket plus self-employment tax
@@ -150,16 +159,16 @@ const lede = "mt-3 max-w-xl text-xl leading-relaxed";
 
 export default async function RentalsSalesPage() {
   const blueprintFree = blueprintFreeForBusinesses();
-  const [markets, spotsLeft] = await Promise.all([getNetworkMarkets().catch(() => []), introSpotsLeft().catch(() => 0)]);
+  const [markets, spotsLeft] = await Promise.all([getNetworkMarkets().catch(() => []), introSpotsLeftCached()]);
   const offer = spotsLeft > 0;
   const steps: { lead: string; mark: string; sub: string; badge?: string }[] = [
     { lead: "We run the", mark: "back office", sub: "Booking site · payments · scheduling · emails" },
-    { lead: "We market", mark: "your business", sub: "We promote you on our social channels, and print your flyers and tote labels" },
+    { lead: "We market", mark: "your business", sub: "Featured on your city's main page from day one, plus automated marketing that reaches locals and refers you to realtors and movers" },
     {
       lead: blueprintFree ? "Free interactive" : "The interactive",
       mark: "Blueprint",
       sub: `${BLUEPRINT.length} levels · ${BLUEPRINT_STEPS.length} steps · local links for your city`,
-      badge: blueprintFree ? `Free when you start, through ${BLUEPRINT_FREE_UNTIL_LABEL}` : undefined,
+      badge: blueprintFree ? BLUEPRINT_OFFER : undefined,
     },
     { lead: "Your brand", mark: "or ours", sub: "Keep your name and logo, or run on ours" },
     { lead: "You deliver", mark: "totes.", sub: "Bring the totes and a vehicle" },
@@ -175,7 +184,7 @@ export default async function RentalsSalesPage() {
     ...FAQ.slice(3, -1),
     [
       "What's the Business Blueprint?",
-      `Our step-by-step playbook for starting and growing a tote rental business: ${BLUEPRINT.length} levels, with local resources for your city. It's ${formatCents(BLUEPRINT_PRICE_CENTS)}${blueprintFree ? `, and free for businesses on Storage Network through ${BLUEPRINT_FREE_UNTIL_LABEL}` : ""}.`,
+      `Our step-by-step playbook for starting and growing a tote rental business: ${BLUEPRINT.length} levels, with local resources for your city. It's ${formatCents(BLUEPRINT_PRICE_CENTS)} on its own.${blueprintFree ? ` ${BLUEPRINT_OFFER}` : ""}`,
     ],
     ...FAQ.slice(-1),
   ];
@@ -223,6 +232,12 @@ export default async function RentalsSalesPage() {
                 <span className="block text-[#FFC42E]">You deliver totes.</span>
               </h1>
               <p className={`${lede} text-[#C3CEDD]`}>Booking site, payments, scheduling, emails and marketing: handled. Bring the totes and a vehicle.</p>
+              <p className="mt-4 max-w-xl text-lg font-bold leading-snug text-white">
+                {offer
+                  ? `From ${formatCents(fromCents)}/month. ${INTRO_OFFER.percentOff}% off your first ${INTRO_OFFER.months} months. Spots limited. No contract, no setup fee.`
+                  : `From ${formatCents(fromCents)}/month. No contract, no setup fee.`}
+              </p>
+              <p className="mt-1 max-w-xl text-lg font-semibold leading-snug text-[#FFC42E]">Your booking page, featured on your city&apos;s main page from day one.</p>
               <AddressBuilder />
             </div>
 
@@ -233,7 +248,7 @@ export default async function RentalsSalesPage() {
                   <p className="text-2xl font-extrabold leading-tight">Your tote rental business</p>
                 </div>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/Header_avatar_logo.png" alt="" className="h-14 w-14 shrink-0 rounded-full" />
+                <img src="/Header_avatar_logo.png" alt="Storage Network" className="h-14 w-14 shrink-0 rounded-full" />
               </div>
               <ul className="mt-4 space-y-2.5">
                 {IN_THE_BOX.map((item) => (
@@ -281,9 +296,9 @@ export default async function RentalsSalesPage() {
               <h2 className={h2}>Demand is high.</h2>
               <p className="mt-3 max-w-xl text-2xl font-bold leading-snug text-[#FFC42E]">Join us to cover more ground, here and in new cities.</p>
               <p className="mt-4 max-w-xl text-lg text-[#C3CEDD]">
-                Homeowners, installers and realtors in the network send moves your way. A set of {HOME.tote_count} totes costs about{" "}
-                {formatCents(Math.round(setCents / 100) * 100)} and rents for <strong className="text-white">{formatCents(weekCents)} a week</strong>. It pays for itself in{" "}
-                <strong className="text-white">{paidOffIn} bookings</strong>, then keeps earning.
+                Automated marketing puts your booking page in front of locals getting ready to move, and refers you to realtors and movers. A set of{" "}
+                {HOME.tote_count} totes costs about {formatCents(Math.round(setCents / 100) * 100)}; a {HOME.description.toLowerCase()} package rents for{" "}
+                <strong className="text-white">{formatCents(weekCents)} a week</strong> at our starter prices, and you set your own.
               </p>
             </div>
           </div>
@@ -346,6 +361,28 @@ export default async function RentalsSalesPage() {
               </div>
             </div>
           </div>
+        </section>
+
+        {/* ── A website is the easy part: what keeps it found ── */}
+        <section className="mx-auto max-w-6xl px-4 py-16 sm:py-24" aria-labelledby="found">
+          <h2 id="found" className={h2}>
+            A website is the easy part.
+          </h2>
+          <p className={`${lede} text-[#3F5068]`}>Anyone can build a booking page. Keeping it found is the work.</p>
+          <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {KEPT_FOUND.map(([title, body]) => (
+              <li key={title} className="rounded-2xl bg-white p-5 ring-1 ring-[#DCE3EC]">
+                <p className="flex items-center gap-2.5 text-xl font-extrabold">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#FFC42E]">
+                    <Check className="h-4 w-4" strokeWidth={3} aria-hidden />
+                  </span>
+                  {title}
+                </p>
+                <p className="mt-2 text-lg leading-snug text-[#3F5068]">{body}</p>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-8 text-2xl font-extrabold">Skip the build, the upkeep and the guesswork.</p>
         </section>
 
         {/* ── Plans ── */}
@@ -464,6 +501,12 @@ export default async function RentalsSalesPage() {
                 customer&apos;s card payment instead. You can switch between monthly and per booking once every 3 months.
               </p>
             </div>
+            <p className="mt-5 text-lg text-[#3F5068]">
+              <strong className="text-[#0E1A2B]">{TOTE_RACK_ADDON}.</strong>{" "}
+              <Link href="/invite" className="font-bold underline underline-offset-4">
+                How it works
+              </Link>
+            </p>
           </div>
         </section>
 
@@ -496,7 +539,8 @@ export default async function RentalsSalesPage() {
             <h2 id="earn" className={`${h2} max-w-2xl`}>
               Slide to see what you keep.
             </h2>
-            <p className={`${lede} mb-10 text-[#C3CEDD]`}>Start with 30 totes. Watch them pay for themselves.</p>
+            <p className={`${lede} text-[#C3CEDD]`}>Start with 30 totes and try the math.</p>
+            <p className="mb-10 mt-3 inline-block rounded-lg bg-[#FFC42E] px-3 py-1 text-base font-extrabold text-[#0E1A2B]">Example only. Your results will vary.</p>
             <EarningsSlider introOpen={offer} />
           </div>
         </section>
@@ -589,9 +633,7 @@ export default async function RentalsSalesPage() {
               </p>
               <p className="mt-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="text-[44px] font-extrabold leading-none tabular-nums">{formatCents(BLUEPRINT_PRICE_CENTS)}</span>
-                <span className="text-lg font-semibold text-[#C3CEDD]">
-                  {blueprintFree ? `on its own. Free when you start your business, through ${BLUEPRINT_FREE_UNTIL_LABEL}.` : "one time"}
-                </span>
+                <span className="text-lg font-semibold text-[#C3CEDD]">{blueprintFree ? `on its own. ${BLUEPRINT_OFFER}` : "one time"}</span>
               </p>
               <Link href="/blueprint" className={`${cta} mt-6`}>
                 Get the Blueprint
@@ -645,7 +687,7 @@ export default async function RentalsSalesPage() {
         </section>
       </main>
 
-      <StickyStart />
+      <StickyStart label={offer ? `Start for ${formatCents(introCents(own.priceCents))}/mo, ${INTRO_OFFER.percentOff}% off` : "Start my tote business"} />
     </div>
   );
 }
