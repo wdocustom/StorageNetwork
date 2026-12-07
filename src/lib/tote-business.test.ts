@@ -5,6 +5,7 @@ import {
   brandInk,
   citySlugSuggestions,
   displayName,
+  isDemoSlug,
   normalizeTiers,
   parseZips,
   slugFromHost,
@@ -35,6 +36,12 @@ describe("slugProblem", () => {
     for (const s of ["ab", "-acme", "acme-", "ac--me", "Acme", "acme_totes", "a".repeat(41), "www", "admin", "dashboard", "api"]) {
       expect(slugProblem(s)).not.toBeNull();
     }
+  });
+  it("keeps the demo- prefix for our demo businesses", () => {
+    expect(slugProblem("demo-totes")).not.toBeNull();
+    expect(isDemoSlug("demo-bellevue")).toBe(true);
+    expect(isDemoSlug("demolition-totes")).toBe(false);
+    expect(slugProblem("demolition-totes")).toBeNull();
   });
   it("suggests a usable slug from a business name", () => {
     expect(suggestSlug("Acme Tote Co.")).toBe("acme-tote-co");

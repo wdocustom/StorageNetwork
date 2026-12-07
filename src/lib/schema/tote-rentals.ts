@@ -25,6 +25,12 @@ export interface StorefrontSchemaInput {
   state: string | null;
   /** Cities it delivers to */
   areaServed: { city: string; stateCode: string }[];
+  /** ZIP codes it delivers to, listed with the cities */
+  zips?: string[];
+  /** The node's @id (default <url>/#business) */
+  id?: string;
+  /** The full rating, when `reviews` holds only some of them */
+  rating?: { value: number; count: number } | null;
   packages: { name: string; tote_count: number; description: string | null; pricing_tiers: { duration_days: number; price_cents: number }[] }[];
   reviews: { name: string; rating: number; body: string | null; date: string }[];
   faqs: { q: string; a: string }[];
@@ -42,13 +48,14 @@ export function faqJsonLd(faqs: { q: string; a: string }[]): Json | null {
 
 const span = (days: number) => (days % 7 === 0 ? `${days / 7} week${days === 7 ? "" : "s"}` : `${days} days`);
 
-export function storefrontJsonLd(s: StorefrontSchemaInput): Json[] {
+/** The LocalBusiness node (no @context): name, address and phone as the page shows them, where it delivers, its packages and rating. */
+export function businessNode(s: StorefrontSchemaInput): Json {
   const prices = s.packages.flatMap((p) => p.pricing_tiers.map((t) => t.price_cents));
   const rated = s.reviews.filter((r) => r.rating >= 1 && r.rating <= 5);
-  const business: Json = {
-    "@context": "https://schema.org",
+  const rating = s.rating !== undefined ? s.rating : rated.length ? { value: rated.reduce((n, r) => n + r.rating, 0) / rated.length, count: rated.length } : null;
+  return {
     "@type": "LocalBusiness",
-    "@id": `${s.url}/#business`,
+    "@id": s.id ?? `${s.url}/#business`,
     name: s.name,
     url: s.url,
     description: s.description ?? `Moving tote rentals${s.city ? ` in ${s.city}` : ""}: reusable plastic moving totes delivered to your door and picked up after your move.`,
@@ -56,11 +63,17 @@ export function storefrontJsonLd(s: StorefrontSchemaInput): Json[] {
     ...(s.logoUrl ? { logo: s.logoUrl, image: s.logoUrl } : {}),
     ...(s.phone ? { telephone: s.phone } : {}),
     ...(s.email ? { email: s.email } : {}),
+    // A service-area business: city and state, never a street address
     ...(s.city || s.state
       ? { address: { "@type": "PostalAddress", ...(s.city ? { addressLocality: s.city } : {}), ...(s.state ? { addressRegion: s.state } : {}), addressCountry: "US" } }
       : {}),
-    ...(s.areaServed.length
-      ? { areaServed: s.areaServed.map((c) => ({ "@type": "City", name: `${c.city}, ${c.stateCode}` })) }
+    ...(s.areaServed.length || s.zips?.length
+      ? {
+          areaServed: [
+            ...s.areaServed.map((c) => ({ "@type": "City", name: `${c.city}, ${c.stateCode}` })),
+            ...(s.zips ?? []).map((z) => ({ "@type": "Place", address: { "@type": "PostalAddress", postalCode: z, addressCountry: "US" } })),
+          ],
+        }
       : {}),
     ...(prices.length ? { priceRange: `$${Math.round(Math.min(...prices) / 100)}–$${Math.round(Math.max(...prices) / 100)}` } : {}),
     ...(s.sameAs.length ? { sameAs: s.sameAs } : {}),
@@ -75,6 +88,12 @@ export function storefrontJsonLd(s: StorefrontSchemaInput): Json[] {
                 name: `${p.name}: ${p.tote_count} moving totes for ${span(t.duration_days)}`,
                 price: dollars(t.price_cents),
                 priceCurrency: "USD",
+                priceSpecification: {
+                  "@type": "UnitPriceSpecification",
+                  price: dollars(t.price_cents),
+                  priceCurrency: "USD",
+                  referenceQuantity: { "@type": "QuantitativeValue", value: t.duration_days, unitCode: "DAY" },
+                },
                 availability: "https://schema.org/InStock",
                 url: s.url,
                 itemOffered: {
@@ -87,15 +106,19 @@ export function storefrontJsonLd(s: StorefrontSchemaInput): Json[] {
           },
         }
       : {}),
-    ...(rated.length
+    ...(rating && rating.count
       ? {
           aggregateRating: {
             "@type": "AggregateRating",
-            ratingValue: (rated.reduce((n, r) => n + r.rating, 0) / rated.length).toFixed(1),
-            reviewCount: rated.length,
+            ratingValue: rating.value.toFixed(1),
+            reviewCount: rating.count,
             bestRating: 5,
             worstRating: 1,
           },
+        }
+      : {}),
+    ...(rated.length
+      ? {
           review: rated.slice(0, 10).map((r) => ({
             "@type": "Review",
             author: { "@type": "Person", name: r.name },
@@ -106,13 +129,52 @@ export function storefrontJsonLd(s: StorefrontSchemaInput): Json[] {
         }
       : {}),
   };
+}
+
+export function storefrontJsonLd(s: StorefrontSchemaInput): Json[] {
+  const business: Json = { "@context": "https://schema.org", ...businessNode(s) };
   const faq = faqJsonLd(s.faqs);
   return faq ? [business, faq] : [business];
 }
 
+/** A provider's profile page on the main domain: the business (its booking site in sameAs) and the breadcrumb through its home city. */
+export function providerJsonLd(s: StorefrontSchemaInput, home: { slug: string; city: string; stateCode: string } | null): Json[] {
+  return [
+    { "@context": "https://schema.org", ...businessNode(s) },
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Home", item: BASE },
+        { "@type": "ListItem", position: 2, name: "Moving tote rentals", item: `${BASE}/tote-rentals` },
+        ...(home ? [{ "@type": "ListItem", position: 3, name: `${home.city}, ${home.stateCode}`, item: `${BASE}/tote-rentals/${home.slug}` }] : []),
+        { "@type": "ListItem", position: home ? 4 : 3, name: s.name, item: s.url },
+      ],
+    },
+  ];
+}
+
+/** What a city page knows about each business delivering there. */
+export interface CityListingSchema {
+  name: string;
+  slug: string;
+  profileUrl: string;
+  url: string;
+  tagline: string | null;
+  logoUrl: string | null;
+  phone: string | null;
+  homeCity: string | null;
+  state: string | null;
+  packages: { name: string; toteCount: number; description: string | null; tiers: { duration_days: number; price_cents: number }[] }[];
+  rating: { value: number; count: number } | null;
+  sameAs: string[];
+}
+
 export function cityRentalsJsonLd(
   city: { slug: string; city: string; stateCode: string; stateName: string },
-  businesses: { name: string; url: string; fromCents: number | null; tagline: string | null }[],
+  businesses: CityListingSchema[],
+  /** Per business, the city's ZIPs it delivers to */
+  zipsFor: (slug: string) => string[] = () => [],
 ): Json[] {
   const url = `${BASE}/tote-rentals/${city.slug}`;
   return [
@@ -125,14 +187,24 @@ export function cityRentalsJsonLd(
       itemListElement: businesses.map((b, i) => ({
         "@type": "ListItem",
         position: i + 1,
-        item: {
-          "@type": "LocalBusiness",
+        item: businessNode({
+          id: `${BASE}${b.profileUrl}#business`,
+          url: `${BASE}${b.profileUrl}`,
           name: b.name,
-          url: b.url,
-          ...(b.tagline ? { description: b.tagline } : {}),
-          areaServed: { "@type": "City", name: `${city.city}, ${city.stateName}` },
-          ...(b.fromCents !== null ? { priceRange: `From $${Math.round(b.fromCents / 100)}` } : {}),
-        },
+          description: b.tagline,
+          logoUrl: b.logoUrl,
+          phone: b.phone,
+          email: null,
+          city: b.homeCity,
+          state: b.state,
+          areaServed: [{ city: city.city, stateCode: city.stateCode }],
+          zips: zipsFor(b.slug),
+          packages: b.packages.map((p) => ({ name: p.name, tote_count: p.toteCount, description: p.description, pricing_tiers: p.tiers })),
+          reviews: [],
+          rating: b.rating,
+          faqs: [],
+          sameAs: [b.url, ...b.sameAs],
+        }),
       })),
     },
     {

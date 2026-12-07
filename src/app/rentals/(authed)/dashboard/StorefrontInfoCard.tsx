@@ -64,7 +64,7 @@ export default function StorefrontInfoCard({ biz, setBiz }: { biz: ToteBusiness;
         </label>
         <label>
           <span className={label}>Google reviews link</span>
-          <input className={input} value={links.google} onChange={(e) => setLinks({ ...links, google: e.target.value })} placeholder="g.page/r/…" />
+          <input id="google-reviews-link" className={input} value={links.google} onChange={(e) => setLinks({ ...links, google: e.target.value })} placeholder="g.page/r/…" />
         </label>
       </div>
 

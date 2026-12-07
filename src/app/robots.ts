@@ -77,9 +77,10 @@ const ALLOWED_PATHS = [
   "/plans",
   "/plans/*",
   "/llms.txt",
-  // Tote rentals: city pages, booking sites, and starting a rental business
+  // Tote rentals: city pages, provider profiles, booking sites, and starting a rental business
   "/tote-rentals",
   "/tote-rentals/*",
+  "/providers/*",
   "/t/*",
   "/rentals",
   "/rentals/join",
@@ -116,7 +117,7 @@ const AI_TRAINING_BOTS = [
   "FacebookBot",
   "Cohere-ai",
 ];
-const TRAINING_ALLOWED_PATHS = ["/plans", "/plans/*", "/llms.txt", "/tote-rentals", "/tote-rentals/*", "/t/*", "/rentals", "/rentals/join", "/blueprint"];
+const TRAINING_ALLOWED_PATHS = ["/plans", "/plans/*", "/llms.txt", "/tote-rentals", "/tote-rentals/*", "/providers/*", "/t/*", "/rentals", "/rentals/join", "/blueprint"];
 const TRAINING_BLOCKED_TOTE_PATHS = ["/t/*/booking/", "/t/*/review/", "/rentals/dashboard", "/rentals/kit"];
 // Token-gated purchase pages (noindex for search bots, which must still
 // fetch them to see that).

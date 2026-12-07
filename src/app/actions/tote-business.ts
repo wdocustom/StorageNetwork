@@ -23,6 +23,7 @@ import { bookingPush, isTotePushKind, messagePush, TOTE_PUSH_KINDS, type TotePus
 import { bookingStripe, businessStripeAccount, finalizeToteBookingPayment } from "@/lib/server/tote-booking-payments";
 import { introCoupon } from "@/lib/server/tote-business-billing";
 import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
+import { announceToteBusiness } from "@/lib/server/indexnow";
 import Stripe from "stripe";
 import zipcodes from "zipcodes";
 import { cityPagesForZips, type CityPageLink } from "@/lib/server/tote-rental-cities";
@@ -499,6 +500,7 @@ export async function updateToteBusiness(input: {
   if (error || !data) {
     return { ok: false, error: error?.code === "23505" ? "That subdomain is taken." : "Couldn't save. Please try again." };
   }
+  announceToteBusiness(id);
   return { ok: true, business: data as ToteBusiness };
 }
 
@@ -530,6 +532,8 @@ export async function setToteBusinessLive(live: boolean): Promise<Result<{ statu
   // Going live on per-booking starts the 3-month clock for switching.
   const clock = cur?.billing === "per_booking" && !cur.billing_changed_at ? { billing_changed_at: new Date().toISOString() } : {};
   await db().from("tote_businesses").update({ status, ...clock, updated_at: new Date().toISOString() }).eq("id", id);
+  // New on the city pages and its profile: tell search engines
+  if (live) announceToteBusiness(id);
   return { ok: true, status };
 }
 
@@ -600,6 +604,7 @@ export async function saveMyPackages(
   if (!rows.some((r) => r.active)) {
     await supabase.from("tote_businesses").update({ status: "draft" }).eq("id", id);
   }
+  announceToteBusiness(id);
   return { ok: true, packages: await listMyPackages() };
 }
 
@@ -644,6 +649,7 @@ export async function saveMyStorefrontInfo(input: {
     .select(BUSINESS_COLUMNS)
     .single();
   if (error || !data) return { ok: false, error: "Couldn't save. Please try again." };
+  announceToteBusiness(id);
   return { ok: true, business: data as unknown as ToteBusiness };
 }
 
@@ -709,6 +715,7 @@ export async function saveMyTimeWindows(windows: string[]): Promise<Result<{ win
   if (!checked.ok) return checked;
   const { error } = await db().from("tote_businesses").update({ time_windows: checked.windows, updated_at: new Date().toISOString() }).eq("id", id);
   if (error) return { ok: false, error: "Couldn't save time windows. Please try again." };
+  announceToteBusiness(id);
   return { ok: true, windows: checked.windows };
 }
 
@@ -1584,6 +1591,7 @@ export async function setToteBusinessServiceArea(input: { homeZip: string; radiu
     .select(BUSINESS_COLUMNS)
     .single();
   if (error || !data) return { ok: false, error: "Couldn't save the service area." };
+  announceToteBusiness(id);
   return { ok: true, business: data as ToteBusiness };
 }
 

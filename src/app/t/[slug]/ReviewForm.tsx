@@ -34,6 +34,7 @@ export default function ReviewForm({
   slug,
   token,
   businessName,
+  googleUrl,
   customerName,
   existing,
   startRating,
@@ -42,6 +43,8 @@ export default function ReviewForm({
   slug: string;
   token: string;
   businessName: string;
+  /** The business's Google profile: offered to everyone after they review (never only to happy customers, which Google forbids) */
+  googleUrl?: string | null;
   customerName: string;
   /** Their review, if they've left one: the form edits it */
   existing?: { rating: number; body: string | null; customer_name: string; tags?: string[] } | null;
@@ -90,6 +93,16 @@ export default function ReviewForm({
         </div>
         <TagPills tags={tags} className="mt-3 justify-center" />
         <p className="mt-3 text-[#3F5068]">Your review helps {businessName} and people moving nearby.</p>
+        {googleUrl && /^https:\/\//i.test(googleUrl) && (
+          <a
+            href={googleUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-4 inline-flex min-h-12 items-center rounded-xl px-5 font-extrabold ring-2 ring-[#0E1A2B]/15 hover:ring-[#0E1A2B]"
+          >
+            Post it on Google too
+          </a>
+        )}
         <button type="button" onClick={() => setSaved(false)} className="mt-3 text-sm font-semibold underline underline-offset-4">
           Edit your review
         </button>

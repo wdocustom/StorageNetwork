@@ -232,15 +232,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ).map((slug) => ({ url: `${BASE}/tote-rentals/${slug}`, changeFrequency: "weekly" as const, priority: 0.7 }));
   toteRentalPages.unshift({ url: `${BASE}/tote-rentals`, lastModified: updated("/tote-rentals"), changeFrequency: "weekly" as const, priority: 0.8 });
 
-  // ── Tote rental booking sites (<slug>.storage-network.app) ────────────
-  // Each site's own robots.txt lists this sitemap too, which is what lets
-  // it name URLs on those subdomains.
-  const storefrontPages: MetadataRoute.Sitemap = (
-    await liveStorefronts().catch((err) => {
-      console.error("[sitemap] Failed to load tote rental booking sites:", err);
-      return [];
-    })
-  ).map((s) => ({ url: s.url, changeFrequency: "weekly" as const, priority: 0.7 }));
+  // ── Tote rental booking sites (<slug>.storage-network.app) and their ──
+  // profiles here (/providers/<slug>). Live, paid-up, non-demo businesses
+  // only; lastmod is the last change to the business or its prices, so a
+  // new business or a price change is picked up on the next crawl. Each
+  // site's own robots.txt lists this sitemap too, which is what lets it
+  // name URLs on those subdomains.
+  const storefronts = await liveStorefronts().catch((err) => {
+    console.error("[sitemap] Failed to load tote rental booking sites:", err);
+    return [];
+  });
+  const storefrontPages: MetadataRoute.Sitemap = storefronts.flatMap((s) => [
+    { url: `${BASE}/providers/${s.slug}`, lastModified: s.updatedAt, changeFrequency: "weekly" as const, priority: 0.7 },
+    { url: s.url, lastModified: s.updatedAt, changeFrequency: "weekly" as const, priority: 0.7 },
+  ]);
 
   return [...staticPages, ...installerPages, ...becomeInstallerPages, ...toteRentalPages, ...storefrontPages, ...portfolioPages];
 }

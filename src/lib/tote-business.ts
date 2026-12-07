@@ -34,8 +34,17 @@ export function slugProblem(slug: string): string | null {
   if (!SLUG_RE.test(slug) || slug.includes("--")) {
     return "Use 3–40 lowercase letters, numbers and single hyphens (not at the start or end).";
   }
-  if (RESERVED_SLUGS.has(slug)) return "That name is reserved. Try another.";
+  if (RESERVED_SLUGS.has(slug) || isDemoSlug(slug)) return "That name is reserved. Try another.";
   return null;
+}
+
+/**
+ * Demo businesses (ours, for showing the product): "demo-…" subdomains. They
+ * work as booking sites but stay out of every public listing, the sitemap,
+ * and search (noindex). New businesses can't take the prefix.
+ */
+export function isDemoSlug(slug: string): boolean {
+  return slug === "demo" || slug.startsWith("demo-");
 }
 
 /**

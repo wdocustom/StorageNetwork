@@ -3,14 +3,21 @@
 // links to its own booking site), and the network's other services for
 // people moving in. Without: a recruiting page for that city, kept out of
 // search results until someone serves it.
+//
+// A served page carries live data, so no two cities read alike: the featured
+// business (based here, or covering most of the city), every package's
+// price, delivery windows, finished rentals, ratings, and recent reviews
+// from moves in this city. Each business links to its profile on this
+// domain (/providers/<slug>) and to its booking site.
 
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Check } from "lucide-react";
+import { StarRow } from "@/components/totes/Stars";
 import { legible } from "@/app/fonts/legible";
 import { brandInk, formatCents } from "@/lib/tote-business";
-import { businessesForCity, resolveToteRentalCity } from "@/lib/server/tote-rental-cities";
+import { businessesForCity, resolveToteRentalCity, reviewsForCity, type CityRentalBusiness } from "@/lib/server/tote-rental-cities";
 import { getInstallersForRegionSlug } from "@/lib/server/region-pages";
 import { cityRentalsJsonLd, ldJson } from "@/lib/schema/tote-rentals";
 
@@ -23,10 +30,11 @@ async function load(slug: string) {
   const city = resolveToteRentalCity(slug);
   if (!city) return null;
   const [businesses, installers] = await Promise.all([
-    businessesForCity(city).catch(() => []),
+    businessesForCity(city).catch(() => [] as CityRentalBusiness[]),
     getInstallersForRegionSlug(city.slug).catch(() => []),
   ]);
-  return { city, businesses, hasInstallers: installers.length > 0 };
+  const reviews = await reviewsForCity(city, businesses).catch(() => []);
+  return { city, businesses, reviews, hasInstallers: installers.length > 0 };
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -42,12 +50,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       robots: { index: false },
     };
   }
+  const prices = businesses.map((b) => b.fromCents).filter((c): c is number => c !== null);
+  const from = prices.length ? ` from ${formatCents(Math.min(...prices))}` : "";
   return {
     title: `Moving tote rentals in ${where} | Storage Network`,
-    description: `Rent sturdy, stackable moving totes in ${city.city}, ${city.stateName}: delivered to your door and picked up when you're done. Book online from local rental businesses.`,
+    description: `Rent sturdy, stackable moving totes in ${city.city}, ${city.stateName}${from}: delivered to your door and picked up when you're done. Book online from ${businesses.length === 1 ? businesses[0].name : `${businesses.length} local rental businesses`}.`,
     alternates: { canonical: `/tote-rentals/${city.slug}` },
   };
 }
+
+const span = (days: number) => (days % 7 === 0 ? `${days / 7} wk${days === 7 ? "" : "s"}` : `${days} days`);
 
 const steps = ["Pick a package and your dates", "Totes delivered to your door", "Pack, move, unpack", "Picked up when you're done, empty"];
 
@@ -55,9 +67,10 @@ export default async function ToteRentalCityPage({ params }: Props) {
   const { city: slug } = await params;
   const data = await load(slug);
   if (!data) notFound();
-  const { city, businesses, hasInstallers } = data;
+  const { city, businesses, reviews, hasInstallers } = data;
   const served = businesses.length > 0;
-  const schema = served ? cityRentalsJsonLd(city, businesses) : [];
+  const schema = served ? cityRentalsJsonLd(city, businesses, (slug) => businesses.find((b) => b.slug === slug)?.zipsHere ?? []) : [];
+  const finished = businesses.reduce((n, b) => n + b.completedJobs, 0);
 
   return (
     <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`}>
@@ -108,10 +121,20 @@ export default async function ToteRentalCityPage({ params }: Props) {
             <h2 className="text-[28px] font-extrabold leading-tight">
               Book in {city.city}
             </h2>
-            <ul className="mt-6 space-y-3">
-              {businesses.map((b) => (
-                <li key={b.slug}>
-                  <a href={b.url} className="flex items-center gap-4 rounded-2xl bg-white p-4 ring-1 ring-[#DCE3EC] hover:ring-[#0E1A2B] sm:p-5">
+            {finished > 0 && (
+              <p className="mt-2 text-lg text-[#3F5068]">
+                {finished} {finished === 1 ? "rental" : "rentals"} finished by {businesses.length === 1 ? businesses[0].name : "these businesses"}.
+              </p>
+            )}
+            <ul className="mt-6 space-y-4">
+              {businesses.map((b, i) => (
+                <li key={b.slug} className={`rounded-2xl bg-white p-4 sm:p-5 ${i === 0 && businesses.length > 1 ? "ring-2 ring-[#FFC42E]" : "ring-1 ring-[#DCE3EC]"}`}>
+                  {i === 0 && businesses.length > 1 && (
+                    <span className="mb-3 inline-block rounded-full bg-[#FFC42E] px-3 py-0.5 text-sm font-extrabold">
+                      {b.local ? `Based in ${city.city}` : `Covers the most of ${city.city}`}
+                    </span>
+                  )}
+                  <div className="flex items-center gap-4">
                     {b.plan === "network" ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src="/Header_avatar_logo.png" alt="" className="h-14 w-14 shrink-0 rounded-full" />
@@ -124,20 +147,78 @@ export default async function ToteRentalCityPage({ params }: Props) {
                       </span>
                     )}
                     <span className="min-w-0 flex-1">
-                      <span className="block text-xl font-extrabold">{b.name}</span>
+                      <Link href={b.profileUrl} className="block text-xl font-extrabold hover:underline">
+                        {b.name}
+                      </Link>
                       <span className="block text-[#3F5068]">
-                        {b.tagline ?? (b.homeCity && b.homeCity.toLowerCase() !== city.city.toLowerCase() ? `Based in ${b.homeCity}, delivering to ${city.city}` : `Delivering across ${city.city}`)}
+                        {b.tagline ?? (b.homeCity && !b.local ? `Based in ${b.homeCity}, delivering to ${city.city}` : `Delivering across ${city.city}`)}
+                      </span>
+                      <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#3F5068]">
+                        {b.rating && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <StarRow rating={b.rating.value} />
+                            <span className="font-bold text-[#0E1A2B]">{b.rating.value.toFixed(1)}</span>({b.rating.count})
+                          </span>
+                        )}
+                        {b.completedJobs > 0 && <span>{b.completedJobs} rentals finished</span>}
                       </span>
                     </span>
-                    <span className="shrink-0 text-right">
-                      {b.fromCents !== null && <span className="block text-sm text-[#56657B]">from</span>}
-                      {b.fromCents !== null && <span className="block text-xl font-extrabold">{formatCents(b.fromCents)}</span>}
-                      <span className="mt-1 inline-block rounded-lg bg-[#FFC42E] px-3 py-1.5 text-sm font-extrabold">Book</span>
-                    </span>
-                  </a>
+                    <a href={b.url} className="shrink-0 rounded-lg bg-[#FFC42E] px-4 py-2 font-extrabold hover:bg-[#FFD35C]">
+                      Book
+                    </a>
+                  </div>
+                  {b.packages.length > 0 && (
+                    <table className="mt-4 w-full text-left text-[15px]">
+                      <caption className="sr-only">{b.name} prices</caption>
+                      <tbody>
+                        {b.packages.map((p) => (
+                          <tr key={p.name} className="border-t border-[#EEF1F5]">
+                            <th scope="row" className="py-1.5 pr-3 font-bold">
+                              {p.name} <span className="font-normal text-[#56657B]">· {p.toteCount} totes</span>
+                            </th>
+                            <td className="py-1.5 text-right">
+                              {p.tiers.map((t) => `${formatCents(t.price_cents)} / ${span(t.duration_days)}`).join(" · ")}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                  {(b.timeWindows.length > 0 || b.minNoticeDays > 0) && (
+                    <p className="mt-3 text-[15px] text-[#3F5068]">
+                      {b.timeWindows.length > 0 && <>Delivery windows: {b.timeWindows.join(", ")}. </>}
+                      {b.minNoticeDays > 0 && <>Book {b.minNoticeDays} {b.minNoticeDays === 1 ? "day" : "days"} ahead.</>}
+                    </p>
+                  )}
+                  <Link href={b.profileUrl} className="mt-3 inline-block text-[15px] font-bold underline underline-offset-4">
+                    About {b.name}
+                  </Link>
                 </li>
               ))}
             </ul>
+
+            {reviews.length > 0 && (
+              <section className="mt-14" aria-labelledby="reviews">
+                <h2 id="reviews" className="text-[28px] font-extrabold leading-tight">
+                  Recent moves in {city.city}
+                </h2>
+                <ul className="mt-5 grid gap-3 sm:grid-cols-2">
+                  {reviews.map((r, i) => (
+                    <li key={i} className="rounded-2xl bg-white p-4 ring-1 ring-[#DCE3EC]">
+                      <StarRow rating={r.rating} />
+                      {r.body && <p className="mt-2 text-[#0E1A2B]">&ldquo;{r.body}&rdquo;</p>}
+                      <p className="mt-2 text-sm text-[#56657B]">
+                        {r.name} ·{" "}
+                        <Link href={`/providers/${r.businessSlug}`} className="underline">
+                          {r.business}
+                        </Link>{" "}
+                        · {new Date(r.date).toLocaleDateString("en-US", { month: "short", year: "numeric" })}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             <h2 className="mt-14 text-[28px] font-extrabold leading-tight">How it works</h2>
             <ol className="mt-5 grid gap-3 sm:grid-cols-2">

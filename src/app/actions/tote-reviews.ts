@@ -56,6 +56,8 @@ export interface CustomerBooking {
     city: string | null;
     contact_phone: string | null;
     contact_email: string | null;
+    /** Its Google Business Profile, where a customer can review it too */
+    google_url: string | null;
   };
   booking: {
     package_name: string;
@@ -97,7 +99,7 @@ async function bookingFor(slug: string, token: string) {
   if (!booking || booking.payment_status === "pending") return null;
   const { data: biz } = await db()
     .from("tote_businesses")
-    .select("id, plan, name, slug, logo_url, brand_color, city, contact_phone, contact_email, service_zips, min_notice_days, time_windows, closed_weekdays")
+    .select("id, plan, name, slug, logo_url, brand_color, city, contact_phone, contact_email, google_url, service_zips, min_notice_days, time_windows, closed_weekdays")
     .eq("id", booking.business_id)
     .single();
   if (!biz || biz.slug !== slug.toLowerCase()) return null;
@@ -123,6 +125,7 @@ export async function getCustomerBooking(slug: string, token: string): Promise<C
       city: biz.city as string | null,
       contact_phone: biz.contact_phone as string | null,
       contact_email: biz.contact_email as string | null,
+      google_url: (biz.google_url as string | null) ?? null,
     },
     booking: {
       package_name: b.package_name as string,

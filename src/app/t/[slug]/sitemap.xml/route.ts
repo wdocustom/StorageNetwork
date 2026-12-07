@@ -1,5 +1,5 @@
 import { getStorefront } from "@/app/actions/tote-business";
-import { storefrontUrl } from "@/lib/tote-business";
+import { isDemoSlug, storefrontUrl } from "@/lib/tote-business";
 
 // A booking site's sitemap: its home page and its rental agreement.
 
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export async function GET(_req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const s = await getStorefront(slug).catch(() => null);
-  if (!s || s.preview) return new Response("Not found", { status: 404 });
+  if (!s || s.preview || isDemoSlug(s.business.slug)) return new Response("Not found", { status: 404 });
   const base = storefrontUrl(s.business.slug);
   const urls = [
     { loc: base, freq: "weekly", priority: "1.0" },
