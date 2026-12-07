@@ -82,20 +82,22 @@ const GOLDEN: Golden[] = [
   {
     id: "shed-10x12",
     // 120 × 144. 3 skids (2 would leave 109" > 2×6's 9'-0" wet span).
-    // Front: double door RO 29–91; marks 16, 96, 112 are studs, 32…80 top
-    // cripples. Back: marks 16…112 from the right. Right wall: window RO
+    // Front: double door RO 29–91 (62" span): 2-2×8 header, NJ 1, and 2
+    // kings each side (Table R602.7.5, 6 ft row) at 24.5/26 and 92.5/94,
+    // so mark 96 (95.25–96.75) lands on a king and is dropped; 16 and 112
+    // are studs, 32…80 top cripples. Back: marks 16…112 from the right. Right wall: window RO
     // 59.75–84.25 (kings 56.75 and 85.75); marks 80 and 64 (s = 64, 80)
     // fall in it → top and bottom cripples, plus end cripples at 59.75 and
     // 82.75.
     counts: {
       skid: 3, rim: 4, band: 2, "floor-joist": 8, "bottom-plate": 5, "top-plate": 4, "cap-plate": 4,
-      "corner-stud": 12, stud: 24, "king-stud": 4, "jack-stud": 4, header: 4, "header-spacer": 2, "top-cripple": 6,
+      "corner-stud": 12, stud: 23, "king-stud": 6, "jack-stud": 4, header: 4, "header-spacer": 2, "top-cripple": 6,
       sill: 1, "bottom-cripple": 4,
       ridge: 1, rafter: 20, "rafter-tie": 8, "collar-tie": 2, "ridge-post": 2, "gable-stud": 14, "fly-rafter": 4, "ladder-block": 16,
     },
-    total: 158,
+    total: 159,
     walls: {
-      front: { stud: [15.25, 95.25, 111.25], "corner-stud": [3.5, 115], "king-stud": [26, 92.5], "jack-stud": [27.5, 91], "top-cripple": [31.25, 47.25, 63.25, 79.25] },
+      front: { stud: [15.25, 111.25], "corner-stud": [3.5, 115], "king-stud": [24.5, 26, 92.5, 94], "jack-stud": [27.5, 91], "top-cripple": [31.25, 47.25, 63.25, 79.25] },
       back: { stud: mirrored(120, 16, 112), "corner-stud": [3.5, 115] },
       left: { stud: marks(16, 128), "corner-stud": [0, 3.5, 139, 142.5] },
       right: {
@@ -114,20 +116,22 @@ const GOLDEN: Golden[] = [
   },
   {
     id: "shed-12x16",
-    // 144 × 192. Front: door RO 35–109, kings at 32 and 110.5, so marks 32
-    // and 112 land on the kings (dropped); 48…96 top cripples. Side walls:
+    // 144 × 192. Front: door RO 35–109 (74" span): 2-2×10 header (2×8
+    // fails footnote f's 0.70 with cripples above), NJ 1, 2 kings each side
+    // (8 ft row) at 30.5/32 and 110.5/112, so marks 32 and 112 land on the
+    // kings (dropped); 48…96 top cripples. Side walls:
     // window RO 83.75–108.25 centered at 96; marks 80 and 112 just touch
     // the kings (80.75, 109.75) and stay studs; 96 becomes cripples. The
     // right wall mirrors the left exactly (192 is a multiple of 16).
     counts: {
       skid: 3, rim: 4, band: 2, "floor-joist": 11, "bottom-plate": 5, "top-plate": 4, "cap-plate": 4,
-      "corner-stud": 12, stud: 30, "king-stud": 6, "jack-stud": 6, header: 6, "header-spacer": 3, "top-cripple": 6,
+      "corner-stud": 12, stud: 30, "king-stud": 8, "jack-stud": 6, header: 6, "header-spacer": 3, "top-cripple": 6,
       sill: 2, "bottom-cripple": 6,
       ridge: 1, rafter: 26, "rafter-tie": 11, "collar-tie": 3, "ridge-post": 2, "gable-stud": 16, "fly-rafter": 4, "ladder-block": 20,
     },
-    total: 193,
+    total: 195,
     walls: {
-      front: { stud: [15.25, 127.25], "corner-stud": [3.5, 139], "king-stud": [32, 110.5], "jack-stud": [33.5, 109], "top-cripple": [47.25, 63.25, 79.25, 95.25] },
+      front: { stud: [15.25, 127.25], "corner-stud": [3.5, 139], "king-stud": [30.5, 32, 110.5, 112], "jack-stud": [33.5, 109], "top-cripple": [47.25, 63.25, 79.25, 95.25] },
       back: { stud: mirrored(144, 16, 128), "corner-stud": [3.5, 139] },
       left: {
         stud: [15.25, 31.25, 47.25, 63.25, 79.25, 111.25, 127.25, 143.25, 159.25, 175.25],

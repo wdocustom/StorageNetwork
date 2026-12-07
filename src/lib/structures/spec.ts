@@ -143,7 +143,12 @@ export const StructureSpecSchema = z.object({
   site: z.object({
     /** Design roof snow load (psf), as the rafter tables use it: not the ground snow load */
     roofSnowLoadPsf: oneOf(0, 20, 30, 40, 50),
+    /** Ground snow load (psf), for the header table (IRC Table R602.7(1)). Required when a bearing header is framed. */
+    groundSnowLoadPsf: num(0, 300).optional(),
+    /** Ultimate design wind speed (mph), for king studs (IRC Table R602.7.5) */
     windMph: num(0, 200).optional(),
+    /** Wind exposure category; unknown reads the column that needs more studs */
+    exposure: z.enum(["B", "C"]).optional(),
     region: z.string().max(40),
   }),
 });
@@ -178,7 +183,8 @@ export const DEFAULT_SPEC: StructureSpec = {
   },
   openings: [],
   finishes: { sidingColor: "barn-red", roofColor: "charcoal", trimColor: "white" },
-  site: { roofSnowLoadPsf: 20, region: "southeast" },
+  // An example site: the buyer enters their own loads
+  site: { roofSnowLoadPsf: 20, groundSnowLoadPsf: 30, region: "southeast" },
 };
 
 /**

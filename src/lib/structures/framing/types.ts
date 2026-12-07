@@ -44,6 +44,10 @@ export interface OpeningFrame {
   /** Rough opening, wall coordinates; bottom/top above the top of the subfloor */
   ro: { s0: number; s1: number; bottom: number; top: number };
   header: { kind: "bearing" | "flat"; nominal: Nominal; length: number; top: number };
+  /** Jack studs at each end */
+  jacks: number;
+  /** King (full-height) studs at each end */
+  kings: number;
   /** King stud to king stud */
   extent: [number, number];
 }

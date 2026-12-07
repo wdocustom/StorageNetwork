@@ -3,8 +3,8 @@
 //
 // Phase 1 ships the three golden gable sheds the engine is tested against.
 // Openings follow the prototype: doors on the front (gable end), windows on
-// the side walls. Header sizes are chosen, not 'auto', until the header
-// table is supplied (rules/framing.ts HEADER_SPANS).
+// the side walls. Header sizes are fixed so the goldens don't move; each is
+// checked against IRC Table R602.7(1) like any other (rules/headers.ts).
 //
 // Client-safe.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -44,7 +44,7 @@ export const PRESETS = {
     window24x36("window-right", "right", 72),
   ]),
   "shed-12x16": shed("12×16 workshop", 144, 192, 3, [
-    { id: "door", type: "door-double", wall: "front", offset: 72, width: 72, height: 80, sill: 0, header: "2x8" },
+    { id: "door", type: "door-double", wall: "front", offset: 72, width: 72, height: 80, sill: 0, header: "2x10" },
     window24x36("window-left", "left", 96),
     window24x36("window-right", "right", 96),
   ]),

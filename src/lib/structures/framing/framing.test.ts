@@ -79,12 +79,70 @@ describe("walls", () => {
     expect(f.walls.find((w) => w.id === "front")?.openings[0].header).toMatchObject({ kind: "flat", nominal: "2x4" });
   });
 
-  it("with no header table, frames the deepest header that fits and flags it", () => {
-    const door: Opening = { id: "door", type: "door-prehung", wall: "left", offset: 96, width: 36, height: 80, sill: 0, header: "auto" };
-    const f = frameStructure(shed({ openings: [door] }));
-    // RO top 82 + 2×12 (11-1/4) = 93-1/4 ≤ 94-1/8
-    expect(f.walls.find((w) => w.id === "left")?.openings[0].header.nominal).toBe("2x12");
-    expect(f.issues.map((i) => i.code)).toContain("header-unsourced");
+  // Headers: IRC Table R602.7(1), 30 psf column, building width 12 ft (the
+  // 12×16 is 144" wide). Underside of the top plate: 1.5 + 92.625 = 94.125.
+  const leftDoor = (width: number, height = 80, header: Opening["header"] = "auto"): Opening => ({
+    id: "door", type: width > 48 ? "door-double" : "door-prehung", wall: "left", offset: 96, width, height, sill: 0, header,
+  });
+  const leftOpening = (spec: StructureSpec) => frameStructure(spec).walls.find((w) => w.id === "left")!.openings[0];
+
+  it("sizes an auto header from the table: the smallest 2-ply that spans", () => {
+    // RO 38": 2-2×6 spans 6-0 (72") with NJ 1; 3.2 ft → 1 king (4 ft row)
+    const o = leftOpening(shed({ openings: [leftDoor(36)] }));
+    expect(o.header).toMatchObject({ kind: "bearing", nominal: "2x6" });
+    expect([o.jacks, o.kings]).toEqual([1, 1]);
+  });
+
+  it("applies footnote f when cripples bear on the header", () => {
+    // RO 98" (8.17 ft). With cripples above, 2×8/2×10/2×12 spans ×0.70: the
+    // 2×12 under an 82" RO top leaves 7/8" of cripples, 127 × 0.7 = 88.9 < 98.
+    expect(codes(shed({ openings: [leftDoor(96)] }))).toContain("header-span");
+    // A 80-7/8" door puts the 2×12 tight to the plate: braced, 10-7 = 127 ≥ 98.
+    // NJ 2; 8.17 ft → the 10 ft row → 3 kings.
+    const spec = shed({ openings: [leftDoor(96, 80.875)] });
+    const o = leftOpening(spec);
+    expect(o.header).toMatchObject({ kind: "bearing", nominal: "2x12", top: 94.125 });
+    expect([o.jacks, o.kings]).toEqual([2, 3]);
+    expect(frameStructure(spec).issues.map((i) => i.code)).not.toContain("header-span");
+    expect(overlappingMembers(frameStructure(spec).members)).toEqual([]);
+  });
+
+  it("reads the 50 psf column for a heavier site", () => {
+    // RO 62": at 30 psf a 2-2×6 spans 72; at 50 psf 61 < 62, 2×8 77×0.7 = 53.9,
+    // 2×10 7-8 = 92 × 0.7 = 64.4 → 2×10, NJ 2
+    const site = (g: number) => ({ ...PRESETS["shed-12x16"].site, groundSnowLoadPsf: g });
+    expect(leftOpening(shed({ openings: [leftDoor(60)], site: site(30) })).header.nominal).toBe("2x6");
+    const o = leftOpening(shed({ openings: [leftDoor(60)], site: site(50) }));
+    expect([o.header.nominal, o.jacks]).toEqual(["2x10", 2]);
+  });
+
+  it("refuses a chosen header the table doesn't allow", () => {
+    // RO 74": a 2-2×8 with cripples above spans 91 × 0.7 = 63.7
+    expect(codes(shed({ openings: [leftDoor(72, 80, "2x8")] }))).toContain("header-span");
+    expect(codes(shed({ openings: [leftDoor(60, 80, "2x8")] }))).not.toContain("header-span");
+  });
+
+  it("needs the ground snow load, and stops at 50 psf", () => {
+    const site = PRESETS["shed-12x16"].site;
+    expect(codes(shed({ site: { ...site, groundSnowLoadPsf: undefined } }))).toContain("ground-snow");
+    expect(codes(shed({ site: { ...site, groundSnowLoadPsf: 70 } }))).toContain("ground-snow");
+    expect(codes(shed({ site: { ...site, groundSnowLoadPsf: undefined }, openings: [] }))).not.toContain("ground-snow");
+  });
+
+  it("counts kings by wind (Table R602.7.5)", () => {
+    const site = PRESETS["shed-12x16"].site;
+    // RO 62" → the 6 ft row: 2 kings, or 1 at ≤ 115 mph Exposure B
+    expect(leftOpening(shed({ openings: [leftDoor(60)] })).kings).toBe(2);
+    expect(leftOpening(shed({ openings: [leftDoor(60)], site: { ...site, windMph: 110, exposure: "B" } })).kings).toBe(1);
+    expect(codes(shed({ site: { ...site, windMph: 130, exposure: "C" } }))).toContain("wind");
+  });
+
+  it("gives a gable-wall opening a bearing header past R602.7.4's 24\" limit", () => {
+    // Window head at 46-1/4: flat header top 47-3/4, 46.4" below the plate
+    const low: Opening = { id: "w", type: "window", wall: "front", offset: 30, width: 24, height: 36, sill: 10, header: "2x6" };
+    const f = frameStructure(shed({ openings: [low] }));
+    expect(f.walls.find((w) => w.id === "front")?.openings[0].header).toMatchObject({ kind: "bearing", nominal: "2x6" });
+    expect(overlappingMembers(f.members)).toEqual([]);
   });
 
   it("doubles the sill under a wide window", () => {

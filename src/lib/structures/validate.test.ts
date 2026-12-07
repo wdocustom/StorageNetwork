@@ -37,8 +37,6 @@ describe("validateStructure", () => {
     expect(v.errors.filter((e) => e.code === "unsourced-rule").map((e) => e.ref)).toEqual([
       "stud-height",
       "rough-opening",
-      "jacks-per-side",
-      "header-spans",
       "double-sill",
       "rafter-tie-size",
       "collar-tie",
@@ -51,6 +49,12 @@ describe("validateStructure", () => {
   it("only cites the rules a design actually uses", () => {
     const bare = validateStructure({ ...base, openings: [], roof: { ...base.roof, rakeOverhang: 0 } });
     expect(bare.errors.filter((e) => e.code === "unsourced-rule").map((e) => e.ref)).toEqual(["stud-height", "rafter-tie-size", "collar-tie"]);
+  });
+
+  it("warns when king studs rest on an assumed wind speed", () => {
+    expect(validateStructure(base).warnings.map((w) => w.code)).toContain("wind-assumed");
+    const windy = { ...base, site: { ...base.site, windMph: 110, exposure: "B" as const } };
+    expect(validateStructure(windy).warnings.map((w) => w.code)).not.toContain("wind-assumed");
   });
 
   it("adds the plate splice rule when a wall needed one", () => {

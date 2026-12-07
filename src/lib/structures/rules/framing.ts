@@ -111,12 +111,15 @@ export const ROUGH_OPENING: Rule<Record<RoughOpeningType, { width: number; top: 
   source: "TODO(source): rough-opening allowances from the door and window product lines the plans assume",
 };
 
-/** Jack studs each side of an opening. */
+/**
+ * Jack studs each side of an opening under a flat header in a nonbearing
+ * wall. Bearing headers take NJ from IRC Table R602.7(1) (rules/headers.ts).
+ */
 export const JACKS_PER_SIDE: Rule<number> = {
   id: "jacks-per-side",
   value: 1,
-  status: "placeholder",
-  source: "TODO(source): jack stud count by header span (IRC Table R602.7(1), NJ column)",
+  status: "sourced",
+  source: "2021 IRC R602.7.4 (a nonbearing wall needs no load-bearing header; one jack under the flat header is beyond the minimum)",
 };
 
 /** Bearing-wall header plies and spacer for a 2×4 wall. */
@@ -127,20 +130,28 @@ export const HEADER_BUILD: Rule<{ plies: 2; spacer: "ply-15/32" }> = {
   source: "HANDOFF.md §4 Walls (doubled 2× with 1/2\" spacer in bearing walls)",
 };
 
-/** Header size for a bearing opening when the spec says 'auto'. */
-export const HEADER_SPANS: Rule<null> = {
+/** Bearing header sizes and jack studs: rules/headers.ts. */
+export const HEADER_SPANS: Rule<"irc-r602.7(1)"> = {
   id: "header-spans",
-  value: null,
-  status: "placeholder",
-  source: "TODO(source): header spans for exterior bearing walls (IRC Table R602.7(1)); until then a header size must be chosen",
+  value: "irc-r602.7(1)",
+  status: "sourced",
+  source: "2021 IRC Table R602.7(1), Roof and ceiling, 30 and 50 psf ground snow",
 };
 
-/** Header in a non-bearing (gable) wall: one 2× laid flat. */
+/** Full-height (king) studs at each end of a header: rules/headers.ts. */
+export const KING_STUDS: Rule<"irc-r602.7.5"> = {
+  id: "king-studs",
+  value: "irc-r602.7.5",
+  status: "sourced",
+  source: "2021 IRC Table R602.7.5",
+};
+
+/** Header in a nonbearing (gable) wall: one 2×4 laid flat, within the limits in rules/headers.ts. */
 export const NONBEARING_HEADER: Rule<"flat"> = {
   id: "nonbearing-header",
   value: "flat",
-  status: "placeholder",
-  source: "TODO(source): headers in non-bearing walls (IRC R602.7); HANDOFF.md §4 says flat or single",
+  status: "sourced",
+  source: "2021 IRC R602.7.4 (single flat 2×4 for openings up to 8 ft wide, nailing surface above within 24 in.)",
 };
 
 /** Windows wider than this (rough opening, inches) get a doubled sill. */
@@ -191,6 +202,7 @@ export const FRAMING_RULES: Rule<unknown>[] = [
   JACKS_PER_SIDE,
   HEADER_BUILD,
   HEADER_SPANS,
+  KING_STUDS,
   NONBEARING_HEADER,
   DOUBLE_SILL_OVER,
   PLATE_SPLICE_OFFSET,

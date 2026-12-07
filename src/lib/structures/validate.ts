@@ -107,6 +107,15 @@ export function validateStructure(spec: StructureSpec, framing: FramingResult = 
     }
   }
 
+  if (spec.site.windMph === undefined && framing.walls.some((w) => w.openings.length > 0)) {
+    issues.push({
+      level: "warning",
+      code: "wind-assumed",
+      ref: "site",
+      message: "No design wind speed given: king studs are counted for under 140 mph Exposure B / 130 mph Exposure C (IRC Table R602.7.5).",
+    });
+  }
+
   issues.push(...unsourced(spec, framing));
 
   const errors = issues.filter((i) => i.level === "error");

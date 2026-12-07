@@ -26,15 +26,18 @@
 //   • Openings: king + jack studs, a header on the jacks, top cripples on
 //     layout up to the plate; windows add a rough sill (doubled over
 //     DOUBLE_SILL_OVER) with bottom cripples under it on layout and at both
-//     ends. Bearing walls get a doubled header with a 1/2" spacer; gable
-//     walls get a flat header unless the opening sits under the ridge post,
-//     which makes it bearing.
+//     ends. Bearing walls get a doubled header with a 1/2" spacer, sized
+//     from IRC Table R602.7(1) with its NJ jack studs; gable walls get a flat
+//     2×4 header (R602.7.4) unless the opening sits under the ridge post or
+//     is past R602.7.4's limits, which gives it a bearing header. King
+//     studs per IRC Table R602.7.5 (rules/headers.ts).
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { NOMINAL_DEPTH, FRAMING_SIZES, longestLength, precutFor, requireStock, type Nominal } from "@/lib/structures/catalog";
 import type { Vec3 } from "@/lib/structures/geometry";
 import { boxMember, type Assembly, type Member, type MemberRole } from "@/lib/structures/members";
 import { DOUBLE_SILL_OVER, HEADER_BUILD, JACKS_PER_SIDE, PLATE_SPLICE_OFFSET } from "@/lib/structures/rules/framing";
+import { NONBEARING_FLAT_HEADER, fullHeightStuds, headerCapacity, windColumn, type HeaderCell, type HeaderSize } from "@/lib/structures/rules/headers";
 import type { Opening, StructureSpec, WallId } from "@/lib/structures/spec";
 import { isDoor, roughOpening } from "@/lib/structures/framing/openings";
 import type { FramingIssue, OpeningFrame, WallFrame, WallVertical } from "@/lib/structures/framing/types";
@@ -159,7 +162,12 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
   const studStock = precutFor(studLength) ?? studNominal;
   const lumber = studNominal; // plates, jacks, cripples, flat headers
   const maxPlate = longestLength(requireStock(lumber));
-  const jacks = JACKS_PER_SIDE.value;
+  const HEADER_SIZES: HeaderSize[] = ["2x6", "2x8", "2x10", "2x12"];
+  // Header table inputs. A missing ground snow load sizes against the 50 psf
+  // column so there is still a frame to show; validate blocks it.
+  const groundSnow = spec.site.groundSnowLoadPsf;
+  const wind = windColumn(spec.site.windMph, spec.site.exposure);
+  let needsGroundSnow = false;
 
   for (const g of wallGeometry(spec, floorTop, t)) {
     const assembly = `wall:${g.id}` as Assembly;
@@ -200,7 +208,70 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
     for (const opening of spec.openings.filter((o) => o.wall === g.id)) {
       const ro = roughOpening(opening);
       if (!ro) continue; // not framed yet; validate.ts reports it
-      const extent: [number, number] = [ro.s0 - jacks * PLY - PLY, ro.s1 + jacks * PLY + PLY];
+      const span = ro.s1 - ro.s0;
+      if (ro.top > plateTopBottom - EPS) {
+        issues.push({ level: "error", code: "header-fit", ref: opening.id, message: `"${opening.id}" is too tall: its rough opening reaches the top plate.` });
+        continue;
+      }
+
+      // Header. Under the ridge post (judged with one jack and one king) a
+      // gable-wall opening carries load.
+      const near: [number, number] = [ro.s0 - 2 * PLY, ro.s1 + 2 * PLY];
+      let bearing = g.bearing || (g.ridgeS !== null && g.ridgeS >= near[0] - EPS && g.ridgeS <= near[1] + EPS);
+      let overFlatLimits = false;
+      if (!bearing) {
+        // R602.7.4: a flat 2×4 for openings up to 8 ft, nailing surface within 24"
+        const gapAbove = plateTopBottom - (ro.top + PLY);
+        overFlatLimits = studNominal !== NONBEARING_FLAT_HEADER.size || span > NONBEARING_FLAT_HEADER.maxWidth + EPS || gapAbove > NONBEARING_FLAT_HEADER.maxGapAbove + EPS;
+        bearing = overFlatLimits;
+      }
+      let nominal: Nominal;
+      let kind: "bearing" | "flat";
+      let jacks: number;
+      if (bearing) {
+        kind = "bearing";
+        if (groundSnow === undefined) needsGroundSnow = true;
+        const q = { groundSnowPsf: groundSnow ?? 50, buildingWidth: spec.width };
+        // Capacity of a 2-ply header of this size where it sits; null if it doesn't fit under the plate
+        const capacity = (size: HeaderSize): HeaderCell | null => {
+          const top = ro.top + NOMINAL_DEPTH[size];
+          if (top > plateTopBottom + EPS) return null;
+          return headerCapacity(2, size, { ...q, crippledAbove: plateTopBottom - top > 1 / 16 });
+        };
+        const chosen = opening.header === "auto" ? HEADER_SIZES.find((sz) => (capacity(sz)?.span ?? 0) >= span - EPS) : opening.header;
+        const cap = chosen ? capacity(chosen) : null;
+        if (!chosen || !cap || cap.span < span - EPS) {
+          const what = chosen ? `A 2-${chosen} header` : "No 2-ply header that fits";
+          issues.push({
+            level: "error",
+            code: "header-span",
+            ref: opening.id,
+            message: `${what} over "${opening.id}" isn't in IRC Table R602.7(1) for a ${Math.round(span * 100) / 100}" opening in this building; it needs an engineered header.`,
+          });
+        }
+        nominal = chosen ?? HEADER_SIZES.filter((sz) => ro.top + NOMINAL_DEPTH[sz] <= plateTopBottom + EPS).pop() ?? "2x6";
+        jacks = cap?.nj ?? 2;
+      } else {
+        kind = "flat";
+        nominal = NONBEARING_FLAT_HEADER.size;
+        jacks = JACKS_PER_SIDE.value;
+      }
+      const headerLength = span + 2 * jacks * PLY;
+      const headerDepth = kind === "bearing" ? NOMINAL_DEPTH[nominal] : PLY;
+      const headerTop = ro.top + headerDepth;
+      if (headerTop > plateTopBottom + EPS) {
+        issues.push({ level: "error", code: "header-fit", ref: opening.id, message: `A ${nominal} header over "${opening.id}" doesn't fit under the top plate.` });
+        continue;
+      }
+
+      // King studs: IRC Table R602.7.5, by the header's clear span
+      const kingsTable = fullHeightStuds(span, wind ?? "under-140B-130C");
+      if (kingsTable === null) {
+        issues.push({ level: "error", code: "header-span", ref: opening.id, message: `"${opening.id}" is over 18 ft wide, past IRC Table R602.7.5; it needs an engineered header.` });
+      }
+      const kings = kingsTable ?? 4;
+
+      const extent: [number, number] = [ro.s0 - (jacks + kings) * PLY, ro.s1 + (jacks + kings) * PLY];
       if (extent[0] < clear0 - EPS || extent[1] > clear1 + EPS) {
         issues.push({ level: "error", code: "opening-outside", ref: opening.id, message: `"${opening.id}" doesn't fit on the ${g.id} wall: its framing runs into the corner or past the end.` });
         continue;
@@ -208,36 +279,6 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
       const clash = placed.find((p) => overlaps(p.frame.extent[0], p.frame.extent[1], extent[0], extent[1]));
       if (clash) {
         issues.push({ level: "error", code: "opening-overlap", ref: opening.id, message: `"${opening.id}" overlaps "${clash.opening.id}" on the ${g.id} wall (king stud to king stud).` });
-        continue;
-      }
-      if (ro.top > plateTopBottom - EPS) {
-        issues.push({ level: "error", code: "header-fit", ref: opening.id, message: `"${opening.id}" is too tall: its rough opening reaches the top plate.` });
-        continue;
-      }
-
-      // Header
-      const bearing = g.bearing || (g.ridgeS !== null && g.ridgeS >= extent[0] - EPS && g.ridgeS <= extent[1] + EPS);
-      const headerLength = ro.s1 - ro.s0 + 2 * jacks * PLY;
-      let nominal: Nominal;
-      let kind: "bearing" | "flat";
-      if (bearing) {
-        kind = "bearing";
-        if (opening.header === "auto") {
-          // No header table yet: the deepest header that fits under the plate. validate.ts blocks it.
-          const fits = FRAMING_SIZES.filter((s) => s !== "2x4" && ro.top + NOMINAL_DEPTH[s] <= plateTopBottom + EPS);
-          nominal = fits[fits.length - 1] ?? "2x6";
-          issues.push({ level: "error", code: "header-unsourced", ref: opening.id, message: `No header table yet: "${opening.id}" needs a header size chosen.` });
-        } else {
-          nominal = opening.header;
-        }
-      } else {
-        kind = "flat";
-        nominal = studNominal;
-      }
-      const headerDepth = kind === "bearing" ? NOMINAL_DEPTH[nominal] : PLY;
-      const headerTop = ro.top + headerDepth;
-      if (headerTop > plateTopBottom + EPS) {
-        issues.push({ level: "error", code: "header-fit", ref: opening.id, message: `A ${nominal} header over "${opening.id}" doesn't fit under the top plate.` });
         continue;
       }
 
@@ -249,13 +290,15 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
         continue;
       }
 
-      const frame: OpeningFrame = { id: opening.id, type: opening.type, ro, header: { kind, nominal, length: headerLength, top: headerTop }, extent };
+      const frame: OpeningFrame = { id: opening.id, type: opening.type, ro, header: { kind, nominal, length: headerLength, top: headerTop }, jacks, kings, extent };
       placed.push({ opening, frame });
       const tag = isDoor(opening.type) ? "door" : "window";
 
       // Kings and jacks
-      parts.push(full("king-stud", `King stud (${tag})`, extent[0]));
-      parts.push(full("king-stud", `King stud (${tag})`, extent[1] - PLY));
+      for (let k = 0; k < kings; k++) {
+        parts.push(full("king-stud", `King stud (${tag})`, extent[0] + k * PLY));
+        parts.push(full("king-stud", `King stud (${tag})`, extent[1] - (k + 1) * PLY));
+      }
       for (let j = 0; j < jacks; j++) {
         parts.push(vertical("jack-stud", `Jack stud (${tag})`, ro.s0 - (j + 1) * PLY, PLY, ro.top));
         parts.push(vertical("jack-stud", `Jack stud (${tag})`, ro.s1 + j * PLY, PLY, ro.top));
@@ -265,7 +308,7 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
       const h1 = ro.s1 + jacks * PLY;
       if (kind === "bearing") {
         const spacer = requireStock(HEADER_BUILD.value.spacer);
-        const label = g.bearing ? `Header (${tag})` : `Header (${tag}, under the ridge post)`;
+        const label = g.bearing ? `Header (${tag})` : overFlatLimits ? `Header (${tag})` : `Header (${tag}, under the ridge post)`;
         const hStock = nominal;
         parts.push({ role: "header", label, stock: hStock, s0: h0, s1: h1, y0: ro.top, y1: headerTop, n0: 0, n1: PLY, lengthAlong: "s", widthAlong: "y" });
         parts.push({ role: "header-spacer", label: "Header spacer", stock: spacer.id, s0: h0, s1: h1, y0: ro.top, y1: headerTop, n0: PLY, n1: PLY + spacer.thickness, lengthAlong: "s", widthAlong: "y" });
@@ -366,6 +409,16 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
       verticals,
       openings: placed.map((p) => p.frame).sort((a, b) => a.ro.s0 - b.ro.s0),
     });
+  }
+
+  const bearingHeaders = walls.some((w) => w.openings.some((o) => o.header.kind === "bearing"));
+  if (bearingHeaders && needsGroundSnow) {
+    issues.push({ level: "error", code: "ground-snow", ref: "site", message: "The site's ground snow load is needed to size headers (IRC Table R602.7(1))." });
+  } else if (bearingHeaders && groundSnow !== undefined && groundSnow > 50) {
+    issues.push({ level: "error", code: "ground-snow", ref: "site", message: `Headers for a ${groundSnow} psf ground snow load are outside the header table this engine has (to 50 psf); they need an engineered design.` });
+  }
+  if (wind === null && walls.some((w) => w.openings.length > 0)) {
+    issues.push({ level: "error", code: "wind", ref: "site", message: "The design wind speed is past IRC Table R602.7.5 (140 mph Exposure B, 130 mph Exposure C); the wall needs an engineered design." });
   }
 
   return { members, issues, walls };
