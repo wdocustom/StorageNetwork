@@ -282,11 +282,11 @@ function buildParts(pieces: ScenePiece[]): PlanPart[] {
 // Lumber: boards, lanes and cuts
 // ═══════════════════════════════════════════════════════════════════════════
 
-interface OpenLane extends BoardLane {
+export interface OpenLane extends BoardLane {
   /** Length still free, allowing for the kerf of the next cut */
   free: number;
 }
-interface OpenBoard {
+export interface OpenBoard {
   stock: StockDef;
   length: number;
   lanes: OpenLane[];
@@ -299,12 +299,18 @@ interface OpenBoard {
  * new strip beside the others on a board with width to spare, else on a new
  * board (the shortest length sold that fits it).
  */
-function packLumber(parts: PlanPart[]): { boards: OpenBoard[]; tooLong: PlanPart[] } {
+/** What the packers read of a part */
+export type PackPart = Pick<PlanPart, "letter" | "stock" | "length" | "width" | "qty">;
+
+export function packLumber<P extends PackPart>(
+  parts: P[],
+  lookup: (id: string) => StockDef | undefined = getStock,
+): { boards: OpenBoard[]; tooLong: P[] } {
   const boards: OpenBoard[] = [];
-  const tooLong: PlanPart[] = [];
-  const pieces: { part: PlanPart; stock: StockDef }[] = [];
+  const tooLong: P[] = [];
+  const pieces: { part: P; stock: StockDef }[] = [];
   for (const part of parts) {
-    const stock = getStock(part.stock);
+    const stock = lookup(part.stock);
     if (!stock || stock.kind !== "lumber") continue;
     if (part.length > longestStock(stock)) {
       tooLong.push(part);
@@ -357,7 +363,7 @@ function packLumber(parts: PlanPart[]): { boards: OpenBoard[]; tooLong: PlanPart
 }
 
 /** Collapse boards that are cut identically into one entry with a count. */
-function groupBoards(open: OpenBoard[]): PlanBoard[] {
+export function groupBoards(open: OpenBoard[]): PlanBoard[] {
   const groups = new Map<string, PlanBoard>();
   for (const board of open) {
     const lanes: BoardLane[] = board.lanes.map((l) => ({ width: l.width, cuts: l.cuts, offcut: round16(l.offcut) }));
@@ -383,13 +389,13 @@ function groupBoards(open: OpenBoard[]): PlanBoard[] {
 // Plywood: nesting parts on sheets
 // ═══════════════════════════════════════════════════════════════════════════
 
-interface FreeRect {
+export interface FreeRect {
   x: number;
   y: number;
   w: number;
   h: number;
 }
-interface OpenSheet {
+export interface OpenSheet {
   stock: StockDef;
   free: FreeRect[];
   placements: SheetPlacement[];
@@ -401,12 +407,15 @@ interface OpenSheet {
  * saw. Biggest parts first; each goes in the free rectangle it fits most
  * snugly, turned if that fits better.
  */
-function packSheets(parts: PlanPart[]): { sheets: OpenSheet[]; tooBig: PlanPart[] } {
+export function packSheets<P extends PackPart>(
+  parts: P[],
+  lookup: (id: string) => StockDef | undefined = getStock,
+): { sheets: OpenSheet[]; tooBig: P[] } {
   const sheets: OpenSheet[] = [];
-  const tooBig: PlanPart[] = [];
-  const pieces: { part: PlanPart; stock: StockDef }[] = [];
+  const tooBig: P[] = [];
+  const pieces: { part: P; stock: StockDef }[] = [];
   for (const part of parts) {
-    const stock = getStock(part.stock);
+    const stock = lookup(part.stock);
     if (!stock || stock.kind !== "sheet") continue;
     const sheetLong = longestStock(stock);
     if (Math.max(part.length, part.width) > sheetLong + 1e-6 || Math.min(part.length, part.width) > stock.width + 1e-6) {
