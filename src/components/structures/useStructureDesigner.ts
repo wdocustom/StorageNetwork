@@ -1,0 +1,129 @@
+"use client";
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STRUCTURES — designer state
+//
+// The spec is the only state that matters (undo/redo over it); everything
+// shown is derived from it each change: the frame, its validation and the
+// finished skin. The working design is kept on the device and in the page
+// address (designer/storage.ts) and reopens on reload.
+//
+// Keyboard (when not typing in a field):
+//   Ctrl/⌘ Z    undo      Ctrl/⌘ Shift Z, Ctrl/⌘ Y    redo
+//   1 / 2 / 3   finished / x-ray / framing view        F    frame the shed
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { StructureView } from "@/components/structures/StructureViewport3D";
+import { commit as commitHistory, redo as redoHistory, startHistory, undo as undoHistory, type History } from "@/lib/structures/designer/history";
+import { hashFor, loadLocal, saveLocal, specFromHash } from "@/lib/structures/designer/storage";
+import { frameStructure } from "@/lib/structures/framing";
+import { PRESETS } from "@/lib/structures/presets";
+import { buildSurfaces } from "@/lib/structures/render/surfaces";
+import type { StructureSpec } from "@/lib/structures/spec";
+import { validateStructure } from "@/lib/structures/validate";
+
+/** Wait this long after the last change before saving */
+const SAVE_DELAY_MS = 300;
+
+export const START_SPEC: StructureSpec = PRESETS["shed-10x12"];
+
+let gestures = 0;
+/** A key for one continuous change (a slider drag): it undoes as one step */
+export const newGesture = () => `g${++gestures}`;
+
+export function useStructureDesigner() {
+  const [history, setHistory] = useState<History<StructureSpec>>(() => startHistory(START_SPEC));
+  const [view, setView] = useState<StructureView>("finished");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [frameRequest, setFrameRequest] = useState(0);
+  const loaded = useRef(false);
+  const spec = history.present;
+
+  // Open the design in the address, else the one kept on this device
+  useEffect(() => {
+    const saved = specFromHash(window.location.hash) ?? loadLocal();
+    if (saved) setHistory(startHistory(saved));
+    loaded.current = true;
+  }, []);
+
+  // Keep it: on the device and in the address (replace, so Back leaves the page)
+  useEffect(() => {
+    if (!loaded.current) return;
+    const id = window.setTimeout(() => {
+      saveLocal(spec);
+      const url = `${window.location.pathname}${window.location.search}${hashFor(spec)}`;
+      window.history.replaceState(window.history.state, "", url);
+    }, SAVE_DELAY_MS);
+    return () => window.clearTimeout(id);
+  }, [spec]);
+
+  const apply = useCallback((next: StructureSpec, gesture?: string) => {
+    setHistory((h) => commitHistory(h, next, gesture));
+  }, []);
+  /** Apply a change made from the current spec (safe against stale closures) */
+  const change = useCallback((fn: (current: StructureSpec) => StructureSpec, gesture?: string) => {
+    setHistory((h) => commitHistory(h, fn(h.present), gesture));
+  }, []);
+  const undo = useCallback(() => setHistory(undoHistory), []);
+  const redo = useCallback(() => setHistory(redoHistory), []);
+  const frame = useCallback(() => setFrameRequest((n) => n + 1), []);
+
+  // ── Derived ───────────────────────────────────────────────────────────
+  const derived = useMemo(() => {
+    const t0 = performance.now();
+    const framing = frameStructure(spec);
+    const ms = performance.now() - t0;
+    const validation = validateStructure(spec, framing);
+    const slabs = buildSurfaces(spec, framing);
+    return { framing, validation, slabs, ms };
+  }, [spec]);
+
+  // A selected member that no longer exists is no longer selected
+  const selected = useMemo(() => derived.framing.members.find((m) => m.id === selectedId) ?? null, [derived, selectedId]);
+
+  // ── Keyboard ──────────────────────────────────────────────────────────
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(t.tagName))) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      if (mod && key === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+      } else if (mod && key === "y") {
+        e.preventDefault();
+        redo();
+      } else if (!mod && !e.altKey) {
+        if (key === "1") setView("finished");
+        else if (key === "2") setView("xray");
+        else if (key === "3") setView("framing");
+        else if (key === "f") frame();
+        else if (key === "escape") setSelectedId(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undo, redo, frame]);
+
+  return {
+    spec,
+    apply,
+    change,
+    undo,
+    redo,
+    canUndo: history.past.length > 0,
+    canRedo: history.future.length > 0,
+    view,
+    setView,
+    selected,
+    select: setSelectedId,
+    frameRequest,
+    frame,
+    ...derived,
+  };
+}
+
+export type Designer = ReturnType<typeof useStructureDesigner>;

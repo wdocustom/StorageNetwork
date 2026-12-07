@@ -1,0 +1,403 @@
+"use client";
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STRUCTURES — 3D view
+//
+// Draws the frame the engine produced, member for member, and the finished
+// skin over it:
+//   Finished   siding, roof, trim, doors and windows, opaque
+//   X-ray      the skin faint, the frame showing through
+//   Framing    the frame alone
+//
+// The frame is one InstancedMesh per distinct member shape (instances.ts)
+// and one merged set of outlines: a 12×20 shed is a few dozen draw calls
+// whatever its member count. The skin is one mesh per finish material.
+// Frames render on demand (only while the view moves or the design
+// changes), which keeps a phone cool.
+//
+// In X-ray and Framing, tap a member to select it (its label, stock and cut
+// length show in the designer). Drag to orbit, right-drag or two fingers to
+// pan, wheel or pinch to zoom.
+//
+// Same lighting, lumber materials and 1/48 scale as the Custom Builder.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { Canvas, useThree, type ThreeEvent } from "@react-three/fiber";
+import { OrbitControls } from "@react-three/drei";
+import {
+  BufferGeometry,
+  Color,
+  EdgesGeometry,
+  Euler,
+  Float32BufferAttribute,
+  InstancedMesh,
+  LineBasicMaterial,
+  MathUtils,
+  Matrix4,
+  Quaternion,
+  Vector3,
+  type DirectionalLight,
+  type PerspectiveCamera,
+} from "three";
+import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
+import { PIECE_EDGE_COLOR, TextureGuard } from "@/components/builder/PieceBody";
+import { finishMaterials, lumberMaterials, memberGeometry, slabGeometries } from "@/components/structures/meshes";
+import type { Member } from "@/lib/structures/members";
+import { groupMembers, type MemberGroup } from "@/lib/structures/render/instances";
+import type { Slab, SurfaceMaterial } from "@/lib/structures/render/surfaces";
+import type { StructureSpec } from "@/lib/structures/spec";
+
+/** Inches → scene units */
+const S = 1 / 48;
+const FOV = 40;
+const SELECT_COLOR = new Color("#60a5fa");
+const WHITE = new Color("#ffffff");
+/** Pointer travel (px) under which a press counts as a tap, not an orbit */
+const TAP_PX = 5;
+
+export type StructureView = "finished" | "xray" | "framing";
+
+export interface StructureViewportProps {
+  spec: StructureSpec;
+  members: Member[];
+  slabs: Slab[];
+  view: StructureView;
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  /** Bump to frame the whole structure */
+  frameRequest: number;
+  /** When this changes (a new size or roof), the camera reframes, keeping its direction */
+  fitKey: string;
+  /** Renderer stats for the perf check: draw calls and triangles of the last frame */
+  onStats?: (stats: { calls: number; triangles: number; groups: number; members: number }) => void;
+}
+
+// ── Members ──────────────────────────────────────────────────────────────
+
+const euler = new Euler();
+const quat = new Quaternion();
+const one = new Vector3(1, 1, 1);
+const tmpPos = new Vector3();
+
+function instanceMatrix(position: [number, number, number], rotation: [number, number, number], out: Matrix4): Matrix4 {
+  euler.set(MathUtils.degToRad(rotation[0]), MathUtils.degToRad(rotation[1]), MathUtils.degToRad(rotation[2]), "XYZ");
+  quat.setFromEuler(euler);
+  return out.compose(tmpPos.set(...position), quat, one);
+}
+
+interface ShapeCache {
+  geometry: BufferGeometry;
+  /** Outline segments in the shape's own coordinates */
+  edges: Float32Array;
+}
+
+function GroupMesh({
+  group,
+  geometry,
+  selectedId,
+  pickable,
+  onSelect,
+}: {
+  group: MemberGroup;
+  geometry: BufferGeometry;
+  selectedId: string | null;
+  pickable: boolean;
+  onSelect: (id: string | null) => void;
+}) {
+  const ref = useRef<InstancedMesh>(null);
+  const invalidate = useThree((s) => s.invalidate);
+  const material = lumberMaterials()[group.look];
+  const count = group.instances.length;
+
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const m = new Matrix4();
+    group.instances.forEach((inst, i) => {
+      mesh.setMatrixAt(i, instanceMatrix(inst.position, inst.rotation, m));
+      mesh.setColorAt(i, inst.id === selectedId ? SELECT_COLOR : WHITE);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    invalidate();
+  }, [group, selectedId, invalidate]);
+
+  const onClick = (e: ThreeEvent<MouseEvent>) => {
+    if (!pickable || e.delta > TAP_PX || e.instanceId === undefined) return;
+    e.stopPropagation();
+    onSelect(group.instances[e.instanceId]?.id ?? null);
+  };
+
+  return (
+    <instancedMesh
+      // Count is fixed at creation: remount when it changes
+      key={count}
+      ref={ref}
+      args={[geometry, material, count]}
+      castShadow
+      receiveShadow
+      onClick={onClick}
+    />
+  );
+}
+
+function Frame({
+  members,
+  selectedId,
+  pickable,
+  onSelect,
+}: {
+  members: Member[];
+  selectedId: string | null;
+  pickable: boolean;
+  onSelect: (id: string | null) => void;
+}) {
+  const groups = useMemo(() => groupMembers(members), [members]);
+  // Shapes outlive a design change: a new size keeps most of them
+  const cache = useRef(new Map<string, ShapeCache>());
+
+  const shapes = useMemo(() => {
+    const out = new Map<string, ShapeCache>();
+    for (const g of groups) {
+      let c = cache.current.get(g.key);
+      if (!c) {
+        const geometry = memberGeometry(g.shape);
+        const edges = new EdgesGeometry(geometry, 15);
+        c = { geometry, edges: edges.getAttribute("position").array as Float32Array };
+        edges.dispose();
+      }
+      out.set(g.key, c);
+    }
+    return out;
+  }, [groups]);
+
+  // Free the shapes no member uses any more
+  useEffect(() => {
+    for (const [key, c] of cache.current) if (!shapes.has(key)) c.geometry.dispose();
+    cache.current = shapes;
+  }, [shapes]);
+
+  // Every member's outline in one line set: one draw call
+  const outline = useMemo(() => {
+    let total = 0;
+    for (const g of groups) total += shapes.get(g.key)!.edges.length * g.instances.length;
+    const out = new Float32Array(total);
+    const m = new Matrix4();
+    const v = new Vector3();
+    let k = 0;
+    for (const g of groups) {
+      const local = shapes.get(g.key)!.edges;
+      for (const inst of g.instances) {
+        instanceMatrix(inst.position, inst.rotation, m);
+        for (let i = 0; i < local.length; i += 3) {
+          v.set(local[i], local[i + 1], local[i + 2]).applyMatrix4(m);
+          out[k++] = v.x;
+          out[k++] = v.y;
+          out[k++] = v.z;
+        }
+      }
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new Float32BufferAttribute(out, 3));
+    return geometry;
+  }, [groups, shapes]);
+  useEffect(() => () => outline.dispose(), [outline]);
+  const lineMaterial = useMemo(() => new LineBasicMaterial({ color: PIECE_EDGE_COLOR, transparent: true, opacity: 0.7 }), []);
+
+  return (
+    <>
+      {groups.map((g) => (
+        <GroupMesh key={g.key} group={g} geometry={shapes.get(g.key)!.geometry} selectedId={selectedId} pickable={pickable} onSelect={onSelect} />
+      ))}
+      <lineSegments geometry={outline} material={lineMaterial} raycast={() => null} />
+    </>
+  );
+}
+
+// ── Skin ─────────────────────────────────────────────────────────────────
+
+const DRAW_ORDER: SurfaceMaterial[] = ["subfloor", "sheathing", "roof", "siding", "trim", "door", "glass"];
+
+function Skin({ spec, slabs, view }: { spec: StructureSpec; slabs: Slab[]; view: StructureView }) {
+  const geometries = useMemo(() => slabGeometries(slabs), [slabs]);
+  useEffect(() => () => geometries.forEach((g) => g.dispose()), [geometries]);
+
+  const invalidate = useThree((s) => s.invalidate);
+  const finish = useMemo(
+    () => finishMaterials(spec),
+    // Rebuild only when a finish changes, not on every edit
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [spec.walls.siding, spec.roof.covering, spec.finishes.sidingColor, spec.finishes.roofColor, spec.finishes.trimColor],
+  );
+  useEffect(() => () => finish.dispose(), [finish]);
+
+  // X-ray: everything faint and see-through; glass stays glass
+  useEffect(() => {
+    const xray = view === "xray";
+    for (const [name, m] of Object.entries(finish.materials)) {
+      if (name === "glass") continue;
+      m.transparent = xray;
+      m.opacity = xray ? 0.16 : 1;
+      m.depthWrite = !xray;
+      m.needsUpdate = true;
+    }
+    invalidate();
+  }, [finish, view, invalidate]);
+
+  if (view === "framing") return null;
+  return (
+    <>
+      {DRAW_ORDER.filter((m) => geometries.has(m)).map((m) => (
+        <mesh
+          key={m}
+          geometry={geometries.get(m)}
+          material={finish.materials[m]}
+          castShadow={view === "finished"}
+          receiveShadow
+          // The skin never takes a tap: members behind it do
+          raycast={view === "finished" ? undefined : () => null}
+          renderOrder={view === "xray" ? 2 : 0}
+        />
+      ))}
+    </>
+  );
+}
+
+// ── Camera, light ───────────────────────────────────────────────────────
+
+const VIEW_DIRECTION = new Vector3(0.78, 0.5, 1).normalize();
+
+function bounds(members: Member[], slabs: Slab[]) {
+  const min = new Vector3(Infinity, Infinity, Infinity);
+  const max = new Vector3(-Infinity, -Infinity, -Infinity);
+  const add = (x: number, y: number, z: number) => {
+    min.min(tmpPos.set(x, y, z));
+    max.max(tmpPos.set(x, y, z));
+  };
+  for (const m of members) {
+    const r = Math.max(m.length, m.width, m.thickness) / 2;
+    add(m.position[0] - r, m.position[1] - r, m.position[2] - r);
+    add(m.position[0] + r, m.position[1] + r, m.position[2] + r);
+  }
+  for (const s of slabs) if (s.material === "roof" || s.material === "sheathing") add(...s.frame.origin);
+  if (!Number.isFinite(min.x)) return { min: new Vector3(-48, 0, -48), max: new Vector3(48, 96, 48) };
+  min.y = Math.max(0, min.y);
+  return { min, max };
+}
+
+function CameraRig({ members, slabs, frameRequest, fitKey }: Pick<StructureViewportProps, "members" | "slabs" | "frameRequest" | "fitKey">) {
+  const camera = useThree((s) => s.camera) as PerspectiveCamera;
+  const controls = useRef<OrbitControlsImpl | null>(null);
+  const latest = useRef({ members, slabs });
+  latest.current = { members, slabs };
+  const first = useRef(true);
+
+  const frame = () => {
+    const c = controls.current;
+    if (!c) return;
+    const { min, max } = bounds(latest.current.members, latest.current.slabs);
+    const center = min.clone().add(max).multiplyScalar(S / 2);
+    center.y *= 0.8;
+    const radius = (max.clone().sub(min).length() / 2) * S;
+    const narrow = Math.min(1, camera.aspect);
+    // The bounding sphere is loose around a shed's box: fill most of the view
+    const distance = (radius / Math.sin(MathUtils.degToRad(FOV / 2))) * (0.72 / narrow);
+    // Keep the direction the buyer is looking from, after the first time
+    const dir = first.current ? VIEW_DIRECTION.clone() : camera.position.clone().sub(c.target).normalize();
+    first.current = false;
+    camera.position.copy(center).addScaledVector(dir, distance);
+    c.target.copy(center);
+    c.update();
+  };
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(frame, [frameRequest, fitKey]);
+
+  return (
+    <OrbitControls
+      ref={controls}
+      makeDefault
+      enablePan
+      panSpeed={0.6}
+      rotateSpeed={0.6}
+      zoomSpeed={0.8}
+      minPolarAngle={0.05}
+      maxPolarAngle={Math.PI / 2 - 0.03}
+      minDistance={0.5}
+      maxDistance={80}
+    />
+  );
+}
+
+/** The sun's shadow covers the structure, whatever its size */
+function Sun({ members }: { members: Member[] }) {
+  const light = useRef<DirectionalLight>(null);
+  useLayoutEffect(() => {
+    const l = light.current;
+    if (!l) return;
+    const { min, max } = bounds(members, []);
+    const ext = (Math.max(max.x - min.x, max.z - min.z, max.y) / 2 + 24) * S;
+    const cam = l.shadow.camera;
+    cam.left = cam.bottom = -ext * 1.4;
+    cam.right = cam.top = ext * 1.4;
+    cam.far = ext * 12;
+    l.position.set(ext * 1.6, ext * 3, ext * 1.4);
+    cam.updateProjectionMatrix();
+  }, [members]);
+  return <directionalLight ref={light} intensity={1.0} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0003} />;
+}
+
+function Stats({ onStats, groups, members }: { onStats?: StructureViewportProps["onStats"]; groups: number; members: number }) {
+  const gl = useThree((s) => s.gl);
+  useEffect(() => {
+    if (!onStats) return;
+    const id = window.setInterval(() => {
+      onStats({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, groups, members });
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [gl, onStats, groups, members]);
+  return null;
+}
+
+// ── View ─────────────────────────────────────────────────────────────────
+
+export default function StructureViewport3D(props: StructureViewportProps) {
+  const { spec, members, slabs, view, selectedId, onSelect, frameRequest, fitKey, onStats } = props;
+  const groupCount = useMemo(() => groupMembers(members).length, [members]);
+  return (
+    <Canvas
+      shadows
+      frameloop="demand"
+      dpr={[1, 2]}
+      camera={{ fov: FOV, near: 0.05, far: 500 }}
+      gl={{ antialias: true, alpha: false }}
+      style={{ touchAction: "none", position: "absolute", inset: 0 }}
+      onPointerMissed={(e) => {
+        if (e.button === 0) onSelect(null);
+      }}
+    >
+      <color attach="background" args={["#eef2f5"]} />
+      <ambientLight intensity={0.85} />
+      <Sun members={members} />
+      <directionalLight position={[-10, 12, -8]} intensity={0.5} />
+      <directionalLight position={[0, 6, -12]} intensity={0.3} />
+      <hemisphereLight args={["#ffffff", "#e7dcc6", 0.5]} />
+
+      {/* Ground: catches the shadow, under everything */}
+      <mesh rotation-x={-Math.PI / 2} position={[0, -0.002, 0]} receiveShadow raycast={() => null}>
+        <planeGeometry args={[200, 200]} />
+        <meshStandardMaterial color="#d9d4c4" roughness={1} />
+      </mesh>
+
+      <TextureGuard />
+      <CameraRig members={members} slabs={slabs} frameRequest={frameRequest} fitKey={fitKey} />
+      <group scale={S}>
+        <Frame members={members} selectedId={selectedId} pickable={view !== "finished"} onSelect={onSelect} />
+        <Skin spec={spec} slabs={slabs} view={view} />
+      </group>
+      <Stats onStats={onStats} groups={groupCount} members={members.length} />
+    </Canvas>
+  );
+}
