@@ -1,0 +1,210 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// STRUCTURES — the spec: the only thing saved
+//
+// A StructureSpec is a short parametric description of a shed or coop:
+// footprint, walls, roof, openings, finishes, site. Members, takeoff,
+// drawings and steps are all derived from it, the way the Custom Builder
+// derives everything from its scene. Store `spec` + its version; read
+// untrusted input through parseSpec(), which runs migrate().
+//
+// The schema covers the whole product (coops, every roof style) from
+// version 1 so saved designs don't need migrating as phases land. What the
+// engine can't frame yet is rejected by validate.ts, not by the schema.
+//
+// Conventions: inches; "front" is the wall facing +Z (the viewer), "left"
+// is at −X. `width` runs along X and is the direction the roof slopes
+// (rafters span it); `depth` runs along Z (the ridge runs along it). So a
+// gable shed's front and back are its gable-end walls.
+//
+// Client-safe.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { z } from "zod";
+
+export const SPEC_VERSION = 1;
+
+const num = (min: number, max: number) => z.number().finite().min(min).max(max);
+const oneOf = <T extends number>(...values: [T, T, ...T[]]) =>
+  z.union(values.map((v) => z.literal(v)) as unknown as [z.ZodLiteral<T>, z.ZodLiteral<T>, ...z.ZodLiteral<T>[]]);
+
+export const WALL_IDS = ["front", "back", "left", "right"] as const;
+export const WallIdSchema = z.enum(WALL_IDS);
+export type WallId = z.infer<typeof WallIdSchema>;
+
+export const OPENING_TYPES = [
+  "door-prehung",
+  "door-double",
+  "door-barn-sitebuilt",
+  "rollup",
+  "window",
+  "transom",
+  "vent-gable",
+  "pop-door",
+  "cleanout",
+  "egg-door",
+] as const;
+export type OpeningType = (typeof OPENING_TYPES)[number];
+
+const HeaderSizeSchema = z.enum(["auto", "2x6", "2x8", "2x10", "2x12"]);
+
+export const OpeningSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]{1,32}$/),
+  type: z.enum(OPENING_TYPES),
+  wall: WallIdSchema,
+  /** Center of the unit, inches from the wall's left end as seen from outside (outside corner) */
+  offset: num(0, 600),
+  /** Unit size; the rough opening is derived */
+  width: num(6, 240),
+  height: num(6, 144),
+  /** Bottom of the unit above the top of the subfloor (0 for doors) */
+  sill: num(0, 120),
+  /** Header size in a bearing wall; 'auto' sizes from the header table */
+  header: HeaderSizeSchema.default("auto"),
+});
+export type Opening = z.infer<typeof OpeningSchema>;
+
+const JoistSizeSchema = z.enum(["auto", "2x6", "2x8", "2x10", "2x12"]);
+const RafterSizeSchema = z.enum(["auto", "2x4", "2x6", "2x8", "2x10", "2x12"]);
+
+export const CoopSchema = z.object({
+  birds: z.number().int().min(1).max(100),
+  birdSize: z.enum(["standard", "bantam", "large"]),
+  style: z.enum(["walk-in", "raised", "tractor"]),
+  legHeight: num(0, 60),
+  nests: z.object({
+    count: z.number().int().min(0).max(30),
+    side: WallIdSchema,
+    access: z.enum(["exterior-lid", "interior"]),
+  }),
+  roosts: z.union([z.literal("auto"), z.object({ rows: z.number().int().min(1).max(6) })]),
+  droppingsBoard: z.boolean(),
+  run: z
+    .object({
+      length: num(24, 480),
+      height: num(24, 120),
+      side: WallIdSchema,
+      roof: z.enum(["cloth", "solid", "none"]),
+      apron: z.enum(["buried", "skirt"]),
+      door: z.boolean(),
+    })
+    .optional(),
+});
+
+export const StructureSpecSchema = z.object({
+  version: z.literal(SPEC_VERSION),
+  kind: z.enum(["shed", "coop"]),
+  name: z.string().max(60).default("Untitled shed"),
+  /** Along X, the roof's slope direction, outside of framing (inches) */
+  width: num(48, 288),
+  /** Along Z, outside of framing (inches) */
+  depth: num(48, 480),
+  /** Top of subfloor to top of the double top plate (inches) */
+  wallHeight: num(48, 144),
+  foundation: z.object({
+    type: z.enum(["skids", "blocks", "gravel-skids", "slab", "piers", "legs"]),
+    /** Treated skids under the floor frame, running across the joists */
+    skid: z.enum(["4x4", "4x6"]).default("4x6"),
+    /** Number of skids, or 'auto' (from the joist span table) */
+    skidCount: z.union([z.literal("auto"), z.number().int().min(2).max(8)]).default("auto"),
+  }),
+  floor: z.object({
+    joist: JoistSizeSchema,
+    spacing: oneOf(12, 16, 24),
+    subfloor: z.enum(["ply-3/4-tg", "ply-5/8", "none"]),
+  }),
+  walls: z.object({
+    stud: z.enum(["2x4", "2x6"]),
+    spacing: oneOf(16, 24),
+    corners: z.enum(["three-stud", "california"]).default("three-stud"),
+    siding: z.enum(["t1-11", "lp-lap", "board-batten"]),
+    housewrap: z.boolean(),
+  }),
+  roof: z.object({
+    style: z.enum(["gable", "lean-to", "gambrel", "saltbox"]),
+    /** Rise per 12 */
+    pitch: num(1, 18),
+    gambrel: z.object({ lowerPitch: num(1, 36), upperPitch: num(1, 18), kneeRatio: num(0.1, 0.9) }).optional(),
+    framing: z.enum(["rafters", "trusses"]),
+    rafter: RafterSizeSchema,
+    spacing: oneOf(16, 24),
+    /** Horizontal, from the outside face of the wall framing to the tail plumb cut */
+    eaveOverhang: num(0, 36),
+    /** From the outside face of the gable-end framing to the outside of the fly rafter */
+    rakeOverhang: num(0, 24),
+    sheathing: z.enum(["osb-7/16", "ply-1/2"]),
+    covering: z.enum(["asphalt", "metal", "none"]),
+    ridgeVent: z.boolean(),
+  }),
+  openings: z.array(OpeningSchema).max(24),
+  loft: z.object({ depth: num(24, 240), side: z.enum(["front", "back", "both"]) }).optional(),
+  ramp: z.object({ wall: WallIdSchema, width: num(24, 120) }).optional(),
+  finishes: z.object({ sidingColor: z.string().max(32), roofColor: z.string().max(32), trimColor: z.string().max(32) }),
+  coop: CoopSchema.optional(),
+  site: z.object({
+    /** Design roof snow load (psf), as the rafter tables use it: not the ground snow load */
+    roofSnowLoadPsf: oneOf(0, 20, 30, 40, 50),
+    windMph: num(0, 200).optional(),
+    region: z.string().max(40),
+  }),
+});
+
+export type StructureSpec = z.infer<typeof StructureSpecSchema>;
+export type StructureSpecInput = z.input<typeof StructureSpecSchema>;
+
+/** 97-1/8": a 92-5/8" precut stud on a single bottom plate under a double top plate. */
+export const PRECUT_WALL_HEIGHT = 92.625 + 4.5;
+
+export const DEFAULT_SPEC: StructureSpec = {
+  version: SPEC_VERSION,
+  kind: "shed",
+  name: "10×12 gable shed",
+  width: 120,
+  depth: 144,
+  wallHeight: PRECUT_WALL_HEIGHT,
+  foundation: { type: "gravel-skids", skid: "4x6", skidCount: "auto" },
+  floor: { joist: "auto", spacing: 16, subfloor: "ply-3/4-tg" },
+  walls: { stud: "2x4", spacing: 16, corners: "three-stud", siding: "t1-11", housewrap: false },
+  roof: {
+    style: "gable",
+    pitch: 6,
+    framing: "rafters",
+    rafter: "auto",
+    spacing: 16,
+    eaveOverhang: 12,
+    rakeOverhang: 6,
+    sheathing: "osb-7/16",
+    covering: "asphalt",
+    ridgeVent: false,
+  },
+  openings: [],
+  finishes: { sidingColor: "barn-red", roofColor: "charcoal", trimColor: "white" },
+  site: { roofSnowLoadPsf: 20, region: "southeast" },
+};
+
+/**
+ * Bring a stored spec of any version up to SPEC_VERSION. Version 1 is the
+ * first; later versions add a case here. Returns null for anything that
+ * isn't a spec we know.
+ */
+export function migrate(raw: unknown): unknown | null {
+  if (!raw || typeof raw !== "object") return null;
+  const version = (raw as { version?: unknown }).version;
+  if (version === SPEC_VERSION) return raw;
+  return null;
+}
+
+/** Read an untrusted spec (object or JSON string). Null when it isn't valid. */
+export function parseSpec(raw: unknown): StructureSpec | null {
+  let value = raw;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  const migrated = migrate(value);
+  if (!migrated) return null;
+  const result = StructureSpecSchema.safeParse(migrated);
+  return result.success ? result.data : null;
+}
