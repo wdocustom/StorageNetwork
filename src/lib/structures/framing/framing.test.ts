@@ -205,6 +205,15 @@ describe("gable roof", () => {
     expect(frameStructure(shed({ roofPatch: { rafter: "auto", pitch: 12 } })).roof?.rafter).toBe("2x6");
   });
 
+  it("uses ridge straps where a collar tie can't sit in the attic's upper third", () => {
+    // 8×10 at 3/12, 2×6 rafters, 2×8 ridge: H_R = 47.25/4 + 5.669 − 7.25 = 10.232;
+    // a 2×4 under the ridge has its bottom at 6.732 < 2/3 × 10.232 = 6.821
+    const f = frameStructure({ ...PRESETS["shed-8x10"], roof: { ...PRESETS["shed-8x10"].roof, pitch: 3 } });
+    expect(f.roof).toMatchObject({ ridge: "2x8", collarTies: 0, ridgeStraps: 2 });
+    expect(f.members.filter((m) => m.role === "collar-tie")).toEqual([]);
+    expect(f.issues.map((i) => i.code)).toContain("ridge-straps");
+  });
+
   it("nails each rafter-tie heel joint per Table R802.5.2(1)", () => {
     // 12×16 at 6/12 → the 5:12 row; 16" spacing; 30 psf; 12 ft span → 3 (16d), 4 (10d at 1.2×)
     expect(frameStructure(shed({})).roof?.heelNails).toEqual({ common16d: 3, common10d: 4 });

@@ -107,6 +107,9 @@ export interface RoofInfo {
   commonRafter: RafterCut;
   /** 16d (or 10d) common nails per rafter-tie heel joint, Table R802.5.2(1); null without a ground snow load or outside the table */
   heelNails: { common16d: number; common10d: number } | null;
+  /** Collar tie pairs, or, where a tie can't sit in the attic's upper third, ridge straps (RIDGE_STRAP) at those pairs */
+  collarTies: number;
+  ridgeStraps: number;
 }
 
 export interface Framed {

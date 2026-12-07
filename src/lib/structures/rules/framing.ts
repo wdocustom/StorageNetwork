@@ -69,12 +69,25 @@ export const RAFTER_TIE: Rule<{ nominal: "2x4"; maxSpacing: number }> = {
   source: "2021 IRC R802.5.2.2 (not less than 2 × 4, at most 24 in. on center); heel nailing per Table R802.5.2(1) in rules/rafter-ties.ts",
 };
 
-/** Collar ties: size, max spacing (in), and that they sit in the upper third of the rise. */
+/**
+ * Collar ties (optional where rafter ties tie the walls): not less than 1×4
+ * nominal (2×4 here), at most 4 ft on center, in the upper third of the attic
+ * space, which footnote a of Table R802.5.2(2) measures from the top of the
+ * walls to the bottom of the ridge.
+ */
 export const COLLAR_TIE: Rule<{ nominal: "2x4"; maxSpacing: number; upperFraction: number }> = {
   id: "collar-tie",
   value: { nominal: "2x4", maxSpacing: 48, upperFraction: 1 / 3 },
-  status: "placeholder",
-  source: "TODO(source): collar tie size and spacing (IRC R802.4.6); upper third is from HANDOFF.md §4",
+  status: "sourced",
+  source: "2021 IRC R802.4.6 Collar ties; fastening Table R602.3(1) item 5",
+};
+
+/** Ridge straps, which R802.4.6 permits in place of collar ties. */
+export const RIDGE_STRAP: Rule<{ width: number; gage: number; nailsPerRafter: number; nail: string; minEndDistance: number }> = {
+  id: "ridge-strap",
+  value: { width: 1.25, gage: 20, nailsPerRafter: 3, nail: '10d common (3" × 0.148")', minEndDistance: 2.375 },
+  status: "sourced",
+  source: "2021 IRC R802.4.6 (not less than 1-1/4\" × 20 gage, nailed to the top edge of each rafter with not fewer than three 10d common, closest nail not closer than 2-3/8\" from the rafter end)",
 };
 
 /**
@@ -216,6 +229,7 @@ export const FRAMING_RULES: Rule<unknown>[] = [
   RAFTER_TIES_REQUIRED,
   RAFTER_TIE,
   COLLAR_TIE,
+  RIDGE_STRAP,
   HEEL_MIN_FRACTION,
   RAFTER_NOTCH,
   LADDER_SPACING,

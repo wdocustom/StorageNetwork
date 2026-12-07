@@ -266,10 +266,11 @@ export function frameGableRoof(
   const collarNominal = COLLAR_TIE.value.nominal;
   const collarDepth = NOMINAL_DEPTH[collarNominal];
   const collarBottom = ridgeTop - Dr - collarDepth;
-  const rise = ridgeTop - plateTop;
-  if (collarBottom < plateTop + (1 - COLLAR_TIE.value.upperFraction) * rise - EPS) {
-    issues.push({ level: "warning", code: "collar-low", ref: "roof", message: "Collar ties under the ridge board fall below the upper third of the roof rise at this pitch." });
-  }
+  // R802.4.6: in the upper third of the attic space, H_R measured from the
+  // top of the walls to the bottom of the ridge. Where a tie under the ridge
+  // can't stay in it, ridge straps (also R802.4.6) take its place.
+  const atticHeight = ridgeTop - Dr - plateTop;
+  const collarFits = collarBottom >= plateTop + (1 - COLLAR_TIE.value.upperFraction) * atticHeight - EPS;
   // Pick interior pairs so no gap (gable end to tie, tie to tie) exceeds the max spacing
   const collarZ: number[] = [];
   let last = -D / 2;
@@ -284,7 +285,15 @@ export function frameGableRoof(
   const xOnTop = (y: number) => W / 2 - (y - plateTop - plumb) / tan;
   const xb = xOnTop(collarBottom);
   const xt = xOnTop(collarBottom + collarDepth);
-  collarZ.forEach((z, i) => {
+  if (!collarFits) {
+    issues.push({
+      level: "warning",
+      code: "ridge-straps",
+      ref: "roof",
+      message: `A collar tie under the ridge would fall below the upper third of this roof's attic, so ridge straps replace them (IRC R802.4.6): ${collarZ.length} pairs.`,
+    });
+  }
+  (collarFits ? collarZ : []).forEach((z, i) => {
     const s = tieSide(z);
     const z0 = s === 1 ? z + HALF : z - HALF - PLY;
     const { plane, normal } = inPlaneZ(z0, z0 + PLY);
@@ -462,6 +471,8 @@ export function frameGableRoof(
       rafterZ,
       commonRafter,
       heelNails: groundSnow !== undefined ? heel : null,
+      collarTies: collarFits ? collarZ.length : 0,
+      ridgeStraps: collarFits ? 0 : collarZ.length,
     },
   };
 }

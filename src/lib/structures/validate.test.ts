@@ -42,7 +42,6 @@ describe("validateStructure", () => {
     expect(v.ok).toBe(false);
     expect(v.errors.filter((e) => e.code === "unsourced-rule").map((e) => e.ref)).toEqual([
       "rough-opening",
-      "collar-tie",
     ]);
     // The owner confirmed the design basis
     expect(v.errors.map((e) => e.code)).not.toContain("design-basis");
@@ -50,7 +49,7 @@ describe("validateStructure", () => {
 
   it("only cites the rules a design actually uses", () => {
     const bare = validateStructure({ ...base, openings: [], roof: { ...base.roof, rakeOverhang: 0 } });
-    expect(bare.errors.filter((e) => e.code === "unsourced-rule").map((e) => e.ref)).toEqual(["collar-tie"]);
+    expect(bare.errors.filter((e) => e.code === "unsourced-rule").map((e) => e.ref)).toEqual([]);
   });
 
   it("warns when king studs rest on an assumed wind speed", () => {

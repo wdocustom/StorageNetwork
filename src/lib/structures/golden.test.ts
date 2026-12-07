@@ -267,9 +267,11 @@ describe("8×10 gable details", () => {
     expect(wall(f, "front").openings[0].header).toMatchObject({ kind: "bearing", nominal: "2x8", length: 41, top: 82 + 7.25 });
   });
 
-  it("warns that the collar ties can't reach the upper third under a 2×8 ridge at this size", () => {
-    // rise = 47.25/2 + 6.149 = 29.774; upper third starts at 19.85 above the
-    // plate; collar bottom = 29.774 − 7.25 − 3.5 = 19.02
-    expect(f.issues.map((i) => i.code)).toContain("collar-low");
+  it("keeps the collar ties in the upper third of the attic (R802.4.6)", () => {
+    // Ridge top 47.25/2 + 6.149 = 29.774 above the plate; H_R to the ridge's
+    // bottom = 29.774 − 7.25 = 22.524; upper third from 15.016. Collar bottom
+    // 22.524 − 3.5 = 19.024.
+    expect(f.roof).toMatchObject({ collarTies: 2, ridgeStraps: 0 });
+    expect(f.issues.map((i) => i.code)).not.toContain("ridge-straps");
   });
 });
