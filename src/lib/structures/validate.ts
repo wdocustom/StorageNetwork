@@ -17,6 +17,9 @@ import { isDoor, isFramedType } from "@/lib/structures/framing/openings";
 import {
   COLLAR_TIE,
   DOUBLE_SILL_OVER,
+  GAMBREL_TRUSS,
+  METAL_MIN_SLOPE,
+  SHINGLE_MIN_SLOPE,
   HEADER_SPANS,
   JACKS_PER_SIDE,
   LADDER_SPACING,
@@ -45,7 +48,6 @@ function unsupportedFeatures(spec: StructureSpec): FramingIssue[] {
   const out: FramingIssue[] = [];
   if (spec.kind !== "shed") out.push(unsupported("kind", "Chicken coop framing"));
   if (spec.coop) out.push(unsupported("coop", "Coop fittings"));
-  if (spec.roof.style !== "gable") out.push(unsupported("roof", `A ${spec.roof.style} roof`));
   if (spec.roof.framing !== "rafters") out.push(unsupported("roof", "Truss framing"));
   if (spec.walls.stud !== "2x4") out.push(unsupported("walls", "2×6 wall framing"));
   if (spec.walls.corners !== "three-stud") out.push(unsupported("walls", "California corners"));
@@ -74,7 +76,8 @@ function unsourced(spec: StructureSpec, framing: FramingResult): FramingIssue[] 
     if (m.role === "top-plate" || m.role === "cap-plate") plates.set(`${m.assembly}|${m.role}`, (plates.get(`${m.assembly}|${m.role}`) ?? 0) + 1);
   }
   if ([...plates.values()].some((n) => n > 1)) used.push(PLATE_SPLICE_OFFSET);
-  if (framing.roof) used.push(RAFTER_TIE, COLLAR_TIE);
+  if (framing.roof && (framing.roof.style === "gable" || framing.roof.style === "saltbox")) used.push(RAFTER_TIE, COLLAR_TIE);
+  if (framing.roof?.style === "gambrel") used.push(GAMBREL_TRUSS);
   if (framing.roof && spec.roof.rakeOverhang > 0) used.push(LADDER_SPACING);
 
   const out: FramingIssue[] = used
@@ -99,10 +102,13 @@ export function validateStructure(spec: StructureSpec, framing: FramingResult = 
   // limit covers the wall and its tallest gable stud together, since the
   // gable wall's plate isn't tied back by ceiling framing.
   const studRule = STUD_HEIGHT_LIMIT.value[spec.walls.stud];
-  const tallestGable = Math.max(0, ...framing.members.filter((m) => m.role === "gable-stud").map((m) => m.length));
+  // Top of the tallest end-wall stud above the subfloor (gable studs stand on the plates, a gambrel's on the end truss)
+  const gableTop = Math.max(spec.wallHeight, ...framing.members.filter((m) => m.role === "gable-stud").map((m) => m.position[1] + m.length / 2 - framing.floor.floorTop));
+  // A lean-to's high wall is the tallest eave wall
+  const eaveHeight = Math.max(...framing.walls.filter((w) => w.id === "left" || w.id === "right").map((w) => w.height));
   const heights: [string, number, { height: number; spacing: number }][] = [
-    ["bearing (eave) walls", spec.wallHeight, studRule.bearing],
-    ["gable-end walls", spec.wallHeight + tallestGable, studRule.nonbearing],
+    ["bearing (eave) walls", eaveHeight, studRule.bearing],
+    ["gable-end walls", gableTop, studRule.nonbearing],
   ];
   for (const [what, height, limit] of heights) {
     if (height > limit.height + 1e-6) {
@@ -138,6 +144,19 @@ export function validateStructure(spec: StructureSpec, framing: FramingResult = 
       ref: "site",
       message: "No design wind speed given: king studs are counted for under 140 mph Exposure B / 130 mph Exposure C (IRC Table R602.7.5).",
     });
+  }
+
+  // Roof covering slope, plane by plane
+  for (const p of framing.roof?.planes ?? []) {
+    const where = framing.roof!.planes.length > 1 ? ` (the ${p.pitch}/12 slope)` : "";
+    if (spec.roof.covering === "asphalt" && p.pitch < SHINGLE_MIN_SLOPE.value.min - 1e-9) {
+      issues.push({ level: "error", code: "roof-slope", ref: "roof", message: `Asphalt shingles need a slope of at least ${SHINGLE_MIN_SLOPE.value.min}/12 (IRC R905.2.2)${where}.` });
+    } else if (spec.roof.covering === "asphalt" && p.pitch < SHINGLE_MIN_SLOPE.value.doubleUnderlaymentBelow - 1e-9) {
+      issues.push({ level: "warning", code: "roof-slope-underlayment", ref: "roof", message: `Below ${SHINGLE_MIN_SLOPE.value.doubleUnderlaymentBelow}/12, shingles go over two layers of underlayment (IRC R905.1.1)${where}; the materials list counts it.` });
+    }
+    if (spec.roof.covering === "metal" && p.pitch < METAL_MIN_SLOPE.value - 1e-9) {
+      issues.push({ level: "error", code: "roof-slope", ref: "roof", message: `Lapped metal panels without lap sealant need a slope of at least ${METAL_MIN_SLOPE.value}/12 (IRC R905.10.2)${where}.` });
+    }
   }
 
   issues.push(...unsourced(spec, framing));

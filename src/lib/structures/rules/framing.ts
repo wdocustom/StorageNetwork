@@ -225,6 +225,35 @@ export const BLOCKING_OVER: Rule<number> = {
   source: "HANDOFF.md §4 Floor (mid-span blocking when the span is over 8 ft)",
 };
 
+/**
+ * Site-built gambrel trusses: chord size, plywood gussets on both faces at
+ * the heels, knees and peak, each gusset reaching `leg` along every chord
+ * it joins, nailed with `nailsPerChord` per chord per face.
+ */
+export const GAMBREL_TRUSS: Rule<{ chord: "2x4"; gusset: "ply-15/32"; leg: number; heelLeg: number; nailsPerChord: number; nail: "8d" }> = {
+  id: "gambrel-truss",
+  value: { chord: "2x4", gusset: "ply-15/32", leg: 12, heelLeg: 12, nailsPerChord: 6, nail: "8d" },
+  status: "placeholder",
+  source:
+    "TODO(source): gambrel truss chord size, gusset size and gusset nailing. The IRC has no prescriptive table for site-built trusses (R802.10.2 calls for a truss design to ANSI/TPI 1); needs an engineered truss design or a published, engineered plan",
+};
+
+/** Least slope for asphalt shingles, rise per 12 (2/12 to 4/12 also needs double underlayment). */
+export const SHINGLE_MIN_SLOPE: Rule<{ min: number; doubleUnderlaymentBelow: number }> = {
+  id: "shingle-min-slope",
+  value: { min: 2, doubleUnderlaymentBelow: 4 },
+  status: "sourced",
+  source: "IRC R905.2.2: asphalt shingles only on roof slopes of 2 units vertical in 12 units horizontal or greater; slopes from 2/12 up to 4/12 need double underlayment (R905.1.1)",
+};
+
+/** Least slope for lapped, nonsoldered metal roof panels without lap sealant, rise per 12. */
+export const METAL_MIN_SLOPE: Rule<number> = {
+  id: "metal-min-slope",
+  value: 3,
+  status: "sourced",
+  source: "IRC R905.10.2: the minimum slope for lapped, nonsoldered seam metal roofs without applied lap sealant is 3 units vertical in 12 units horizontal",
+};
+
 /** Every rule, for the design-basis printout and the placeholder check. */
 export const FRAMING_RULES: Rule<unknown>[] = [
   RIDGE_BOARD_MIN_PITCH,
@@ -248,4 +277,7 @@ export const FRAMING_RULES: Rule<unknown>[] = [
   PLATE_SPLICE_OFFSET,
   STUD_HEIGHT_LIMIT,
   BLOCKING_OVER,
+  GAMBREL_TRUSS,
+  SHINGLE_MIN_SLOPE,
+  METAL_MIN_SLOPE,
 ];

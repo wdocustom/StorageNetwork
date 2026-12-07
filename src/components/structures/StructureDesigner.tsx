@@ -53,8 +53,10 @@ export default function StructureDesigner() {
   const [stats, setStats] = useState<Parameters<NonNullable<StructureViewportProps["onStats"]>>[0] | null>(null);
   const onStats = useCallback((s: NonNullable<typeof stats>) => setStats(s), []);
 
-  const fitKey = [spec.width, spec.depth, spec.wallHeight, spec.roof.pitch, spec.roof.eaveOverhang].join("|");
-  const label = `${ft(spec.width)} × ${ft(spec.depth)} ${spec.roof.style} · ${spec.roof.pitch}/12 · ${formatInches(spec.wallHeight)} walls`;
+  const fitKey = [spec.width, spec.depth, spec.wallHeight, spec.roof.style, spec.roof.pitch, spec.roof.eaveOverhang].join("|");
+  const pitches =
+    spec.roof.style === "saltbox" && spec.roof.saltbox ? `${spec.roof.pitch}/12 and ${spec.roof.saltbox.steepPitch}/12` : spec.roof.style === "gambrel" && spec.roof.gambrel ? `${spec.roof.gambrel.lowerPitch}/12 and ${spec.roof.gambrel.upperPitch}/12` : `${spec.roof.pitch}/12`;
+  const label = `${ft(spec.width)} × ${ft(spec.depth)} ${spec.roof.style} · ${pitches} · ${formatInches(spec.wallHeight)} walls`;
 
   return (
     <div className="min-h-screen bg-[#fbfaf7] text-stone-900">

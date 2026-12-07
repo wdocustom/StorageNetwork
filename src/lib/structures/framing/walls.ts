@@ -1,9 +1,10 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // STRUCTURES — wall framing
 //
-// Four walls on the floor. For a gable roof the left and right walls carry
-// the rafters (bearing, eave walls) and run the full depth; the front and
-// back are gable-end walls that fit between them.
+// Four walls on the floor. The left and right walls carry the roof
+// (bearing, eave walls) and run the full depth; the front and back are end
+// walls that fit between them. Every roof slopes across X, so a lean-to's
+// high wall is the right one, framed with taller studs (roof-shape.ts).
 //
 // Wall coordinates: s runs along the wall from its LEFT end as seen from
 // OUTSIDE, measured from the outside corner of the building (so a gable
@@ -18,10 +19,10 @@
 //
 //   • Single bottom plate, cut out at door openings.
 //   • Double top plate. Side walls' top plates run through to the corners;
-//     gable walls' cap plates lap over them, and side walls' caps stop at
-//     the gable walls. Plates longer than the longest board are spliced over
-//     a stud, cap splices kept PLATE_SPLICE_OFFSET (the 24" lap) from
-//     top-plate splices.
+//     gable walls' cap plates lap over them (not over a lean-to's taller
+//     high wall), and side walls' caps stop at the gable walls. Plates
+//     longer than the longest board are spliced over a stud, cap splices
+//     kept PLATE_SPLICE_OFFSET (the 24" lap) from top-plate splices.
 //   • Three-stud corners: the side wall's end stud plus a backer stud set at
 //     the inside face of the gable wall, and the gable wall's own end stud.
 //   • Openings: king + jack studs, a header on the jacks, top cripples on
@@ -42,6 +43,7 @@ import { NONBEARING_FLAT_HEADER, fullHeightStuds, headerCapacity, windColumn, ty
 import type { Opening, StructureSpec, WallId } from "@/lib/structures/spec";
 import { isDoor, isFramedType, roughOpening } from "@/lib/structures/framing/openings";
 import type { FramingIssue, OpeningFrame, WallFrame, WallVertical } from "@/lib/structures/framing/types";
+import { ridgeCenter, wallHeights } from "@/lib/structures/framing/roof-shape";
 
 const PLY = 1.5;
 const EPS = 1e-6;
@@ -64,7 +66,9 @@ interface WallGeom {
 function wallGeometry(spec: StructureSpec, floorTop: number, t: number): WallGeom[] {
   const W = spec.width;
   const D = spec.depth;
-  const gable = spec.roof.style === "gable";
+  // Where the end walls carry a ridge post (gable and saltbox)
+  const ridgeX = ridgeCenter(spec);
+  const gable = ridgeX !== null;
   return [
     {
       id: "front",
@@ -75,7 +79,7 @@ function wallGeometry(spec: StructureSpec, floorTop: number, t: number): WallGeo
       normalAxis: "z",
       toWorld: (s, y, n) => [-W / 2 + s, floorTop + y, D / 2 - n],
       markToS: (m) => m,
-      ridgeS: gable ? W / 2 : null,
+      ridgeS: gable ? W / 2 + ridgeX : null,
     },
     {
       id: "back",
@@ -86,7 +90,7 @@ function wallGeometry(spec: StructureSpec, floorTop: number, t: number): WallGeo
       normalAxis: "z",
       toWorld: (s, y, n) => [W / 2 - s, floorTop + y, -D / 2 + n],
       markToS: (m) => W - m,
-      ridgeS: gable ? W / 2 : null,
+      ridgeS: gable ? W / 2 - ridgeX : null,
     },
     {
       id: "left",
@@ -157,10 +161,7 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
   const studNominal: Nominal = spec.walls.stud;
   const t = NOMINAL_DEPTH[studNominal];
   const spacing = spec.walls.spacing;
-  const height = spec.wallHeight;
-  const studLength = height - 3 * PLY;
-  const plateTopBottom = PLY + studLength; // underside of the top plate
-  const studStock = precutFor(studLength) ?? studNominal;
+  const heights = wallHeights(spec);
   const lumber = studNominal; // plates, jacks, cripples, flat headers
   const maxPlate = longestLength(requireStock(lumber));
   const HEADER_SIZES: HeaderSize[] = ["2x6", "2x8", "2x10", "2x12"];
@@ -172,6 +173,11 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
 
   for (const g of wallGeometry(spec, floorTop, t)) {
     const assembly = `wall:${g.id}` as Assembly;
+    // A lean-to's high wall is framed with taller studs
+    const height = heights[g.id];
+    const studLength = height - 3 * PLY;
+    const plateTopBottom = PLY + studLength; // underside of the top plate
+    const studStock = precutFor(studLength) ?? studNominal;
     const parts: Part[] = [];
     const [f0, f1] = g.framed;
     const vertical = (role: MemberRole, label: string, s0: number, y0: number, y1: number, stock: string = lumber): Part => ({
@@ -388,7 +394,13 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
     }
     plate("bottom-plate", "Bottom plate", from, f1, 0, []);
     const topRun: [number, number] = g.bearing ? [0, g.length] : [f0, f1];
-    const capRun: [number, number] = g.bearing ? [t, g.length - t] : [0, g.length];
+    // A gable wall's cap laps over an eave wall's top plate only where that
+    // wall's plates are at the same height (a lean-to's high wall is taller:
+    // the cap stops at its inside face)
+    const [atStart, atEnd] = g.id === "front" ? (["left", "right"] as const) : (["right", "left"] as const);
+    const lapStart = heights[atStart] <= height + EPS;
+    const lapEnd = heights[atEnd] <= height + EPS;
+    const capRun: [number, number] = g.bearing ? [t, g.length - t] : [lapStart ? 0 : f0, lapEnd ? g.length : f1];
     const topSplices = plate("top-plate", "Top plate", topRun[0], topRun[1], plateTopBottom, []);
     plate("cap-plate", "Cap plate", capRun[0], capRun[1], plateTopBottom + PLY, topSplices);
 
