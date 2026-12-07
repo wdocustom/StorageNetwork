@@ -6,8 +6,8 @@
 // uses. Each item lists its alternatives ("or" in the table): any one
 // satisfies it. Footnotes kept where they change what's printed.
 //
-// Not yet transcribed: item 4's heel joint nailing, which points to Table
-// R802.5.2(1) (TODO(source)).
+// Item 4's heel joint nailing points to Table R802.5.2(1): see
+// rules/rafter-ties.ts.
 //
 // Client-safe.
 // ═══════════════════════════════════════════════════════════════════════════
