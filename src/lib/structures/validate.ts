@@ -21,6 +21,7 @@ import {
   LOFT_LEDGER,
   METAL_MIN_SLOPE,
   RAMP,
+  RAMP_FASTENING,
   SITE_DOOR,
   SHINGLE_MIN_SLOPE,
   HEADER_SPANS,
@@ -81,7 +82,7 @@ function unsourced(spec: StructureSpec, framing: FramingResult): FramingIssue[] 
   if (framing.roof && (framing.roof.style === "gable" || framing.roof.style === "saltbox")) used.push(RAFTER_TIE, COLLAR_TIE);
   if (framing.roof?.style === "gambrel") used.push(GAMBREL_TRUSS);
   if (framing.doors.length > 0) used.push(SITE_DOOR);
-  if (framing.ramp) used.push(RAMP);
+  if (framing.ramp) used.push(RAMP, RAMP_FASTENING);
   if (framing.loft?.decks.length) used.push(LOFT_LEDGER);
   if (framing.roof && spec.roof.rakeOverhang > 0) used.push(LADDER_SPACING);
 

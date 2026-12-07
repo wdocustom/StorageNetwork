@@ -37,7 +37,7 @@ import type { StructureSpec } from "@/lib/structures/spec";
 import type { Vec2 } from "@/lib/structures/geometry";
 import { isDoor } from "@/lib/structures/framing/openings";
 import { LOFT_DECK } from "@/lib/structures/framing/loft";
-import { GAMBREL_TRUSS, LOFT_LEDGER, RAMP, RIDGE_STRAP, SHINGLE_MIN_SLOPE, SITE_DOOR } from "@/lib/structures/rules/framing";
+import { GAMBREL_TRUSS, LOFT_LEDGER, RAMP, RAMP_FASTENING, RIDGE_STRAP, SHINGLE_MIN_SLOPE, SITE_DOOR } from "@/lib/structures/rules/framing";
 import { BASELINE_PRICES } from "@/lib/structures/pricing/home-depot-baseline";
 import type { TakeoffGroup, TakeoffLine } from "@/lib/structures/pricing/types";
 
@@ -336,8 +336,9 @@ const ROLE_NAMES: Partial<Record<MemberRole, string>> = {
   gusset: "truss gussets",
   "loft-joist": "loft joists",
   "loft-ledger": "loft ledgers",
-  "ramp-stringer": "ramp stringers",
-  "ramp-deck": "ramp decking",
+  "ramp-wedge": "ramp wedges",
+  "ramp-ledger": "ramp ledger",
+  "ramp-top": "ramp top",
   "door-rail": "door rails",
   "door-stile": "door stiles",
   "door-brace": "door braces",
@@ -366,7 +367,8 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
     byGroup.set(g, [...(byGroup.get(g) ?? []), m]);
   }
   for (const [group, members] of byGroup) {
-    const lumber = members.filter((m) => pricedStock(m.stock)?.kind === "lumber");
+    // Ramp wedges are counted below: two rip from one board
+    const lumber = members.filter((m) => pricedStock(m.stock)?.kind === "lumber" && m.role !== "ramp-wedge");
     const panels = members.filter((m) => pricedStock(m.stock)?.kind === "sheet");
     const packed = packLumber(
       lumber.map((m) => ({ letter: m.id, stock: m.stock, length: m.length, width: pricedStock(m.stock)!.width, qty: 1 })),
@@ -576,7 +578,14 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
   box("nail-8d-common", "8d common nails, 5 lb", nails["8d"], framing.roof?.style === "gambrel" ? "for sheathing, subfloor, toe nails and truss gussets" : "for sheathing, subfloor and toe nails");
   if (framing.ramp) {
     const r = framing.ramp;
-    const rampNails = r.stringers.length * (RAMP.value.nailsPerStringer + r.deckBoards * RAMP.value.nailsPerCrossing);
+    // Wedges: two from each board, ripped along its diagonal, on the shortest board that holds one
+    const stock = pricedStock(r.wedgeStock)!;
+    const length = stock.stockLengths.find((l: number) => l >= r.wedgeLength - 1e-6 && PRICED.has(boardKey(r.wedgeStock, l)));
+    if (length) add({ key: boardKey(r.wedgeStock, length), group: "ramp", label: boardLabel(r.wedgeStock, length), qty: Math.ceil(r.wedges.length / 2), unit: "board", detail: `${r.wedges.length} ramp wedges, two ripped from each board` });
+    else tooLong.push(`ramp wedge: ${r.wedgeLength.toFixed(2)}"`);
+    const f = RAMP_FASTENING.value;
+    const tops = framing.members.filter((m) => m.role === "ramp-top");
+    const rampNails = Math.ceil(((r.s1 - r.s0) / 12) * f.ledgerNailsPerFoot) + r.wedges.length * f.wedgeNails + tops.reduce((n, m) => n + sheetNails({ length: m.length, width: m.width }, RAMP.value.wedgeSpacing, f.topNailSpacing), 0);
     add({ key: "nail-ramp", group: "fasteners", label: "Hot-dip galvanized 16d nails", qty: rampNails, unit: "nail", detail: "for the treated ramp; the price list has no galvanized box", priceable: false });
   }
   if (framing.roof?.ridgeStraps) add({ key: "ridge-strap", group: "fasteners", label: "Strap tie, 1-1/4\" × 20 ga", qty: framing.roof.ridgeStraps, unit: "strap", detail: "over the ridge at each rafter pair without a collar tie" });

@@ -269,12 +269,24 @@ export const SITE_DOOR: Rule<{ gap: number; frame: "2x4"; singleLeafMax: number;
   source: "TODO(source): site-built shed door construction: clearance gaps, Z-brace frame, the widest single leaf, hinges per leaf and frame nailing, from a published shed door detail",
 };
 
-/** Ramp: treated stringers off the floor's rim, treated 2×6 decking across them. */
-export const RAMP: Rule<{ risePer12: number; stringer: "2x6"; maxStringerSpacing: number; deck: "2x6"; deckGap: number; nailsPerCrossing: number; nailsPerStringer: number }> = {
+/**
+ * Ramp: treated wedges ripped from 2× stock, `wedgeSpacing` on center,
+ * falling `risePer12` per foot from a treated 2×4 ledger on the floor's rim;
+ * a plywood top, its top flush with the floor inside the door.
+ */
+export const RAMP: Rule<{ risePer12: number; wedgeSpacing: number; ledger: "2x4"; top: "ply-23/32-tg" }> = {
   id: "ramp",
-  value: { risePer12: 3, stringer: "2x6", maxStringerSpacing: 16, deck: "2x6", deckGap: 0.25, nailsPerCrossing: 2, nailsPerStringer: 3 },
+  value: { risePer12: 1, wedgeSpacing: 6, ledger: "2x4", top: "ply-23/32-tg" },
+  status: "owner",
+  source: "Owner decision: sloped wedges from 2× lumber every 6\", about 1\" per foot (3/4\" was also offered), plywood or OSB top, ledgered down from the opening so the ramp's top meets the floor",
+};
+
+/** Ramp fastening: ledger to the rim, wedges to the ledger, top to the wedges. */
+export const RAMP_FASTENING: Rule<{ ledgerNailsPerFoot: number; wedgeNails: number; topNailSpacing: number; nail: "16d" }> = {
+  id: "ramp-fastening",
+  value: { ledgerNailsPerFoot: 2, wedgeNails: 2, topNailSpacing: 6, nail: "16d" },
   status: "placeholder",
-  source: "TODO(source): shed ramp slope, stringer size and spacing, deck board gap and nailing (no IRC section covers a shed ramp)",
+  source: "TODO(source): ramp fastening: the ledger to the floor's rim, each wedge to the ledger, and the plywood top to the wedges (owner to choose)",
 };
 
 /** Loft deck edge along a gable wall: a 2×4 ledger nailed to the gable studs. */
@@ -313,5 +325,6 @@ export const FRAMING_RULES: Rule<unknown>[] = [
   METAL_MIN_SLOPE,
   SITE_DOOR,
   RAMP,
+  RAMP_FASTENING,
   LOFT_LEDGER,
 ];

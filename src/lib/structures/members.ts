@@ -64,8 +64,9 @@ export type MemberRole =
   | "gusset"
   | "loft-joist"
   | "loft-ledger"
-  | "ramp-stringer"
-  | "ramp-deck"
+  | "ramp-wedge"
+  | "ramp-ledger"
+  | "ramp-top"
   | "door-rail"
   | "door-stile"
   | "door-brace";
