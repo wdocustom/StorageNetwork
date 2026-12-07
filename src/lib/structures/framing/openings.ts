@@ -1,0 +1,43 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// STRUCTURES — rough openings
+//
+// The spec stores the product: a standard MIDCO door size (prehung single or
+// French double) or a window's exact unit size. The rough opening comes from
+// the door's frame table or the window allowance (rules/products.ts). Wall
+// framing (walls.ts) builds kings, jacks, header, sill and cripples around it.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { WINDOW_ROUGH_OPENING, type RoughOpeningType } from "@/lib/structures/rules/framing";
+import { midcoDoor } from "@/lib/structures/rules/products";
+import type { Opening, OpeningType } from "@/lib/structures/spec";
+
+/** Opening types Phase 1 frames */
+export const FRAMED_OPENING_TYPES: OpeningType[] = ["door-prehung", "door-double", "window"];
+
+export const isDoor = (type: OpeningType): boolean => type.startsWith("door") || type === "rollup";
+
+export function isFramedType(type: OpeningType): type is RoughOpeningType {
+  return (FRAMED_OPENING_TYPES as string[]).includes(type);
+}
+
+/**
+ * Rough opening in wall coordinates: s from the wall's left end seen from
+ * outside, heights above the top of the subfloor. Null for a type that
+ * isn't framed yet, or a door that isn't a standard MIDCO size.
+ */
+export function roughOpening(opening: Opening): { s0: number; s1: number; bottom: number; top: number } | null {
+  if (!isFramedType(opening.type)) return null;
+  if (opening.type === "window") {
+    const allow = WINDOW_ROUGH_OPENING.value;
+    const width = opening.width + allow.width;
+    return {
+      s0: opening.offset - width / 2,
+      s1: opening.offset + width / 2,
+      bottom: opening.sill - allow.bottom,
+      top: opening.sill + opening.height + allow.top,
+    };
+  }
+  const door = midcoDoor(opening.type === "door-double" ? "french" : "single", opening.width, opening.height, opening.swing);
+  if (!door) return null;
+  return { s0: opening.offset - door.roughWidth / 2, s1: opening.offset + door.roughWidth / 2, bottom: 0, top: door.roughHeight };
+}

@@ -1,0 +1,251 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// STRUCTURES — framing rules that aren't span tables
+//
+// Every rule carries where its number came from:
+//   sourced      a published source, named in `source`
+//   brief        the owner's handoff brief (docs/structures/HANDOFF.md §4)
+//   owner        a call the owner made where the code sets no number
+//   placeholder  TODO(source): a conservative stand-in. validate.ts reports
+//                every placeholder a design relies on as an error, so no plan
+//                set can be sold on one.
+//
+// Do not change a placeholder into a "remembered" value. Replace it with the
+// source text and flip its status.
+//
+// Client-safe: no imports.
+// ═══════════════════════════════════════════════════════════════════════════
+
+export type RuleStatus = "sourced" | "brief" | "owner" | "placeholder";
+
+export interface Rule<T> {
+  id: string;
+  value: T;
+  status: RuleStatus;
+  /** Citation, or what's needed when a placeholder */
+  source: string;
+}
+
+const SFPA_P5 = "SFPA, Maximum Spans: Southern Pine Joists & Rafters, 2013 Edition, p. 5 (Support Requirements)";
+
+// ── Roof ───────────────────────────────────────────────────────────────
+
+/** Ridge board instead of a ridge beam only at or above this pitch (rise per 12). */
+export const RIDGE_BOARD_MIN_PITCH: Rule<number> = {
+  id: "ridge-board-min-pitch",
+  value: 3,
+  status: "sourced",
+  source: `${SFPA_P5}: "A ridge board may be substituted for a ridge beam when the roof slope equals or exceeds 3 in 12"`,
+};
+
+/** Ridge board depth: not less than the rafter's plumb cut. */
+export const RIDGE_DEPTH_AT_LEAST_PLUMB_CUT: Rule<true> = {
+  id: "ridge-depth-plumb-cut",
+  value: true,
+  status: "sourced",
+  source: `${SFPA_P5}: "Ridge boards must be at least one-inch nominal in thickness and not less than the depth of the cut end of the rafter"`,
+};
+
+/** And one size deeper than the rafter. */
+export const RIDGE_ONE_SIZE_DEEPER: Rule<true> = {
+  id: "ridge-one-size-deeper",
+  value: true,
+  status: "brief",
+  source: "HANDOFF.md §4 Roof",
+};
+
+/** With a ridge board, a continuous tie between the eave walls at every rafter pair. */
+export const RAFTER_TIES_REQUIRED: Rule<true> = {
+  id: "rafter-ties",
+  value: true,
+  status: "sourced",
+  source: `${SFPA_P5}: "Rafters must be placed directly opposite each other, and ceiling joists must be installed parallel with rafters to provide a continuous tie between exterior walls"`,
+};
+
+/** Rafter tie size and heel-joint nailing. */
+export const RAFTER_TIE: Rule<{ nominal: "2x4"; maxSpacing: number }> = {
+  id: "rafter-tie-size",
+  value: { nominal: "2x4", maxSpacing: 24 },
+  status: "sourced",
+  source: "2021 IRC R802.5.2.2 (not less than 2 × 4, at most 24 in. on center); heel nailing per Table R802.5.2(1) in rules/rafter-ties.ts",
+};
+
+/**
+ * Collar ties (optional where rafter ties tie the walls): not less than 1×4
+ * nominal (2×4 here), at most 4 ft on center, in the upper third of the attic
+ * space, which footnote a of Table R802.5.2(2) measures from the top of the
+ * walls to the bottom of the ridge.
+ */
+export const COLLAR_TIE: Rule<{ nominal: "2x4"; maxSpacing: number; upperFraction: number }> = {
+  id: "collar-tie",
+  value: { nominal: "2x4", maxSpacing: 48, upperFraction: 1 / 3 },
+  status: "sourced",
+  source: "2021 IRC R802.4.6 Collar ties; fastening Table R602.3(1) item 5",
+};
+
+/** Ridge straps, which R802.4.6 permits in place of collar ties. */
+export const RIDGE_STRAP: Rule<{ width: number; gage: number; nailsPerRafter: number; nail: string; minEndDistance: number }> = {
+  id: "ridge-strap",
+  value: { width: 1.25, gage: 20, nailsPerRafter: 3, nail: '10d common (3" × 0.148")', minEndDistance: 2.375 },
+  status: "sourced",
+  source: "2021 IRC R802.4.6 (not less than 1-1/4\" × 20 gage, nailed to the top edge of each rafter with not fewer than three 10d common, closest nail not closer than 2-3/8\" from the rafter end)",
+};
+
+/**
+ * Birdsmouth: material left above the notch, measured square to the rafter
+ * edge, as a share of the rafter depth.
+ */
+export const HEEL_MIN_FRACTION: Rule<number> = {
+  id: "heel-min-fraction",
+  value: 2 / 3,
+  status: "brief",
+  source: "HANDOFF.md §4 Roof. RAFTER_NOTCH (the code's D/4) is stricter, so this never governs",
+};
+
+/**
+ * Birdsmouth notch at the bearing, measured square to the rafter edge: at
+ * most a quarter of the rafter depth, with at least 1-1/2" of bearing on
+ * the plate. The seat is cut shorter than the wall is thick when the full
+ * width would notch too deep.
+ */
+export const RAFTER_NOTCH: Rule<{ maxFraction: number; minBearing: number }> = {
+  id: "rafter-notch",
+  value: { maxFraction: 1 / 4, minBearing: 1.5 },
+  status: "sourced",
+  source: "2021 IRC R802.7.1 and Figure R802.7.1.1 (D/4 max at the bearing); R802.6 (not less than 1-1/2 in. of bearing on wood)",
+};
+
+/** Ladder (lookout) block spacing along the rake, inches. */
+export const LADDER_SPACING: Rule<number> = {
+  id: "ladder-spacing",
+  value: 24,
+  status: "owner",
+  source: "Owner decision: no wider than the roof sheathing's span rating (7/16 OSB, 24/16)",
+};
+
+// ── Walls ──────────────────────────────────────────────────────────────
+
+export type RoughOpeningType = "door-prehung" | "door-double" | "window";
+
+/** Door rough openings: the MIDCO frame plus 1" wide and 1/2" tall (rules/products.ts). */
+export const DOOR_ROUGH_OPENING: Rule<{ width: number; height: number }> = {
+  id: "door-rough-opening",
+  value: { width: 1, height: 0.5 },
+  status: "sourced",
+  source: "MIDCO Building Products 2026/2027 Product Catalog p. 19 (frame sizes; \"For Rough Opening height add 1/2\", for Rough Opening width add 1\"\")",
+};
+
+/** Window rough openings: the exact-size MIDCO aluminum unit plus 1/2" each way, centered. */
+export const WINDOW_ROUGH_OPENING: Rule<{ width: number; top: number; bottom: number }> = {
+  id: "window-rough-opening",
+  value: { width: 0.5, top: 0.25, bottom: 0.25 },
+  status: "owner",
+  source: "Owner, relaying a MIDCO sales rep: MIDCO aluminum windows are exact unit size; frame the rough opening 1/2\" larger in width and height",
+};
+
+/**
+ * Jack studs each side of an opening under a flat header in a nonbearing
+ * wall. Bearing headers take NJ from IRC Table R602.7(1) (rules/headers.ts).
+ */
+export const JACKS_PER_SIDE: Rule<number> = {
+  id: "jacks-per-side",
+  value: 1,
+  status: "sourced",
+  source: "2021 IRC R602.7.4 (a nonbearing wall needs no load-bearing header; one jack under the flat header is beyond the minimum)",
+};
+
+/** Bearing-wall header plies and spacer for a 2×4 wall. */
+export const HEADER_BUILD: Rule<{ plies: 2; spacer: "ply-15/32" }> = {
+  id: "header-build",
+  value: { plies: 2, spacer: "ply-15/32" },
+  status: "brief",
+  source: "HANDOFF.md §4 Walls (doubled 2× with 1/2\" spacer in bearing walls); 2021 IRC Table R602.3(1) item 10 lists the same built-up header and its nailing",
+};
+
+/** Bearing header sizes and jack studs: rules/headers.ts. */
+export const HEADER_SPANS: Rule<"irc-r602.7(1)"> = {
+  id: "header-spans",
+  value: "irc-r602.7(1)",
+  status: "sourced",
+  source: "2021 IRC Table R602.7(1), Roof and ceiling, 30 and 50 psf ground snow",
+};
+
+/** Full-height (king) studs at each end of a header: rules/headers.ts. */
+export const KING_STUDS: Rule<"irc-r602.7.5"> = {
+  id: "king-studs",
+  value: "irc-r602.7.5",
+  status: "sourced",
+  source: "2021 IRC Table R602.7.5",
+};
+
+/** Header in a nonbearing (gable) wall: one 2×4 laid flat, within the limits in rules/headers.ts. */
+export const NONBEARING_HEADER: Rule<"flat"> = {
+  id: "nonbearing-header",
+  value: "flat",
+  status: "sourced",
+  source: "2021 IRC R602.7.4 (single flat 2×4 for openings up to 8 ft wide, nailing surface above within 24 in.)",
+};
+
+/** Windows this wide or wider (rough opening, inches) get a doubled sill. */
+export const DOUBLE_SILL_OVER: Rule<number> = {
+  id: "double-sill",
+  value: 48,
+  status: "owner",
+  source: "Owner decision: windows with a rough opening 48\" or wider get a doubled sill",
+};
+
+/** Minimum offset between top-plate and cap-plate splices, inches. */
+export const PLATE_SPLICE_OFFSET: Rule<number> = {
+  id: "plate-splice-offset",
+  value: 24,
+  status: "sourced",
+  source: "2021 IRC Table R602.3(1) item 14, double top plate splice (minimum 24\" lap splice length each side of end joint)",
+};
+
+/** Stud height limit for 2×4 bearing walls carrying a roof only, inches. */
+export const STUD_HEIGHT_LIMIT: Rule<Record<"2x4" | "2x6", { bearing: { height: number; spacing: number }; nonbearing: { height: number; spacing: number } }>> = {
+  id: "stud-height",
+  // Inches. Bearing: "supporting a roof-ceiling assembly or a habitable
+  // attic assembly, only". Heights are laterally unsupported heights
+  // (footnote a: bearing walls sheathed on at least one side).
+  value: {
+    "2x4": { bearing: { height: 10 * 12, spacing: 24 }, nonbearing: { height: 14 * 12, spacing: 24 } },
+    "2x6": { bearing: { height: 10 * 12, spacing: 24 }, nonbearing: { height: 20 * 12, spacing: 24 } },
+  },
+  status: "sourced",
+  source: "2021 IRC Table R602.3(5), size, height and spacing of wood studs",
+};
+
+// ── Floor ──────────────────────────────────────────────────────────────
+
+/** Mid-span blocking when the joist clear span is over this, inches. */
+export const BLOCKING_OVER: Rule<number> = {
+  id: "blocking-over",
+  value: 96,
+  status: "brief",
+  source: "HANDOFF.md §4 Floor (mid-span blocking when the span is over 8 ft)",
+};
+
+/** Every rule, for the design-basis printout and the placeholder check. */
+export const FRAMING_RULES: Rule<unknown>[] = [
+  RIDGE_BOARD_MIN_PITCH,
+  RIDGE_DEPTH_AT_LEAST_PLUMB_CUT,
+  RIDGE_ONE_SIZE_DEEPER,
+  RAFTER_TIES_REQUIRED,
+  RAFTER_TIE,
+  COLLAR_TIE,
+  RIDGE_STRAP,
+  HEEL_MIN_FRACTION,
+  RAFTER_NOTCH,
+  LADDER_SPACING,
+  DOOR_ROUGH_OPENING,
+  WINDOW_ROUGH_OPENING,
+  JACKS_PER_SIDE,
+  HEADER_BUILD,
+  HEADER_SPANS,
+  KING_STUDS,
+  NONBEARING_HEADER,
+  DOUBLE_SILL_OVER,
+  PLATE_SPLICE_OFFSET,
+  STUD_HEIGHT_LIMIT,
+  BLOCKING_OVER,
+];

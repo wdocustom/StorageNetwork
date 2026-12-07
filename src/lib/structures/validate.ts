@@ -1,0 +1,148 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// STRUCTURES — what's wrong with a design
+//
+// errors    block purchase: the plan set would be wrong, unbuildable, or
+//           rest on a number nobody has sourced yet
+// warnings  shown, don't block
+//
+// Sources of both: features the engine doesn't frame yet, what the framing
+// engine found while framing (spans, fits, overlaps of openings), and every
+// placeholder rule (rules/framing.ts) or unconfirmed design basis the
+// design relies on. Anything outside the tables is "requires an engineered
+// design": never extrapolated.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { frameStructure, type FramingIssue, type FramingResult } from "@/lib/structures/framing";
+import { isDoor, isFramedType } from "@/lib/structures/framing/openings";
+import {
+  COLLAR_TIE,
+  DOUBLE_SILL_OVER,
+  HEADER_SPANS,
+  JACKS_PER_SIDE,
+  LADDER_SPACING,
+  NONBEARING_HEADER,
+  PLATE_SPLICE_OFFSET,
+  RAFTER_TIE,
+  DOOR_ROUGH_OPENING,
+  WINDOW_ROUGH_OPENING,
+  STUD_HEIGHT_LIMIT,
+  type Rule,
+} from "@/lib/structures/rules/framing";
+import { isMidcoWindow } from "@/lib/structures/rules/products";
+import { DESIGN_BASIS } from "@/lib/structures/rules/spans";
+import type { StructureSpec } from "@/lib/structures/spec";
+
+export interface ValidationResult {
+  errors: FramingIssue[];
+  warnings: FramingIssue[];
+  /** No errors */
+  ok: boolean;
+}
+
+const unsupported = (ref: string, message: string): FramingIssue => ({ level: "error", code: "unsupported", ref, message: `${message} isn't available yet.` });
+
+function unsupportedFeatures(spec: StructureSpec): FramingIssue[] {
+  const out: FramingIssue[] = [];
+  if (spec.kind !== "shed") out.push(unsupported("kind", "Chicken coop framing"));
+  if (spec.coop) out.push(unsupported("coop", "Coop fittings"));
+  if (spec.roof.style !== "gable") out.push(unsupported("roof", `A ${spec.roof.style} roof`));
+  if (spec.roof.framing !== "rafters") out.push(unsupported("roof", "Truss framing"));
+  if (spec.walls.stud !== "2x4") out.push(unsupported("walls", "2×6 wall framing"));
+  if (spec.walls.corners !== "three-stud") out.push(unsupported("walls", "California corners"));
+  if (spec.foundation.type !== "skids" && spec.foundation.type !== "gravel-skids") out.push(unsupported("foundation", `A ${spec.foundation.type} foundation`));
+  if (spec.loft) out.push(unsupported("loft", "A loft"));
+  if (spec.ramp) out.push(unsupported("ramp", "A ramp"));
+  for (const o of spec.openings) {
+    if (!isFramedType(o.type)) out.push(unsupported(o.id, `A ${o.type} opening`));
+  }
+  return out;
+}
+
+/** Placeholder rules (and the unconfirmed design basis) this design leans on. */
+function unsourced(spec: StructureSpec, framing: FramingResult): FramingIssue[] {
+  const used: Rule<unknown>[] = [STUD_HEIGHT_LIMIT];
+  const framed = framing.walls.flatMap((w) => w.openings);
+  if (framed.length > 0) used.push(JACKS_PER_SIDE);
+  if (framed.some((o) => isDoor(o.type))) used.push(DOOR_ROUGH_OPENING);
+  if (framed.some((o) => !isDoor(o.type))) used.push(WINDOW_ROUGH_OPENING);
+  if (framed.some((o) => o.header.kind === "bearing")) used.push(HEADER_SPANS);
+  if (framed.some((o) => o.header.kind === "flat")) used.push(NONBEARING_HEADER);
+  if (framed.some((o) => !isDoor(o.type))) used.push(DOUBLE_SILL_OVER);
+  // More than one top or cap plate on a wall means a splice was made
+  const plates = new Map<string, number>();
+  for (const m of framing.members) {
+    if (m.role === "top-plate" || m.role === "cap-plate") plates.set(`${m.assembly}|${m.role}`, (plates.get(`${m.assembly}|${m.role}`) ?? 0) + 1);
+  }
+  if ([...plates.values()].some((n) => n > 1)) used.push(PLATE_SPLICE_OFFSET);
+  if (framing.roof) used.push(RAFTER_TIE, COLLAR_TIE);
+  if (framing.roof && spec.roof.rakeOverhang > 0) used.push(LADDER_SPACING);
+
+  const out: FramingIssue[] = used
+    .filter((r) => r.status === "placeholder")
+    .map((r) => ({ level: "error", code: "unsourced-rule", ref: r.id, message: `Not yet sourced: ${r.source.replace(/^TODO\(source\):\s*/, "")}.` }));
+  if (!DESIGN_BASIS.confirmed) {
+    out.push({
+      level: "error",
+      code: "design-basis",
+      ref: "design-basis",
+      message: `Design basis not yet confirmed by the owner (${DESIGN_BASIS.species} ${DESIGN_BASIS.grade}, ${DESIGN_BASIS.floorLiveLoadPsf} psf floor, ${DESIGN_BASIS.roofDeadLoadPsf} psf roof dead load, L/${DESIGN_BASIS.rafterDeflection} rafters).`,
+    });
+  }
+  return out;
+}
+
+export function validateStructure(spec: StructureSpec, framing: FramingResult = frameStructure(spec)): ValidationResult {
+  const issues: FramingIssue[] = [...unsupportedFeatures(spec), ...framing.issues];
+
+  // Stud height and spacing: IRC Table R602.3(5). Measured conservatively
+  // from the top of the subfloor to the top of the plates; a gable wall's
+  // limit covers the wall and its tallest gable stud together, since the
+  // gable wall's plate isn't tied back by ceiling framing.
+  const studRule = STUD_HEIGHT_LIMIT.value[spec.walls.stud];
+  const tallestGable = Math.max(0, ...framing.members.filter((m) => m.role === "gable-stud").map((m) => m.length));
+  const heights: [string, number, { height: number; spacing: number }][] = [
+    ["bearing (eave) walls", spec.wallHeight, studRule.bearing],
+    ["gable-end walls", spec.wallHeight + tallestGable, studRule.nonbearing],
+  ];
+  for (const [what, height, limit] of heights) {
+    if (height > limit.height + 1e-6) {
+      issues.push({
+        level: "error",
+        code: "wall-height",
+        ref: "walls",
+        message: `The ${what} are ${Math.round(height * 100) / 100}" tall, over the ${limit.height / 12} ft ${spec.walls.stud} stud limit in IRC Table R602.3(5).`,
+      });
+    }
+    if (spec.walls.spacing > limit.spacing) {
+      issues.push({ level: "error", code: "stud-spacing", ref: "walls", message: `${spec.walls.spacing}" stud spacing is over IRC Table R602.3(5)'s ${limit.spacing}" for ${what}.` });
+    }
+  }
+  for (const o of spec.openings) {
+    if (o.type === "window" && !isMidcoWindow(o.width, o.height)) {
+      issues.push({
+        level: "warning",
+        code: "window-size",
+        ref: o.id,
+        message: `"${o.id}" (${o.width}" × ${o.height}") isn't a MIDCO aluminum stock size; its rough opening assumes an exact-size unit (+1/2").`,
+      });
+    }
+    if (isDoor(o.type) && o.sill !== 0) {
+      issues.push({ level: "warning", code: "door-sill", ref: o.id, message: `"${o.id}" is a door; its sill height is ignored (doors start at the floor).` });
+    }
+  }
+
+  if (spec.site.windMph === undefined && framing.walls.some((w) => w.openings.length > 0)) {
+    issues.push({
+      level: "warning",
+      code: "wind-assumed",
+      ref: "site",
+      message: "No design wind speed given: king studs are counted for under 140 mph Exposure B / 130 mph Exposure C (IRC Table R602.7.5).",
+    });
+  }
+
+  issues.push(...unsourced(spec, framing));
+
+  const errors = issues.filter((i) => i.level === "error");
+  const warnings = issues.filter((i) => i.level === "warning");
+  return { errors, warnings, ok: errors.length === 0 };
+}
