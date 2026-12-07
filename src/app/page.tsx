@@ -275,6 +275,7 @@ export default function LandingPage() {
           <Image src="/Header_avatar_logo.png" alt="Storage Network" width={40} height={40} className="h-10 w-auto object-contain" />
           <p className="text-sm text-[#5E6E85]">&copy; {new Date().getFullYear()} Storage-Network.app. All rights reserved.</p>
           <div className="flex flex-wrap items-center gap-5">
+            <FooterLink href="/tote-rentals">Rent Moving Totes</FooterLink>
             <FooterLink href="/rentals">Tote Rental Software</FooterLink>
             <FooterLink href="/plans">DIY Tote Rack Plans</FooterLink>
             <FooterLink href="/invite">Become a Builder</FooterLink>

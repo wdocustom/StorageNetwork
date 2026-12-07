@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getStorefront } from "@/app/actions/tote-business";
+import { isDemoSlug } from "@/lib/tote-business";
 import AgreementView from "@/components/totes/AgreementView";
 import PrintButton from "@/components/totes/PrintButton";
 import CustomerShell from "../CustomerShell";
@@ -14,7 +15,7 @@ type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ previe
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const s = await getStorefront((await params).slug, (await searchParams).preview);
-  return s ? { title: s.agreement.title, robots: s.preview ? { index: false } : undefined } : { title: "Not found", robots: { index: false } };
+  return s ? { title: s.agreement.title, robots: s.preview || isDemoSlug(s.business.slug) ? { index: false, follow: false } : undefined } : { title: "Not found", robots: { index: false } };
 }
 
 export default async function AgreementPage({ params, searchParams }: Props) {

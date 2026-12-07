@@ -6,7 +6,9 @@ import { emailReviewRequest } from "@/lib/server/tote-business-emails";
 // ═══════════════════════════════════════════════════════════════════════════
 // Review requests for tote rental bookings: sent once per booking, when the
 // customer says they're ready for pickup or the business marks the totes
-// picked up, whichever comes first.
+// picked up (completed), whichever comes first, by email. The review lands on the platform (the
+// business's booking site and profile); the thank-you after it offers the
+// business's Google profile to everyone who reviews.
 // ═══════════════════════════════════════════════════════════════════════════
 
 /** Send the booking's review request if it hasn't gone out. Returns whether this call sent it. */

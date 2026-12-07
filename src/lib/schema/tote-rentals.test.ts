@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cityRentalsJsonLd, ldJson, rentalsPlatformJsonLd, storefrontJsonLd, type StorefrontSchemaInput } from "./tote-rentals";
+import { cityRentalsJsonLd, ldJson, providerJsonLd, rentalsPlatformJsonLd, storefrontJsonLd, type StorefrontSchemaInput } from "./tote-rentals";
 
 const store: StorefrontSchemaInput = {
   url: "https://demo.storage-network.app",
@@ -48,12 +48,61 @@ describe("storefrontJsonLd", () => {
 });
 
 describe("cityRentalsJsonLd", () => {
-  it("lists the businesses delivering in the city", () => {
-    const [list, crumbs] = cityRentalsJsonLd({ slug: "omaha-ne", city: "Omaha", stateCode: "NE", stateName: "Nebraska" }, [
-      { name: "Demo Totes", url: "https://demo.storage-network.app", fromCents: 8900, tagline: null },
-    ]);
-    expect(list).toMatchObject({ "@type": "ItemList", numberOfItems: 1, itemListElement: [{ position: 1, item: { name: "Demo Totes", priceRange: "From $89" } }] });
+  const listing = {
+    name: "Acme Totes",
+    slug: "acme",
+    profileUrl: "/providers/acme",
+    url: "https://acme.storage-network.app",
+    tagline: null,
+    logoUrl: null,
+    phone: "402-555-0100",
+    homeCity: "Omaha",
+    state: "NE",
+    packages: [{ name: "Studio", toteCount: 20, description: null, tiers: [{ duration_days: 14, price_cents: 9900 }] }],
+    rating: { value: 4.8, count: 12 },
+    sameAs: ["https://g.page/acme"],
+  };
+
+  it("describes each business in full: NAP, the city and its ZIPs, live prices, rating, profile and booking site", () => {
+    const [list, crumbs] = cityRentalsJsonLd({ slug: "omaha-ne", city: "Omaha", stateCode: "NE", stateName: "Nebraska" }, [listing], () => ["68102", "68105"]);
+    expect(list).toMatchObject({ "@type": "ItemList", numberOfItems: 1 });
+    const item = (list.itemListElement as { item: Record<string, unknown> }[])[0].item;
+    expect(item).toMatchObject({
+      "@type": "LocalBusiness",
+      "@id": "https://storage-network.app/providers/acme#business",
+      url: "https://storage-network.app/providers/acme",
+      name: "Acme Totes",
+      telephone: "402-555-0100",
+      address: { addressLocality: "Omaha", addressRegion: "NE" },
+      areaServed: [{ "@type": "City", name: "Omaha, NE" }, { address: { postalCode: "68102" } }, { address: { postalCode: "68105" } }],
+      aggregateRating: { ratingValue: "4.8", reviewCount: 12 },
+      sameAs: ["https://acme.storage-network.app", "https://g.page/acme"],
+    });
+    const [offer] = (item.hasOfferCatalog as { itemListElement: Record<string, unknown>[] }).itemListElement;
+    // "$99 for 20 totes / 2 weeks"
+    expect(offer).toMatchObject({
+      name: "Studio: 20 moving totes for 2 weeks",
+      price: "99.00",
+      priceSpecification: { "@type": "UnitPriceSpecification", price: "99.00", referenceQuantity: { value: 14, unitCode: "DAY" } },
+    });
     expect(crumbs).toMatchObject({ "@type": "BreadcrumbList" });
+  });
+
+  it("gives no rating when the business shows no reviews", () => {
+    const [list] = cityRentalsJsonLd({ slug: "omaha-ne", city: "Omaha", stateCode: "NE", stateName: "Nebraska" }, [{ ...listing, rating: null }]);
+    expect((list.itemListElement as { item: object }[])[0].item).not.toHaveProperty("aggregateRating");
+  });
+});
+
+describe("providerJsonLd", () => {
+  it("is the business at its profile, with its booking site in sameAs, under its home city", () => {
+    const [biz, crumbs] = providerJsonLd(
+      { ...store, url: "https://storage-network.app/providers/acme", id: "https://storage-network.app/providers/acme#business", zips: ["68102"], rating: { value: 4.5, count: 40 }, sameAs: ["https://acme.storage-network.app"] },
+      { slug: "omaha-ne", city: "Omaha", stateCode: "NE" },
+    );
+    // The full count, not just the reviews listed
+    expect(biz).toMatchObject({ "@id": "https://storage-network.app/providers/acme#business", aggregateRating: { reviewCount: 40 }, sameAs: ["https://acme.storage-network.app"] });
+    expect((crumbs.itemListElement as { name: string }[]).map((x) => x.name)).toEqual(["Home", "Moving tote rentals", "Omaha, NE", "Demo Totes"]);
   });
 });
 

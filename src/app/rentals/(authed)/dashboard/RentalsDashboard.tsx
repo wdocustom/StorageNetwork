@@ -37,6 +37,7 @@ import TotesPanel from "./TotesPanel";
 import ReviewsPanel from "./ReviewsPanel";
 import AgreementCard from "./AgreementCard";
 import StorefrontInfoCard from "./StorefrontInfoCard";
+import GoogleProfileCard from "./GoogleProfileCard";
 import ExtrasCard from "./ExtrasCard";
 import BlueprintPanel from "./BlueprintPanel";
 import LaunchCallCard from "./LaunchCallCard";
@@ -171,6 +172,9 @@ export default function RentalsDashboard({
   useEffect(() => {
     setArea(readArea());
     setDate(headerDate(new Date()));
+    // A link to a section (?tab=settings#google, from the welcome email): there once it renders
+    const anchor = window.location.hash.slice(1);
+    if (anchor) setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ block: "start" }), 300);
     const onPop = () => setArea(readArea());
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -490,6 +494,7 @@ export default function RentalsDashboard({
                       ["payments", "Payments"],
                       ["agreement", "Agreement"],
                       ["storefront", "Booking site"],
+                      ["google", "Google"],
                       ["profile", "Profile"],
                       ["notifications", "Notifications"],
                     ] as const
@@ -522,6 +527,17 @@ export default function RentalsDashboard({
                 </SettingsSection>
                 <SettingsSection id="storefront" title="Booking site">
                   <StorefrontInfoCard biz={biz} setBiz={setBiz} />
+                </SettingsSection>
+                <SettingsSection id="google" title="Google Business Profile">
+                  <GoogleProfileCard
+                    biz={biz}
+                    cities={cityPages}
+                    onAddLink={() => {
+                      const el = document.getElementById("google-reviews-link");
+                      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+                      el?.focus({ preventScroll: true });
+                    }}
+                  />
                 </SettingsSection>
                 <SettingsSection id="profile" title="Profile">
                   <BusinessPanel biz={biz} setBiz={setBiz} />

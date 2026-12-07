@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getStorefront } from "@/app/actions/tote-business";
-import { storefrontUrl, titleCase } from "@/lib/tote-business";
+import { isDemoSlug, storefrontUrl, titleCase } from "@/lib/tote-business";
 import { ldJson, storefrontJsonLd } from "@/lib/schema/tote-rentals";
 import StorefrontView from "./StorefrontView";
 
@@ -30,7 +30,8 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     // not the /t/<slug> fallback.
     alternates: { canonical: url },
     openGraph: { title, description, url, type: "website", siteName: s.business.name },
-    robots: s.preview ? { index: false } : undefined,
+    // Previews and our demo businesses stay out of search
+    robots: s.preview || isDemoSlug(s.business.slug) ? { index: false, follow: false } : undefined,
   };
 }
 
@@ -39,7 +40,7 @@ export default async function StorefrontPage({ params, searchParams }: Props) {
   const s = await getStorefront(slug, (await searchParams).preview);
   if (!s) notFound();
   const b = s.business;
-  const schema = s.preview
+  const schema = s.preview || isDemoSlug(b.slug)
     ? []
     : storefrontJsonLd({
         url: storefrontUrl(b.slug),
@@ -54,7 +55,7 @@ export default async function StorefrontPage({ params, searchParams }: Props) {
         packages: s.packages,
         reviews: s.reviews,
         faqs: s.faqs,
-        sameAs: [s.links.google, s.links.instagram, s.links.facebook, b.website_url].filter((x): x is string => !!x),
+        sameAs: [`https://storage-network.app/providers/${b.slug}`, s.links.google, s.links.instagram, s.links.facebook, b.website_url].filter((x): x is string => !!x),
       });
   return (
     <>

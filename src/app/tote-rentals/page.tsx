@@ -1,12 +1,14 @@
 // /tote-rentals — find moving totes near you. A ZIP search that lands on the
 // city's page, every city a live rental business delivers to (by state),
-// and a way in for people who'd run one.
+// every rental business's profile (so each is two clicks from the home
+// page), and a way in for people who'd run one.
 
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ldJson } from "@/lib/schema/tote-rentals";
+import { formatCents } from "@/lib/tote-business";
 import { legible } from "@/app/fonts/legible";
-import { toteRentalDirectory, type DirectoryCity } from "@/lib/server/tote-rental-cities";
+import { liveStorefronts, toteRentalDirectory, type DirectoryCity, type LiveStorefront } from "@/lib/server/tote-rental-cities";
 import ZipSearch from "./ZipSearch";
 
 export const revalidate = 3600;
@@ -18,7 +20,12 @@ export const metadata: Metadata = {
 };
 
 export default async function ToteRentalsDirectory() {
-  const cities = await toteRentalDirectory().catch(() => [] as DirectoryCity[]);
+  const [cities, providers] = await Promise.all([
+    toteRentalDirectory().catch(() => [] as DirectoryCity[]),
+    liveStorefronts()
+      .then((l) => l.sort((a, b) => a.name.localeCompare(b.name)))
+      .catch(() => [] as LiveStorefront[]),
+  ]);
   const byState = new Map<string, DirectoryCity[]>();
   for (const c of cities) byState.set(c.stateName, [...(byState.get(c.stateName) ?? []), c]);
   const schema = [
@@ -84,6 +91,30 @@ export default async function ToteRentalsDirectory() {
                 </div>
               ))}
             </div>
+          </section>
+        )}
+
+        {providers.length > 0 && (
+          <section className="mt-14" aria-labelledby="providers">
+            <h2 id="providers" className="text-[28px] font-extrabold leading-tight">
+              Rental businesses
+            </h2>
+            <ul className="mt-5 grid gap-3 sm:grid-cols-2">
+              {providers.map((p) => (
+                <li key={p.slug}>
+                  <Link
+                    href={`/providers/${p.slug}`}
+                    className="block rounded-2xl bg-white p-4 ring-1 ring-[#DCE3EC] hover:ring-[#0E1A2B] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/30"
+                  >
+                    <span className="block text-lg font-extrabold">{p.name}</span>
+                    <span className="block text-[#3F5068]">
+                      {[p.homeCity ?? p.cities[0]?.city, p.cities.length > 1 ? `${p.cities.length} cities` : null].filter(Boolean).join(" · ")}
+                      {p.fromCents !== null && <> · from {formatCents(p.fromCents)}</>}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </section>
         )}
 

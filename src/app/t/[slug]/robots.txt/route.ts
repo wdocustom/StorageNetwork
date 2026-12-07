@@ -1,4 +1,4 @@
-import { storefrontUrl } from "@/lib/tote-business";
+import { isDemoSlug, storefrontUrl } from "@/lib/tote-business";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // robots.txt for a tote rental business's booking site
@@ -14,6 +14,12 @@ export const dynamicParams = true;
 export async function GET(_req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const base = storefrontUrl(slug.toLowerCase());
+  // A demo business (ours) stays crawlable on purpose: its pages say
+  // noindex (meta and X-Robots-Tag), and a crawler blocked here could never
+  // read that, so already-indexed demo pages would linger. No sitemap for it.
+  if (isDemoSlug(slug.toLowerCase())) {
+    return new Response("User-Agent: *\nAllow: /\n", { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
+  }
   const body = `User-Agent: *
 Allow: /
 Disallow: /booking/

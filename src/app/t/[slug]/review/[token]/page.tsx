@@ -31,6 +31,7 @@ export default async function ReviewPage({ params, searchParams }: Props) {
           slug={c.business.slug}
           token={token}
           businessName={c.business.name}
+          googleUrl={c.business.google_url}
           customerName={c.booking.customer_name}
           existing={c.review}
           startRating={tapped >= 1 && tapped <= 5 ? tapped : undefined}

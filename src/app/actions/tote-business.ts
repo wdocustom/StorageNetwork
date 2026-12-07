@@ -5,7 +5,7 @@
 // storefront (see src/lib/tote-business.ts and migration 171).
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { introSpotsLeft } from "@/lib/server/intro-spots";
+import { introSpotTaken, introSpotsLeft } from "@/lib/server/intro-spots";
 import { isStorefrontPreview } from "@/lib/server/storefront-preview";
 import { headers } from "next/headers";
 import { getAuthenticatedUser } from "@/lib/auth";
@@ -23,6 +23,7 @@ import { bookingPush, isTotePushKind, messagePush, TOTE_PUSH_KINDS, type TotePus
 import { bookingStripe, businessStripeAccount, finalizeToteBookingPayment } from "@/lib/server/tote-booking-payments";
 import { introCoupon } from "@/lib/server/tote-business-billing";
 import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
+import { announceToteBusiness } from "@/lib/server/indexnow";
 import Stripe from "stripe";
 import zipcodes from "zipcodes";
 import { cityPagesForZips, type CityPageLink } from "@/lib/server/tote-rental-cities";
@@ -218,6 +219,18 @@ export async function checkToteBusinessSlug(slug: string): Promise<{ ok: boolean
  * password). Signed in (e.g. an installer adding a rental business):
  * attaches the business to the current account.
  */
+/**
+ * Signup's page is cached for everyone, so it asks this on load: signed in
+ * (skip the account fields) and already running a business (go to the
+ * dashboard).
+ */
+export async function getJoinState(): Promise<{ signedIn: boolean; hasBusiness: boolean }> {
+  const user = await getAuthenticatedUser().catch(() => null);
+  if (!user) return { signedIn: false, hasBusiness: false };
+  const { data } = await db().from("tote_businesses").select("id").eq("owner_id", user.id).maybeSingle();
+  return { signedIn: true, hasBusiness: !!data };
+}
+
 export async function onboardToteBusiness(input: {
   plan: ToteBusinessPlan;
   businessName: string;
@@ -316,6 +329,7 @@ export async function onboardToteBusiness(input: {
       error: bizError?.code === "23505" ? "That subdomain was just taken. Try another." : "We couldn't create your business. Please try again.",
     };
   }
+  if (introOpen) introSpotTaken();
   await seedStarterPackages(biz.id as string);
   // Bought the Blueprint before starting the business: the dashboard knows.
   const { data: owned } = await supabase.from("tote_blueprints").select("created_at").eq("user_id", userId).maybeSingle();
@@ -499,6 +513,7 @@ export async function updateToteBusiness(input: {
   if (error || !data) {
     return { ok: false, error: error?.code === "23505" ? "That subdomain is taken." : "Couldn't save. Please try again." };
   }
+  announceToteBusiness(id);
   return { ok: true, business: data as ToteBusiness };
 }
 
@@ -530,6 +545,8 @@ export async function setToteBusinessLive(live: boolean): Promise<Result<{ statu
   // Going live on per-booking starts the 3-month clock for switching.
   const clock = cur?.billing === "per_booking" && !cur.billing_changed_at ? { billing_changed_at: new Date().toISOString() } : {};
   await db().from("tote_businesses").update({ status, ...clock, updated_at: new Date().toISOString() }).eq("id", id);
+  // New on the city pages and its profile: tell search engines
+  if (live) announceToteBusiness(id);
   return { ok: true, status };
 }
 
@@ -600,6 +617,7 @@ export async function saveMyPackages(
   if (!rows.some((r) => r.active)) {
     await supabase.from("tote_businesses").update({ status: "draft" }).eq("id", id);
   }
+  announceToteBusiness(id);
   return { ok: true, packages: await listMyPackages() };
 }
 
@@ -644,6 +662,7 @@ export async function saveMyStorefrontInfo(input: {
     .select(BUSINESS_COLUMNS)
     .single();
   if (error || !data) return { ok: false, error: "Couldn't save. Please try again." };
+  announceToteBusiness(id);
   return { ok: true, business: data as unknown as ToteBusiness };
 }
 
@@ -709,6 +728,7 @@ export async function saveMyTimeWindows(windows: string[]): Promise<Result<{ win
   if (!checked.ok) return checked;
   const { error } = await db().from("tote_businesses").update({ time_windows: checked.windows, updated_at: new Date().toISOString() }).eq("id", id);
   if (error) return { ok: false, error: "Couldn't save time windows. Please try again." };
+  announceToteBusiness(id);
   return { ok: true, windows: checked.windows };
 }
 
@@ -1584,6 +1604,7 @@ export async function setToteBusinessServiceArea(input: { homeZip: string; radiu
     .select(BUSINESS_COLUMNS)
     .single();
   if (error || !data) return { ok: false, error: "Couldn't save the service area." };
+  announceToteBusiness(id);
   return { ok: true, business: data as ToteBusiness };
 }
 

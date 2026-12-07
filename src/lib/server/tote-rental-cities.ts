@@ -1,7 +1,7 @@
 import zipcodes from "zipcodes";
 import { getServiceClient } from "@/lib/supabase-server";
 import { fullStateName, parseRegionSlug, regionSlug } from "@/lib/server/region-pages";
-import { billingAllowsLive, displayName, storefrontUrl, titleCase, type ToteBusinessPlan } from "@/lib/tote-business";
+import { billingAllowsLive, displayName, isDemoSlug, storefrontUrl, titleCase, type ToteBusinessPlan } from "@/lib/tote-business";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Tote rental city pages (/tote-rentals/<city-st>), generated from where live
@@ -10,17 +10,46 @@ import { billingAllowsLive, displayName, storefrontUrl, titleCase, type ToteBusi
 // one writing a page.
 // ═══════════════════════════════════════════════════════════════════════════
 
+export interface ProviderPackage {
+  name: string;
+  toteCount: number;
+  description: string | null;
+  tiers: { duration_days: number; price_cents: number }[];
+}
+
 export interface CityRentalBusiness {
   name: string;
   slug: string;
+  /** Booking site (<slug>.storage-network.app) */
   url: string;
+  /** SEO profile on the main domain */
+  profileUrl: string;
   plan: ToteBusinessPlan;
   logoUrl: string | null;
   color: string;
   tagline: string | null;
   homeCity: string | null;
+  state: string | null;
+  phone: string | null;
   /** Lowest package price, cents */
   fromCents: number | null;
+  packages: ProviderPackage[];
+  /** Delivery and pickup windows the business offers ("8–10am") */
+  timeWindows: string[];
+  minNoticeDays: number;
+  /** Rentals picked up and finished */
+  completedJobs: number;
+  /** Shown reviews only (the business chooses), when it shows any */
+  rating: { value: number; count: number } | null;
+  /** The city's ZIPs it delivers to (on a city page; else all of them) */
+  zipsHere: string[];
+  zipsCovered: number;
+  /** Based in this city (on a city page) */
+  local: boolean;
+  googleUrl: string | null;
+  sameAs: string[];
+  /** Last change to its profile or prices */
+  updatedAt: string;
 }
 
 export interface ToteRentalCity {
@@ -49,6 +78,7 @@ export function resolveToteRentalCity(slug: string): ToteRentalCity | null {
 }
 
 type BizRow = {
+  id: string;
   name: string;
   slug: string;
   plan: ToteBusinessPlan;
@@ -56,44 +86,193 @@ type BizRow = {
   brand_color: string;
   tagline: string | null;
   city: string | null;
+  state: string | null;
+  home_zip: string | null;
+  contact_phone: string | null;
   subscription_status: string;
   billing: string;
   payments_enabled: boolean;
+  show_reviews: boolean;
   service_zips: string[];
-  tote_business_packages: { pricing_tiers: { price_cents: number }[]; active: boolean }[];
+  time_windows: string[] | null;
+  min_notice_days: number | null;
+  website_url: string | null;
+  instagram_url: string | null;
+  facebook_url: string | null;
+  google_url: string | null;
+  updated_at: string;
+  tote_business_packages: { name: string; description: string | null; tote_count: number; pricing_tiers: { duration_days: number; price_cents: number }[]; active: boolean; sort_order: number | null; updated_at: string | null }[];
 };
 
+const BIZ_SELECT =
+  "id, name, slug, plan, logo_url, brand_color, tagline, city, state, home_zip, contact_phone, subscription_status, billing, payments_enabled, show_reviews, service_zips, time_windows, min_notice_days, website_url, instagram_url, facebook_url, google_url, updated_at, tote_business_packages ( name, description, tote_count, pricing_tiers, active, sort_order, updated_at )";
+
+/** Live, paid-up, real (not demo) rental businesses; those delivering to any of `zips` if given. */
 async function liveBusinesses(zips?: string[]): Promise<BizRow[]> {
   let q = getServiceClient()
     .from("tote_businesses")
-    .select("name, slug, plan, logo_url, brand_color, tagline, city, subscription_status, billing, payments_enabled, service_zips, tote_business_packages ( pricing_tiers, active )")
+    .select(BIZ_SELECT)
     .eq("status", "live")
     .or("subscription_status.in.(active,trialing,past_due),and(billing.eq.per_booking,payments_enabled.eq.true)");
   if (zips) q = q.overlaps("service_zips", zips);
   const { data, error } = await q.limit(500);
   if (error) throw new Error(error.message);
-  return ((data ?? []) as unknown as BizRow[]).filter(billingAllowsLive);
+  return ((data ?? []) as unknown as BizRow[]).filter((b) => billingAllowsLive(b) && !isDemoSlug(b.slug));
 }
 
-/** Live rental businesses that deliver anywhere in the city. */
+/** The SEO profile's address on the main domain. */
+export function providerPath(slug: string): string {
+  return `/providers/${slug}`;
+}
+
+type Stats = { completed: Map<string, number>; ratings: Map<string, { sum: number; count: number }> };
+
+/** Finished rentals and shown-review ratings for these businesses, in two queries. */
+async function statsFor(rows: BizRow[]): Promise<Stats> {
+  const ids = rows.map((r) => r.id);
+  const completed = new Map<string, number>();
+  const ratings = new Map<string, { sum: number; count: number }>();
+  if (!ids.length) return { completed, ratings };
+  const db = getServiceClient();
+  const showing = rows.filter((r) => r.show_reviews).map((r) => r.id);
+  const [done, rated] = await Promise.all([
+    db.from("tote_business_bookings").select("business_id").in("business_id", ids).eq("status", "returned").limit(20000),
+    showing.length
+      ? db.from("tote_business_reviews").select("business_id, rating").in("business_id", showing).eq("shown", true).limit(20000)
+      : Promise.resolve({ data: [] as { business_id: string; rating: number }[] }),
+  ]);
+  for (const r of (done.data ?? []) as { business_id: string }[]) completed.set(r.business_id, (completed.get(r.business_id) ?? 0) + 1);
+  for (const r of (rated.data ?? []) as { business_id: string; rating: number }[]) {
+    if (!(r.rating >= 1 && r.rating <= 5)) continue;
+    const x = ratings.get(r.business_id) ?? { sum: 0, count: 0 };
+    x.sum += r.rating;
+    x.count += 1;
+    ratings.set(r.business_id, x);
+  }
+  return { completed, ratings };
+}
+
+function toListing(b: BizRow, stats: Stats, city?: ToteRentalCity): CityRentalBusiness {
+  const packages: ProviderPackage[] = (b.tote_business_packages ?? [])
+    .filter((p) => p.active)
+    .sort((x, y) => (x.sort_order ?? 0) - (y.sort_order ?? 0))
+    .map((p) => ({ name: p.name, toteCount: p.tote_count, description: p.description, tiers: [...(p.pricing_tiers ?? [])].sort((x, y) => x.duration_days - y.duration_days) }));
+  const prices = packages.flatMap((p) => p.tiers.map((t) => t.price_cents));
+  const r = stats.ratings.get(b.id);
+  const homeCity = b.city ? titleCase(b.city) : null;
+  const cityZips = city ? new Set(city.zips) : null;
+  const zipsHere = (b.service_zips ?? []).filter((z) => !cityZips || cityZips.has(z)).sort();
+  const updatedAt = [b.updated_at, ...(b.tote_business_packages ?? []).map((p) => p.updated_at)].filter((x): x is string => !!x).sort().at(-1) ?? b.updated_at;
+  return {
+    name: displayName({ plan: b.plan, name: b.name, city: b.city }),
+    slug: b.slug,
+    url: storefrontUrl(b.slug),
+    profileUrl: providerPath(b.slug),
+    plan: b.plan,
+    logoUrl: b.plan === "own_brand" ? b.logo_url : null,
+    color: b.brand_color,
+    tagline: b.tagline,
+    homeCity,
+    state: b.state ? b.state.toUpperCase().slice(0, 2) : null,
+    phone: b.contact_phone,
+    fromCents: prices.length ? Math.min(...prices) : null,
+    packages,
+    timeWindows: b.time_windows ?? [],
+    minNoticeDays: b.min_notice_days ?? 0,
+    completedJobs: stats.completed.get(b.id) ?? 0,
+    rating: r && r.count ? { value: Math.round((r.sum / r.count) * 10) / 10, count: r.count } : null,
+    zipsHere,
+    zipsCovered: zipsHere.length,
+    local: !!city && !!b.home_zip && citySlugForZip(b.home_zip) === city.slug,
+    googleUrl: b.google_url,
+    sameAs: [b.google_url, b.instagram_url, b.facebook_url, b.plan === "own_brand" ? b.website_url : null].filter((x): x is string => !!x),
+    updatedAt,
+  };
+}
+
+/**
+ * Live rental businesses that deliver anywhere in the city, the featured one
+ * first: based in the city, then covering more of its ZIPs, then rated and
+ * proven (finished rentals).
+ */
 export async function businessesForCity(city: ToteRentalCity): Promise<CityRentalBusiness[]> {
   const rows = await liveBusinesses(city.zips);
+  const stats = await statsFor(rows);
   return rows
-    .map((b) => {
-      const prices = (b.tote_business_packages ?? []).filter((p) => p.active).flatMap((p) => (p.pricing_tiers ?? []).map((t) => t.price_cents));
-      return {
-        name: displayName({ plan: b.plan, name: b.name, city: b.city }),
-        slug: b.slug,
-        url: storefrontUrl(b.slug),
-        plan: b.plan,
-        logoUrl: b.plan === "own_brand" ? b.logo_url : null,
-        color: b.brand_color,
-        tagline: b.tagline,
-        homeCity: b.city ? titleCase(b.city) : null,
-        fromCents: prices.length ? Math.min(...prices) : null,
-      };
-    })
-    .sort((a, b) => Number(!!b.homeCity && b.homeCity.toLowerCase() === city.city.toLowerCase()) - Number(!!a.homeCity && a.homeCity.toLowerCase() === city.city.toLowerCase()));
+    .map((b) => toListing(b, stats, city))
+    .sort(
+      (a, b) =>
+        Number(b.local) - Number(a.local) ||
+        b.zipsCovered - a.zipsCovered ||
+        (b.rating?.count ?? 0) - (a.rating?.count ?? 0) ||
+        b.completedJobs - a.completedJobs ||
+        a.name.localeCompare(b.name),
+    );
+}
+
+export interface AreaReview {
+  business: string;
+  businessSlug: string;
+  name: string;
+  rating: number;
+  body: string | null;
+  date: string;
+}
+
+/** Recent shown reviews from rentals delivered in the city, by businesses that show reviews. */
+export async function reviewsForCity(city: ToteRentalCity, businesses: CityRentalBusiness[], limit = 6): Promise<AreaReview[]> {
+  if (!businesses.length) return [];
+  const db = getServiceClient();
+  const { data: biz } = await db.from("tote_businesses").select("id, slug, show_reviews").in("slug", businesses.map((b) => b.slug));
+  const showing = (biz ?? []).filter((b) => b.show_reviews);
+  if (!showing.length) return [];
+  const slugOf = new Map(showing.map((b) => [b.id as string, b.slug as string]));
+  const { data } = await db
+    .from("tote_business_reviews")
+    .select("business_id, customer_name, rating, body, created_at, tote_business_bookings!inner ( delivery_zip )")
+    .in("business_id", [...slugOf.keys()])
+    .eq("shown", true)
+    .in("tote_business_bookings.delivery_zip", city.zips)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  const nameOf = new Map(businesses.map((b) => [b.slug, b.name]));
+  return ((data ?? []) as unknown as { business_id: string; customer_name: string; rating: number; body: string | null; created_at: string }[]).map((r) => {
+    const slug = slugOf.get(r.business_id)!;
+    return { business: nameOf.get(slug) ?? slug, businessSlug: slug, name: r.customer_name, rating: r.rating, body: r.body, date: r.created_at };
+  });
+}
+
+export interface ProviderProfile extends CityRentalBusiness {
+  /** Cities it delivers to, home city first */
+  cities: CityPageLink[];
+  serviceZips: string[];
+  reviews: { name: string; rating: number; body: string | null; date: string }[];
+}
+
+/** A live business's profile (null for drafts, unpaid and demo businesses). */
+export async function providerProfile(slug: string): Promise<ProviderProfile | null> {
+  const s = (slug ?? "").toLowerCase();
+  if (!/^[a-z0-9-]{3,40}$/.test(s) || isDemoSlug(s)) return null;
+  const { data, error } = await getServiceClient().from("tote_businesses").select(BIZ_SELECT).eq("slug", s).eq("status", "live").maybeSingle();
+  if (error || !data) return null;
+  const row = data as unknown as BizRow;
+  if (!billingAllowsLive(row)) return null;
+  const stats = await statsFor([row]);
+  const { data: reviews } = row.show_reviews
+    ? await getServiceClient()
+        .from("tote_business_reviews")
+        .select("customer_name, rating, body, created_at")
+        .eq("business_id", row.id)
+        .eq("shown", true)
+        .order("created_at", { ascending: false })
+        .limit(20)
+    : { data: [] };
+  return {
+    ...toListing(row, stats),
+    cities: cityPagesForZips(row.service_zips ?? [], row.home_zip),
+    serviceZips: [...(row.service_zips ?? [])].sort(),
+    reviews: (reviews ?? []).map((r) => ({ name: r.customer_name as string, rating: r.rating as number, body: (r.body as string | null) ?? null, date: r.created_at as string })),
+  };
 }
 
 export interface CityPageLink {
@@ -181,6 +360,8 @@ export interface LiveStorefront {
   name: string;
   slug: string;
   url: string;
+  /** Last change to its profile or prices (sitemap lastmod) */
+  updatedAt: string;
   tagline: string | null;
   homeCity: string | null;
   /** Lowest package price, cents */
@@ -191,16 +372,18 @@ export interface LiveStorefront {
 
 /** Every live rental business's booking site (sitemap, llms.txt). */
 export async function liveStorefronts(): Promise<LiveStorefront[]> {
+  const none: Stats = { completed: new Map(), ratings: new Map() };
   return (await liveBusinesses()).map((b) => {
-    const prices = (b.tote_business_packages ?? []).filter((p) => p.active).flatMap((p) => (p.pricing_tiers ?? []).map((t) => t.price_cents));
+    const l = toListing(b, none);
     return {
-      name: displayName({ plan: b.plan, name: b.name, city: b.city }),
-      slug: b.slug,
-      url: storefrontUrl(b.slug),
-      tagline: b.tagline,
-      homeCity: b.city ? titleCase(b.city) : null,
-      fromCents: prices.length ? Math.min(...prices) : null,
-      cities: cityPagesForZips(b.service_zips ?? []),
+      name: l.name,
+      slug: l.slug,
+      url: l.url,
+      updatedAt: l.updatedAt,
+      tagline: l.tagline,
+      homeCity: l.homeCity,
+      fromCents: l.fromCents,
+      cities: cityPagesForZips(b.service_zips ?? [], b.home_zip),
     };
   });
 }

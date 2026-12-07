@@ -367,6 +367,7 @@ export function welcomeSteps(dashboard: string): { title: string; body: string; 
     { title: "Check your packages", body: "We added three starter packages. Set your own tote counts and prices.", href: `${dashboard}?tab=packages` },
     { title: "Turn on card payments", body: "Connect Stripe so customers pay when they book, straight to you.", href: `${dashboard}?tab=business` },
     { title: "Choose how you pay, then go live", body: "Monthly, or no monthly fee and 10% of each booking. Your site goes public the moment you press Go live.", href: dashboard },
+    { title: "Get on Google Maps", body: "Set up a free Google Business Profile as a service-area business, your home address hidden. We fill in your name, phone, cities and website for you.", href: `${dashboard}?tab=settings#google` },
   ];
 }
 

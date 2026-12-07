@@ -6,11 +6,14 @@
 
 export const BLUEPRINT_PRICE_CENTS = 5900;
 /**
- * Tote rental businesses get it free through January 31, 2027 (US Central).
+ * Tote rental businesses get it free through January 30, 2027 (US Central):
+ * the offer reads "before Jan 31, 2027".
  * After that they pay full price, like everyone buying it on its own.
  */
-export const BLUEPRINT_FREE_UNTIL = new Date("2027-02-01T06:00:00Z");
-export const BLUEPRINT_FREE_UNTIL_LABEL = "Jan 31";
+export const BLUEPRINT_FREE_UNTIL = new Date("2027-01-31T06:00:00Z");
+export const BLUEPRINT_FREE_UNTIL_LABEL = "Jan 30";
+/** The offer in one line, the same on /rentals, /rentals/join and /blueprint while it runs. */
+export const BLUEPRINT_OFFER = `Free interactive Business Blueprint (${"$"}${BLUEPRINT_PRICE_CENTS / 100} value) when you start before Jan 31, 2027.`;
 export function blueprintFreeForBusinesses(now: Date = new Date()): boolean {
   return now.getTime() < BLUEPRINT_FREE_UNTIL.getTime();
 }

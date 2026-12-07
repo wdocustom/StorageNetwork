@@ -49,6 +49,13 @@ const nextConfig = {
   // installer link ever sent) is now /plans itself. Permanent, and Next.js
   // carries the query string over: ?design=…&offer=…&member=… all survive.
   // Only the exact path: /plans/checkout/success keeps its own forward.
+  // IndexNow's key file, /<INDEXNOW_KEY>.txt (app/indexnow-key.txt answers
+  // only for the real key). After files and routes, so robots.txt, llms.txt
+  // and the rest keep their own.
+  async rewrites() {
+    return { beforeFiles: [], afterFiles: [{ source: "/:k([A-Za-z0-9-]{8,128}).txt", destination: "/indexnow-key.txt" }], fallback: [] };
+  },
+
   async redirects() {
     return [{ source: "/plans/checkout", destination: "/plans", permanent: true }];
   },
@@ -75,11 +82,12 @@ const nextConfig = {
           "default-src 'self'",
           // Stripe.js, Embedded Checkout (/plans/checkout) and card verification
           // pop-ups: hosts from Stripe's integration security guide.
-          "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com https://*.js.stripe.com https://checkout.stripe.com",
+          // Cloudflare Web Analytics: the beacon Cloudflare injects, and where it reports
+          "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com https://*.js.stripe.com https://checkout.stripe.com https://static.cloudflareinsights.com",
           "style-src 'self' 'unsafe-inline'",
           "img-src 'self' data: blob: https://*.supabase.co https://replicate.delivery https://*.stripe.com",
           "font-src 'self'",
-          "connect-src 'self' https://*.supabase.co https://api.stripe.com https://checkout.stripe.com https://*.upstash.io https://raw.githack.com",
+          "connect-src 'self' https://*.supabase.co https://api.stripe.com https://checkout.stripe.com https://*.upstash.io https://raw.githack.com https://cloudflareinsights.com",
           "frame-src 'self' https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com https://checkout.stripe.com https://link.com https://*.link.com",
           "object-src 'none'",
           "base-uri 'self'",

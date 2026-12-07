@@ -25,7 +25,7 @@ function toteRentals(stores: LiveStorefront[]): string {
     ? stores
         .map((s) => {
           const where = s.cities.slice(0, 8).map((c) => `${c.city}, ${c.stateCode}`).join("; ");
-          return `- [${s.name}](${s.url}): ${s.tagline ? `${s.tagline} ` : ""}${s.fromCents !== null ? `From ${formatCents(s.fromCents)}. ` : ""}${where ? `Delivers to ${where}${s.cities.length > 8 ? " and more" : ""}.` : ""} Details: ${s.url}/llms.txt`;
+          return `- [${s.name}](${s.url}): ${s.tagline ? `${s.tagline} ` : ""}${s.fromCents !== null ? `From ${formatCents(s.fromCents)}. ` : ""}${where ? `Delivers to ${where}${s.cities.length > 8 ? " and more" : ""}.` : ""} Profile: https://storage-network.app/providers/${s.slug}. Details: ${s.url}/llms.txt`;
         })
         .join("\n")
     : "- None listed right now. See the city directory.";

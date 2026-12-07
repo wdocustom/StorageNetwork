@@ -5,7 +5,7 @@ import { siteConfig } from "@/config/site";
 import { rateLimit } from "@/lib/rate-limit";
 import { getCacheConfig, buildCacheHeader } from "@/lib/edge-config";
 import { getClientIp } from "@/lib/request-meta";
-import { slugFromHost } from "@/lib/tote-business";
+import { isDemoSlug, slugFromHost } from "@/lib/tote-business";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Middleware — Auth Guard + Rate Limiting + Cache Control + Affiliate Cookies
@@ -61,15 +61,22 @@ export async function middleware(request: NextRequest) {
   const tenant = slugFromHost(request.headers.get("host"));
   if (tenant) {
     const url = request.nextUrl.clone();
+    // Our demo businesses: crawlable (robots.txt allows), but never indexed
+    // — every page and file says so in a header, which crawlers read
+    // whatever the content type.
+    const mark = (res: NextResponse) => {
+      if (isDemoSlug(tenant)) res.headers.set("X-Robots-Tag", "noindex, nofollow");
+      return res;
+    };
     // The business's own robots.txt, sitemap and llms.txt (search and AI engines)
     if (pathname === "/robots.txt" || pathname === "/sitemap.xml" || pathname === "/llms.txt") {
       url.pathname = `/t/${tenant}${pathname}`;
-      return NextResponse.rewrite(url);
+      return pathname === "/robots.txt" ? NextResponse.rewrite(url) : mark(NextResponse.rewrite(url));
     }
     // /api and the platform's own static files (logo, icons) pass through.
     if (!pathname.startsWith("/api/") && !/\.[a-z0-9]+$/i.test(pathname)) {
       url.pathname = pathname === "/" ? `/t/${tenant}` : pathname.startsWith(`/t/${tenant}`) ? pathname : `/t/${tenant}${pathname}`;
-      return NextResponse.rewrite(url);
+      return mark(NextResponse.rewrite(url));
     }
   }
 
