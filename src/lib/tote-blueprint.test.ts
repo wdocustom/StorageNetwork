@@ -54,9 +54,9 @@ describe("Blueprint ownership without a business", () => {
     expect(doneSteps([], null).has(auto.id)).toBe(false);
   });
 
-  it("is free for businesses through Jan 31, 2027 (Central) and not after", () => {
-    expect(blueprintFreeForBusinesses(new Date("2027-01-31T23:59:00-06:00"))).toBe(true);
-    expect(blueprintFreeForBusinesses(new Date("2027-02-01T00:00:00-06:00"))).toBe(false);
+  it("is free for businesses through Jan 30, 2027 (Central) and not on Jan 31", () => {
+    expect(blueprintFreeForBusinesses(new Date("2027-01-30T23:59:00-06:00"))).toBe(true);
+    expect(blueprintFreeForBusinesses(new Date("2027-01-31T00:00:00-06:00"))).toBe(false);
   });
 
   it("ends on the Warehouse Buffett rank, with a unique rank per level", () => {
