@@ -1,15 +1,13 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // STRUCTURES — headers: IRC 2021 R602.7
 //
-// Transcribed from the owner's screen recording of the 2021 IRC (ICC
+// Transcribed from the owner's screen recordings of the 2021 IRC (ICC
 // Digital Codes), Chapter 6:
 //
 //   Table R602.7(1)  Girder spans and header spans for exterior bearing
 //                    walls, "Roof and ceiling" rows only (a shed has no
-//                    floor above). The recording shows the 30 and 50 psf
-//                    ground snow columns in full; the 70 psf columns run off
-//                    the screen, so they are not here and a site over 50 psf
-//                    falls outside the table.
+//                    floor above), 30, 50 and 70 psf ground snow. A site
+//                    over 70 psf falls outside the table.
 //   R602.7.4         Nonbearing walls: a single flat 2×4 header for openings
 //                    up to 8 ft wide when the parallel nailing surface above
 //                    is no more than 24 in. away.
@@ -34,14 +32,14 @@
 
 import type { Nominal } from "@/lib/structures/catalog";
 
-export const IRC_2021_R602_7 = "2021 IRC Table R602.7(1), Roof and ceiling (ICC Digital Codes, owner's recording)";
+export const IRC_2021_R602_7 = "2021 IRC Table R602.7(1), Roof and ceiling (ICC Digital Codes, owner's recordings)";
 export const IRC_2021_R602_7_4 = "2021 IRC R602.7.4 Nonbearing walls";
 export const IRC_2021_R602_7_5 = "2021 IRC Table R602.7.5";
 
 export type HeaderSize = "2x4" | "2x6" | "2x8" | "2x10" | "2x12";
 export type HeaderPlies = 1 | 2 | 3 | 4;
 /** Ground snow columns transcribed */
-export type GroundSnowColumn = 30 | 50;
+export type GroundSnowColumn = 30 | 50 | 70;
 export const HEADER_WIDTHS_FT = [12, 24, 36] as const;
 
 /** [span ft, span in, NJ] for building widths 12, 24, 36 ft */
@@ -84,6 +82,23 @@ const RAW: Record<GroundSnowColumn, Record<string, Row>> = {
     "4-2x10": [[11, 1, 1], [8, 6, 1], [7, 2, 2]],
     "4-2x12": [[13, 0, 1], [10, 0, 2], [8, 5, 2]],
   },
+  70: {
+    "1-2x6": [[3, 0, 2], [2, 4, 2], [2, 0, 2]],
+    "1-2x8": [[3, 10, 2], [3, 0, 2], [2, 6, 3]],
+    "1-2x10": [[4, 7, 2], [3, 6, 3], [3, 0, 3]],
+    "1-2x12": [[5, 5, 2], [4, 2, 3], [3, 6, 3]],
+    "2-2x4": [[3, 0, 1], [2, 4, 1], [2, 0, 1]],
+    "2-2x6": [[4, 6, 1], [3, 6, 2], [2, 11, 2]],
+    "2-2x8": [[5, 9, 1], [4, 5, 2], [3, 9, 2]],
+    "2-2x10": [[6, 9, 2], [5, 3, 2], [4, 5, 2]],
+    "2-2x12": [[8, 0, 2], [6, 2, 2], [5, 2, 3]],
+    "3-2x8": [[7, 2, 1], [5, 6, 2], [4, 8, 2]],
+    "3-2x10": [[8, 6, 1], [6, 7, 2], [5, 6, 2]],
+    "3-2x12": [[10, 0, 2], [7, 9, 2], [6, 6, 2]],
+    "4-2x8": [[8, 3, 1], [6, 4, 1], [5, 4, 2]],
+    "4-2x10": [[9, 10, 1], [7, 7, 2], [6, 4, 2]],
+    "4-2x12": [[11, 7, 1], [8, 11, 2], [7, 6, 2]],
+  },
 };
 
 export interface HeaderCell {
@@ -100,10 +115,11 @@ export function headerCell(plies: HeaderPlies, size: HeaderSize, snow: GroundSno
   return { span: ft * 12 + inch, nj };
 }
 
-/** Footnote e: under 30 psf uses the 30 column. Over 50 is outside what was transcribed. */
+/** Footnote e: under 30 psf uses the 30 column. Over 70 is outside the table. */
 export function groundSnowColumn(groundSnowPsf: number): GroundSnowColumn | null {
   if (groundSnowPsf <= 30) return 30;
   if (groundSnowPsf <= 50) return 50;
+  if (groundSnowPsf <= 70) return 70;
   return null;
 }
 

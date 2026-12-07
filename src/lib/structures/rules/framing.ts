@@ -4,6 +4,7 @@
 // Every rule carries where its number came from:
 //   sourced      a published source, named in `source`
 //   brief        the owner's handoff brief (docs/structures/HANDOFF.md §4)
+//   owner        a call the owner made where the code sets no number
 //   placeholder  TODO(source): a conservative stand-in. validate.ts reports
 //                every placeholder a design relies on as an error, so no plan
 //                set can be sold on one.
@@ -14,7 +15,7 @@
 // Client-safe: no imports.
 // ═══════════════════════════════════════════════════════════════════════════
 
-export type RuleStatus = "sourced" | "brief" | "placeholder";
+export type RuleStatus = "sourced" | "brief" | "owner" | "placeholder";
 
 export interface Rule<T> {
   id: string;
@@ -61,11 +62,11 @@ export const RAFTER_TIES_REQUIRED: Rule<true> = {
 };
 
 /** Rafter tie size and heel-joint nailing. */
-export const RAFTER_TIE: Rule<{ nominal: "2x4"; everyPair: true }> = {
+export const RAFTER_TIE: Rule<{ nominal: "2x4"; maxSpacing: number }> = {
   id: "rafter-tie-size",
-  value: { nominal: "2x4", everyPair: true },
-  status: "placeholder",
-  source: "TODO(source): rafter tie size, spacing and heel-joint nailing (IRC R802.5.2 and its table)",
+  value: { nominal: "2x4", maxSpacing: 24 },
+  status: "sourced",
+  source: "2021 IRC R802.5.2.2 (not less than 2 × 4, at most 24 in. on center); heel nailing per Table R802.5.2(1) in rules/rafter-ties.ts",
 };
 
 /** Collar ties: size, max spacing (in), and that they sit in the upper third of the rise. */
@@ -84,15 +85,28 @@ export const HEEL_MIN_FRACTION: Rule<number> = {
   id: "heel-min-fraction",
   value: 2 / 3,
   status: "brief",
-  source: "HANDOFF.md §4 Roof. TODO(source): confirm against IRC R802.7.1 end-notch limit",
+  source: "HANDOFF.md §4 Roof. RAFTER_NOTCH (the code's D/4) is stricter, so this never governs",
+};
+
+/**
+ * Birdsmouth notch at the bearing, measured square to the rafter edge: at
+ * most a quarter of the rafter depth, with at least 1-1/2" of bearing on
+ * the plate. The seat is cut shorter than the wall is thick when the full
+ * width would notch too deep.
+ */
+export const RAFTER_NOTCH: Rule<{ maxFraction: number; minBearing: number }> = {
+  id: "rafter-notch",
+  value: { maxFraction: 1 / 4, minBearing: 1.5 },
+  status: "sourced",
+  source: "2021 IRC R802.7.1 and Figure R802.7.1.1 (D/4 max at the bearing); R802.6 (not less than 1-1/2 in. of bearing on wood)",
 };
 
 /** Ladder (lookout) block spacing along the rake, inches. */
 export const LADDER_SPACING: Rule<number> = {
   id: "ladder-spacing",
   value: 24,
-  status: "placeholder",
-  source: "TODO(source): rake overhang framing (lookout spacing and maximum rake overhang)",
+  status: "owner",
+  source: "Owner decision: no wider than the roof sheathing's span rating (7/16 OSB, 24/16)",
 };
 
 // ── Walls ──────────────────────────────────────────────────────────────
@@ -127,7 +141,7 @@ export const HEADER_BUILD: Rule<{ plies: 2; spacer: "ply-15/32" }> = {
   id: "header-build",
   value: { plies: 2, spacer: "ply-15/32" },
   status: "brief",
-  source: "HANDOFF.md §4 Walls (doubled 2× with 1/2\" spacer in bearing walls)",
+  source: "HANDOFF.md §4 Walls (doubled 2× with 1/2\" spacer in bearing walls); 2021 IRC Table R602.3(1) item 10 lists the same built-up header and its nailing",
 };
 
 /** Bearing header sizes and jack studs: rules/headers.ts. */
@@ -154,28 +168,34 @@ export const NONBEARING_HEADER: Rule<"flat"> = {
   source: "2021 IRC R602.7.4 (single flat 2×4 for openings up to 8 ft wide, nailing surface above within 24 in.)",
 };
 
-/** Windows wider than this (rough opening, inches) get a doubled sill. */
+/** Windows this wide or wider (rough opening, inches) get a doubled sill. */
 export const DOUBLE_SILL_OVER: Rule<number> = {
   id: "double-sill",
   value: 48,
-  status: "placeholder",
-  source: "TODO(source): rough sill doubling threshold",
+  status: "owner",
+  source: "Owner decision: windows with a rough opening 48\" or wider get a doubled sill",
 };
 
 /** Minimum offset between top-plate and cap-plate splices, inches. */
 export const PLATE_SPLICE_OFFSET: Rule<number> = {
   id: "plate-splice-offset",
-  value: 48,
-  status: "placeholder",
-  source: "TODO(source): top plate end-joint offset (IRC R602.3.2)",
+  value: 24,
+  status: "sourced",
+  source: "2021 IRC Table R602.3(1) item 14, double top plate splice (minimum 24\" lap splice length each side of end joint)",
 };
 
 /** Stud height limit for 2×4 bearing walls carrying a roof only, inches. */
-export const STUD_HEIGHT_LIMIT: Rule<null> = {
+export const STUD_HEIGHT_LIMIT: Rule<Record<"2x4" | "2x6", { bearing: { height: number; spacing: number }; nonbearing: { height: number; spacing: number } }>> = {
   id: "stud-height",
-  value: null,
-  status: "placeholder",
-  source: "TODO(source): stud size, height and spacing (IRC Table R602.3(5)); wall height is limited to precut studs until then",
+  // Inches. Bearing: "supporting a roof-ceiling assembly or a habitable
+  // attic assembly, only". Heights are laterally unsupported heights
+  // (footnote a: bearing walls sheathed on at least one side).
+  value: {
+    "2x4": { bearing: { height: 10 * 12, spacing: 24 }, nonbearing: { height: 14 * 12, spacing: 24 } },
+    "2x6": { bearing: { height: 10 * 12, spacing: 24 }, nonbearing: { height: 20 * 12, spacing: 24 } },
+  },
+  status: "sourced",
+  source: "2021 IRC Table R602.3(5), size, height and spacing of wood studs",
 };
 
 // ── Floor ──────────────────────────────────────────────────────────────
@@ -197,6 +217,7 @@ export const FRAMING_RULES: Rule<unknown>[] = [
   RAFTER_TIE,
   COLLAR_TIE,
   HEEL_MIN_FRACTION,
+  RAFTER_NOTCH,
   LADDER_SPACING,
   ROUGH_OPENING,
   JACKS_PER_SIDE,

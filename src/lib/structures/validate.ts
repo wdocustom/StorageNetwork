@@ -12,7 +12,6 @@
 // design": never extrapolated.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { precutFor } from "@/lib/structures/catalog";
 import { frameStructure, type FramingIssue, type FramingResult } from "@/lib/structures/framing";
 import { isDoor, isFramedType } from "@/lib/structures/framing/openings";
 import {
@@ -91,15 +90,28 @@ function unsourced(spec: StructureSpec, framing: FramingResult): FramingIssue[] 
 export function validateStructure(spec: StructureSpec, framing: FramingResult = frameStructure(spec)): ValidationResult {
   const issues: FramingIssue[] = [...unsupportedFeatures(spec), ...framing.issues];
 
-  // Wall height: precut studs only until the stud height table is in
-  const studLength = spec.wallHeight - 4.5;
-  if (STUD_HEIGHT_LIMIT.value === null && !precutFor(studLength)) {
-    issues.push({
-      level: "error",
-      code: "wall-height",
-      ref: "walls",
-      message: "Until the stud height table is sourced, wall height must match a precut stud (97-1/8\" or 109-1/8\").",
-    });
+  // Stud height and spacing: IRC Table R602.3(5). Measured conservatively
+  // from the top of the subfloor to the top of the plates; a gable wall's
+  // limit covers the wall and its tallest gable stud together, since the
+  // gable wall's plate isn't tied back by ceiling framing.
+  const studRule = STUD_HEIGHT_LIMIT.value[spec.walls.stud];
+  const tallestGable = Math.max(0, ...framing.members.filter((m) => m.role === "gable-stud").map((m) => m.length));
+  const heights: [string, number, { height: number; spacing: number }][] = [
+    ["bearing (eave) walls", spec.wallHeight, studRule.bearing],
+    ["gable-end walls", spec.wallHeight + tallestGable, studRule.nonbearing],
+  ];
+  for (const [what, height, limit] of heights) {
+    if (height > limit.height + 1e-6) {
+      issues.push({
+        level: "error",
+        code: "wall-height",
+        ref: "walls",
+        message: `The ${what} are ${Math.round(height * 100) / 100}" tall, over the ${limit.height / 12} ft ${spec.walls.stud} stud limit in IRC Table R602.3(5).`,
+      });
+    }
+    if (spec.walls.spacing > limit.spacing) {
+      issues.push({ level: "error", code: "stud-spacing", ref: "walls", message: `${spec.walls.spacing}" stud spacing is over IRC Table R602.3(5)'s ${limit.spacing}" for ${what}.` });
+    }
   }
   for (const o of spec.openings) {
     if (isDoor(o.type) && o.sill !== 0) {

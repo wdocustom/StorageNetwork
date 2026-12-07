@@ -20,11 +20,12 @@
 //   • Double top plate. Side walls' top plates run through to the corners;
 //     gable walls' cap plates lap over them, and side walls' caps stop at
 //     the gable walls. Plates longer than the longest board are spliced over
-//     a stud, cap splices kept PLATE_SPLICE_OFFSET from top-plate splices.
+//     a stud, cap splices kept PLATE_SPLICE_OFFSET (the 24" lap) from
+//     top-plate splices.
 //   • Three-stud corners: the side wall's end stud plus a backer stud set at
 //     the inside face of the gable wall, and the gable wall's own end stud.
 //   • Openings: king + jack studs, a header on the jacks, top cripples on
-//     layout up to the plate; windows add a rough sill (doubled over
+//     layout up to the plate; windows add a rough sill (doubled from
 //     DOUBLE_SILL_OVER) with bottom cripples under it on layout and at both
 //     ends. Bearing walls get a doubled header with a 1/2" spacer, sized
 //     from IRC Table R602.7(1) with its NJ jack studs; gable walls get a flat
@@ -283,7 +284,7 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
       }
 
       // Window sill stack
-      const sills = !isDoor(opening.type) ? (ro.s1 - ro.s0 > DOUBLE_SILL_OVER.value + EPS ? 2 : 1) : 0;
+      const sills = !isDoor(opening.type) ? (ro.s1 - ro.s0 >= DOUBLE_SILL_OVER.value - EPS ? 2 : 1) : 0;
       const sillBottom = ro.bottom - sills * PLY;
       if (sills > 0 && sillBottom < PLY + EPS) {
         issues.push({ level: "error", code: "sill-fit", ref: opening.id, message: `"${opening.id}" sits too low for a rough sill above the bottom plate.` });
@@ -342,7 +343,7 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
         const { ro, header } = inside.frame;
         if (plateTopBottom - header.top > 1 / 16) parts.push(vertical("top-cripple", "Top cripple", s0, header.top, plateTopBottom));
         if (!isDoor(inside.opening.type)) {
-          const sillBottom = ro.bottom - (ro.s1 - ro.s0 > DOUBLE_SILL_OVER.value + EPS ? 2 : 1) * PLY;
+          const sillBottom = ro.bottom - (ro.s1 - ro.s0 >= DOUBLE_SILL_OVER.value - EPS ? 2 : 1) * PLY;
           const ends = parts.filter((p) => p.role === "bottom-cripple" && overlaps(p.s0, p.s1, s0, s1));
           if (ends.length === 0) parts.push(vertical("bottom-cripple", "Bottom cripple", s0, PLY, sillBottom));
         }
@@ -414,8 +415,8 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
   const bearingHeaders = walls.some((w) => w.openings.some((o) => o.header.kind === "bearing"));
   if (bearingHeaders && needsGroundSnow) {
     issues.push({ level: "error", code: "ground-snow", ref: "site", message: "The site's ground snow load is needed to size headers (IRC Table R602.7(1))." });
-  } else if (bearingHeaders && groundSnow !== undefined && groundSnow > 50) {
-    issues.push({ level: "error", code: "ground-snow", ref: "site", message: `Headers for a ${groundSnow} psf ground snow load are outside the header table this engine has (to 50 psf); they need an engineered design.` });
+  } else if (bearingHeaders && groundSnow !== undefined && groundSnow > 70) {
+    issues.push({ level: "error", code: "ground-snow", ref: "site", message: `Headers for a ${groundSnow} psf ground snow load are past IRC Table R602.7(1) (70 psf); they need an engineered design.` });
   }
   if (wind === null && walls.some((w) => w.openings.length > 0)) {
     issues.push({ level: "error", code: "wind", ref: "site", message: "The design wind speed is past IRC Table R602.7.5 (140 mph Exposure B, 130 mph Exposure C); the wall needs an engineered design." });

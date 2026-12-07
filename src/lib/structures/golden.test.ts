@@ -197,9 +197,11 @@ describe.each(GOLDEN)("$id", (g) => {
     const r = f.roof!.commonRafter;
     expect(r.angleDeg).toBeCloseTo(26.5651, 4);
     expect(r.lineLength).toBeCloseTo(g.run / COS, 9);
-    expect(r.seat).toBe(3.5);
-    expect(r.heelCut).toBeCloseTo(1.75, 9);
-    expect(r.remainingDepth).toBeCloseTo(5.5 - 3.5 * SIN, 9);
+    // Seat cut back from 3-1/2 so the notch stays within D/4: 1.375 / sin = 3.0745 → 3-1/16
+    expect(r.seat).toBe(3.0625);
+    expect(r.heelCut).toBeCloseTo(3.0625 / 2, 9);
+    expect(r.remainingDepth).toBeCloseTo(5.5 - 3.0625 * SIN, 9);
+    expect(5.5 - r.remainingDepth).toBeLessThanOrEqual(5.5 / 4);
     expect(r.plumbDepth).toBeCloseTo(PLUMB, 9);
     expect(r.tailLength).toBeCloseTo(12 / COS, 9);
     // Overall board: ridge long point to tail short point along the edge
@@ -208,11 +210,11 @@ describe.each(GOLDEN)("$id", (g) => {
     expect(f.roof!.ridgeTop).toBeCloseTo(PLATE_TOP + g.run * 0.5 + PLUMB, 9);
   });
 
-  it("seats every common rafter on the plate from the wall's inside face to its outside face", () => {
+  it("seats every common rafter on the plate for its seat length, in from the wall's outside face", () => {
     for (const m of f.members.filter((x) => x.role === "rafter")) {
       // (vertices go through the Euler angles, rounded to 1e-4°: ~1e-5" of drift)
       const onPlate = memberVertices(m).filter((p) => Math.abs(p[1] - PLATE_TOP) < 1e-3).map((p) => Math.abs(p[0]));
-      expect(Math.min(...onPlate)).toBeCloseTo(g.width / 2 - 3.5, 3);
+      expect(Math.min(...onPlate)).toBeCloseTo(g.width / 2 - 3.0625, 3);
       expect(Math.max(...onPlate)).toBeCloseTo(g.width / 2, 3);
     }
   });

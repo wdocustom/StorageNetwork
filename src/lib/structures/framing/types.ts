@@ -72,9 +72,9 @@ export interface RafterCut {
   /** Slope angle: set the speed square to this for plumb and seat cuts */
   angleDeg: number;
   nominal: Nominal;
-  /** Bottom edge, from the ridge plumb cut to the outside of the wall (seat corner) */
+  /** Bottom edge, from the ridge plumb cut to the outside of the wall (the bottom edge meets the plate there) */
   lineLength: number;
-  /** Horizontal seat cut = wall thickness */
+  /** Horizontal seat cut: the wall thickness, or less to keep the notch within D/4 */
   seat: number;
   /** Plumb (vertical) height of the birdsmouth heel cut */
   heelCut: number;
@@ -105,6 +105,8 @@ export interface RoofInfo {
   ridgeTop: number;
   rafterZ: number[];
   commonRafter: RafterCut;
+  /** 16d (or 10d) common nails per rafter-tie heel joint, Table R802.5.2(1); null without a ground snow load or outside the table */
+  heelNails: { common16d: number; common10d: number } | null;
 }
 
 export interface Framed {

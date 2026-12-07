@@ -52,14 +52,16 @@ describe("walls", () => {
     expect(spliceRun(0, 288, 240, [], [], 48)).toBeNull();
   });
 
-  it("splices the plates of a 24 ft side wall, cap and top plate joints 48\" apart", () => {
+  it("splices the plates of a 24 ft side wall, cap and top plate joints at least 24\" apart", () => {
+    // Top plate 0–288 splits at the stud at 240. The cap (3.5–284.5) can
+    // reach 243.5 on one board; 224 is within 24 of 240, so it splits at 208.
     const f = frameStructure(shed({ depth: 288 }));
     const left = f.members.filter((m) => m.assembly === "wall:left" && (m.role === "top-plate" || m.role === "cap-plate"));
     expect(left.map((m) => [m.role, m.length])).toEqual([
       ["top-plate", 240],
       ["top-plate", 48],
-      ["cap-plate", 188.5],
-      ["cap-plate", 92.5],
+      ["cap-plate", 204.5],
+      ["cap-plate", 76.5],
     ]);
     expect(overlappingMembers(f.members)).toEqual([]);
   });
@@ -122,11 +124,13 @@ describe("walls", () => {
     expect(codes(shed({ openings: [leftDoor(60, 80, "2x8")] }))).not.toContain("header-span");
   });
 
-  it("needs the ground snow load, and stops at 50 psf", () => {
+  it("needs the ground snow load, and stops at 70 psf", () => {
     const site = PRESETS["shed-12x16"].site;
     expect(codes(shed({ site: { ...site, groundSnowLoadPsf: undefined } }))).toContain("ground-snow");
-    expect(codes(shed({ site: { ...site, groundSnowLoadPsf: 70 } }))).toContain("ground-snow");
-    expect(codes(shed({ site: { ...site, groundSnowLoadPsf: undefined }, openings: [] }))).not.toContain("ground-snow");
+    expect(codes(shed({ site: { ...site, groundSnowLoadPsf: 80 } }))).toContain("ground-snow");
+    expect(codes(shed({ site: { ...site, groundSnowLoadPsf: 70 } }))).not.toContain("ground-snow");
+    // With no openings, the roof's heel nailing still needs it
+    expect(codes(shed({ site: { ...site, groundSnowLoadPsf: undefined }, openings: [] }))).toContain("ground-snow");
   });
 
   it("counts kings by wind (Table R602.7.5)", () => {
@@ -145,6 +149,19 @@ describe("walls", () => {
     expect(overlappingMembers(f.members)).toEqual([]);
   });
 
+  it("frames a wall height that isn't a precut stud, cutting studs from stock", () => {
+    const f = frameStructure(shed({ wallHeight: 110 }));
+    const studs = f.members.filter((m) => m.role === "stud");
+    expect(new Set(studs.map((m) => [m.stock, m.length].join()))).toEqual(new Set(["2x4,105.5"]));
+    expect(overlappingMembers(f.members)).toEqual([]);
+  });
+
+  it("doubles the sill from a 48\" rough opening (owner's call)", () => {
+    const sills = (unit: number) => frameStructure(shed({ openings: [window("w", "left", 96, unit)] })).members.filter((m) => m.role === "sill").length;
+    // RO = unit + 1/2
+    expect([sills(47.5), sills(47.4375)]).toEqual([2, 1]);
+  });
+
   it("doubles the sill under a wide window", () => {
     const f = frameStructure(shed({ openings: [window("w", "left", 96, 60)] }));
     expect(f.members.filter((m) => m.role === "sill")).toHaveLength(2);
@@ -153,10 +170,14 @@ describe("walls", () => {
 });
 
 describe("gable roof", () => {
-  it("refuses a birdsmouth that leaves too little rafter (2×6 at 8/12)", () => {
-    // 5-1/2 − 3-1/2 × sin(33.69°) = 3.56" = 65% < 2/3
-    expect(codes(shed({ roofPatch: { pitch: 8 } }))).toContain("rafter-heel");
-    expect(codes(shed({ roofPatch: { pitch: 8, rafter: "2x8" } }))).not.toContain("rafter-heel");
+  it("shortens the seat to keep the birdsmouth within D/4, and refuses under 1-1/2\" of bearing", () => {
+    // 2×6 at 8/12: D/4 = 1.375 / sin(33.69°) = 2.479 → 2-7/16" seat, not 3-1/2"
+    const f = frameStructure(shed({ roofPatch: { pitch: 8 } }));
+    expect(f.roof?.commonRafter.seat).toBe(2.4375);
+    expect(f.issues.map((i) => i.code)).not.toContain("rafter-heel");
+    expect(overlappingMembers(f.members)).toEqual([]);
+    // 2×4 at 12/12: 0.875 / sin(45°) = 1.237 → 1-3/16" < 1-1/2"
+    expect(codes(shed({ roofPatch: { pitch: 12, rafter: "2x4" } }))).toContain("rafter-heel");
   });
 
   it("makes the ridge as deep as the rafter's plumb cut (2×6 at 12/12 needs a 2×10)", () => {
@@ -178,8 +199,18 @@ describe("gable roof", () => {
   });
 
   it("picks the smallest rafter that spans and keeps its heel when auto", () => {
-    // 2×4 spans 67.75" easily but loses 45% to the seat; 2×6 is next
-    expect(frameStructure(shed({ roofPatch: { rafter: "auto" } })).roof?.rafter).toBe("2x6");
+    // 6/12: a 2×4 spans 67.75" (8'-7" at 16") on a 1-15/16" seat
+    expect(frameStructure(shed({ roofPatch: { rafter: "auto" } })).roof?.rafter).toBe("2x4");
+    // 12/12: the 2×4's seat would be 1-3/16"; 2×6 is next
+    expect(frameStructure(shed({ roofPatch: { rafter: "auto", pitch: 12 } })).roof?.rafter).toBe("2x6");
+  });
+
+  it("nails each rafter-tie heel joint per Table R802.5.2(1)", () => {
+    // 12×16 at 6/12 → the 5:12 row; 16" spacing; 30 psf; 12 ft span → 3 (16d), 4 (10d at 1.2×)
+    expect(frameStructure(shed({})).roof?.heelNails).toEqual({ common16d: 3, common10d: 4 });
+    // 70 psf, 24" spacing, 4/12 → 4:12 row, 70 psf, 12 ft: 9
+    const site = { ...PRESETS["shed-12x16"].site, groundSnowLoadPsf: 70 };
+    expect(frameStructure(shed({ site, roofPatch: { pitch: 4, spacing: 24 } })).roof?.heelNails?.common16d).toBe(9);
   });
 
   it("frames no fly rafters or ladder without a rake overhang, and refuses one too small to frame", () => {

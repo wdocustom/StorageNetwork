@@ -9,8 +9,9 @@
 //
 // Each rafter is drawn with its real shape:
 //   ridge plumb cut against the ridge face (x = ±3/4")
-//   birdsmouth: seat = wall thickness on the top plate, heel at the wall's
-//     inside face
+//   birdsmouth: the seat runs in from the wall's outside face, as long as
+//     the wall is thick unless that would notch more than D/4 (RAFTER_NOTCH);
+//     never less than 1-1/2" of bearing
 //   tail: horizontal overhang to a plumb cut
 // The rafter cut sheet (RafterCut) carries the numbers a rafter template
 // needs.
@@ -19,8 +20,9 @@
 // rafter's plumb cut and one size deeper than the rafter. Its top meets the
 // rafters' top edges at the plumb cut.
 //
-// Ties: a rafter tie on every interior pair at plate height (a continuous
-// tie between the side walls), and collar ties just under the ridge on
+// Ties: a 2×4 rafter tie on every interior pair at plate height (a
+// continuous tie between the side walls, at most 24" apart, heel nailing
+// from IRC Table R802.5.2(1)), and collar ties just under the ridge on
 // interior pairs no further apart than COLLAR_TIE allows. Both are nailed to
 // the face of the rafter away from the nearest gable end.
 //
@@ -35,7 +37,8 @@
 import { FRAMING_SIZES, NOMINAL_DEPTH, deeperSize, longestLength, requireStock, type Nominal } from "@/lib/structures/catalog";
 import { RAD_TO_DEG, pitchAngle, type Vec2, type Vec3 } from "@/lib/structures/geometry";
 import { boxMember, planarMember, type Member } from "@/lib/structures/members";
-import { COLLAR_TIE, HEEL_MIN_FRACTION, LADDER_SPACING, RAFTER_TIE, RIDGE_BOARD_MIN_PITCH } from "@/lib/structures/rules/framing";
+import { COLLAR_TIE, HEEL_MIN_FRACTION, LADDER_SPACING, RAFTER_NOTCH, RAFTER_TIE, RIDGE_BOARD_MIN_PITCH } from "@/lib/structures/rules/framing";
+import { heelNails } from "@/lib/structures/rules/rafter-ties";
 import { RAFTER_TABLE_FOR_SNOW, maxSpan } from "@/lib/structures/rules/spans";
 import type { StructureSpec } from "@/lib/structures/spec";
 import type { FramingIssue, RafterCut, RoofInfo } from "@/lib/structures/framing/types";
@@ -73,10 +76,14 @@ export function frameGableRoof(
   }
 
   // ── Size the rafters ──────────────────────────────────────────────────
-  const remainingFraction = (n: Nominal) => (NOMINAL_DEPTH[n] - t * sin) / NOMINAL_DEPTH[n];
+  // Seat: the wall's thickness, cut back (to a 1/16") so the notch, square
+  // to the rafter edge, stays within D/4
+  const seatFor = (n: Nominal) => Math.min(t, Math.floor(((RAFTER_NOTCH.value.maxFraction * NOMINAL_DEPTH[n]) / sin) * 16 + 1e-9) / 16);
+  const remainingFraction = (n: Nominal) => (NOMINAL_DEPTH[n] - seatFor(n) * sin) / NOMINAL_DEPTH[n];
   const check = (n: Nominal) => {
     const limit = maxSpan(snowTables, n, spacing);
-    return { limit, spanOk: limit !== null && rafterSpan <= limit + EPS, heelOk: remainingFraction(n) >= HEEL_MIN_FRACTION.value - EPS };
+    const heelOk = seatFor(n) >= RAFTER_NOTCH.value.minBearing - EPS && remainingFraction(n) >= HEEL_MIN_FRACTION.value - EPS;
+    return { limit, spanOk: limit !== null && rafterSpan <= limit + EPS, heelOk };
   };
   let rafter: Nominal;
   if (spec.roof.rafter === "auto") {
@@ -101,7 +108,7 @@ export function frameGableRoof(
       level: "error",
       code: "rafter-heel",
       ref: "roof",
-      message: `A ${t}" birdsmouth seat leaves ${(remainingFraction(rafter) * 100).toFixed(0)}% of a ${rafter} rafter at ${pitch}/12; at least ${Math.round(HEEL_MIN_FRACTION.value * 100)}% must remain. Use a deeper rafter.`,
+      message: `A ${rafter} rafter at ${pitch}/12 can't sit on ${RAFTER_NOTCH.value.minBearing}" of seat without notching more than a quarter of its depth (IRC R802.7.1, R802.6): its seat could be ${seatFor(rafter)}". Use a deeper rafter.`,
     });
   }
   const d = NOMINAL_DEPTH[rafter];
@@ -121,7 +128,8 @@ export function frameGableRoof(
   const yBot = (x: number) => plateTop + (W / 2 - x) * tan;
   const yTop = (x: number) => yBot(x) + plumb;
   const ridgeTop = yTop(HALF);
-  const xh = W / 2 - t;
+  const seat = seatFor(rafter);
+  const xh = W / 2 - seat;
 
   const hasRake = rake > EPS;
   if (hasRake && rake < 2 * PLY - EPS) {
@@ -237,6 +245,20 @@ export function frameGableRoof(
       ),
     );
   });
+  // R802.5.2.2: ties at most 24" apart. The gable walls' plates tie the ends.
+  const tieLines = [-D / 2, ...interior, D / 2];
+  const widestTieGap = Math.max(...tieLines.slice(1).map((z, i) => z - tieLines[i]));
+  if (widestTieGap > RAFTER_TIE.value.maxSpacing + EPS) {
+    issues.push({ level: "error", code: "rafter-tie-spacing", ref: "roof", message: `Rafter ties end up ${widestTieGap.toFixed(2)}" apart; IRC R802.5.2.2 allows ${RAFTER_TIE.value.maxSpacing}".` });
+  }
+  // Heel joint: the tie's nailing to the rafter, Table R802.5.2(1). Ties sit on the plates (Hc = 0).
+  const groundSnow = spec.site.groundSnowLoadPsf;
+  const heel = heelNails({ pitch, spacing, groundSnowPsf: groundSnow ?? 70, span: W });
+  if (groundSnow === undefined) {
+    issues.push({ level: "error", code: "ground-snow", ref: "site", message: "The site's ground snow load is needed for the rafter-tie heel nailing (IRC Table R802.5.2(1))." });
+  } else if (!heel) {
+    issues.push({ level: "error", code: "heel-nailing", ref: "roof", message: "The rafter-tie heel joint is outside IRC Table R802.5.2(1) (over 70 psf ground snow, a span over 36 ft, or flatter than 3/12); it needs an engineered design." });
+  }
   if (W > longestLength(requireStock(tieNominal))) {
     issues.push({ level: "warning", code: "tie-splice", ref: "roof", message: `Rafter ties are ${W}" long; splice them or use longer stock.` });
   }
@@ -414,9 +436,9 @@ export function frameGableRoof(
     angleDeg: theta * RAD_TO_DEG,
     nominal: rafter,
     lineLength: (W / 2 - HALF) / cos,
-    seat: t,
-    heelCut: t * tan,
-    remainingDepth: d - t * sin,
+    seat,
+    heelCut: seat * tan,
+    remainingDepth: d - seat * sin,
     remainingFraction: remainingFraction(rafter),
     plumbDepth: plumb,
     overhang: o,
@@ -439,6 +461,7 @@ export function frameGableRoof(
       ridgeTop,
       rafterZ,
       commonRafter,
+      heelNails: groundSnow !== undefined ? heel : null,
     },
   };
 }

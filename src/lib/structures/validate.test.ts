@@ -21,9 +21,15 @@ describe("validateStructure", () => {
     expect(unsupported).toEqual(["kind", "roof", "roof", "walls", "walls", "foundation", "loft", "ramp", "pop"]);
   });
 
-  it("holds wall height to precut studs until the stud table is sourced", () => {
-    expect(validateStructure({ ...base, wallHeight: 96 }).errors.map((e) => e.code)).toContain("wall-height");
-    expect(validateStructure({ ...base, wallHeight: 104.625 + 4.5, openings: [] }).errors.map((e) => e.code)).not.toContain("wall-height");
+  it("holds wall height to IRC Table R602.3(5)", () => {
+    const codes = (spec: StructureSpec) => validateStructure(spec).errors.map((e) => e.code);
+    // 2×4 bearing walls: 10 ft laterally unsupported
+    expect(codes({ ...base, wallHeight: 120 })).not.toContain("wall-height");
+    expect(codes({ ...base, wallHeight: 121 })).toContain("wall-height");
+    // Gable-end walls: the wall plus its tallest gable stud, 14 ft. At 18/12
+    // a 12 ft wide shed's gable studs alone are over 100".
+    const steep = validateStructure({ ...base, roof: { ...base.roof, pitch: 18 } }).errors.filter((e) => e.code === "wall-height");
+    expect(steep.map((e) => e.message).join()).toMatch(/gable-end walls/);
   });
 
   it("warns that a door's sill height is ignored", () => {
@@ -35,12 +41,8 @@ describe("validateStructure", () => {
     const v = validateStructure(base);
     expect(v.ok).toBe(false);
     expect(v.errors.filter((e) => e.code === "unsourced-rule").map((e) => e.ref)).toEqual([
-      "stud-height",
       "rough-opening",
-      "double-sill",
-      "rafter-tie-size",
       "collar-tie",
-      "ladder-spacing",
     ]);
     // The owner confirmed the design basis
     expect(v.errors.map((e) => e.code)).not.toContain("design-basis");
@@ -48,7 +50,7 @@ describe("validateStructure", () => {
 
   it("only cites the rules a design actually uses", () => {
     const bare = validateStructure({ ...base, openings: [], roof: { ...base.roof, rakeOverhang: 0 } });
-    expect(bare.errors.filter((e) => e.code === "unsourced-rule").map((e) => e.ref)).toEqual(["stud-height", "rafter-tie-size", "collar-tie"]);
+    expect(bare.errors.filter((e) => e.code === "unsourced-rule").map((e) => e.ref)).toEqual(["collar-tie"]);
   });
 
   it("warns when king studs rest on an assumed wind speed", () => {
@@ -57,8 +59,9 @@ describe("validateStructure", () => {
     expect(validateStructure(windy).warnings.map((w) => w.code)).not.toContain("wind-assumed");
   });
 
-  it("adds the plate splice rule when a wall needed one", () => {
-    const refs = validateStructure({ ...base, depth: 288 }).errors.map((e) => e.ref);
-    expect(refs).toContain("plate-splice-offset");
+  it("splices long plates on the sourced 24\" lap without citing a placeholder", () => {
+    const v = validateStructure({ ...base, depth: 288 });
+    expect(v.errors.map((e) => e.ref)).not.toContain("plate-splice-offset");
+    expect(v.errors.map((e) => e.code)).not.toContain("plate-splice");
   });
 });
