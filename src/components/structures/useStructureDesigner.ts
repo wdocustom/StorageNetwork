@@ -20,6 +20,7 @@ import { hashFor, loadLocal, saveLocal, specFromHash } from "@/lib/structures/de
 import { frameStructure } from "@/lib/structures/framing";
 import { PRESETS } from "@/lib/structures/presets";
 import { buildSurfaces } from "@/lib/structures/render/surfaces";
+import { takeoff } from "@/lib/structures/pricing/takeoff";
 import type { StructureSpec } from "@/lib/structures/spec";
 import { validateStructure } from "@/lib/structures/validate";
 
@@ -76,7 +77,8 @@ export function useStructureDesigner() {
     const ms = performance.now() - t0;
     const validation = validateStructure(spec, framing);
     const slabs = buildSurfaces(spec, framing);
-    return { framing, validation, slabs, ms };
+    const materials = takeoff(spec, framing, slabs);
+    return { framing, validation, slabs, materials, ms };
   }, [spec]);
 
   // A selected member that no longer exists is no longer selected

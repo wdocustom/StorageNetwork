@@ -12,14 +12,16 @@
 //   └──────────────────────────────────────────┴──────────────┘
 // On a phone the controls drop below the view.
 //
-// Materials pricing, the cut list, drawings and the build guide are later
-// phases; the frame shown here is the real one the plans will be built from.
+// Below the view: the materials list, priced at Home Depot (near the buyer
+// once they give a ZIP). The cut list, drawings and the build guide are
+// later phases; the frame shown here is the real one the plans are built from.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useCallback, useState } from "react";
 import dynamic from "next/dynamic";
 import { AlertTriangle, CheckCircle2, Loader2, Maximize, Redo2, Undo2, XCircle } from "lucide-react";
 import StructureInspector from "@/components/structures/StructureInspector";
+import StructureMaterials from "@/components/structures/StructureMaterials";
 import type { StructureView, StructureViewportProps } from "@/components/structures/StructureViewport3D";
 import { useStructureDesigner } from "@/components/structures/useStructureDesigner";
 import { formatFeetInches, formatInches } from "@/lib/builder/units";
@@ -162,6 +164,8 @@ export default function StructureDesigner() {
               </p>
             )}
           </div>
+
+          <StructureMaterials d={d} />
         </div>
 
         <aside aria-label="Design controls" className="rounded-2xl border border-stone-200 bg-white lg:max-h-[calc(100vh-2rem)] lg:overflow-auto lg:sticky lg:top-4 lg:self-start">

@@ -1,0 +1,527 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// STRUCTURES — takeoff: the frame and its skin → what to buy
+//
+//   lumber     every member's cut packed onto the board lengths the store
+//              sells (the Custom Builder's packer, saw kerf included):
+//              longest cuts first, each on the shortest board that holds it,
+//              shorter cuts fill the offcuts. Precut studs are bought as is.
+//   sheets     subfloor, roof sheathing and panel siding laid out in full
+//              4 × 8 sheets from one corner, the leftover strips and gable
+//              cuts nested on sheets by the same packer. A sheet runs across
+//              its supports (joists, rafters); panel siding stands upright.
+//              A gable panel is cut from a rectangle to the roof line; a
+//              column wholly inside a door or window opening skips it.
+//   lap siding courses at LAP_EXPOSURE up each wall, cut from 16 ft boards
+//   trim       corner boards, casings, fascia and rake boards from 16 ft
+//              1×4 and 1×6
+//   roofing    shingles, starter, ridge cap, underlayment, drip edge; or
+//              metal panels and ridge cap
+//   fasteners  nails per joint from IRC Table R602.3(1), the common-nail
+//              alternative, in whole boxes
+//
+// Counts are what the design uses: no waste allowance is added beyond the
+// offcuts the layout itself leaves. Doors and windows are listed for MIDCO,
+// not priced here.
+//
+// Client-safe.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { SAW_KERF } from "@/lib/builder/scene";
+import { packLumber, packSheets, type OpenBoard } from "@/lib/builder/plan";
+import type { StockDef } from "@/lib/builder/catalog";
+import { getStructureStock } from "@/lib/structures/catalog";
+import type { FramingResult } from "@/lib/structures/framing";
+import type { Member, MemberRole } from "@/lib/structures/members";
+import type { Slab } from "@/lib/structures/render/surfaces";
+import type { StructureSpec } from "@/lib/structures/spec";
+import type { Vec2 } from "@/lib/structures/geometry";
+import { isDoor } from "@/lib/structures/framing/openings";
+import { RIDGE_STRAP } from "@/lib/structures/rules/framing";
+import { BASELINE_PRICES } from "@/lib/structures/pricing/home-depot-baseline";
+import type { TakeoffGroup, TakeoffLine } from "@/lib/structures/pricing/types";
+
+const SHEET = { long: 96, short: 48 } as const;
+const TRIM_BOARD = 192;
+
+/**
+ * Exposure of 8" lap siding. TODO(source): a stand-in until the LP SmartSide
+ * lap installation guide is transcribed; listed with the takeoff's assumptions.
+ */
+export const LAP_EXPOSURE = { value: 6.875, status: "placeholder" as const, source: "TODO(source): LP SmartSide 8\" lap siding installation guide" };
+/** Batten spacing on board-and-batten panels: as the 3D view draws it, not from a source */
+export const BATTEN_SPACING = { value: 12, status: "placeholder" as const, source: "TODO(source): as drawn in the designer; owner to confirm" };
+/** Shingles per bundle and nails per shingle for the baseline shingle (Owens Corning Oakridge: 20 pieces a bundle, 4 nails each) */
+export const SHINGLE_NAILING = { perBundle: 20, nailsPerShingle: 4, source: "Owens Corning Oakridge bundle (20 pieces) and its standard 4-nail pattern" };
+
+/** What one unit of a pack holds, read from the price list's coverage column */
+const PACKS: Record<string, { per: number; unit: string }> = {
+  "shingles-architectural": { per: 32.8, unit: "sq ft" },
+  "shingles-starter": { per: 120, unit: "lin ft" },
+  "shingles-ridge-cap": { per: 25, unit: "lin ft" },
+  "underlayment-synthetic": { per: 1000, unit: "sq ft" },
+  housewrap: { per: 900, unit: "sq ft" },
+  "nail-16d-common": { per: 223, unit: "nails" },
+  "nail-10d-common": { per: 299, unit: "nails" },
+  "nail-8d-common": { per: 478, unit: "nails" },
+  "nail-roofing": { per: 1036, unit: "nails" },
+};
+
+export interface TakeoffResult {
+  lines: TakeoffLine[];
+  /** Stand-ins and choices a buyer should know about */
+  assumptions: string[];
+  /** Cuts that don't fit any board sold (the frame needs a splice) */
+  tooLong: string[];
+}
+
+// ── Stock the packer can read ───────────────────────────────────────────
+
+const PRICED = new Set(BASELINE_PRICES.map((p) => p.key));
+
+/** Structure stock with only the lengths the price list sells */
+function pricedStock(id: string): StockDef | undefined {
+  const stock = getStructureStock(id);
+  if (!stock) return EXTRA_STOCKS[id];
+  if (stock.kind !== "lumber" || stock.precut) return stock;
+  const lengths = stock.stockLengths.filter((l) => PRICED.has(`${id}-${l / 12}`));
+  return { ...stock, stockLengths: lengths.length ? lengths : stock.stockLengths };
+}
+
+const sheetStock = (id: string, label: string): StockDef => ({ id, kind: "sheet", label, description: label, thickness: 0.5, width: SHEET.short, stockLengths: [SHEET.long], minWidth: 1, look: "plywood" });
+const boardStock = (id: string, label: string, width: number): StockDef => ({ id, kind: "lumber", label, description: label, thickness: 0.75, width, stockLengths: [TRIM_BOARD], minWidth: 0.5, look: "lumber" });
+
+const EXTRA_STOCKS: Record<string, StockDef> = {
+  "siding-t1-11": sheetStock("siding-t1-11", "T1-11 siding panel"),
+  "siding-lp-panel": sheetStock("siding-lp-panel", "LP SmartSide panel"),
+  "siding-lp-lap": boardStock("siding-lp-lap", "LP SmartSide 8\" lap", 8),
+  "trim-1x4": boardStock("trim-1x4", "1×4 trim", 3.5),
+  "trim-1x6": boardStock("trim-1x6", "1×6 trim", 5.5),
+  batten: boardStock("batten", "1×3 batten", 2.5),
+};
+
+/** Price key for one board of a stock at a length */
+function boardKey(stock: string, length: number): string {
+  const s = getStructureStock(stock);
+  if (s?.precut) return stock;
+  if (stock === "trim-1x4") return "trim-1x4-16";
+  if (stock === "trim-1x6") return "trim-1x6-16";
+  if (stock === "batten" || stock === "siding-lp-lap") return stock;
+  return `${stock}-${length / 12}`;
+}
+
+function boardLabel(stock: string, length: number): string {
+  const s = pricedStock(stock);
+  if (getStructureStock(stock)?.precut) return s?.label ?? stock;
+  return `${s?.label ?? stock} × ${length / 12} ft`;
+}
+
+// ── Geometry helpers ────────────────────────────────────────────────────
+
+/** Highest point of an outline between u0 and u1 (outline edges are straight) */
+function topBetween(outline: Vec2[], u0: number, u1: number): number {
+  let top = -Infinity;
+  const consider = (v: number) => (top = Math.max(top, v));
+  for (let i = 0; i < outline.length; i++) {
+    const [a, b] = [outline[i], outline[(i + 1) % outline.length]];
+    for (const [u, v] of [a, b]) if (u >= u0 - 1e-9 && u <= u1 + 1e-9) consider(v);
+    // Where the edge crosses the column's sides
+    for (const u of [u0, u1]) {
+      if ((a[0] - u) * (b[0] - u) < 0) consider(a[1] + ((u - a[0]) / (b[0] - a[0])) * (b[1] - a[1]));
+    }
+  }
+  return top;
+}
+
+/** Width of an outline at height v (its widest crossing) */
+function widthAt(outline: Vec2[], v: number): number {
+  const xs: number[] = [];
+  for (let i = 0; i < outline.length; i++) {
+    const [a, b] = [outline[i], outline[(i + 1) % outline.length]];
+    if ((a[1] - v) * (b[1] - v) <= 0 && a[1] !== b[1]) xs.push(a[0] + ((v - a[1]) / (b[1] - a[1])) * (b[0] - a[0]));
+  }
+  return xs.length >= 2 ? Math.max(...xs) - Math.min(...xs) : 0;
+}
+
+const bounds = (pts: Vec2[]) => ({
+  u0: Math.min(...pts.map((p) => p[0])),
+  u1: Math.max(...pts.map((p) => p[0])),
+  v0: Math.min(...pts.map((p) => p[1])),
+  v1: Math.max(...pts.map((p) => p[1])),
+});
+
+interface Piece {
+  /** Along the sheet's 8 ft side */
+  length: number;
+  /** Along its 4 ft side */
+  width: number;
+}
+
+/** Cover an a × b rectangle (a along the sheets' long side) with full sheets from one corner, plus the cut pieces at the far edges */
+export function tileRect(a: number, b: number): Piece[] {
+  const pieces: Piece[] = [];
+  for (let x = 0; x < a - 1e-6; x += SHEET.long) {
+    for (let y = 0; y < b - 1e-6; y += SHEET.short) pieces.push({ length: Math.min(SHEET.long, a - x), width: Math.min(SHEET.short, b - y) });
+  }
+  return pieces;
+}
+
+/** Upright panels across a wall outline, a 4 ft column at a time, cut to the outline's top in each column */
+export function panelColumns(outline: Vec2[], holes: Vec2[][] = []): Piece[] {
+  const box = bounds(outline);
+  const pieces: Piece[] = [];
+  for (let u = box.u0; u < box.u1 - 1e-6; u += SHEET.short) {
+    const u1 = Math.min(u + SHEET.short, box.u1);
+    const top = topBetween(outline, u, u1);
+    // Openings that take the whole column split it into the runs above and below
+    let runs: [number, number][] = [[box.v0, top]];
+    for (const hole of holes) {
+      const h = bounds(hole);
+      if (h.u0 > u + 1e-6 || h.u1 < u1 - 1e-6) continue;
+      runs = runs.flatMap(([a, b]): [number, number][] => {
+        if (h.v1 <= a || h.v0 >= b) return [[a, b]];
+        return ([[a, h.v0], [h.v1, b]] as [number, number][]).filter(([p, q]) => q - p > 1e-6);
+      });
+    }
+    for (const [a, b] of runs) {
+      for (let v = a; v < b - 1e-6; v += SHEET.long) pieces.push({ length: Math.min(SHEET.long, b - v), width: u1 - u });
+    }
+  }
+  return pieces;
+}
+
+/**
+ * Sheets to buy for a layout. A side cut to fit is taken 1/8" short: the
+ * gap APA asks for at panel edges and ends, and the room for the saw kerf,
+ * so two halves still come from one sheet.
+ */
+function sheetsFor(stock: string, pieces: Piece[]): number {
+  if (!pieces.length) return 0;
+  const fit = (size: number, full: number) => (size < full - 1e-6 ? Math.max(size - SAW_KERF, 0.5) : size);
+  const { sheets } = packSheets(
+    pieces.map((p, i) => ({ letter: String(i), stock, length: fit(p.length, SHEET.long), width: fit(p.width, SHEET.short), qty: 1 })),
+    pricedStock,
+  );
+  return sheets.length;
+}
+
+/** Split a run longer than one board into board-length pieces (joints land wherever the next board starts) */
+const splitRun = (length: number, board = TRIM_BOARD): number[] => {
+  const out: number[] = [];
+  let left = length;
+  while (left > board + 1e-6) {
+    out.push(board);
+    left -= board;
+  }
+  if (left > 1e-6) out.push(left);
+  return out;
+};
+
+// ── Fastening: nails per member, IRC Table R602.3(1) ────────────────────
+
+type Nails = Partial<Record<"16d" | "10d" | "8d", number>>;
+
+/** Nails a member takes where it is fastened, by the table item that governs it (common-nail alternative) */
+function memberNails(m: Member, framing: FramingResult): Nails {
+  const ocNails = (spacing: number) => Math.ceil(m.length / spacing) + 1;
+  switch (m.role as MemberRole) {
+    // Item 17: plate to stud, 2-16d common end nail at each end
+    case "stud":
+    case "corner-stud":
+    case "king-stud":
+    case "gable-stud":
+    case "ridge-post":
+    case "top-cripple":
+    case "bottom-cripple":
+      return { "16d": 4 };
+    // Item 8: stud to stud, 16d common at 24" o.c. (jack to king)
+    case "jack-stud":
+      return { "16d": Math.max(2, ocNails(24)) };
+    // Item 15: bottom plate to floor, 16d common at 16" o.c.
+    case "bottom-plate":
+      return { "16d": ocNails(16) };
+    // Item 13: top plate to top plate, 16d common at 16" o.c.; item 18: 2-16d common at each lap
+    case "cap-plate":
+      return { "16d": ocNails(16) + 2 };
+    // Item 10: built-up header, 16d common at 16" o.c. each edge; item 12: 3-16d common at each end
+    case "header":
+      return { "16d": 2 * ocNails(16) + 6 };
+    // Items 6 and 7: rafter to plate, 3-10d common toe nail; to ridge, 3-10d common toe nail
+    case "rafter":
+      return { "10d": 6 };
+    // Item 5: collar tie, 3-10d common each rafter
+    case "collar-tie":
+      return { "10d": 6 };
+    // Heel joint: Table R802.5.2(1), each end
+    case "rafter-tie":
+      return framing.roof?.heelNails ? { "16d": 2 * framing.roof.heelNails.common16d } : {};
+    // Item 27: band or rim to joist, 3-16d common end nail each end; item 22: joist to sill, 3-8d common toe nail at each skid
+    case "floor-joist":
+      return { "16d": 6, "8d": 3 * framing.floor.skidCount };
+    // Item 1: blocking between rafters, 2-16d common end nail each end (ladder blocks)
+    case "ladder-block":
+      return { "16d": 4 };
+    // Item 30: blocking to joist, 2-8d common each end
+    case "blocking":
+      return { "8d": 4 };
+    // A flat sill: end nailed like a plate, 2-16d common each end
+    case "sill":
+      return { "16d": 4 };
+    default:
+      return {};
+  }
+}
+
+/**
+ * Nails for one sheet piece: 6" along its edges, `field` along each
+ * intermediate support. Supports run square to the piece's `length`, so
+ * they cross it every `supportSpacing`; the ones at its ends are edges.
+ */
+function sheetNails(p: Piece, supportSpacing: number, field: number): number {
+  const edges = Math.ceil((2 * (p.length + p.width)) / 6);
+  const inner = Math.max(0, Math.ceil(p.length / supportSpacing - 1e-6) - 1);
+  return edges + inner * Math.ceil(p.width / field);
+}
+
+// ── The takeoff ─────────────────────────────────────────────────────────
+
+const GROUP_OF = (m: Member): TakeoffGroup =>
+  m.assembly === "foundation" ? "foundation" : m.assembly === "floor" ? "floor" : m.assembly === "roof" ? "roof" : "walls";
+
+const ROLE_NAMES: Partial<Record<MemberRole, string>> = {
+  skid: "skids",
+  rim: "rims",
+  band: "bands",
+  "floor-joist": "joists",
+  blocking: "blocking",
+  "bottom-plate": "plates",
+  "top-plate": "plates",
+  "cap-plate": "plates",
+  stud: "studs",
+  "corner-stud": "studs",
+  "king-stud": "studs",
+  "jack-stud": "studs",
+  header: "headers",
+  "header-spacer": "header spacers",
+  "top-cripple": "cripples",
+  "bottom-cripple": "cripples",
+  sill: "sills",
+  "gable-stud": "gable studs",
+  "ridge-post": "ridge posts",
+  ridge: "ridge",
+  rafter: "rafters",
+  "fly-rafter": "fly rafters",
+  "ladder-block": "ladder blocks",
+  "rafter-tie": "rafter ties",
+  "collar-tie": "collar ties",
+};
+
+function rolesText(members: Member[]): string {
+  const names = [...new Set(members.map((m) => ROLE_NAMES[m.role] ?? m.role))];
+  return `for ${names.join(", ")}`;
+}
+
+export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab[]): TakeoffResult {
+  const lines: TakeoffLine[] = [];
+  const assumptions: string[] = [];
+  const tooLong: string[] = [];
+  const add = (line: Omit<TakeoffLine, "priceable"> & { priceable?: boolean }) => {
+    if (line.qty <= 0) return;
+    const existing = lines.find((l) => l.key === line.key && l.group === line.group);
+    if (existing) existing.qty += line.qty;
+    else lines.push({ priceable: true, ...line });
+  };
+
+  // ── Framing lumber, by assembly ──────────────────────────────────────
+  const byGroup = new Map<TakeoffGroup, Member[]>();
+  for (const m of framing.members) {
+    const g = GROUP_OF(m);
+    byGroup.set(g, [...(byGroup.get(g) ?? []), m]);
+  }
+  for (const [group, members] of byGroup) {
+    const lumber = members.filter((m) => pricedStock(m.stock)?.kind === "lumber");
+    const panels = members.filter((m) => pricedStock(m.stock)?.kind === "sheet");
+    const packed = packLumber(
+      lumber.map((m) => ({ letter: m.id, stock: m.stock, length: m.length, width: pricedStock(m.stock)!.width, qty: 1 })),
+      pricedStock,
+    );
+    for (const t of packed.tooLong) tooLong.push(`${t.letter}: ${t.length.toFixed(2)}"`);
+    const boardsBy = new Map<string, OpenBoard[]>();
+    for (const b of packed.boards) boardsBy.set(`${b.stock.id}|${b.length}`, [...(boardsBy.get(`${b.stock.id}|${b.length}`) ?? []), b]);
+    for (const [k, boards] of boardsBy) {
+      const [stock, len] = k.split("|");
+      const length = Number(len);
+      const cutIds = new Set(boards.flatMap((b) => b.lanes.flatMap((l) => l.cuts.map((c) => c.letter))));
+      add({ key: boardKey(stock, length), group, label: boardLabel(stock, length), qty: boards.length, unit: "board", detail: rolesText(lumber.filter((m) => cutIds.has(m.id))) });
+    }
+    const byPanel = new Map<string, Member[]>();
+    for (const m of panels) byPanel.set(m.stock, [...(byPanel.get(m.stock) ?? []), m]);
+    for (const [stock, ms] of byPanel) {
+      const n = sheetsFor(stock, ms.map((m) => ({ length: m.length, width: m.width })));
+      add({ key: stock, group, label: pricedStock(stock)?.label ?? stock, qty: n, unit: "sheet", detail: rolesText(ms) });
+    }
+  }
+
+  // ── Subfloor ─────────────────────────────────────────────────────────
+  const subfloorStock = spec.floor.subfloor === "ply-3/4-tg" ? "ply-23/32-tg" : spec.floor.subfloor === "ply-5/8" ? "ply-19/32" : null;
+  const subfloorPieces: Piece[] = [];
+  if (subfloorStock) {
+    // Sheets run across the joists
+    const across = framing.floor.joistsAlong === "x" ? spec.depth : spec.width;
+    const along = framing.floor.joistsAlong === "x" ? spec.width : spec.depth;
+    subfloorPieces.push(...tileRect(across, along));
+    add({ key: subfloorStock, group: "floor", label: pricedStock(subfloorStock)!.label, qty: sheetsFor(subfloorStock, subfloorPieces), unit: "sheet", detail: `${Math.round((spec.width * spec.depth) / 144)} sq ft of floor, sheets across the joists` });
+  }
+
+  // ── Roof sheathing and covering ──────────────────────────────────────
+  const roofSheathing = slabs.filter((s) => s.id.startsWith("sheathing:"));
+  const roofPieces: Piece[] = [];
+  let roofArea = 0;
+  let slope = 0;
+  let ridge = 0;
+  for (const s of roofSheathing) {
+    const b = bounds(s.outline);
+    slope = b.u1 - b.u0;
+    ridge = b.v1 - b.v0;
+    roofArea += slope * ridge;
+    // Long side along the ridge, across the rafters
+    roofPieces.push(...tileRect(ridge, slope));
+  }
+  const sheathStock = spec.roof.sheathing === "osb-7/16" ? "osb-7/16" : "ply-15/32";
+  if (roofPieces.length) add({ key: sheathStock, group: "roof", label: pricedStock(sheathStock)!.label, qty: sheetsFor(sheathStock, roofPieces), unit: "sheet", detail: `roof sheathing, ${Math.round(roofArea / 144)} sq ft` });
+
+  const roofSqFt = roofArea / 144;
+  const eaves = 2 * ridge;
+  const rakes = roofSheathing.length ? 4 * slope : 0;
+  if (roofSheathing.length && spec.roof.covering === "asphalt") {
+    const bundles = Math.ceil(roofSqFt / PACKS["shingles-architectural"].per);
+    add({ key: "shingles-architectural", group: "roof", label: "Architectural shingles", qty: bundles, unit: "bundle", detail: `${Math.round(roofSqFt)} sq ft of roof at ${PACKS["shingles-architectural"].per} sq ft a bundle` });
+    add({ key: "shingles-starter", group: "roof", label: "Starter strip", qty: Math.ceil((eaves + rakes) / 12 / PACKS["shingles-starter"].per), unit: "bundle", detail: `${Math.round((eaves + rakes) / 12)} ft of eaves and rakes` });
+    add({ key: "shingles-ridge-cap", group: "roof", label: "Hip and ridge cap", qty: Math.ceil(ridge / 12 / PACKS["shingles-ridge-cap"].per), unit: "bundle", detail: `${Math.round(ridge / 12)} ft of ridge` });
+    add({ key: "underlayment-synthetic", group: "roof", label: "Synthetic underlayment", qty: Math.ceil(roofSqFt / PACKS["underlayment-synthetic"].per), unit: "roll", detail: `${Math.round(roofSqFt)} sq ft, laps not included` });
+    add({ key: "drip-edge-10", group: "roof", label: "Drip edge, 10 ft", qty: Math.ceil((eaves + rakes) / 120), unit: "piece", detail: `${Math.round((eaves + rakes) / 12)} ft of eaves and rakes, laps not included` });
+    const nails = Math.ceil(roofSqFt / PACKS["shingles-architectural"].per) * SHINGLE_NAILING.perBundle * SHINGLE_NAILING.nailsPerShingle;
+    add({ key: "nail-roofing", group: "fasteners", label: "Roofing nails, 1-1/4\"", qty: Math.ceil(nails / PACKS["nail-roofing"].per), unit: "box", detail: `${nails.toLocaleString("en-US")} nails for the shingles, 4 a shingle` });
+    assumptions.push("Shingle bundles, underlayment and drip edge are counted from the roof's area and edges with no waste or lap allowance; add what your roofer usually does.");
+  }
+  if (roofSheathing.length && spec.roof.covering === "metal") {
+    // ~3 ft panels running down the slope, cut from the shortest length sold that reaches
+    const lengths = [96, 120, 144, 192].filter((l) => PRICED.has(`metal-panel-${l / 12}`));
+    const length = lengths.find((l) => l >= slope - 1e-6);
+    const perSide = Math.ceil(ridge / 36);
+    if (length) add({ key: `metal-panel-${length / 12}`, group: "roof", label: `Metal roof panel × ${length / 12} ft`, qty: perSide * roofSheathing.length, unit: "panel", detail: `${perSide} a side at 3 ft wide` });
+    else tooLong.push(`metal roof panel: ${(slope / 12).toFixed(1)} ft slope is longer than any panel listed`);
+    add({ key: "metal-ridge-cap", group: "roof", label: "Metal ridge cap, 10 ft", qty: Math.ceil(ridge / 120), unit: "piece", detail: `${Math.round(ridge / 12)} ft of ridge, laps not included` });
+    add({ key: "metal-roof-screws", group: "fasteners", label: "Metal roof screws", qty: 0, unit: "box", detail: "follow the panel maker's screw pattern" });
+    assumptions.push("Metal roof screws aren't counted: the number depends on the panel maker's pattern and your purlins.");
+  }
+
+  // ── Siding ───────────────────────────────────────────────────────────
+  const siding = slabs.filter((s) => s.id.startsWith("siding:"));
+  const studSpacing = spec.walls.spacing;
+  let wallArea = 0;
+  let sidingNails = 0;
+  const sidingPieces: Piece[] = [];
+  const lapRuns: number[] = [];
+  const battens: number[] = [];
+  for (const s of siding) {
+    const b = bounds(s.outline);
+    const holes = s.holes ?? [];
+    // Area of the outline less its openings
+    const area = (pts: Vec2[]) => Math.abs(pts.reduce((sum, p, i) => sum + p[0] * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * p[1], 0)) / 2;
+    wallArea += area(s.outline) - holes.reduce((sum, h) => sum + area(h), 0);
+    if (spec.walls.siding === "lp-lap") {
+      for (let v = b.v0; v < b.v1 - 1e-6; v += LAP_EXPOSURE.value) {
+        const mid = Math.min(v + LAP_EXPOSURE.value / 2, b.v1);
+        let run = widthAt(s.outline, mid);
+        for (const h of holes) {
+          const hb = bounds(h);
+          if (mid > hb.v0 && mid < hb.v1) run -= hb.u1 - hb.u0;
+        }
+        if (run <= 1e-6) continue;
+        lapRuns.push(...splitRun(run));
+        // Item: blind nailed once at each stud the course crosses
+        sidingNails += Math.ceil(run / studSpacing) + 1;
+      }
+    } else {
+      const pieces = panelColumns(s.outline, holes);
+      sidingPieces.push(...pieces);
+      // Panel siding: 6" at panel edges, 12" at intermediate studs
+      sidingNails += pieces.reduce((n, p) => n + sheetNails({ length: p.width, width: p.length }, studSpacing, 12), 0);
+      if (spec.walls.siding === "board-batten") {
+        for (let u = b.u0 + BATTEN_SPACING.value; u < b.u1 - 1e-6; u += BATTEN_SPACING.value) {
+          const top = topBetween(s.outline, u, u);
+          battens.push(...splitRun(top - b.v0));
+        }
+      }
+    }
+  }
+  if (spec.walls.siding === "lp-lap") {
+    add({ key: "siding-lp-lap", group: "siding", label: "LP SmartSide 8\" lap, 16 ft", qty: boardsFor("siding-lp-lap", lapRuns), unit: "board", detail: `${Math.round(wallArea / 144)} sq ft of wall` });
+    assumptions.push(`Lap siding courses are counted at ${LAP_EXPOSURE.value}" exposure, a stand-in until the maker's installation guide is checked.`);
+  } else {
+    const stock = spec.walls.siding === "t1-11" ? "siding-t1-11" : "siding-lp-panel";
+    add({ key: stock, group: "siding", label: spec.walls.siding === "t1-11" ? "T1-11 siding panel 4×8" : "LP SmartSide panel 4×8", qty: sheetsFor(stock, sidingPieces), unit: "sheet", detail: `${Math.round(wallArea / 144)} sq ft of wall, panels upright` });
+    if (spec.walls.siding === "board-batten") {
+      add({ key: "batten", group: "siding", label: "1×3 batten, 16 ft", qty: boardsFor("batten", battens), unit: "board", detail: `a batten every ${BATTEN_SPACING.value}"` });
+      assumptions.push(`Battens are counted at ${BATTEN_SPACING.value}" apart, as the designer draws them.`);
+    }
+  }
+  if (spec.walls.housewrap) {
+    add({ key: "housewrap", group: "siding", label: "House wrap 9×100 ft", qty: Math.ceil(wallArea / 144 / PACKS.housewrap.per), unit: "roll", detail: `${Math.round(wallArea / 144)} sq ft of wall` });
+  }
+  // The price list gives this box by weight only, so it isn't turned into boxes
+  add({ key: "nail-siding", group: "fasteners", label: "Galvanized siding nails", qty: sidingNails, unit: "nail", detail: "the price list doesn't say how many are in a box", priceable: false });
+
+  // ── Trim ─────────────────────────────────────────────────────────────
+  const trim1x4: number[] = [];
+  const trim1x6: number[] = [];
+  for (const s of slabs) {
+    if (s.material !== "trim" || s.id.startsWith("rail:")) continue;
+    const b = bounds(s.outline);
+    if (s.id.startsWith("fascia:")) trim1x6.push(...splitRun(b.u1 - b.u0));
+    else if (s.id.startsWith("rake:")) {
+      // Two legs from the ridge down to the tails
+      const leg = Math.hypot(b.u1, s.outline[1][1] - s.outline[0][1]);
+      trim1x6.push(...splitRun(leg), ...splitRun(leg));
+    } else trim1x4.push(...splitRun(Math.max(b.u1 - b.u0, b.v1 - b.v0)));
+  }
+  add({ key: "trim-1x4-16", group: "trim", label: "1×4 trim, 16 ft", qty: boardsFor("trim-1x4", trim1x4), unit: "board", detail: "corner boards and casings" });
+  add({ key: "trim-1x6-16", group: "trim", label: "1×6 trim, 16 ft", qty: boardsFor("trim-1x6", trim1x6), unit: "board", detail: "fascia and rake boards" });
+
+  // ── Doors and windows (MIDCO) ────────────────────────────────────────
+  for (const o of spec.openings) {
+    const name = o.type === "door-double" ? "French door pair" : isDoor(o.type) ? "Prehung door" : "Window";
+    add({ key: `midco:${o.id}`, group: "doors", label: `${name} ${o.width}" × ${o.height}"`, qty: 1, unit: "unit", detail: `MIDCO, ${o.wall} wall`, priceable: false });
+  }
+
+  // ── Fasteners ────────────────────────────────────────────────────────
+  const nails: Required<Nails> = { "16d": 0, "10d": 0, "8d": 0 };
+  for (const m of framing.members) {
+    const n = memberNails(m, framing);
+    for (const k of Object.keys(n) as (keyof Nails)[]) nails[k] += n[k] ?? 0;
+  }
+  if (framing.roof) nails["10d"] += framing.roof.ridgeStraps * 2 * RIDGE_STRAP.value.nailsPerRafter;
+  // Item 31/32: structural panels, 8d common at 6" edges and 12" (floor, walls) or 6" (roof) at intermediate supports
+  nails["8d"] += subfloorPieces.reduce((n, p) => n + sheetNails(p, spec.floor.spacing, 12), 0);
+  nails["8d"] += roofPieces.reduce((n, p) => n + sheetNails(p, spec.roof.spacing, 6), 0);
+  const box = (key: "nail-16d-common" | "nail-10d-common" | "nail-8d-common", label: string, count: number, what: string) =>
+    add({ key, group: "fasteners", label, qty: Math.ceil(count / PACKS[key].per), unit: "box", detail: `${count.toLocaleString("en-US")} nails ${what}` });
+  box("nail-16d-common", "16d common nails, 5 lb", nails["16d"], "for framing");
+  box("nail-10d-common", "10d common nails, 5 lb", nails["10d"], "for rafters, ties and straps");
+  box("nail-8d-common", "8d common nails, 5 lb", nails["8d"], "for sheathing, subfloor and toe nails");
+  if (framing.roof?.ridgeStraps) add({ key: "ridge-strap", group: "fasteners", label: "Strap tie, 1-1/4\" × 20 ga", qty: framing.roof.ridgeStraps, unit: "strap", detail: "over the ridge at each rafter pair without a collar tie" });
+  assumptions.push("Nail counts follow IRC Table R602.3(1) using its common-nail choices, in whole 5 lb boxes with no spare.");
+
+  return { lines, assumptions, tooLong };
+}
+
+function boardsFor(stock: string, cuts: number[]): number {
+  if (!cuts.length) return 0;
+  const s = pricedStock(stock)!;
+  const { boards } = packLumber(
+    cuts.map((length, i) => ({ letter: String(i), stock, length: Math.min(length, TRIM_BOARD), width: s.width, qty: 1 })),
+    pricedStock,
+  );
+  return boards.length;
+}
+
