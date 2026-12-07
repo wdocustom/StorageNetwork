@@ -51,6 +51,12 @@
   "observability": {
     "enabled": true
   },
+  // Don't upload the worker's source maps. Wrangler uploads them unless this
+  // is false, and Cloudflare refuses more than 60 MiB of them: the whole
+  // Next.js app's maps reached that limit (61.8 MiB on the structures
+  // designer PR, #369), so every new page would fail the deploy. The cost:
+  // stack traces in Workers logs point into the minified bundle.
+  "upload_source_maps": false,
   "triggers": {
     // One entry per distinct schedule in src/config/cron-jobs.ts (UTC).
     "crons": [
