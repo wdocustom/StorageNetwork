@@ -6,7 +6,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import PlansDesignerSection, { type DesignerProof } from "@/components/plans/PlansDesigner";
+import PlansOffer from "@/components/plans/PlansOffer";
 import { planProofCounts } from "@/lib/server/plan-proof";
+import { unstable_cache } from "next/cache";
 import { PUBLIC_PLANS } from "@/lib/plans-config";
 import { BAY_OPENING_IN, MODULE_MAX_COLS, MODULE_MAX_ROWS, TOTE_PLAN_LIMITS, UNIT_DEPTH_IN } from "@/lib/tote-plans";
 import { MINI } from "@/lib/mini-rack";
@@ -91,6 +93,18 @@ export const metadata: Metadata = {
 // Reviews are re-read at most hourly (ISR).
 export const revalidate = 3600;
 
+// The page's own reads, cached the same hour. Supabase's fetches are
+// uncached, so reading them directly would render the page on every visit
+// (2.5–3s before the first byte, inside Facebook's browser); cached, every
+// ad click gets the stored page. Reviews also refresh when one is published
+// or hidden (revalidateTag "plan-reviews").
+const cachedReviews = unstable_cache(
+  (product: "tote" | "mini" | "all", limit: number) => getPlanReviews(product === "all" ? { limit } : { product, limit }),
+  ["plans-page-reviews"],
+  { revalidate: 3600, tags: ["plan-reviews"] },
+);
+const cachedProofCounts = unstable_cache(planProofCounts, ["plans-page-proof"], { revalidate: 3600 });
+
 const EMPTY_REVIEWS: PlanReviewsData = { summary: summarizeRatings([]), reviews: [] };
 
 // ── At a glance ──────────────────────────────────────────────────────────────
@@ -121,9 +135,9 @@ function shorten(text: string, max: number): string {
 
 export default async function PlansPage() {
   const [reviews, toteReviews, miniReviews] = await Promise.all([
-    getPlanReviews({ limit: 24 }).catch(() => EMPTY_REVIEWS),
-    getPlanReviews({ product: "tote", limit: 5 }).catch(() => EMPTY_REVIEWS),
-    getPlanReviews({ product: "mini", limit: 5 }).catch(() => EMPTY_REVIEWS),
+    cachedReviews("all", 24).catch(() => EMPTY_REVIEWS),
+    cachedReviews("tote", 5).catch(() => EMPTY_REVIEWS),
+    cachedReviews("mini", 5).catch(() => EMPTY_REVIEWS),
   ]);
   const jsonLd = [
     plansWebPageJsonLd(DESCRIPTION),
@@ -150,7 +164,7 @@ export default async function PlansPage() {
     quote: best
       ? { text: shorten(best.comment ?? best.headline ?? "", 160), name: best.name, meta: best.meta, rating: best.rating }
       : null,
-    ...(await planProofCounts()),
+    ...(await cachedProofCounts()),
   };
   const h2 = "text-[28px] font-extrabold leading-tight sm:text-[32px]";
 
@@ -160,7 +174,7 @@ export default async function PlansPage() {
         <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
       ))}
 
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-2 sm:px-6 sm:py-4">
+      <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-1 sm:px-6 sm:py-4">
         <Link href="/" aria-label="Storage Network home" className="flex min-h-12 items-center">
           <Image src="/landing_page_logo.png" alt="Storage Network" width={96} height={36} className="h-9 w-auto" priority />
         </Link>
@@ -181,10 +195,7 @@ export default async function PlansPage() {
             html[data-plan-designing]); still in the page for search engines. */}
         <style>{`@media (max-width:1023px){html[data-plan-designing] .plans-intro{display:none}}`}</style>
         <div className="plans-intro pb-3 sm:pb-6">
-          <h1 className="max-w-3xl text-[22px] font-extrabold leading-tight sm:text-[40px]">Design a tote rack that fits your wall.</h1>
-          <p className="mt-0.5 max-w-2xl text-base text-[#C3CEDD] sm:mt-1 sm:text-xl">
-            Free to design. Pay only for the plans.
-          </p>
+          <PlansOffer price={PLANS_PRICES.allAccess} proof={proof} />
         </div>
 
         <PlansDesignerSection proof={proof} />

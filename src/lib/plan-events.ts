@@ -8,12 +8,15 @@ import { detectInAppBrowser } from "@/lib/in-app-browser";
 import { metaTrack } from "@/lib/meta-pixel";
 
 /** Plan events Meta should optimize ads for (no-ops without a pixel). */
+// The funnel Meta sees: ViewContent on landing (PlansDesigner), AddToCart
+// once the rack is sized, InitiateCheckout when the payment form opens (or
+// they leave for Apple / Google Pay), Purchase on /plans/build.
 const META_EVENTS: Partial<Record<string, string>> = {
-  buy_click: "InitiateCheckout",
+  size_done: "AddToCart",
+  checkout_open: "InitiateCheckout",
   wallet_escape: "InitiateCheckout",
   exit_offer_email: "Lead",
   email_design: "Lead",
-  offer_seen: "AddToCart",
 };
 
 /** Every event the designer may send; the API drops anything else. */
@@ -26,10 +29,12 @@ export const PLAN_EVENTS = {
   materials: "Opened material costs",
   tools: "Opened the tools list",
   step: "Moved to a designer step",
+  size_done: "Finished sizing (went on from the size step)",
   tote_link: "Tapped the tote store link",
   sample: "Opened a sample",
   offer_seen: "Saw the $19 offer",
   buy_click: "Tapped buy",
+  checkout_open: "Payment form opened",
   checkout_closed: "Closed payment without paying",
   wallet_escape: "Tapped Apple / Google Pay (left the app)",
   wallet_fallback: "Needed the manual open-in-browser steps",

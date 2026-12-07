@@ -43,8 +43,12 @@ export default function WalletEscape({
   inApp: InAppBrowser;
   /** Absolute https URL to reopen: this designer with the current design */
   buildUrl: () => string;
-  /** "button": full-width wallet button; "bar": slim notice inside the payment panel */
-  variant?: "button" | "bar";
+  /**
+   * "link": a quiet "Prefer Apple Pay?" link under the card button (the
+   * designer and the offers: paying by card right here is the fast path);
+   * "bar": slim note inside the payment panel; "button": full-width wallet button
+   */
+  variant?: "button" | "bar" | "link";
 }) {
   const wallet = walletFor(inApp.os);
   const [help, setHelp] = useState(false);
@@ -111,10 +115,24 @@ export default function WalletEscape({
         >
           <Mark className="h-4 w-4 shrink-0 text-white" />
           <span className="flex-1">
-            {wallet.name} isn&apos;t available inside {app}.{" "}
-            <span className="font-bold text-yellow-300 underline">Pay in {wallet.browser}</span>
+            Card payment works right here. For {wallet.name}, <span className="font-semibold text-stone-200 underline">open in {wallet.browser}</span>
           </span>
           <ExternalLink className="h-3.5 w-3.5 shrink-0 text-stone-500" />
+        </button>
+        {helpBox}
+      </div>
+    );
+  }
+
+  if (variant === "link") {
+    return (
+      <div className="text-center">
+        <button
+          type="button"
+          onClick={go}
+          className="inline-flex min-h-12 items-center gap-1.5 text-base font-semibold text-[#C3CEDD] underline underline-offset-4 hover:text-white"
+        >
+          Prefer <Mark className="h-4 w-4" /> Pay? Open in {wallet.browser}
         </button>
         {helpBox}
       </div>

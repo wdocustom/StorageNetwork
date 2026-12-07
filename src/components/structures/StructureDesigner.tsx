@@ -68,6 +68,13 @@ export default function StructureDesigner() {
             Pick a size, a roof and where the doors go. The framing updates with every change: every stud, header and rafter is the one the plans will
             call for.
           </p>
+          {/* Nothing to buy here yet: say so, and point to the plans that are for sale */}
+          <p className="mt-3 inline-block rounded-lg bg-white/70 px-3 py-1.5 text-sm font-semibold text-stone-800">
+            Shed plans are coming soon. This designer is a preview.{" "}
+            <a href="/plans" className="underline underline-offset-2">
+              Tote rack plans are available now
+            </a>
+          </p>
         </div>
       </header>
 

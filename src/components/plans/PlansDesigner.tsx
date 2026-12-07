@@ -198,6 +198,12 @@ function moduleNote(unit: TotePlanUnit): string | null {
 /** The designer's steps, in order: the biggest choice first, the buy last. */
 const STEPS = ["Totes", "Size", "Options", "Plans"] as const;
 type Step = 1 | 2 | 3 | 4;
+/** Each Next button says what comes next. */
+const NEXT_LABEL: Record<1 | 2 | 3, string> = {
+  1: "Next: pick my size",
+  2: "Next: options",
+  3: "See my plans & price",
+};
 /** Links that bring back a design someone already made: open on the Plans step. */
 const RETURNING_SOURCES = new Set(["design_email", "design_sale", "design_comeback", "quote_page", "quote_email"]);
 
@@ -237,6 +243,8 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
     setStep(n);
     setFurthest((f) => (n > f ? n : f));
     trackPlanEvent("step", STEPS[n - 1]);
+    // Went on from the size step: the rack is sized (once per visit)
+    if (step === 2 && n > 2) trackPlanEvent("size_done");
     // Past the first step, the page headline has done its job: collapse it on
     // phones (see .plans-intro on /plans) so the rack and steps get the room.
     document.documentElement.dataset.planDesigning = "1";
@@ -573,6 +581,8 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   };
 
   const handleBuy = async (from: "offer" | "sticky" | "auto" = "offer") => {
+    // Bought from the bar while still sizing: that's the rack, sized.
+    if (from === "sticky" && step === 2) trackPlanEvent("size_done");
     trackPlanEvent("buy_click", from);
     boughtTapped.current = true;
     setBuying(true);
@@ -598,6 +608,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
     }));
     setBuying(false);
     if (result.success && result.clientSecret) {
+      trackPlanEvent("checkout_open", from);
       setCheckout({ clientSecret: result.clientSecret });
     } else {
       setError(result.error || "Something went wrong. Please try again.");
@@ -704,6 +715,32 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
     return () => io.disconnect();
   }, [step]);
 
+  /** "Not ready? Email this design to yourself": saves the email and design (plan_design_leads), emails a link back to it. */
+  const sendDesign = async (email: string) => {
+    let visitorId: string | null = null;
+    try {
+      visitorId = localStorage.getItem("sn_vid");
+    } catch {
+      /* storage blocked */
+    }
+    const r = await emailMyDesign({ email, design, offer: isMini ? null : readOffer()?.code ?? null, visitorId });
+    if (r.ok) trackPlanEvent("email_design", `step${step}`);
+    return r;
+  };
+
+  // The in-card buy button: the bar on the Plans step shows while it's off screen.
+  const [buyInView, setBuyInView] = useState(true);
+  useEffect(() => {
+    const el = document.getElementById("plan-buy");
+    if (!el) {
+      setBuyInView(true);
+      return;
+    }
+    const io = new IntersectionObserver(([e]) => setBuyInView(e.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, [step, freeAccess, member, memberMini]);
+
   // All-Access owners: generate this design's plan at no charge and open it.
   const handleIncluded = async () => {
     if (!activeMember) return;
@@ -747,6 +784,10 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   const includedFull = hasFree || !!member;
   const includedMini = hasFree || !!memberMini;
   const plansIncluded = hasFree || !!activeMember;
+  /** The buy bar: only for visitors who'd pay (not Pro / admin / owners), and not while checkout is open */
+  const showBuyBar = !plansIncluded && !checkout;
+  /** "Your 4×3 rack": totes across × high; several racks read as a count */
+  const rackLabel = multi ? `Your ${design.units.length} racks` : `Your ${unit.cols}×${unit.rows} rack`;
   const dollars = (n: number) => `$${Math.round(n).toLocaleString()}`;
 
   return (
@@ -1004,6 +1045,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
                   { value: false, label: "Open" },
                 ]}
               />
+              {!plansIncluded && <EmailDesignLink onSend={sendDesign} />}
             </section>
           )}
 
@@ -1061,9 +1103,8 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
                       </div>
                       {priceTag && <p className="mt-2 text-base font-semibold text-[#FFC42E]">{priceTag}</p>}
                       {needs && (
-                        <p className="mt-3 flex items-baseline justify-between gap-3 rounded-xl bg-[#0E1A2B]/60 px-4 py-2.5 text-lg">
-                          <span>Plans + materials</span>
-                          <strong className="shrink-0 text-xl">≈ {dollars(needs.materialsTotal + priceCents / 100)}</strong>
+                        <p className="mt-2 text-base text-[#C3CEDD]">
+                          Plans {formatPlanPrice(priceCents)} · typical materials ≈ {dollars(needs.materialsTotal)} at the hardware store
                         </p>
                       )}
                       <ul className="my-4 space-y-2">
@@ -1079,13 +1120,8 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
                           </li>
                         ))}
                       </ul>
-                      {inApp && inApp.os !== "other" && (
-                        <div className="mb-4">
-                          <WalletEscape inApp={inApp} buildUrl={escapeUrl} />
-                          <p className="mt-3 text-center text-base text-[#C3CEDD]">or pay here</p>
-                        </div>
-                      )}
                       <button
+                        id="plan-buy"
                         type="button"
                         onClick={() => handleBuy("offer")}
                         disabled={buying}
@@ -1094,7 +1130,12 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
                         {buying && <Loader2 className="h-5 w-5 animate-spin" aria-hidden />}
                         {buying ? "Opening checkout…" : `Get lifetime access — ${formatPlanPrice(priceCents)}`}
                       </button>
-                      <p className="mt-2 text-center text-base text-[#C3CEDD]">Opens right away. Email and payment only. All sales final.</p>
+                      <p className="mt-2 text-center text-base text-[#C3CEDD]">Instant access. Download the PDF right away.</p>
+                      {inApp && inApp.os !== "other" && (
+                        <div className="mt-1">
+                          <WalletEscape inApp={inApp} buildUrl={escapeUrl} variant="link" />
+                        </div>
+                      )}
 
                       {/* Proof, at the moment of deciding */}
                       <div className="mt-4 border-t border-[#2A3D5E] pt-4">
@@ -1144,19 +1185,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
                         )}
                       </div>
                     </div>
-                    <EmailDesignLink
-                      onSend={async (email) => {
-                        let visitorId: string | null = null;
-                        try {
-                          visitorId = localStorage.getItem("sn_vid");
-                        } catch {
-                          /* storage blocked */
-                        }
-                        const r = await emailMyDesign({ email, design, offer: isMini ? null : readOffer()?.code ?? null, visitorId });
-                        if (r.ok) trackPlanEvent("email_design");
-                        return r;
-                      }}
-                    />
+                    <EmailDesignLink onSend={sendDesign} />
                     <p className="mt-3 text-base text-[#C3CEDD]">
                       Already own the plans? Open any of your plans and tap &ldquo;Build another plan&rdquo;.
                     </p>
@@ -1175,17 +1204,48 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
           )}
         </div>
 
-        {/* ── Next: pinned to the bottom on phones so it's always in reach ── */}
-        {step < 4 && (
-          <div className="sticky bottom-0 z-30 -mx-4 mt-5 border-t border-[#2A3D5E] bg-[#15243A]/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:-mx-5 sm:px-5 lg:static lg:mx-0 lg:mt-6 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
-            <button
-              type="button"
-              onClick={() => goTo((step + 1) as Step)}
-              className="flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl bg-[#FFC42E] text-xl font-extrabold text-[#0E1A2B] shadow-[0_2px_0_#F0B200] transition hover:bg-[#FFD35C] active:translate-y-px"
-            >
-              Next: {STEPS[step as 1 | 2 | 3]}
-              <ChevronRight className="h-6 w-6" aria-hidden />
-            </button>
+        {/* ── Pinned to the bottom on phones so it's always in reach: from the
+            size step on, buying this design is one tap (beside Next); on the
+            Plans step, the buy bar shows while the card's button is off screen ── */}
+        {(step < 4 || (showBuyBar && !buyInView)) && (
+          <div
+            className={`sticky bottom-0 z-30 -mx-4 mt-5 border-t border-[#2A3D5E] bg-[#15243A]/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:-mx-5 sm:px-5 lg:static lg:mx-0 lg:mt-6 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none ${
+              step === 4 ? "lg:hidden" : ""
+            }`}
+          >
+            {step > 1 && step < 4 && error && (
+              <p role="alert" className="mb-2 text-base text-red-300">
+                {error}
+              </p>
+            )}
+            {showBuyBar && step > 1 && (
+              <div className={`flex items-center gap-3 ${step < 4 ? "mb-2.5" : ""}`}>
+                <p className="min-w-0 flex-1 whitespace-nowrap text-base font-bold leading-tight">{rackLabel}:</p>
+                <button
+                  type="button"
+                  onClick={() => handleBuy("sticky")}
+                  disabled={buying}
+                  className={`flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl px-3 text-lg font-extrabold transition disabled:opacity-60 ${
+                    step === 4
+                      ? "bg-[#FFC42E] text-[#0E1A2B] shadow-[0_2px_0_#F0B200] hover:bg-[#FFD35C]"
+                      : "border-2 border-[#FFC42E] text-[#FFC42E] hover:bg-[#FFC42E]/10"
+                  }`}
+                >
+                  {buying && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+                  {buying ? "Opening…" : `Get the plans — ${formatPlanPrice(priceCents)}`}
+                </button>
+              </div>
+            )}
+            {step < 4 && (
+              <button
+                type="button"
+                onClick={() => goTo((step + 1) as Step)}
+                className="flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl bg-[#FFC42E] text-xl font-extrabold text-[#0E1A2B] shadow-[0_2px_0_#F0B200] transition hover:bg-[#FFD35C] active:translate-y-px"
+              >
+                {NEXT_LABEL[step as 1 | 2 | 3]}
+                <ChevronRight className="h-6 w-6" aria-hidden />
+              </button>
+            )}
           </div>
         )}
 
