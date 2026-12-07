@@ -35,9 +35,8 @@
 //             CD = 1.25
 // The L/180 rafter tables in this publication cover 2×4–2×10 only.
 //
-// OWNER DECISIONS still open (see the Phase 1 PR): live load, dry vs wet
-// service for treated floor joists, roof dead load and grade. Until they are
-// confirmed, DESIGN_BASIS below records the defaults the engine uses.
+// DESIGN_BASIS below (live load, wet service for treated floor joists, roof
+// dead load, deflection limit and grade) was confirmed by the owner.
 //
 // Client-safe: no imports beyond types.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -172,8 +171,8 @@ export const SPAN_TABLES: Record<SpanTableId, SpanTable> = Object.fromEntries(
 ) as Record<SpanTableId, SpanTable>;
 
 /**
- * The design basis the engine sizes against. These are defaults pending the
- * owner's confirmation; the plan set prints them.
+ * The design basis the engine sizes against, confirmed by the owner; the
+ * plan set prints it.
  */
 export const DESIGN_BASIS = {
   species: "Southern Pine",
@@ -186,7 +185,7 @@ export const DESIGN_BASIS = {
   /** No ceiling attached to the rafters: L/180 */
   rafterDeflection: 180,
   source: SFPA_2013,
-  confirmed: false,
+  confirmed: true,
 } as const;
 
 /** Rafter table for a roof snow load tier. 0 means no snow: the 20 psf roof live (construction) table governs. */

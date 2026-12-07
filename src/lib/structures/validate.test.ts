@@ -31,7 +31,7 @@ describe("validateStructure", () => {
     expect(validateStructure(spec).warnings.map((w) => w.code)).toContain("door-sill");
   });
 
-  it("blocks purchase on every placeholder rule the design uses, and on the unconfirmed design basis", () => {
+  it("blocks purchase on every placeholder rule the design uses", () => {
     const v = validateStructure(base);
     expect(v.ok).toBe(false);
     expect(v.errors.filter((e) => e.code === "unsourced-rule").map((e) => e.ref)).toEqual([
@@ -44,7 +44,8 @@ describe("validateStructure", () => {
       "collar-tie",
       "ladder-spacing",
     ]);
-    expect(v.errors.map((e) => e.code)).toContain("design-basis");
+    // The owner confirmed the design basis
+    expect(v.errors.map((e) => e.code)).not.toContain("design-basis");
   });
 
   it("only cites the rules a design actually uses", () => {
