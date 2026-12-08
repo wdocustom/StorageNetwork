@@ -36,6 +36,7 @@ import {
   type Rule,
 } from "@/lib/structures/rules/framing";
 import { isMidcoWindow } from "@/lib/structures/rules/products";
+import { palletCheck } from "@/lib/structures/haul";
 import { COOP_LEGS, COOP_SPACE, DROPPINGS_BOARD, HENS_PER_NEST, NEST_BANK, NEST_HEIGHT, NEST_LIP, NEST_SIZE, POP_DOOR, POP_RAMP, RAMP_CLEATS, ROOST_BAR, ROOST_CLEARANCE, ROOST_FROM_WALL, ROOST_HEIGHT, ROOST_NEST_DISTANCE, ROOST_PER_BIRD, ROOST_SPACING, ROOST_SUPPORT, VENT_PER_BIRD, VENT_SCREEN } from "@/lib/structures/rules/coop";
 import { DESIGN_BASIS } from "@/lib/structures/rules/spans";
 import type { StructureSpec } from "@/lib/structures/spec";
@@ -160,6 +161,13 @@ export function validateStructure(spec: StructureSpec, framing: FramingResult = 
     }
   }
 
+  if (spec.kind === "coop" && spec.coop?.style === "portable") {
+    if (spec.foundation.type === "legs") issues.push({ level: "error", code: "coop-style", ref: "foundation", message: "A portable coop sits on runners, not legs." });
+    else {
+      const pallet = palletCheck(spec, framing);
+      if (pallet.message) issues.push({ level: "warning", code: "pallet-jack", ref: "foundation", message: pallet.message });
+    }
+  }
   if (spec.foundation.type === "legs" && spec.coop && spec.coop.legHeight > COOP_LEGS.value.maxHeight + 1e-6) {
     issues.push({ level: "error", code: "leg-height", ref: "foundation", message: `Legs ${spec.coop.legHeight}" tall are over the ${COOP_LEGS.value.maxHeight}" the leg detail covers.` });
   }

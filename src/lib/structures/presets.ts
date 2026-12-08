@@ -123,9 +123,32 @@ export const PRESETS = {
     opening("vent-back-2", "vent", "back", 90, 40, 24, 60),
     opening("vent-left", "vent", "left", 20, 24, 24, 60),
   ]),
+  // Built in the shop and hauled finished: 4 ft × 6 ft 6 in on two 4×4
+  // runners (a pallet jack's forks go between them), a 3/12 metal lean-to
+  // with 1" eaves and no rake, the nests inside on the front wall. Its
+  // finished size, 80.7" × 51.5", puts four side by side on a 7×18 car
+  // hauler, across the 82" between the fenders (haul.ts).
+  "coop-4x6-portable": {
+    ...coop("4×6½ portable coop, 4–6 hens", 48, 78, 60, false, 5, { count: 2, side: "front" }, [
+      opening("vent-left", "vent", "left", 22, 28, 12, 38),
+      popDoor("left", 62),
+      opening("vent-right", "vent", "right", 39, 36, 12, 38),
+    ]),
+    foundation: { type: "skids", skid: "4x4", skidCount: 2 },
+    roof: { ...DEFAULT_SPEC.roof, style: "lean-to", pitch: 3, covering: "metal", rafter: "auto", eaveOverhang: 1, rakeOverhang: 0 },
+    coop: {
+      birds: 5,
+      birdSize: "standard",
+      style: "portable",
+      legHeight: 0,
+      nests: { count: 2, side: "front", access: "interior" },
+      roosts: "auto",
+      droppingsBoard: true,
+    },
+  },
 } satisfies Record<string, StructureSpec>;
 
 export const SHED_PRESETS = ["shed-8x10", "shed-10x12", "shed-12x16"] as const satisfies readonly PresetId[];
-export const COOP_PRESETS = ["coop-4x8", "coop-8x8", "coop-10x12"] as const satisfies readonly PresetId[];
+export const COOP_PRESETS = ["coop-4x6-portable", "coop-4x8", "coop-8x8", "coop-10x12"] as const satisfies readonly PresetId[];
 
 export type PresetId = keyof typeof PRESETS;
