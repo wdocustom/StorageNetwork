@@ -77,7 +77,8 @@ const RafterSizeSchema = z.enum(["auto", "2x4", "2x6", "2x8", "2x10", "2x12"]);
 export const CoopSchema = z.object({
   birds: z.number().int().min(1).max(100),
   birdSize: z.enum(["standard", "bantam", "large"]),
-  style: z.enum(["walk-in", "raised", "tractor"]),
+  /** portable: low on two treated runners, for a pallet jack or two people (added within version 1) */
+  style: z.enum(["walk-in", "raised", "tractor", "portable"]),
   legHeight: num(0, 60),
   nests: z.object({
     count: z.number().int().min(0).max(30),

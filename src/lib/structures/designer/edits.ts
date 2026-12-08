@@ -235,7 +235,8 @@ type Coop = NonNullable<StructureSpec["coop"]>;
 
 /**
  * Change the flock or the fittings. A raised coop stands on legs (24" if it
- * had none); a walk-in sits on skids on gravel, like a shed.
+ * had none); a walk-in sits on skids on gravel, like a shed; a portable
+ * coop on two 4×4 runners.
  */
 export function setCoop(spec: StructureSpec, patch: Partial<Coop>): StructureSpec {
   return edit(spec, (d) => {
@@ -248,6 +249,10 @@ export function setCoop(spec: StructureSpec, patch: Partial<Coop>): StructureSpe
         if (d.coop.legHeight === 0) d.coop.legHeight = 24;
       } else if (d.coop.style === "walk-in") {
         d.foundation = { type: "gravel-skids", skid: "4x6", skidCount: "auto" };
+        d.coop.legHeight = 0;
+      } else if (d.coop.style === "portable") {
+        // Two runners, so a pallet jack's forks fit between them
+        d.foundation = { type: "skids", skid: "4x4", skidCount: 2 };
         d.coop.legHeight = 0;
       }
     }
@@ -286,7 +291,7 @@ export function sizeForFlock(spec: StructureSpec): StructureSpec {
   if (!coop) return spec;
   const t = spec.walls.stud === "2x6" ? 5.5 : 3.5;
   const need = coop.birds * COOP_SPACE[coop.birdSize].value.design * 144;
-  const list = FLOCK_FOOTPRINTS[coop.style === "raised" ? "raised" : "walk-in"];
+  const list = FLOCK_FOOTPRINTS[coop.style === "raised" || coop.style === "portable" ? "raised" : "walk-in"];
   const fit = list.find(([w, dd]) => (w - 2 * t) * (dd - 2 * t) >= need - 1e-6) ?? list[list.length - 1];
   return edit(spec, (d) => {
     d.width = fit[0];

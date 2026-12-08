@@ -14,7 +14,7 @@
 // clean-out doors and vents to the openings.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { useRef, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Plus, X } from "lucide-react";
 import { newGesture, type Designer } from "@/components/structures/useStructureDesigner";
 import { formatInches } from "@/lib/builder/units";
@@ -41,6 +41,7 @@ import {
 import { COOP_PRESETS, PRESETS, SHED_PRESETS, type PresetId } from "@/lib/structures/presets";
 import { nestsFor } from "@/lib/structures/framing/coop";
 import { isCoopOpening } from "@/lib/structures/framing/openings";
+import { HAUL_VEHICLES, LOAD_GAP, loadPlan, palletCheck, travelEnvelope, type HaulVehicle } from "@/lib/structures/haul";
 import { COOP_LEGS, COOP_SPACE, HENS_PER_NEST, ROOST_HEIGHT } from "@/lib/structures/rules/coop";
 import { ROOF_COLORS, SIDING_COLORS, TRIM_COLORS, type Swatch } from "@/lib/structures/render/finishes";
 import { GAMBREL_DEFAULT } from "@/lib/structures/framing/roof-gambrel";
@@ -348,6 +349,96 @@ function AddOpening({ d }: { d: Designer }) {
   );
 }
 
+// ── Haul (coops) ─────────────────────────────────────────────────────────
+
+/** A deck drawn from above: the coops in their grid, the front of the trailer at the left */
+function DeckDiagram({ vehicle, across, along, footprint }: { vehicle: HaulVehicle; across: number; along: number; footprint: [number, number] }) {
+  const gapA = across > 1 ? (vehicle.deckWidth - across * footprint[0]) / (across - 1) : 0;
+  const gapL = along > 1 ? Math.min(4, (vehicle.deckLength - along * footprint[1]) / (along - 1)) : 0;
+  const boxes = [];
+  for (let i = 0; i < along; i++)
+    for (let j = 0; j < across; j++)
+      boxes.push(<rect key={`${i}-${j}`} x={i * (footprint[1] + gapL)} y={j * (footprint[0] + gapA)} width={footprint[1]} height={footprint[0]} rx={2} className="fill-amber-200 stroke-amber-700" strokeWidth={1.5} />);
+  return (
+    <svg viewBox={`-6 -6 ${vehicle.deckLength + 12} ${vehicle.deckWidth + 12}`} className="mt-2 w-full" role="img" aria-label={`${across * along} coops on the deck, ${along} along and ${across} across`}>
+      <rect x={0} y={0} width={vehicle.deckLength} height={vehicle.deckWidth} className="fill-stone-100 stroke-stone-400" strokeWidth={1.5} strokeDasharray="6 4" />
+      {boxes}
+    </svg>
+  );
+}
+
+function HaulSection({ d }: { d: Designer }) {
+  const [vehicleId, setVehicleId] = useState(HAUL_VEHICLES[0].id);
+  const [deck, setDeck] = useState<Partial<HaulVehicle>>({});
+  const base = HAUL_VEHICLES.find((v) => v.id === vehicleId) ?? HAUL_VEHICLES[0];
+  const vehicle = { ...base, ...deck };
+  const env = useMemo(() => travelEnvelope(d.framing, d.slabs), [d.framing, d.slabs]);
+  const plan = loadPlan(env, vehicle);
+  const pallet = palletCheck(d.spec, d.framing);
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  const field = (key: "deckLength" | "deckWidth" | "deckHeight", label: string) => (
+    <label className="flex flex-col text-xs text-stone-500">
+      {label}
+      <input
+        type="number"
+        min={1}
+        step={0.5}
+        value={vehicle[key]}
+        className="mt-1 w-full rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-[15px] text-stone-900"
+        onChange={(e) => {
+          const v = Number(e.target.value);
+          if (e.target.value !== "" && Number.isFinite(v) && v > 0) setDeck((p) => ({ ...p, [key]: v }));
+        }}
+      />
+    </label>
+  );
+  return (
+    <Section title="Haul" aside={plan.count ? `${plan.count} on the deck` : "Won't fit"}>
+      <Row label="Vehicle" htmlFor="haul-vehicle">
+        <select
+          id="haul-vehicle"
+          className={selectClass}
+          value={vehicleId}
+          onChange={(e) => {
+            setVehicleId(e.target.value);
+            setDeck({});
+          }}
+        >
+          {HAUL_VEHICLES.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.name}
+            </option>
+          ))}
+        </select>
+      </Row>
+      <div className="grid grid-cols-3 gap-2">
+        {field("deckLength", "Deck length (in)")}
+        {field("deckWidth", "Clear width (in)")}
+        {field("deckHeight", "Deck height (in)")}
+      </div>
+      <p className="mt-1 text-[12px] text-stone-400">{base.source} Measure your own trailer and put its numbers in.</p>
+      <p className="mt-3 text-[13px] text-stone-600">
+        Built, it is {formatInches(Math.round(env.x * 10) / 10)} × {formatInches(Math.round(env.z * 10) / 10)} and {formatInches(Math.round(env.height * 10) / 10)} tall, with the ramp
+        {d.spec.foundation.type === "legs" ? " and legs" : ""} off.{" "}
+        {plan.count > 0
+          ? `${plan.count} fit: ${plan.along} along the deck, ${plan.across} across, each turned with its ${plan.acrossIs === "z" ? "length" : "width"} across the trailer, ${LOAD_GAP_TEXT} apart.`
+          : plan.tooTall
+            ? `On the deck it stands ${r1(plan.roadHeight)}" off the road, over the ${r1(vehicle.maxHeight)}" limit.`
+            : "It is too big for this deck."}{" "}
+        {plan.count > 0 && `${formatInches(Math.round(plan.roadHeight))} off the road loaded.`}
+      </p>
+      {plan.count > 0 && <DeckDiagram vehicle={vehicle} across={plan.across} along={plan.along} footprint={plan.footprint} />}
+      <p className={`mt-2 text-[13px] ${pallet.ok ? "text-stone-500" : "text-amber-700"}`}>
+        {pallet.ok
+          ? `A pallet jack goes in from the end, between the runners: ${r1(pallet.gap)}" between them, ${r1(pallet.clearance)}" under the floor.`
+          : pallet.message}
+      </p>
+    </Section>
+  );
+}
+
+const LOAD_GAP_TEXT = `${LOAD_GAP}"`;
+
 // ── Flock (coops) ────────────────────────────────────────────────────────
 
 type CoopSpec = NonNullable<StructureSpec["coop"]>;
@@ -392,6 +483,7 @@ function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
           label="Coop style"
           value={coop.style}
           options={[
+            { value: "portable", label: "Portable" },
             { value: "raised", label: "Raised" },
             { value: "walk-in", label: "Walk-in" },
             { value: "tractor", label: "Tractor", disabled: "Coop tractors are coming in a later release" },
@@ -572,6 +664,7 @@ export default function StructureInspector({ d }: { d: Designer }) {
       </Section>
 
       {spec.kind === "coop" && spec.coop && <FlockSection d={d} coop={spec.coop} />}
+      {spec.kind === "coop" && spec.coop && <HaulSection d={d} />}
 
       <Section title="Roof">
         <Segmented

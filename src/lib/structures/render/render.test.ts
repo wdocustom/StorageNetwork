@@ -15,8 +15,9 @@ describe("instancing", () => {
       const groups = groupMembers(members);
       const ids = groups.flatMap((g) => g.instances.map((i) => i.id));
       expect(ids.sort()).toEqual(members.map((m) => m.id).sort());
-      // A few dozen draw calls, not hundreds
-      expect(groups.length).toBeLessThan(members.length / 3);
+      // A few dozen draw calls, not hundreds. A small coop has more one-off
+      // pieces than a shed, so it is held to a few dozen, not a third.
+      expect(groups.length).toBeLessThan(Math.max(members.length / 3, 48));
     }
   });
 
