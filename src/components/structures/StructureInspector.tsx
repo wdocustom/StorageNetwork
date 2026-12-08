@@ -17,7 +17,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Plus, X } from "lucide-react";
 import { newGesture, type Designer } from "@/components/structures/useStructureDesigner";
-import { formatInches } from "@/lib/builder/units";
+import { formatFeetInches, formatInches } from "@/lib/builder/units";
 import {
   COOP_OPENING_SIZES,
   OPENING_NAMES,
@@ -25,7 +25,8 @@ import {
   setCoop,
   setKind,
   sizeForFlock,
-  SIZE_LIMITS,
+  COOP_SHELL_SIZES,
+  sizeLimits,
   addOpening,
   applyPreset,
   edit,
@@ -41,7 +42,7 @@ import {
 import { COOP_PRESETS, PRESETS, SHED_PRESETS, type PresetId } from "@/lib/structures/presets";
 import { nestsFor } from "@/lib/structures/framing/coop";
 import { isCoopOpening } from "@/lib/structures/framing/openings";
-import { HAUL_VEHICLES, LOAD_GAP, loadPlan, palletCheck, travelEnvelope, type HaulVehicle } from "@/lib/structures/haul";
+import { HAUL_VEHICLES, LOAD_GAP, installedEnvelope, loadPlan, palletCheck, travelEnvelope, type HaulVehicle } from "@/lib/structures/haul";
 import { COOP_LEGS, COOP_SPACE, HENS_PER_NEST, ROOST_HEIGHT } from "@/lib/structures/rules/coop";
 import { ROOF_COLORS, SIDING_COLORS, TRIM_COLORS, type Swatch } from "@/lib/structures/render/finishes";
 import { GAMBREL_DEFAULT } from "@/lib/structures/framing/roof-gambrel";
@@ -373,6 +374,7 @@ function HaulSection({ d }: { d: Designer }) {
   const base = HAUL_VEHICLES.find((v) => v.id === vehicleId) ?? HAUL_VEHICLES[0];
   const vehicle = { ...base, ...deck };
   const env = useMemo(() => travelEnvelope(d.framing, d.slabs), [d.framing, d.slabs]);
+  const installed = useMemo(() => installedEnvelope(d.framing, d.slabs), [d.framing, d.slabs]);
   const plan = loadPlan(env, vehicle);
   const pallet = palletCheck(d.spec, d.framing);
   const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -417,9 +419,24 @@ function HaulSection({ d }: { d: Designer }) {
         {field("deckHeight", "Deck height (in)")}
       </div>
       <p className="mt-1 text-[12px] text-stone-400">{base.source} Measure your own trailer and put its numbers in.</p>
+      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
+        <dt className="text-stone-500">Shell</dt>
+        <dd className="text-stone-800">
+          {formatFeetInches(d.spec.width)} × {formatFeetInches(d.spec.depth)}, outside of framing
+        </dd>
+        <dt className="text-stone-500">Installed</dt>
+        <dd className="text-stone-800">
+          {formatFeetInches(Math.round(installed.x * 10) / 10)} × {formatFeetInches(Math.round(installed.z * 10) / 10)} footprint, {formatFeetInches(Math.round(installed.height * 10) / 10)} tall, with the overhangs, nests and ramp
+        </dd>
+        <dt className="text-stone-500">Shipping</dt>
+        <dd className="text-stone-800">
+          {formatFeetInches(Math.round(env.x * 10) / 10)} × {formatFeetInches(Math.round(env.z * 10) / 10)} × {formatFeetInches(Math.round(env.height * 10) / 10)} tall, ramp{d.spec.foundation.type === "legs" ? " and legs" : ""} off
+        </dd>
+        <dt className="text-stone-500">Weight</dt>
+        <dd className="text-stone-800">Not estimated yet: needs sourced material weights</dd>
+      </dl>
       <p className="mt-3 text-[13px] text-stone-600">
-        Built, it is {formatInches(Math.round(env.x * 10) / 10)} × {formatInches(Math.round(env.z * 10) / 10)} and {formatInches(Math.round(env.height * 10) / 10)} tall, with the ramp
-        {d.spec.foundation.type === "legs" ? " and legs" : ""} off.{" "}
+        {plan.count > 0 && <span className="font-semibold">Geometry: </span>}
         {plan.count > 0
           ? `${plan.count} fit: ${plan.along} along the deck, ${plan.across} across, each turned with its ${plan.acrossIs === "z" ? "length" : "width"} across the trailer, ${LOAD_GAP_TEXT} apart.`
           : plan.tooTall
@@ -603,12 +620,33 @@ export default function StructureInspector({ d }: { d: Designer }) {
             </button>
           ))}
         </div>
+        {spec.kind === "coop" && (
+          <Row label="Shell" htmlFor="shell-size">
+            <select
+              id="shell-size"
+              className={selectClass}
+              value={COOP_SHELL_SIZES.some(([w, l]) => w * 12 === spec.width && l * 12 === spec.depth) ? `${spec.width / 12}x${spec.depth / 12}` : "custom"}
+              onChange={(e) => {
+                if (e.target.value === "custom") return;
+                const [w, l] = e.target.value.split("x").map(Number);
+                d.change((s) => setSize(s, { width: w * 12, depth: l * 12 }));
+              }}
+            >
+              {COOP_SHELL_SIZES.map(([w, l]) => (
+                <option key={`${w}x${l}`} value={`${w}x${l}`}>
+                  {w} × {l} ft
+                </option>
+              ))}
+              <option value="custom">Custom size</option>
+            </select>
+          </Row>
+        )}
         <Row label="Width (ft)" htmlFor="width">
           <Slider
             id="width"
             value={ft(spec.width)}
-            min={ft(SIZE_LIMITS.width.min)}
-            max={ft(SIZE_LIMITS.width.max)}
+            min={ft(sizeLimits(spec).width.min)}
+            max={ft(sizeLimits(spec).width.max)}
             step={1}
             unit="feet"
             onChange={(v, g) => d.change((s) => setSize(s, { width: v * 12 }), g)}
@@ -618,8 +656,8 @@ export default function StructureInspector({ d }: { d: Designer }) {
           <Slider
             id="depth"
             value={ft(spec.depth)}
-            min={ft(SIZE_LIMITS.depth.min)}
-            max={ft(SIZE_LIMITS.depth.max)}
+            min={ft(sizeLimits(spec).depth.min)}
+            max={ft(sizeLimits(spec).depth.max)}
             step={1}
             unit="feet"
             onChange={(v, g) => d.change((s) => setSize(s, { depth: v * 12 }), g)}

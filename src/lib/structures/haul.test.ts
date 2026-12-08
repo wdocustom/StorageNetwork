@@ -9,11 +9,11 @@
 
 import { describe, expect, it } from "vitest";
 import { frameStructure } from "@/lib/structures/framing";
-import { HAUL_VEHICLES, LOAD_GAP, loadPlan, palletCheck, travelEnvelope } from "@/lib/structures/haul";
+import { HAUL_VEHICLES, LOAD_GAP, installedEnvelope, loadPlan, palletCheck, travelEnvelope } from "@/lib/structures/haul";
 import { PRESETS } from "@/lib/structures/presets";
 import { buildSurfaces } from "@/lib/structures/render/surfaces";
 import { validateStructure } from "@/lib/structures/validate";
-import { setCoop } from "@/lib/structures/designer/edits";
+import { COOP_SHELL_SIZES, setCoop, setSize } from "@/lib/structures/designer/edits";
 import { overlappingMembers } from "@/lib/structures/members";
 
 const trailer = HAUL_VEHICLES[0];
@@ -96,5 +96,52 @@ describe("pallet check and the portable style", () => {
   it("a portable coop on legs is an error", () => {
     const s = { ...PRESETS["coop-4x8"], coop: { ...PRESETS["coop-4x8"].coop!, style: "portable" as const } };
     expect(validateStructure(s, frameStructure(s)).errors.map((e) => e.code)).toContain("coop-style");
+  });
+});
+
+describe("coop sizes from the owner's list", () => {
+  it("every size from 4×6 up frames with no clashes on the portable and walk-in presets", () => {
+    // Fittings only: the presets' doors and windows are placed for their own size
+    for (const [w, l] of COOP_SHELL_SIZES.filter(([w, l]) => w >= 4 && l >= 6)) {
+      for (const base of ["coop-4x6-portable", "coop-8x8"] as const) {
+        const spec = { ...setSize(PRESETS[base], { width: w * 12, depth: l * 12 }), openings: [] };
+        const f = frameStructure(spec);
+        expect(overlappingMembers(f.members), `${w}×${l} from ${base}`).toEqual([]);
+        expect(validateStructure(spec, f).errors.filter((e) => !["unsourced-rule", "coop-space"].includes(e.code)), `${w}×${l} from ${base}`).toEqual([]);
+      }
+    }
+  });
+
+  it("a coop goes down to 2×3; a shed under 4 ft is an error", () => {
+    const coop = setSize(PRESETS["coop-4x6-portable"], { width: 24, depth: 36 });
+    expect([coop.width, coop.depth]).toEqual([24, 36]);
+    expect(setSize(PRESETS["shed-10x12"], { width: 24 }).width).toBe(48);
+    const shed = { ...PRESETS["shed-10x12"], width: 36 };
+    expect(validateStructure(shed).errors.map((e) => e.code)).toContain("size-small");
+  });
+
+  it("inside nests and a droppings board that meet are an error", () => {
+    // 4×4: 41" inside. Nests on the front stand 12 + 15/32 = 12.47" out, so
+    // their front is 28.53" from the back wall. The board reaches 34.75".
+    const spec = setSize(PRESETS["coop-4x6-portable"], { depth: 48 });
+    const v = validateStructure(spec);
+    const fit = v.errors.find((e) => e.code === "coop-fit");
+    expect(fit?.message).toMatch(/droppings board reach 34\.8" out from the back wall/);
+    // The bars alone reach 27.75": they clear the nests
+    const noBoard = setCoop(spec, { droppingsBoard: false });
+    const f = frameStructure(noBoard);
+    expect(validateStructure(noBoard, f).errors.map((e) => e.code)).not.toContain("coop-fit");
+    expect(overlappingMembers(f.members)).toEqual([]);
+  });
+
+  it("installed size takes in the ramp; shipping leaves it off", () => {
+    const spec = PRESETS["coop-4x6-portable"];
+    const f = frameStructure(spec);
+    const slabs = buildSurfaces(spec, f);
+    const ship = travelEnvelope(f, slabs);
+    const inst = installedEnvelope(f, slabs);
+    // The pop door is on the left wall, so the ramp adds width
+    expect(inst.x).toBeGreaterThan(ship.x + 10);
+    expect(inst.z).toBeCloseTo(ship.z, 3);
   });
 });

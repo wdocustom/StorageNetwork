@@ -103,10 +103,12 @@ export const StructureSpecSchema = z.object({
   version: z.literal(SPEC_VERSION),
   kind: z.enum(["shed", "coop"]),
   name: z.string().max(60).default("Untitled shed"),
-  /** Along X, the roof's slope direction, outside of framing (inches) */
-  width: num(48, 288),
+  /** Along X, the roof's slope direction, outside of framing (inches).
+   *  Down to 2 ft for small coops (lowered from 4 ft within version 1);
+   *  validate.ts holds a shed to 4 ft. */
+  width: num(24, 288),
   /** Along Z, outside of framing (inches) */
-  depth: num(48, 480),
+  depth: num(24, 480),
   /** Top of subfloor to top of the double top plate (inches) */
   wallHeight: num(48, 144),
   foundation: z.object({
