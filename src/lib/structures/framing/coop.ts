@@ -448,6 +448,18 @@ export function frameCoop(spec: StructureSpec, floorTop: number, grade: number, 
   let nestToRoost: number | null = null;
   if (nests) {
     const entrance = coop.nests.access === "exterior-lid" ? perp - t : perp - t - nest.depth - P;
+    // An inside nest box stands on legs from the floor up, so anything the
+    // roost wall carries that reaches its front runs into it
+    const outer = Math.max(reach, droppingsBoard ? droppingsBoard.reach + t : 0);
+    if (coop.nests.access === "interior" && outer > entrance + EPS) {
+      const what = droppingsBoard && droppingsBoard.reach + t >= reach ? "droppings board" : "roost bars";
+      issues.push({
+        level: "error",
+        code: "coop-fit",
+        ref: "coop",
+        message: `The ${what} reach ${r1(outer - t)}" out from the ${R.id} wall and the nest boxes stand ${r1(nest.depth + P)}" out from the ${coop.nests.side} wall: in ${r1(perp - 2 * t)}" inside they run into each other. Make the coop ${r1(outer - entrance)}" deeper that way, put the nests outside${what === "droppings board" ? ", or leave out the droppings board" : ", or use fewer roost rows"}.`,
+      });
+    }
     nestToRoost = entrance - reach;
     if (nestToRoost < ROOST_NEST_DISTANCE.value - EPS) {
       issues.push({ level: "warning", code: "roost-nest-distance", ref: "coop", message: `The roosts are ${r1(Math.max(0, nestToRoost))}" from the nests; keep them ${ROOST_NEST_DISTANCE.value / 12} ft apart so birds don't sleep in the nests (Penn State Extension).` });

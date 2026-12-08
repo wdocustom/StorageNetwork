@@ -57,6 +57,22 @@ export const OPENING_EDGE = 3.5 + 3 * 1.5;
 
 /** Width and depth limits the designer offers, inches (the schema allows more) */
 export const SIZE_LIMITS = { width: { min: 48, max: 240 }, depth: { min: 48, max: 480 } } as const;
+/** A coop goes down to 2 ft each way */
+export const COOP_SIZE_LIMITS = { width: { min: 24, max: 240 }, depth: { min: 24, max: 480 } } as const;
+
+export function sizeLimits(spec: StructureSpec) {
+  return spec.kind === "coop" ? COOP_SIZE_LIMITS : SIZE_LIMITS;
+}
+
+/**
+ * Shell sizes offered for a coop, feet, width × length (outside of
+ * framing): the list from the owner's coop checklist. Anything else is a
+ * custom size.
+ */
+export const COOP_SHELL_SIZES: [number, number][] = [
+  [2, 3], [3, 4], [4, 4], [4, 6], [4, 8], [5, 6], [5, 8], [6, 6], [6, 8],
+  [6, 10], [6, 12], [7, 10], [7, 12], [8, 8], [8, 10], [8, 12], [8, 14], [8, 16],
+];
 
 const DEFAULT_SIZE: Record<DesignerOpeningType, { width: number; height: number; sill: number }> = {
   // A 3/0 × 6/8 prehung (MIDCO p. 19)
@@ -121,8 +137,9 @@ export function applyPreset(spec: StructureSpec, id: PresetId): StructureSpec {
 
 export function setSize(spec: StructureSpec, size: { width?: number; depth?: number; wallHeight?: number }): StructureSpec {
   return edit(spec, (d) => {
-    if (size.width !== undefined) d.width = clamp(size.width, [SIZE_LIMITS.width.min, SIZE_LIMITS.width.max]);
-    if (size.depth !== undefined) d.depth = clamp(size.depth, [SIZE_LIMITS.depth.min, SIZE_LIMITS.depth.max]);
+    const lim = sizeLimits(d);
+    if (size.width !== undefined) d.width = clamp(size.width, [lim.width.min, lim.width.max]);
+    if (size.depth !== undefined) d.depth = clamp(size.depth, [lim.depth.min, lim.depth.max]);
     if (size.wallHeight !== undefined) d.wallHeight = size.wallHeight;
     keepOpeningsOnWalls(d);
   });

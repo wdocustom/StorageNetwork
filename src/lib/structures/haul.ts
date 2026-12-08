@@ -4,6 +4,7 @@
 // How big a finished coop is on the road, whether a pallet jack gets under
 // it, and how many fit on a trailer deck.
 //
+//   installed  the same with everything on: the ramp down, the legs on
 //   envelope   every framing member and finished surface (siding, roof,
 //              trim, the nest bank), less what comes off for the trip: the
 //              pop-door ramp and the legs of a raised coop
@@ -86,10 +87,21 @@ function slabVertices(s: Slab): Vec3[] {
   return out;
 }
 
+/** Pieces that come off for the trip */
+const TRAVELS_LOOSE = new Set(["pop-ramp", "pop-ramp-cleat", "leg", "leg-brace"]);
+
 /** The coop's size on the road: everything but the ramp and the legs, measured from the bottom of the runners */
 export function travelEnvelope(framing: FramingResult, slabs: Slab[]): Envelope {
-  const off = (role: string) => role === "pop-ramp" || role === "pop-ramp-cleat" || role === "leg" || role === "leg-brace";
-  const pts = [...framing.members.filter((m) => !off(m.role)).flatMap(memberVertices), ...slabs.flatMap(slabVertices)];
+  return bounds(framing.members.filter((m) => !TRAVELS_LOOSE.has(m.role)), slabs);
+}
+
+/** Set up on site: everything, the ramp and legs included, measured from grade */
+export function installedEnvelope(framing: FramingResult, slabs: Slab[]): Envelope {
+  return bounds(framing.members, slabs);
+}
+
+function bounds(members: FramingResult["members"], slabs: Slab[]): Envelope {
+  const pts = [...members.flatMap(memberVertices), ...slabs.flatMap(slabVertices)];
   const min: Vec3 = [Infinity, Infinity, Infinity];
   const max: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (const p of pts) {

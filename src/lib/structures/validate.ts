@@ -118,8 +118,14 @@ function unsourced(spec: StructureSpec, framing: FramingResult): FramingIssue[] 
   return out;
 }
 
+/** Smallest shed, inches: the designer's shed sizes start at 4 ft */
+export const SHED_MIN_SIZE = 48;
+
 export function validateStructure(spec: StructureSpec, framing: FramingResult = frameStructure(spec)): ValidationResult {
   const issues: FramingIssue[] = [...unsupportedFeatures(spec), ...framing.issues];
+  if (spec.kind === "shed" && Math.min(spec.width, spec.depth) < SHED_MIN_SIZE) {
+    issues.push({ level: "error", code: "size-small", ref: "size", message: `A shed is at least ${SHED_MIN_SIZE / 12} ft each way; smaller sizes are for coops.` });
+  }
 
   // Stud height and spacing: IRC Table R602.3(5). Measured conservatively
   // from the top of the subfloor to the top of the plates; a gable wall's
