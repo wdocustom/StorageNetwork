@@ -20,6 +20,11 @@
 //   cloth    RUN_MESH on the far side and the ends, on the coop side below
 //            a raised coop's floor and above its walls, and on top for a
 //            cloth roof; an apron down into a trench or out along the ground
+//   under    a tractor's coop over its run (run.under): the run goes on
+//            under the coop, closed in with cloth on the ends and the coop's
+//            far side from the ground to its floor frame, over a bottom rail
+//            outside its legs; nothing between the two parts, so the birds
+//            walk in under the floor, and that ground counts as run
 //
 // Local coordinates: s along the coop wall from its left end seen from
 // outside (as an opening's offset), n out from the wall's framing face, y
@@ -29,7 +34,7 @@
 import { longestLength, lumberStock, NOMINAL_DEPTH, requireStock } from "@/lib/structures/catalog";
 import { add, cross, scale, type Vec3 } from "@/lib/structures/geometry";
 import { boxMember, planarMember, type Member, type MemberRole } from "@/lib/structures/members";
-import { RUN_FRAME, RUN_MESH, RUN_SPACE, TRACTOR } from "@/lib/structures/rules/coop";
+import { RUN_FRAME, RUN_MESH, RUN_SPACE, TRACTOR, TRACTOR_UNDER } from "@/lib/structures/rules/coop";
 import type { StructureSpec, WallId } from "@/lib/structures/spec";
 import type { FramingIssue } from "@/lib/structures/framing/types";
 import { wallFrame } from "@/lib/structures/framing/wall-frame";
@@ -61,8 +66,10 @@ export interface RunInfo {
   drop: number;
   /** The tallest `height` the coop's walls allow under this roof */
   maxHeight: number;
-  /** n range the run covers, from the wall's framing face */
+  /** n range the run covers outside the coop, from the wall's framing face */
   n: [number, number];
+  /** It also goes on under a tractor's coop, to the coop's far side (-depth) */
+  under: boolean;
   /** Floor area, square feet, and what the flock needs */
   area: number;
   needed: number;
@@ -147,6 +154,8 @@ export function frameRun(
   const tractor = spec.coop.style === "tractor";
   /** The coop's depth out from this wall, to its far wall */
   const D = side === "front" || side === "back" ? spec.depth : spec.width;
+  /** A tractor's coop standing over the run: the run goes on under it */
+  const under = tractor && run.under === true;
   const g0 = RUN_GAP;
   const g1 = RUN_GAP + R;
   const grade = ctx.grade;
@@ -248,7 +257,7 @@ export function frameRun(
   const midY = grade + rule.rollWidth;
   const hasMid = (yTop: number) => yTop - railD > midY + railD / 2 + 6;
   /** Rails between posts along s, on the face at n0..n0+ply */
-  const sRails = (posts: number[], n0: number, opts: { mid: boolean; skipBottom?: [number, number] }) => {
+  const sRails = (posts: number[], n0: number, opts: { mid: boolean; skipBottom?: [number, number]; noBottom?: boolean }) => {
     const nRange: [number, number] = [n0, n0 + ply];
     const yTop = seat(Math.max(n0 + ply, n0));
     for (let i = 0; i + 1 < posts.length; i++) {
@@ -256,12 +265,13 @@ export function frameRun(
       const s1 = posts[i + 1];
       if (s1 - s0 < 1) continue;
       const inDoor = opts.skipBottom && s0 >= opts.skipBottom[0] - post - EPS && s1 <= opts.skipBottom[1] + post + EPS;
-      if (!inDoor) members.push(box(`rail/${pad(++ri)}`, "run-rail", "Bottom rail", bottomStock, [s0, s1], nRange, [grade, grade + railD], "s", "y"));
+      if (!inDoor && !opts.noBottom) members.push(box(`rail/${pad(++ri)}`, "run-rail", "Bottom rail", bottomStock, [s0, s1], nRange, [grade, grade + railD], "s", "y"));
       if (!inDoor && opts.mid && hasMid(yTop)) members.push(box(`rail/${pad(++ri)}`, "run-rail", "Mid rail", railStock, [s0, s1], nRange, [midY - railD / 2, midY + railD / 2], "s", "y"));
       members.push(box(`rail/${pad(++ri)}`, "run-rail", inDoor ? "Top rail (over the door)" : "Top rail", railStock, [s0, s1], nRange, [yTop - railD, yTop], "s", "y"));
     }
   };
-  sRails(coopPosts, g0, { mid: false });
+  // Over the run, the coop side stays open at the ground: the birds walk in under the coop
+  sRails(coopPosts, g0, { mid: false, noBottom: under });
   sRails(far, g1 - ply, { mid: true, skipBottom: door ? [door.s0, door.s1] : undefined });
   // Ends, along n: sloped top rails under a solid roof
   const ends = [g0, ...endPosts, g1 - post];
@@ -325,7 +335,14 @@ export function frameRun(
   panels.push({ kind: "cloth", points: [p(0, g1 + SKIN, grade), p(L, g1 + SKIN, grade), p(L, g1 + SKIN, top(g1)), p(0, g1 + SKIN, top(g1))] });
   for (const s of [-SKIN, L + SKIN]) panels.push({ kind: "cloth", points: [p(s, g0, grade), p(s, g1, grade), p(s, g1, top(g1)), p(s, g0, top(g0))] });
   // Coop side: under a raised coop's floor, and above its walls
-  if (ctx.coopBottom - grade > 4) panels.push({ kind: "cloth", points: [p(0, g0 - SKIN, grade), p(L, g0 - SKIN, grade), p(L, g0 - SKIN, ctx.coopBottom), p(0, g0 - SKIN, ctx.coopBottom)] });
+  if (ctx.coopBottom - grade > 4 && !under) panels.push({ kind: "cloth", points: [p(0, g0 - SKIN, grade), p(L, g0 - SKIN, grade), p(L, g0 - SKIN, ctx.coopBottom), p(0, g0 - SKIN, ctx.coopBottom)] });
+  // Under the coop: its ends and far side, ground to floor frame, the far side over a bottom rail outside the legs
+  if (under) {
+    const nb = -D - ply;
+    members.push(box(`rail/${pad(++ri)}`, "run-rail", "Bottom rail (under the coop)", bottomStock, [0, L], [nb, -D], [grade, grade + railD], "s", "y"));
+    for (const s of [-SKIN, L + SKIN]) panels.push({ kind: "cloth", points: [p(s, nb, grade), p(s, g0, grade), p(s, g0, ctx.coopBottom), p(s, nb, ctx.coopBottom)] });
+    panels.push({ kind: "cloth", points: [p(0, nb - SKIN, grade), p(L, nb - SKIN, grade), p(L, nb - SKIN, ctx.coopBottom), p(0, nb - SKIN, ctx.coopBottom)] });
+  }
   if (top(g0) > ctx.plateTop + 1) panels.push({ kind: "cloth", points: [p(0, g0 - SKIN, ctx.plateTop), p(L, g0 - SKIN, ctx.plateTop), p(L, g0 - SKIN, top(g0)), p(0, g0 - SKIN, top(g0))] });
   // Top
   if (run.roof !== "none") panels.push({ kind: run.roof === "solid" ? "roof" : run.roof === "clear" ? "clear" : "cloth", points: [p(0, g0, top(g0) + SKIN), p(L, g0, top(g0) + SKIN), p(L, g1, top(g1) + SKIN), p(0, g1, top(g1) + SKIN)] });
@@ -379,10 +396,15 @@ export function frameRun(
   }
 
   // ── The flock's room ──────────────────────────────────────────────────
-  const area = (L * R) / 144;
+  // Over the run, the ground under the coop is the flock's too
+  const area = (L * (R + (under ? D : 0))) / 144;
   const needed = spec.coop.birds * RUN_SPACE[spec.coop.birdSize].value;
   if (area < needed - EPS) {
-    issues.push({ level: "warning", code: "run-space", ref: "run", message: `The run is ${Math.round(area)} sq ft; ${spec.coop.birds} birds need about ${needed} (${RUN_SPACE[spec.coop.birdSize].value} each). Make it at least ${Math.ceil((needed * 144) / L / 12)} ft long.` });
+    const out = Math.ceil(((needed * 144) / L - (under ? D : 0)) / 12);
+    issues.push({ level: "warning", code: "run-space", ref: "run", message: `The run is ${Math.round(area)} sq ft${under ? " with the ground under the coop" : ""}; ${spec.coop.birds} birds need about ${needed} (${RUN_SPACE[spec.coop.birdSize].value} each). Make it at least ${out} ft ${under ? "out from the coop" : "long"}.` });
+  }
+  if (under && ctx.coopBottom - grade < TRACTOR_UNDER.value.clearance - EPS) {
+    issues.push({ level: "warning", code: "run-under-clearance", ref: "run", message: `The coop's floor is ${Math.round(ctx.coopBottom - grade)}" off the ground: too low for the birds to walk under. Make the legs taller (Flock tab), at least ${TRACTOR_UNDER.value.clearance}" under the floor.` });
   }
   if (run.roof === "none") {
     issues.push({ level: "warning", code: "run-open-top", ref: "run", message: "An open-top run lets hawks and climbing animals in; cloth over the top keeps them out." });
@@ -402,6 +424,7 @@ export function frameRun(
       drop,
       maxHeight,
       n: [g0, g1],
+      under,
       area,
       needed,
       posts: members.filter((m) => m.role === "run-post").length,
@@ -424,12 +447,18 @@ export function tractorMaxRunLength(spec: StructureSpec, side: WallId): number {
   return Math.floor((longest - D - RUN_GAP - TRACTOR.value.handle) / 12) * 12;
 }
 
-/** A run sized for the flock (RUN_SPACE), along the pop door's wall, in whole feet */
-export function runLengthFor(spec: StructureSpec, side: WallId): number {
+/**
+ * A run sized for the flock (RUN_SPACE), along the pop door's wall, in whole
+ * feet. Over the run (`under`, a tractor's), the ground under the coop
+ * counts, and the part outside it is at least 4 ft: the pop door's ramp
+ * comes down there.
+ */
+export function runLengthFor(spec: StructureSpec, side: WallId, under = spec.coop?.style === "tractor" && spec.coop.run?.under === true): number {
   const coop = spec.coop;
   if (!coop) return 96;
   const L = side === "front" || side === "back" ? spec.width : spec.depth;
-  const need = coop.birds * RUN_SPACE[coop.birdSize].value * 144;
+  const D = side === "front" || side === "back" ? spec.depth : spec.width;
+  const need = coop.birds * RUN_SPACE[coop.birdSize].value * 144 - (under ? L * D : 0);
   return Math.min(480, Math.max(48, Math.ceil(need / L / 12) * 12));
 }
 

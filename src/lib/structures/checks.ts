@@ -247,7 +247,7 @@ const DEFS: Def[] = [
     group: "Coop",
     title: "Moving the tractor",
     tab: "run",
-    codes: ["tractor-run", "tractor-legs", "tractor-length"],
+    codes: ["tractor-run", "tractor-legs", "tractor-length", "run-under-clearance"],
     applies: (s) => s.coop?.style === "tractor",
     ok: (_, f) =>
       f.run?.tractor

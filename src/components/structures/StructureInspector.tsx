@@ -53,7 +53,7 @@ import { COOP_PRESETS, PRESETS, SHED_PRESETS, type PresetId } from "@/lib/struct
 import { nestCenter, nestsFor, nestsMovable } from "@/lib/structures/framing/coop";
 import { isCoopOpening } from "@/lib/structures/framing/openings";
 import { HAUL_VEHICLES, LOAD_GAP, installedEnvelope, loadPlan, palletCheck, travelEnvelope, type HaulVehicle } from "@/lib/structures/haul";
-import { COOP_LEGS, COOP_SPACE, HENS_PER_NEST, MESH, NEST_PLACEMENT, ROOST_HEIGHT, RUN_FRAME, RUN_MESH, RUN_SPACE, TRACTOR, meshOf } from "@/lib/structures/rules/coop";
+import { COOP_LEGS, COOP_SPACE, HENS_PER_NEST, MESH, NEST_PLACEMENT, ROOST_HEIGHT, RUN_FRAME, RUN_MESH, RUN_SPACE, TRACTOR, TRACTOR_UNDER, meshOf } from "@/lib/structures/rules/coop";
 import { DOOR_COLORS, ROOF_COLORS, SIDING_COLORS, SIDING_LABELS, TRIM_COLORS, WINDOW_COLORS, swatchHex, wallColor, wallSiding, type Siding, type Swatch } from "@/lib/structures/render/finishes";
 import { GAMBREL_DEFAULT } from "@/lib/structures/framing/roof-gambrel";
 import { CRITTER_SKIRT, GRAVEL_PAD } from "@/lib/structures/rules/site";
@@ -580,6 +580,18 @@ export function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
           onChange={(v) => put({ apron: v })}
         />
       </div>
+      )}
+      {coop.style === "tractor" && (
+        <label className="my-3 flex items-start gap-3 text-sm">
+          <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-yellow-400" checked={run.under === true} onChange={(e) => put({ under: e.target.checked })} />
+          <span>
+            <b className="block font-semibold">Coop over the run</b>
+            <span className="text-slate-300">
+              The run goes on under the coop, closed in with cloth from the ground to its floor, so the flock gets that ground too and the tractor is shorter
+              {info?.under ? `: ${Math.round(info.area - (info.width * info.length) / 144)} sq ft of it is under the coop` : ""}. Its floor needs to be at least {TRACTOR_UNDER.value.clearance}&Prime; up.
+            </span>
+          </span>
+        </label>
       )}
       <label className="my-3 flex items-start gap-3 text-sm">
         <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-yellow-400" checked={run.door} onChange={(e) => put({ door: e.target.checked })} />

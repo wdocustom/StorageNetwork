@@ -401,12 +401,12 @@ export function runMaxHeight(spec: StructureSpec, run: Pick<Run, "side" | "roof"
 export function addRun(spec: StructureSpec): StructureSpec {
   if (!spec.coop || spec.coop.run) return spec;
   const side = spec.openings.find((o) => o.type === "pop-door")?.wall ?? spec.coop.nests.side;
-  // A tractor's run is low, with no people door, and no longer than its runners carry
+  // A tractor's run is low, with no people door, and no longer than its runners carry; its coop stands over the run, so the ground under it counts
   const tractor = spec.coop.style === "tractor";
-  const length = tractor ? Math.max(24, Math.min(runLengthFor(spec, side), tractorMaxRunLength(spec, side))) : runLengthFor(spec, side);
+  const length = tractor ? Math.max(24, Math.min(runLengthFor(spec, side, true), tractorMaxRunLength(spec, side))) : runLengthFor(spec, side, false);
   const height = Math.max(24, Math.min(tractor ? TRACTOR_RUN_HEIGHT : RUN_START_HEIGHT, runMaxHeight(spec, { side, roof: "cloth", length })));
   const added = edit(spec, (d) => {
-    d.coop!.run = { side, length, height, roof: "cloth", apron: "buried", door: !tractor };
+    d.coop!.run = { side, length, height, roof: "cloth", apron: "buried", door: !tractor, ...(tractor ? { under: true } : {}) };
   });
   // Kept clear of the coop's doors, lids, windows and pop door on that wall
   return resolveRunConflicts(added).spec;
@@ -417,6 +417,8 @@ export function setRun(spec: StructureSpec, patch: Partial<Run>): StructureSpec 
   const run = spec.coop?.run;
   if (!run) return spec;
   const next = { ...run, ...patch };
+  // Only a tractor's coop stands over its run
+  if (spec.coop?.style !== "tractor") delete next.under;
   next.length = clamp(next.length, [24, 480]);
   const max = runMaxHeight(spec, next);
   next.height = clamp(next.height, [24, Math.max(24, Math.min(120, max))]);
