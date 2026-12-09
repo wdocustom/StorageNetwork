@@ -15,8 +15,8 @@ export default function DesignerComingSoon() {
           <Link href="/plans" className="inline-flex min-h-11 items-center rounded-xl bg-blue-700 px-5 font-semibold text-white hover:bg-blue-800">
             See the plans available now
           </Link>
-          <Link href="/login?redirect=/plans/structures" className="inline-flex min-h-11 items-center rounded-xl border border-stone-300 bg-white px-5 font-semibold text-stone-800 hover:bg-stone-50">
-            Installer sign in
+          <Link href="/login?redirect=/dashboard/designer" className="inline-flex min-h-11 items-center rounded-xl border border-stone-300 bg-white px-5 font-semibold text-stone-800 hover:bg-stone-50">
+            Installers: add the designer
           </Link>
         </div>
       </main>

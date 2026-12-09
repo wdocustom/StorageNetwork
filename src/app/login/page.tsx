@@ -26,6 +26,8 @@ function landingFor(redirect: string | null): string {
   if (redirect === "/rentals/dashboard") return "/dashboard";
   // The tote rentals entry (linked from emails) opens straight to it.
   if (redirect === "/dashboard/tote-rentals") return redirect;
+  // The shed and coop designer offer (from the designer's sign-in link)
+  if (redirect === "/dashboard/designer") return redirect;
   if (!redirect.startsWith("/dashboard")) return redirect;
   return RECORD_PATH.test(redirect) ? redirect : "/dashboard";
 }

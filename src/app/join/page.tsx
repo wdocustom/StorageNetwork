@@ -182,7 +182,9 @@ export default function JoinPage() {
       if (signInData?.user) {
         await stampLastLogin(signInData.user.id);
       }
-      window.location.href = result.redirectUrl || "/dashboard";
+      // Joining from the shed and coop designer offer: back to it to add the designer
+      const next = new URLSearchParams(window.location.search).get("next") === "designer" ? "/dashboard/designer" : null;
+      window.location.href = next || result.redirectUrl || "/dashboard";
     } else {
       setError(result.error || "Something went wrong.");
       setLoading(false);

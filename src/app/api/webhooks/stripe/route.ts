@@ -709,6 +709,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true });
     }
 
+    if (metadata.type === "designer_subscription") {
+      const subId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
+      if (subId && stripe) {
+        try {
+          const { syncDesignerSubscription } = await import("@/lib/server/designer-billing");
+          await syncDesignerSubscription(await stripe.subscriptions.retrieve(subId));
+        } catch (err) {
+          console.error("[Webhook] designer subscription sync failed:", err);
+        }
+      }
+      return NextResponse.json({ received: true });
+    }
+
     if (metadata.type === "tote_business_subscription") {
       const subId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
       if (subId && stripe) {
@@ -1316,6 +1329,18 @@ export async function POST(request: NextRequest) {
     }
 
     console.log(`[Webhook] checkout.session.completed fully processed for lead ${leadId}`);
+  }
+
+  // ── Shed and coop designer add-on (metadata.designerInstallerId, no userId) ──
+  if (
+    (event.type === "customer.subscription.created" ||
+      event.type === "customer.subscription.updated" ||
+      event.type === "customer.subscription.deleted") &&
+    (event.data.object as Stripe.Subscription).metadata?.designerInstallerId
+  ) {
+    const { syncDesignerSubscription } = await import("@/lib/server/designer-billing");
+    await syncDesignerSubscription(event.data.object as Stripe.Subscription);
+    return NextResponse.json({ received: true });
   }
 
   // ── Tote rental business subscriptions (metadata.toteBusinessId, no userId) ──
