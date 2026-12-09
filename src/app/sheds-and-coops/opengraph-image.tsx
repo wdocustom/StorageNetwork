@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 import { DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// OG image for /sheds-and-coops: the headline on kraft, and a shed drawn as
+// OG image for /sheds-and-coops: the headline on the platform's navy, and a shed drawn as
 // its frame (studs, top plate, rafters), the way the designer shows it.
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -10,9 +10,9 @@ export const alt = "Design a shed or chicken coop in 3D, free. Storage Network";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-const KRAFT = "#e6cfa6";
+const NAVY = "#0E1A2B";
 const LUMBER = "#b8894a";
-const INK = "#1c1917";
+const INK = "#ffffff";
 
 /** A gable wall in framing: plates, studs at 16" centers, a door opening, rafters */
 function Frame() {
@@ -46,11 +46,11 @@ function Frame() {
 export default function OgImage() {
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 80px", background: KRAFT, fontFamily: "system-ui, sans-serif" }}>
+      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 80px", background: NAVY, fontFamily: "system-ui, sans-serif" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 22, maxWidth: 600 }}>
-          <div style={{ display: "flex", fontSize: 26, fontWeight: 700, color: "#5b4a31" }}>Storage Network</div>
+          <div style={{ display: "flex", fontSize: 26, fontWeight: 700, color: "#FFC42E" }}>Storage Network</div>
           <div style={{ display: "flex", fontSize: 66, fontWeight: 900, color: INK, lineHeight: 1.03, letterSpacing: -1 }}>Design your shed or coop in 3D, free</div>
-          <div style={{ display: "flex", fontSize: 28, color: "#44403c", lineHeight: 1.3 }}>Every stud and rafter drawn as you go, the materials priced. {DESIGN_UNLOCK_PRICE} to share it or get the PDF.</div>
+          <div style={{ display: "flex", fontSize: 28, color: "#cbd5e1", lineHeight: 1.3 }}>Every stud and rafter drawn as you go, the materials priced. {DESIGN_UNLOCK_PRICE} to share it or get the PDF.</div>
         </div>
         <Frame />
       </div>

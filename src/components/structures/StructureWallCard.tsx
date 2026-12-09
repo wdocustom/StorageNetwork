@@ -52,7 +52,7 @@ function Chip({ on, onClick, children, label }: { on: boolean; onClick: () => vo
       aria-pressed={on}
       aria-label={label}
       onClick={onClick}
-      className="min-h-9 rounded-full border border-stone-200 bg-stone-50 px-3 text-[13px] font-semibold aria-pressed:border-blue-700 aria-pressed:bg-blue-50 aria-pressed:text-blue-900"
+      className="min-h-9 rounded-full border border-slate-800 bg-slate-800/60 px-3 text-[13px] font-semibold aria-pressed:border-yellow-400 aria-pressed:bg-yellow-400/10 aria-pressed:text-yellow-200"
     >
       {children}
     </button>
@@ -74,21 +74,21 @@ export default function StructureWallCard({ d, wall, onClose, className = "" }: 
   const runHere = () => d.change((s) => (s.coop?.run ? setRun(s, { side: wall }) : setRun(addRun(s), { side: wall })));
 
   return (
-    <section aria-label={name} className={`rounded-xl bg-white/95 p-3 text-sm shadow-lg ${className}`}>
+    <section aria-label={name} className={`rounded-xl bg-slate-950/95 p-3 text-sm shadow-lg ${className}`}>
       <div className="mb-2 flex items-start justify-between gap-2">
         <div>
           <b className="block text-[15px]">{name}</b>
-          <span className="text-[13px] text-stone-500">
+          <span className="text-[13px] text-slate-400">
             {formatFeetInches(length)} long{facing ? ` · faces ${facing.toLowerCase()}` : ""}
           </span>
         </div>
-        <button type="button" onClick={onClose} aria-label="Done" className="-m-1.5 flex h-10 w-10 flex-none items-center justify-center rounded-lg hover:bg-stone-100">
+        <button type="button" onClick={onClose} aria-label="Done" className="-m-1.5 flex h-10 w-10 flex-none items-center justify-center rounded-lg hover:bg-slate-800">
           <X className="h-4 w-4" />
         </button>
       </div>
 
       <div className="mb-2.5">
-        <div className="mb-1 text-[13px] text-stone-500">Length (the building&apos;s {along})</div>
+        <div className="mb-1 text-[13px] text-slate-400">Length (the building&apos;s {along})</div>
         <div role="group" aria-label={`${name} length`} className="flex flex-wrap gap-1.5">
           {lengthChoices(spec, along).map((f) => (
             <Chip key={f} on={Math.abs(f * 12 - length) < 1e-6} onClick={() => d.change((s) => setSize(s, { [along]: f * 12 }))}>
@@ -99,7 +99,7 @@ export default function StructureWallCard({ d, wall, onClose, className = "" }: 
       </div>
 
       <div className="mb-2.5">
-        <div className="mb-1 text-[13px] text-stone-500">{leanTo ? "Wall height (the low wall; the high wall follows the slope)" : "Wall height (all four walls)"}</div>
+        <div className="mb-1 text-[13px] text-slate-400">{leanTo ? "Wall height (the low wall; the high wall follows the slope)" : "Wall height (all four walls)"}</div>
         <div role="group" aria-label="Wall height" className="flex flex-wrap gap-1.5">
           {heightChoices(spec).map((h) => (
             <Chip key={h} on={Math.abs(h - spec.wallHeight) < 1e-6} onClick={() => d.change((s) => setSize(s, { wallHeight: h }))}>
@@ -110,7 +110,7 @@ export default function StructureWallCard({ d, wall, onClose, className = "" }: 
       </div>
 
       <div className="mb-2.5">
-        <div className="mb-1 text-[13px] text-stone-500">Siding on this wall</div>
+        <div className="mb-1 text-[13px] text-slate-400">Siding on this wall</div>
         <div role="group" aria-label={`${name} siding`} className="flex flex-wrap gap-1.5">
           {(Object.keys(SIDING_LABELS) as Siding[]).map((t) => (
             <Chip key={t} on={wallSiding(spec, wall) === t} onClick={() => d.change((s) => setWallFinish(s, wall, { siding: t }))}>
@@ -128,11 +128,11 @@ export default function StructureWallCard({ d, wall, onClose, className = "" }: 
               title={c.label}
               onClick={() => d.change((s) => setWallFinish(s, wall, { color: c.id }))}
               style={{ background: c.hex }}
-              className="h-8 w-8 rounded-full border-2 border-black/10 aria-pressed:outline aria-pressed:outline-[3px] aria-pressed:outline-offset-2 aria-pressed:outline-blue-700"
+              className="h-8 w-8 rounded-full border-2 border-white/10 aria-pressed:outline aria-pressed:outline-[3px] aria-pressed:outline-offset-2 aria-pressed:outline-yellow-400"
             />
           ))}
           {own && (
-            <button type="button" onClick={() => d.change((s) => setWallFinish(s, wall, { siding: undefined, color: undefined }))} className="text-[13px] font-semibold text-blue-700 underline underline-offset-2">
+            <button type="button" onClick={() => d.change((s) => setWallFinish(s, wall, { siding: undefined, color: undefined }))} className="text-[13px] font-semibold text-yellow-300 underline underline-offset-2">
               Same as the rest
             </button>
           )}
@@ -140,8 +140,8 @@ export default function StructureWallCard({ d, wall, onClose, className = "" }: 
       </div>
 
       <div className="mb-1">
-        <div className="mb-1 text-[13px] text-stone-500">In this wall</div>
-        <p className="mb-1.5 text-[13px] text-stone-800">{on.length ? on.map((o) => (OPENING_NAMES as Record<string, string>)[o.type] ?? o.type).join(", ") : "Nothing yet"}</p>
+        <div className="mb-1 text-[13px] text-slate-400">In this wall</div>
+        <p className="mb-1.5 text-[13px] text-slate-100">{on.length ? on.map((o) => (OPENING_NAMES as Record<string, string>)[o.type] ?? o.type).join(", ") : "Nothing yet"}</p>
         <div role="group" aria-label={`Add to the ${name.toLowerCase()}`} className="flex flex-wrap gap-1.5">
           {openingTypesFor(spec).map((t) => (
             <button
@@ -149,7 +149,7 @@ export default function StructureWallCard({ d, wall, onClose, className = "" }: 
               type="button"
               onClick={() => add(t)}
               aria-label={`Add a ${OPENING_NAMES[t].toLowerCase()} to the ${name.toLowerCase()}`}
-              className="flex min-h-9 items-center gap-1 rounded-full border border-dashed border-stone-300 px-2.5 text-[13px] font-medium text-stone-700 hover:bg-stone-50"
+              className="flex min-h-9 items-center gap-1 rounded-full border border-dashed border-slate-700 px-2.5 text-[13px] font-medium text-slate-200 hover:bg-slate-800"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden /> {OPENING_NAMES[t].replace(" (hardware cloth)", "").replace(" (build them)", "")}
             </button>
@@ -158,7 +158,7 @@ export default function StructureWallCard({ d, wall, onClose, className = "" }: 
       </div>
 
       {coop && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-stone-100 pt-2.5">
+        <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-slate-800 pt-2.5">
           <Chip on={coop.run?.side === wall} onClick={runHere} label={`Run on the ${name.toLowerCase()}`}>
             {coop.run?.side === wall ? "The run is here" : coop.run ? "Move the run here" : "Add a run here"}
           </Chip>

@@ -14,7 +14,7 @@ const StructureViewport3D = dynamic(() => import("@/components/structures/Struct
   ssr: false,
   loading: () => (
     <div className="absolute inset-0 flex items-center justify-center">
-      <Loader2 className="h-7 w-7 animate-spin text-stone-400" />
+      <Loader2 className="h-7 w-7 animate-spin text-slate-500" />
     </div>
   ),
 });
@@ -26,7 +26,7 @@ export default function StructurePreview3D({ spec, className = "", capture = fal
   const framing = useMemo(() => frameStructure(spec), [spec]);
   const slabs = useMemo(() => buildSurfaces(spec, framing), [spec, framing]);
   return (
-    <div className={`relative overflow-hidden rounded-2xl bg-gradient-to-b from-[#d9e6ee] to-[#f4efe6] ${className}`}>
+    <div className={`relative overflow-hidden rounded-2xl bg-gradient-to-b from-[#1f2d40] to-[#0f172a] ${className}`}>
       <StructureViewport3D
         spec={spec}
         members={framing.members}

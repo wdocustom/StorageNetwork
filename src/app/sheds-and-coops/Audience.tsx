@@ -45,10 +45,10 @@ export default function Audience({ hero, body }: { hero: Record<Side, ReactNode>
 
   return (
     <>
-      <section className="bg-[#e6cfa6] px-4 pb-10 pt-6 sm:px-[5vw] lg:pb-14">
+      <section className="bg-slate-900 px-4 pb-10 pt-6 sm:px-[5vw] lg:pb-14">
         <div className="mx-auto grid max-w-[1200px] items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
           <div>
-            <div role="tablist" aria-label="Who are you?" onKeyDown={onKey} className="inline-flex rounded-xl bg-[#d4b887] p-1">
+            <div role="tablist" aria-label="Who are you?" onKeyDown={onKey} className="inline-flex rounded-xl bg-slate-800 p-1">
               {TABS.map((t) => (
                 <button
                   key={t.side}
@@ -59,7 +59,7 @@ export default function Audience({ hero, body }: { hero: Record<Side, ReactNode>
                   aria-controls={`panel-${t.side}`}
                   tabIndex={side === t.side ? 0 : -1}
                   onClick={() => choose(t.side)}
-                  className="h-11 rounded-lg px-4 text-[15px] font-bold text-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 aria-selected:bg-[#fbfaf7] aria-selected:text-stone-900 aria-selected:shadow"
+                  className="h-11 rounded-lg px-4 text-[15px] font-bold text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400 aria-selected:bg-yellow-400 aria-selected:text-slate-950"
                 >
                   {t.label}
                 </button>
@@ -72,8 +72,8 @@ export default function Audience({ hero, body }: { hero: Record<Side, ReactNode>
             ))}
           </div>
           <figure>
-            <StructurePreview3D spec={side === "installer" ? SAMPLE_SPEC : SHED} className="h-[clamp(280px,48vh,500px)] shadow-[0_20px_50px_-24px_rgba(68,48,20,0.55)]" />
-            <figcaption className="mt-2 text-center text-sm text-stone-700">
+            <StructurePreview3D spec={side === "installer" ? SAMPLE_SPEC : SHED} className="h-[clamp(280px,48vh,500px)] ring-1 ring-white/10" />
+            <figcaption className="mt-2 text-center text-sm text-slate-200">
               {side === "installer" ? "The sample coop an installer sends. Drag to turn it." : "A 10 × 12 storage shed, as the designer draws it. Drag to turn it."}
             </figcaption>
           </figure>

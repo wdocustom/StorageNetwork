@@ -36,16 +36,16 @@ function Line({ line }: { line: PricedLine }) {
     <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-1.5 text-sm">
       <span className="min-w-0 break-words">
         <b className="font-semibold">{line.qty.toLocaleString("en-US")}</b> {line.label}
-        <span className="block text-xs text-stone-500">
+        <span className="block text-xs text-slate-400">
           {line.detail}
           {line.item && (
             <>
               {" · "}
               {money(line.item.price)} {line.item.unit === "each" ? "each" : `a ${line.item.unit}`}
-              {line.item.from === "local" && <span className="ml-1 rounded bg-emerald-100 px-1 text-emerald-800">your ZIP</span>}
-              {line.item.offSpec && <span className="ml-1 rounded bg-amber-100 px-1 text-amber-800">nearest match</span>}
+              {line.item.from === "local" && <span className="ml-1 rounded bg-emerald-500/20 px-1 text-emerald-200">your ZIP</span>}
+              {line.item.offSpec && <span className="ml-1 rounded bg-amber-400/20 px-1 text-amber-200">nearest match</span>}
               {line.item.url && (
-                <a href={line.item.url} target="_blank" rel="noopener noreferrer" className="ml-1 inline-flex items-center gap-0.5 text-blue-700 underline">
+                <a href={line.item.url} target="_blank" rel="noopener noreferrer" className="ml-1 inline-flex items-center gap-0.5 text-yellow-300 underline">
                   item <ExternalLink className="h-3 w-3" />
                 </a>
               )}
@@ -53,7 +53,7 @@ function Line({ line }: { line: PricedLine }) {
           )}
         </span>
       </span>
-      <span className="text-right tabular-nums">{line.total !== undefined ? money(line.total) : <span className="text-stone-400">—</span>}</span>
+      <span className="text-right tabular-nums">{line.total !== undefined ? money(line.total) : <span className="text-slate-500">—</span>}</span>
     </li>
   );
 }
@@ -107,23 +107,23 @@ function BudgetChoice({ d, book }: { d: Designer; book: PriceBook }) {
         role="radio"
         aria-checked={on}
         onClick={() => pick(which)}
-        className={`flex min-h-11 flex-col rounded-xl border px-3 py-2 text-left ${on ? "border-blue-600 bg-blue-50 ring-1 ring-blue-600" : "border-stone-300 bg-white hover:border-stone-400"}`}
+        className={`flex min-h-11 flex-col rounded-xl border px-3 py-2 text-left ${on ? "border-yellow-400 bg-yellow-400/10 ring-1 ring-yellow-400" : "border-slate-700 bg-slate-900 hover:border-slate-500"}`}
       >
         <span className="text-sm font-bold">{title}</span>
         <span className="text-lg font-extrabold tabular-nums">{money(total)}</span>
-        <span className="text-xs text-stone-600">{note}</span>
+        <span className="text-xs text-slate-300">{note}</span>
       </button>
     );
   };
 
   return (
-    <div className="mt-4 rounded-xl bg-stone-50 p-3">
+    <div className="mt-4 rounded-xl bg-slate-800/60 p-3">
       <div role="radiogroup" aria-label="Materials" className="grid grid-cols-2 gap-2">
         {card("standard", "Standard", standard.total, "as you designed it")}
         {card("budget", "Budget", standard.budgetTotal, `saves ${money(saves)}`)}
       </div>
-      <details className="group mt-2 text-sm text-stone-700">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 font-semibold text-blue-700 [&::-webkit-details-marker]:hidden">
+      <details className="group mt-2 text-sm text-slate-200">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 font-semibold text-yellow-300 [&::-webkit-details-marker]:hidden">
           <ChevronDown aria-hidden className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
           What the budget build changes ({standard.changes.length})
         </summary>
@@ -163,12 +163,12 @@ function Breakdown({ lines, total }: { lines: PricedLine[]; total: number }) {
   return (
     <div className="mt-4">
       <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <h3 className="text-[15px] font-bold text-stone-900">Where the money goes</h3>
+        <h3 className="text-[15px] font-bold text-white">Where the money goes</h3>
         <button
           type="button"
           aria-expanded={allOpen}
           onClick={() => setOpen(allOpen ? new Set() : new Set(groups.map((g) => g.id)))}
-          className="-mr-3 min-h-11 whitespace-nowrap rounded-lg px-3 text-sm font-semibold text-blue-700 hover:bg-blue-50"
+          className="-mr-3 min-h-11 whitespace-nowrap rounded-lg px-3 text-sm font-semibold text-yellow-300 hover:bg-yellow-400/10"
         >
           {allOpen ? "Hide the items" : `Show every item (${lines.length})`}
         </button>
@@ -178,30 +178,30 @@ function Breakdown({ lines, total }: { lines: PricedLine[]; total: number }) {
           const isOpen = open.has(g.id);
           const panel = `materials-${g.id}`;
           return (
-            <li key={g.id} className="border-b border-stone-100">
+            <li key={g.id} className="border-b border-slate-800">
               <button
                 type="button"
                 aria-expanded={isOpen}
                 aria-controls={panel}
                 onClick={() => toggle(g.id)}
-                className="flex min-h-12 w-full items-center gap-2.5 py-1.5 text-left text-sm hover:bg-stone-50"
+                className="flex min-h-12 w-full items-center gap-2.5 py-1.5 text-left text-sm hover:bg-slate-800"
               >
-                <ChevronRight aria-hidden className={`h-4 w-4 shrink-0 text-stone-400 transition-transform motion-reduce:transition-none ${isOpen ? "rotate-90" : ""}`} />
+                <ChevronRight aria-hidden className={`h-4 w-4 shrink-0 text-slate-500 transition-transform motion-reduce:transition-none ${isOpen ? "rotate-90" : ""}`} />
                 <span className="min-w-0 flex-1">
-                  <span className="font-semibold text-stone-900">{g.label}</span>
-                  <span className="ml-2 text-stone-500">
+                  <span className="font-semibold text-white">{g.label}</span>
+                  <span className="ml-2 text-slate-400">
                     {g.items.length} {g.items.length === 1 ? "item" : "items"}
                   </span>
                   {total > 0 && (
-                    <span aria-hidden className="mt-1 block h-1 overflow-hidden rounded-full bg-stone-100">
-                      <span className="block h-full rounded-full bg-blue-600" style={{ width: `${(g.subtotal / total) * 100}%` }} />
+                    <span aria-hidden className="mt-1 block h-1 overflow-hidden rounded-full bg-slate-800">
+                      <span className="block h-full rounded-full bg-yellow-400" style={{ width: `${(g.subtotal / total) * 100}%` }} />
                     </span>
                   )}
                 </span>
-                <span className="w-24 shrink-0 text-right tabular-nums text-stone-900">{g.subtotal > 0 ? money(g.subtotal) : "—"}</span>
+                <span className="w-24 shrink-0 text-right tabular-nums text-white">{g.subtotal > 0 ? money(g.subtotal) : "—"}</span>
               </button>
               {isOpen && (
-                <ul id={panel} className="mb-2 divide-y divide-stone-100 pl-[1.625rem]">
+                <ul id={panel} className="mb-2 divide-y divide-slate-800 pl-[1.625rem]">
                   {g.items.map((l) => (
                     <Line key={`${l.group}:${l.key}`} line={l} />
                   ))}
@@ -226,19 +226,19 @@ export default function StructureMaterials({ d, pricing }: { d: Designer; pricin
     : `Home Depot, ZIP ${book.baseline.zip}, checked ${prettyDate(book.baseline.date)}`;
 
   return (
-    <section id="materials" aria-labelledby="materials-heading" className="mt-6 scroll-mt-20 rounded-2xl border border-stone-200 bg-white p-4 sm:p-5">
+    <section id="materials" aria-labelledby="materials-heading" className="mt-6 scroll-mt-20 rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="materials-heading" className="text-lg font-extrabold">
             Materials
           </h2>
           <p className="text-3xl font-extrabold tabular-nums">{money(priced.total)}</p>
-          <p className="max-w-[52ch] text-xs text-stone-500">{source}. Before tax and delivery. Looked-up prices are what homedepot.com listed; your store's shelf price can differ.</p>
+          <p className="max-w-[52ch] text-xs text-slate-400">{source}. Before tax and delivery. Looked-up prices are what homedepot.com listed; your store's shelf price can differ.</p>
         </div>
         <label className="flex flex-col text-sm font-medium">
           Your ZIP code
-          <span className="mt-1 flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-2.5 focus-within:ring-2 focus-within:ring-blue-600">
-            <MapPin className="h-4 w-4 text-stone-400" />
+          <span className="mt-1 flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-2.5 focus-within:ring-2 focus-within:ring-blue-600">
+            <MapPin className="h-4 w-4 text-slate-500" />
             <input
               inputMode="numeric"
               autoComplete="postal-code"
@@ -254,30 +254,30 @@ export default function StructureMaterials({ d, pricing }: { d: Designer; pricin
 
       <p className="mt-2 min-h-[1.25rem] text-sm" aria-live="polite">
         {status.state === "loading" && (
-          <span className="inline-flex items-center gap-1.5 text-stone-600">
+          <span className="inline-flex items-center gap-1.5 text-slate-300">
             <Loader2 className="h-4 w-4 animate-spin" /> Looking up Home Depot prices for {status.zip}. The first look for a ZIP can take a couple of minutes.
           </span>
         )}
-        {status.state === "error" && <span className="text-red-700">{status.message} Showing the {book.baseline.zip} prices.</span>}
-        {status.state === "done" && priced.localCount === 0 && <span className="text-stone-600">No listings found for {status.zip}; showing the {book.baseline.zip} prices.</span>}
+        {status.state === "error" && <span className="text-red-300">{status.message} Showing the {book.baseline.zip} prices.</span>}
+        {status.state === "done" && priced.localCount === 0 && <span className="text-slate-300">No listings found for {status.zip}; showing the {book.baseline.zip} prices.</span>}
       </p>
 
       <BudgetChoice d={d} book={book} />
 
-      {!validation.ok && <p className="mt-1 text-sm text-red-700">The framing has problems to fix (listed above), so this list may change.</p>}
+      {!validation.ok && <p className="mt-1 text-sm text-red-300">The framing has problems to fix (listed above), so this list may change.</p>}
 
       <Breakdown lines={priced.lines} total={priced.total} />
 
-      <div className="mt-4 space-y-1 text-xs text-stone-500">
+      <div className="mt-4 space-y-1 text-xs text-slate-400">
         {priced.unpriced.length > 0 && (
           <p>
             Not in the total: {[...new Set(priced.unpriced.map((l) => l.label))].join(", ")}. Doors and windows come from MIDCO; hinges and latches for site-built doors are your pick.
           </p>
         )}
-        {materials.tooLong.length > 0 && <p className="text-red-700">Longer than any board sold (needs a splice): {materials.tooLong.join("; ")}</p>}
+        {materials.tooLong.length > 0 && <p className="text-red-300">Longer than any board sold (needs a splice): {materials.tooLong.join("; ")}</p>}
         {materials.assumptions.length > 0 && (
           <details className="group">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm font-semibold text-blue-700 [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm font-semibold text-yellow-300 [&::-webkit-details-marker]:hidden">
               <ChevronDown aria-hidden className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
               How these counts were made ({materials.assumptions.length})
             </summary>

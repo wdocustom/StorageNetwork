@@ -81,20 +81,20 @@ export default function StructureStart({ d }: { d: Designer }) {
   const start = () => d.begin(kind === "coop" ? coop.spec : applyPreset(d.spec, shed));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-stone-900/45 sm:items-center sm:p-6" onClick={(e) => e.target === e.currentTarget && d.openStarter(null)}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-6" onClick={(e) => e.target === e.currentTarget && d.openStarter(null)}>
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="max-h-[100dvh] w-full overflow-auto rounded-t-2xl bg-white p-4 shadow-2xl outline-none sm:max-w-2xl sm:rounded-2xl sm:p-6"
+        className="max-h-[100dvh] w-full overflow-auto rounded-t-2xl bg-slate-900 p-4 shadow-2xl outline-none sm:max-w-2xl sm:rounded-2xl sm:p-6"
       >
         <div className="flex items-start justify-between gap-3">
           <h2 id={titleId} className="text-xl font-extrabold sm:text-2xl">
             What are you building?
           </h2>
-          <button type="button" onClick={() => d.openStarter(null)} aria-label="Close" className="-mr-2 -mt-1 flex h-11 w-11 flex-none items-center justify-center rounded-xl text-stone-600 hover:bg-stone-100">
+          <button type="button" onClick={() => d.openStarter(null)} aria-label="Close" className="-mr-2 -mt-1 flex h-11 w-11 flex-none items-center justify-center rounded-xl text-slate-300 hover:bg-slate-800">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -110,21 +110,21 @@ export default function StructureStart({ d }: { d: Designer }) {
 
         {kind === "shed" ? (
           <fieldset className="mt-5">
-            <legend className="text-sm font-bold text-stone-700">Starting size</legend>
+            <legend className="text-sm font-bold text-slate-200">Starting size</legend>
             <div className="mt-2 flex flex-wrap gap-2">
               {SHED_PRESETS.map((id) => (
                 <Chip key={id} checked={shed === id} onClick={() => setShed(id)}>
                   {sizeText(PRESETS[id])}
-                  <small className="block text-[12px] font-normal text-stone-500">{PRESETS[id].name.replace(/^\S+\s/, "")}</small>
+                  <small className="block text-[12px] font-normal text-slate-400">{PRESETS[id].name.replace(/^\S+\s/, "")}</small>
                 </Chip>
               ))}
             </div>
-            <p className="mt-2 text-sm text-stone-600">Any size, roof and door can be changed after.</p>
+            <p className="mt-2 text-sm text-slate-300">Any size, roof and door can be changed after.</p>
           </fieldset>
         ) : (
           <>
             <fieldset className="mt-5">
-              <legend className="text-sm font-bold text-stone-700">How many hens?</legend>
+              <legend className="text-sm font-bold text-slate-200">How many hens?</legend>
               <div className="mt-2 flex flex-wrap gap-2">
                 {FLOCK_BANDS.map((b, i) => (
                   <Chip key={b.label} checked={band === i} onClick={() => setBand(i)}>
@@ -134,7 +134,7 @@ export default function StructureStart({ d }: { d: Designer }) {
               </div>
             </fieldset>
             <fieldset className="mt-4">
-              <legend className="text-sm font-bold text-stone-700">Breed size</legend>
+              <legend className="text-sm font-bold text-slate-200">Breed size</legend>
               <div className="mt-2 flex flex-wrap gap-2">
                 {(
                   [
@@ -150,7 +150,7 @@ export default function StructureStart({ d }: { d: Designer }) {
               </div>
             </fieldset>
             <fieldset className="mt-4">
-              <legend className="text-sm font-bold text-stone-700">Style</legend>
+              <legend className="text-sm font-bold text-slate-200">Style</legend>
               <div className="mt-2 grid grid-cols-2 gap-3">
                 <StyleCard
                   checked={coopStyle === "raised"}
@@ -175,7 +175,7 @@ export default function StructureStart({ d }: { d: Designer }) {
                 </StyleCard>
               </div>
             </fieldset>
-            <p className="mt-3 rounded-lg bg-stone-50 px-3 py-2 text-sm text-stone-700" aria-live="polite">
+            <p className="mt-3 rounded-lg bg-slate-800/60 px-3 py-2 text-sm text-slate-200" aria-live="polite">
               <b>
                 {sizeText(coop.spec)} {coopStyle} coop
               </b>{" "}
@@ -187,10 +187,10 @@ export default function StructureStart({ d }: { d: Designer }) {
         )}
 
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" onClick={() => d.openStarter(null)} className="min-h-12 rounded-xl px-4 font-semibold text-stone-700 hover:bg-stone-100">
+          <button type="button" onClick={() => d.openStarter(null)} className="min-h-12 rounded-xl px-4 font-semibold text-slate-200 hover:bg-slate-800">
             Keep my current design
           </button>
-          <button type="button" onClick={start} className="min-h-12 rounded-xl bg-blue-700 px-5 font-bold text-white hover:bg-blue-800">
+          <button type="button" onClick={start} className="min-h-12 rounded-xl bg-yellow-400 px-5 font-bold text-slate-950 hover:bg-yellow-300">
             {kind === "coop" ? "Start this coop" : "Start this shed"}
           </button>
         </div>
@@ -206,11 +206,11 @@ function KindCard({ checked, onSelect, title, note, children }: { checked: boole
       role="radio"
       aria-checked={checked}
       onClick={onSelect}
-      className="flex flex-col items-center rounded-2xl border-2 border-stone-200 bg-stone-50 p-3 text-center aria-checked:border-blue-700 aria-checked:bg-blue-50"
+      className="flex flex-col items-center rounded-2xl border-2 border-slate-800 bg-slate-800/60 p-3 text-center aria-checked:border-yellow-400 aria-checked:bg-yellow-400/10"
     >
-      <span className="block h-20 w-full text-stone-700 sm:h-28">{children}</span>
+      <span className="block h-20 w-full text-slate-200 sm:h-28">{children}</span>
       <span className="mt-1 block font-bold">{title}</span>
-      <span className="block text-[13px] text-stone-600">{note}</span>
+      <span className="block text-[13px] text-slate-300">{note}</span>
     </button>
   );
 }
@@ -223,12 +223,12 @@ function StyleCard({ checked, disabled, onSelect, title, note, children }: { che
       aria-checked={checked}
       disabled={disabled}
       onClick={onSelect}
-      className="flex items-center gap-3 rounded-xl border-2 border-stone-200 bg-white p-2 text-left disabled:opacity-50 aria-checked:border-blue-700 aria-checked:bg-blue-50"
+      className="flex items-center gap-3 rounded-xl border-2 border-slate-800 bg-slate-900 p-2 text-left disabled:opacity-50 aria-checked:border-yellow-400 aria-checked:bg-yellow-400/10"
     >
-      <span className="block h-12 w-14 flex-none text-stone-700">{children}</span>
+      <span className="block h-12 w-14 flex-none text-slate-200">{children}</span>
       <span className="min-w-0">
         <span className="block font-bold">{title}</span>
-        <span className="block text-[12px] leading-snug text-stone-600">{note}</span>
+        <span className="block text-[12px] leading-snug text-slate-300">{note}</span>
       </span>
     </button>
   );
@@ -240,7 +240,7 @@ function Chip({ checked, onClick, children }: { checked: boolean; onClick: () =>
       type="button"
       aria-pressed={checked}
       onClick={onClick}
-      className="min-h-[44px] rounded-full border border-stone-200 bg-stone-50 px-4 py-1 text-left text-sm font-semibold leading-tight aria-pressed:border-blue-700 aria-pressed:bg-blue-50 aria-pressed:shadow-[inset_0_0_0_1px_#1d4ed8]"
+      className="min-h-[44px] rounded-full border border-slate-800 bg-slate-800/60 px-4 py-1 text-left text-sm font-semibold leading-tight aria-pressed:border-yellow-400 aria-pressed:bg-yellow-400/10 aria-pressed:shadow-[inset_0_0_0_1px_#1d4ed8]"
     >
       {children}
     </button>

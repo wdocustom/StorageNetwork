@@ -39,19 +39,19 @@ export default function ProjectCustomerView({ project, sample = false }: { proje
   const kind = spec.kind === "coop" ? "coop" : "shed";
 
   return (
-    <div className="min-h-screen bg-[#fbfaf7] text-stone-900">
-      <header className="border-b border-stone-200 bg-white px-4 sm:px-[5vw]">
+    <div className="min-h-screen bg-slate-950 text-white">
+      <header className="border-b border-slate-800 bg-slate-900 px-4 sm:px-[5vw]">
         <div className="mx-auto flex min-h-16 max-w-[1200px] items-center gap-3 py-3">
           {installer.avatarUrl ? (
             <Image src={installer.avatarUrl} alt="" width={40} height={40} className="h-10 w-10 rounded-full object-cover" unoptimized />
           ) : (
-            <span aria-hidden className="grid h-10 w-10 place-items-center rounded-full bg-[#e6cfa6] text-lg font-extrabold text-stone-800">
+            <span aria-hidden className="grid h-10 w-10 place-items-center rounded-full bg-slate-900 text-lg font-extrabold text-slate-100">
               {installer.name.slice(0, 1)}
             </span>
           )}
           <p className="min-w-0 leading-tight">
             <b className="block truncate">{installer.name}</b>
-            {installer.location && <span className="text-sm text-stone-600">{installer.location}</span>}
+            {installer.location && <span className="text-sm text-slate-300">{installer.location}</span>}
           </p>
         </div>
       </header>
@@ -59,7 +59,7 @@ export default function ProjectCustomerView({ project, sample = false }: { proje
       <main className="mx-auto grid max-w-[1200px] gap-6 px-4 py-6 sm:px-[5vw] lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0">
           <h1 className="text-[clamp(26px,3.2vw,38px)] font-extrabold leading-tight">{project.name}</h1>
-          <p className="mt-1 text-stone-700">
+          <p className="mt-1 text-slate-200">
             {projectHeadline(spec)}, designed by {installer.name}. Drag to turn it.
           </p>
           <StructurePreview3D spec={spec} className="mt-4 h-[clamp(320px,55vh,560px)]" />
@@ -77,14 +77,14 @@ export default function ProjectCustomerView({ project, sample = false }: { proje
           </h2>
           <div className="mt-3 grid items-start gap-3 sm:grid-cols-2">
             {basics.map((s) => (
-              <section key={s.id} aria-labelledby={`basics-${s.id}`} className="rounded-xl border border-stone-200 bg-white">
-                <h3 id={`basics-${s.id}`} className="border-b border-stone-100 px-3 py-2.5 text-[15px] font-bold">
+              <section key={s.id} aria-labelledby={`basics-${s.id}`} className="rounded-xl border border-slate-800 bg-slate-900">
+                <h3 id={`basics-${s.id}`} className="border-b border-slate-800 px-3 py-2.5 text-[15px] font-bold">
                   {s.title}
                 </h3>
                 <dl className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1.5 px-3 py-2.5 text-sm">
                   {s.rows.map((r, i) => (
                     <div key={i} className="contents">
-                      <dt className="text-stone-500">{r.label}</dt>
+                      <dt className="text-slate-400">{r.label}</dt>
                       <dd>{r.value}</dd>
                     </div>
                   ))}
@@ -120,35 +120,35 @@ function PriceCard({ project, money, kind, sample }: { project: CustomerProject;
     setBooking({ leadId: res.leadId, totalPrice: res.totalPrice, depositAmount: res.depositAmount });
   };
 
-  const field = "mt-1 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-[15px] outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/30";
+  const field = "mt-1 block min-h-11 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 text-[15px] outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-400/30";
 
   return (
-    <div className="rounded-2xl border border-stone-200 bg-white p-4 sm:p-5">
+    <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5">
       {price ? (
         <>
-          <p className="text-sm font-semibold text-stone-600">Built and installed</p>
+          <p className="text-sm font-semibold text-slate-300">Built and installed</p>
           <p className="text-4xl font-extrabold tabular-nums">{money(price)}</p>
           {deposit !== null && (
-            <dl className="mt-3 space-y-1 border-t border-stone-100 pt-3 text-sm">
+            <dl className="mt-3 space-y-1 border-t border-slate-800 pt-3 text-sm">
               <div className="flex justify-between">
-                <dt className="text-stone-600">Deposit to book</dt>
+                <dt className="text-slate-300">Deposit to book</dt>
                 <dd className="font-bold tabular-nums">{money(deposit)}</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-stone-600">At the build</dt>
+                <dt className="text-slate-300">At the build</dt>
                 <dd className="tabular-nums">{money(Math.max(0, price - deposit))}, plus any sales tax</dd>
               </div>
             </dl>
           )}
         </>
       ) : (
-        <p className="text-sm text-stone-700">{installer.name} is still pricing this {kind}. You&apos;ll be able to book here once the price is in.</p>
+        <p className="text-sm text-slate-200">{installer.name} is still pricing this {kind}. You&apos;ll be able to book here once the price is in.</p>
       )}
 
-      {project.note && <p className="mt-4 whitespace-pre-line rounded-xl bg-stone-50 p-3 text-sm text-stone-800">{project.note}</p>}
+      {project.note && <p className="mt-4 whitespace-pre-line rounded-xl bg-slate-800/60 p-3 text-sm text-slate-100">{project.note}</p>}
 
       {booked ? (
-        <p className="mt-4 flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-900">
+        <p className="mt-4 flex items-start gap-2 rounded-xl bg-emerald-500/10 p-3 text-sm font-semibold text-emerald-100">
           <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none" /> Booked. Your deposit is paid, and {installer.name} will be in touch about the build.
         </p>
       ) : price && deposit !== null ? (
@@ -167,32 +167,32 @@ function PriceCard({ project, money, kind, sample }: { project: CustomerProject;
               <input required type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" maxLength={40} className={field} />
             </label>
             {error && (
-              <p role="alert" className="text-sm text-red-700">
+              <p role="alert" className="text-sm text-red-300">
                 {error}
               </p>
             )}
-            <button type="submit" disabled={busy} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 font-semibold text-white hover:bg-blue-800 disabled:opacity-60">
+            <button type="submit" disabled={busy} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 px-4 font-semibold text-slate-950 hover:bg-yellow-300 disabled:opacity-60">
               {busy && <Loader2 className="h-4 w-4 animate-spin" />} Continue to the address and date
             </button>
           </form>
         ) : (
-          <button type="button" onClick={() => setForm(true)} className="mt-4 flex min-h-12 w-full items-center justify-center rounded-xl bg-blue-700 px-4 text-base font-semibold text-white hover:bg-blue-800">
+          <button type="button" onClick={() => setForm(true)} className="mt-4 flex min-h-12 w-full items-center justify-center rounded-xl bg-yellow-400 px-4 text-base font-semibold text-slate-950 hover:bg-yellow-300">
             Book and pay the {money(deposit)} deposit
           </button>
         )
       ) : null}
 
-      <div className="mt-4 border-t border-stone-100 pt-3 text-sm text-stone-700">
+      <div className="mt-4 border-t border-slate-800 pt-3 text-sm text-slate-200">
         Questions about the design? Ask {installer.name}
         {installer.phone ? (
-          <a href={`tel:${installer.phone}`} className="mt-1 flex min-h-11 items-center gap-1.5 font-semibold text-blue-700">
+          <a href={`tel:${installer.phone}`} className="mt-1 flex min-h-11 items-center gap-1.5 font-semibold text-yellow-300">
             <Phone className="h-4 w-4" /> {installer.phone}
           </a>
         ) : (
           "."
         )}
         {installer.slug && (
-          <a href={`/p/${installer.slug}`} className="block font-semibold text-blue-700 underline underline-offset-2">
+          <a href={`/p/${installer.slug}`} className="block font-semibold text-yellow-300 underline underline-offset-2">
             See their work
           </a>
         )}

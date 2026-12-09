@@ -94,16 +94,16 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
 
   const btn = "flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold";
   return (
-    <div className="min-h-screen bg-[#fbfaf7] text-stone-900">
+    <div className="min-h-screen bg-slate-950 text-white">
       <main className="mx-auto max-w-[1100px] px-4 py-6 sm:px-[5vw]">
         {justPaid && (
-          <p className="mb-4 flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
+          <p className="mb-4 flex items-center gap-2 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-emerald-100">
             <Check className="h-4 w-4 flex-none" /> Paid. This page is yours: share the link or download the PDF anytime.
           </p>
         )}
-        <p className="text-sm font-semibold text-blue-700">Storage Network</p>
+        <p className="text-sm font-semibold text-yellow-300">Storage Network</p>
         <h1 className="mt-1 text-[clamp(26px,3.2vw,38px)] font-extrabold leading-tight">{name}</h1>
-        <p className="mt-1 text-stone-700">
+        <p className="mt-1 text-slate-200">
           {headline}. Materials {formatMoney(priced.total)} before tax. Drag to turn it.
         </p>
 
@@ -112,22 +112,22 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => void share()} className={`${btn} bg-blue-700 text-white hover:bg-blue-800`}>
+          <button type="button" onClick={() => void share()} className={`${btn} bg-yellow-400 text-slate-950 hover:bg-yellow-300`}>
             {note ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />} {note ?? "Share the link"}
           </button>
-          <button type="button" onClick={() => void pdf()} disabled={busy} className={`${btn} border border-stone-300 bg-white hover:bg-stone-50 disabled:opacity-60`}>
+          <button type="button" onClick={() => void pdf()} disabled={busy} className={`${btn} border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-60`}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Download the PDF
           </button>
-          <a href={`/plans/structures#d=${encodeSpec(spec)}`} className={`${btn} text-blue-700 hover:bg-blue-50`}>
+          <a href={`/plans/structures#d=${encodeSpec(spec)}`} className={`${btn} text-yellow-300 hover:bg-yellow-400/10`}>
             <Pencil className="h-4 w-4" /> Open in the designer
           </a>
           <span className="sr-only" aria-live="polite">
             {note}
           </span>
         </div>
-        <label className="mt-2 flex items-center gap-2 text-sm text-stone-600">
+        <label className="mt-2 flex items-center gap-2 text-sm text-slate-300">
           <Copy aria-hidden className="h-4 w-4 flex-none" />
-          <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Link to this design" className="min-h-10 w-full max-w-xl rounded-lg bg-stone-100 px-2 text-[13px] text-stone-800" />
+          <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Link to this design" className="min-h-10 w-full max-w-xl rounded-lg bg-slate-800 px-2 text-[13px] text-slate-100" />
         </label>
 
         <section aria-labelledby="design-heading" className="mt-8">
@@ -136,14 +136,14 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
           </h2>
           <div className="mt-3 grid items-start gap-3 sm:grid-cols-2">
             {sections.map((s) => (
-              <section key={s.id} aria-labelledby={`d-${s.id}`} className="rounded-xl border border-stone-200 bg-white">
-                <h3 id={`d-${s.id}`} className="border-b border-stone-100 px-3 py-2.5 text-[15px] font-bold">
+              <section key={s.id} aria-labelledby={`d-${s.id}`} className="rounded-xl border border-slate-800 bg-slate-900">
+                <h3 id={`d-${s.id}`} className="border-b border-slate-800 px-3 py-2.5 text-[15px] font-bold">
                   {s.title}
                 </h3>
                 <dl className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1.5 px-3 py-2.5 text-sm">
                   {s.rows.map((r, i) => (
                     <div key={i} className="contents">
-                      <dt className="text-stone-500">{r.label}</dt>
+                      <dt className="text-slate-400">{r.label}</dt>
                       <dd>{r.value}</dd>
                     </div>
                   ))}
@@ -153,26 +153,26 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
           </div>
         </section>
 
-        <section aria-labelledby="materials-heading" className="mt-8 rounded-2xl border border-stone-200 bg-white p-4 sm:p-5">
+        <section aria-labelledby="materials-heading" className="mt-8 rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="materials-heading" className="text-lg font-extrabold">
               Materials
             </h2>
             <p className="text-2xl font-extrabold tabular-nums">{formatMoney(priced.total)}</p>
           </div>
-          <p className="text-xs text-stone-500">{source}. Before tax and delivery.</p>
+          <p className="text-xs text-slate-400">{source}. Before tax and delivery.</p>
           <div className="mt-3 grid gap-x-8 md:grid-cols-2">
             {groups.map((g) => (
               <div key={g.label} className="mt-3">
-                <h3 className="flex justify-between border-b border-stone-200 pb-1 text-sm font-bold text-stone-700">
+                <h3 className="flex justify-between border-b border-slate-800 pb-1 text-sm font-bold text-slate-200">
                   {g.label} <span className="tabular-nums">{g.subtotal > 0 ? formatMoney(g.subtotal) : ""}</span>
                 </h3>
-                <ul className="divide-y divide-stone-100">
+                <ul className="divide-y divide-slate-800">
                   {g.lines.map((l) => (
                     <li key={`${l.group}:${l.key}`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-1.5 text-sm">
                       <span className="min-w-0">
                         <b>{l.qty.toLocaleString("en-US")}</b> {l.label}
-                        <span className="block text-xs text-stone-500">{l.detail}</span>
+                        <span className="block text-xs text-slate-400">{l.detail}</span>
                       </span>
                       <span className="text-right tabular-nums">{l.total !== undefined ? formatMoney(l.total) : "—"}</span>
                     </li>
@@ -181,7 +181,7 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
               </div>
             ))}
           </div>
-          <div className="mt-4 space-y-1 text-xs text-stone-500">
+          <div className="mt-4 space-y-1 text-xs text-slate-400">
             {notes.map((n) => (
               <p key={n}>{n}</p>
             ))}

@@ -45,36 +45,36 @@ export default function DesignUnlockDialog({ spec, reason, onClose }: { spec: St
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-stone-900/50 sm:items-center sm:p-4" onClick={() => !busy && onClose()}>
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/60 sm:items-center sm:p-4" onClick={() => !busy && onClose()}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="unlock-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-t-2xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6"
+        className="w-full max-w-md rounded-t-2xl bg-slate-900 p-5 shadow-2xl sm:rounded-2xl sm:p-6"
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 id="unlock-title" className="text-xl font-extrabold text-stone-900">
+          <h2 id="unlock-title" className="text-xl font-extrabold text-white">
             {HEADING[reason]}
           </h2>
-          <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className="-mr-2 -mt-1 flex h-10 w-10 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100">
+          <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className="-mr-2 -mt-1 flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800">
             <X className="h-5 w-5" />
           </button>
         </div>
-        <p className="mt-1 text-stone-700">
-          Designing is free. To share it or take it with you, unlock this design for <b className="text-stone-900">{DESIGN_UNLOCK_PRICE}</b>, once.
+        <p className="mt-1 text-slate-200">
+          Designing is free. To share it or take it with you, unlock this design for <b className="text-white">{DESIGN_UNLOCK_PRICE}</b>, once.
         </p>
-        <ul className="mt-4 space-y-2 text-[15px] text-stone-800">
+        <ul className="mt-4 space-y-2 text-[15px] text-slate-100">
           {DESIGN_UNLOCK_INCLUDES.map((line) => (
             <li key={line} className="flex gap-2">
-              <Check className="mt-0.5 h-4 w-4 flex-none text-emerald-600" aria-hidden />
+              <Check className="mt-0.5 h-4 w-4 flex-none text-emerald-400" aria-hidden />
               {line}
             </li>
           ))}
         </ul>
         <form onSubmit={(e) => void pay(e)} className="mt-5">
-          <label htmlFor="unlock-email" className="block text-sm font-semibold text-stone-800">
-            Email for the link <span className="font-normal text-stone-500">(optional)</span>
+          <label htmlFor="unlock-email" className="block text-sm font-semibold text-slate-100">
+            Email for the link <span className="font-normal text-slate-400">(optional)</span>
           </label>
           <input
             id="unlock-email"
@@ -83,10 +83,10 @@ export default function DesignUnlockDialog({ spec, reason, onClose }: { spec: St
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="mt-1 block h-11 w-full rounded-xl border border-stone-300 px-3 text-stone-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+            className="mt-1 block h-11 w-full rounded-xl border border-slate-700 px-3 text-white focus:border-yellow-400 focus:outline-none focus:ring-2 focus:ring-yellow-400/30"
           />
           {error && (
-            <p role="alert" className="mt-3 text-sm font-semibold text-red-700">
+            <p role="alert" className="mt-3 text-sm font-semibold text-red-300">
               {error}
             </p>
           )}
@@ -94,12 +94,12 @@ export default function DesignUnlockDialog({ spec, reason, onClose }: { spec: St
             ref={first}
             type="submit"
             disabled={busy}
-            className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 text-base font-bold text-white hover:bg-blue-800 disabled:opacity-70"
+            className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 text-base font-bold text-slate-950 hover:bg-yellow-300 disabled:opacity-70"
           >
             {busy && <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden />}
             {busy ? "Opening checkout" : `Unlock for ${DESIGN_UNLOCK_PRICE}`}
           </button>
-          <p className="mt-2 text-center text-xs text-stone-500">Paid securely with Stripe. You come straight back to your design.</p>
+          <p className="mt-2 text-center text-xs text-slate-400">Paid securely with Stripe. You come straight back to your design.</p>
         </form>
       </div>
     </div>

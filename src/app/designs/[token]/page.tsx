@@ -40,10 +40,10 @@ export default async function DesignPage({ params, searchParams }: Props) {
   if (!design) notFound();
   if (!design.paid) {
     return (
-      <main className="mx-auto flex min-h-[70vh] max-w-xl flex-col justify-center px-5 py-16 text-stone-900">
+      <main className="mx-auto flex min-h-[70vh] max-w-xl flex-col justify-center px-5 py-16 text-white">
         <h1 className="text-2xl font-extrabold">This design isn&apos;t unlocked yet</h1>
-        <p className="mt-3 text-stone-700">If you just paid, give it a minute and reload this page. If checkout was canceled, your design is still in the designer on the device you made it on.</p>
-        <Link href="/plans/structures" className="mt-6 inline-flex min-h-11 w-fit items-center rounded-xl bg-blue-700 px-5 font-semibold text-white hover:bg-blue-800">
+        <p className="mt-3 text-slate-200">If you just paid, give it a minute and reload this page. If checkout was canceled, your design is still in the designer on the device you made it on.</p>
+        <Link href="/plans/structures" className="mt-6 inline-flex min-h-11 w-fit items-center rounded-xl bg-yellow-400 px-5 font-semibold text-slate-950 hover:bg-yellow-300">
           Back to the designer
         </Link>
       </main>
