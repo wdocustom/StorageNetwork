@@ -7,6 +7,7 @@ import { SIDING_THICKNESS, buildSurfaces, wallFrame } from "@/lib/structures/ren
 import { swatchHex, SIDING_COLORS } from "@/lib/structures/render/finishes";
 import { cross } from "@/lib/structures/geometry";
 import { WALL_IDS } from "@/lib/structures/spec";
+import { insideCamera } from "@/lib/structures/render/inside";
 
 describe("instancing", () => {
   it("every member is drawn once, from far fewer shapes", () => {
@@ -81,5 +82,29 @@ describe("surfaces", () => {
   it("an unknown colour id falls back to the first swatch", () => {
     expect(swatchHex(SIDING_COLORS, "sage")).toBe("#8a9a7b");
     expect(swatchHex(SIDING_COLORS, "plaid")).toBe(SIDING_COLORS[0].hex);
+  });
+});
+
+describe("inside view", () => {
+  it("stands inside the front wall at eye height, looking at the back wall", () => {
+    // 10×12 shed: 144" deep, 2×4 walls (3-1/2"), 97-1/8" walls, floor top
+    // 9.71875". Eye: the lower of 62" and 62% of 97.125" (60.2175")
+    const spec = PRESETS["shed-10x12"];
+    const { eye, look } = insideCamera(spec, 9.71875);
+    expect(eye[0]).toBe(0);
+    expect(eye[1]).toBeCloseTo(9.71875 + 60.2175, 6);
+    // 18" in from the inside face of the front wall: 72 − 3.5 − 18
+    expect(eye[2]).toBeCloseTo(50.5, 6);
+    expect(look[2]).toBeCloseTo(-72 + 3.5, 6);
+    expect(look[1]).toBeLessThan(eye[1]);
+  });
+
+  it("stoops in a short coop and stays inside a small one", () => {
+    // 4×6½ portable: 60" walls, 78" deep: eye 62% of 60" = 37.2" up; 15% of 71" inside = 10.65" in
+    const spec = PRESETS["coop-4x6-portable"];
+    const { eye } = insideCamera(spec, 9.71875);
+    expect(eye[1]).toBeCloseTo(9.71875 + 37.2, 6);
+    expect(eye[2]).toBeCloseTo(39 - 3.5 - 10.65, 6);
+    expect(eye[2]).toBeLessThan(39 - 3.5);
   });
 });

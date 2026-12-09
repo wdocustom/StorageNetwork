@@ -8,6 +8,9 @@
 //   Finished   siding, roof, trim, doors and windows, opaque
 //   X-ray      the skin faint, the frame showing through
 //   Framing    the frame alone
+//   Inside     the finished building from within: standing inside the
+//              front wall at eye height (render/inside.ts), drag to look
+//              around; studs and rafters show, as in a shell
 //
 // The frame is one InstancedMesh per distinct member shape (instances.ts)
 // and one merged set of outlines: a 12×20 shed is a few dozen draw calls
@@ -47,16 +50,21 @@ import type { Member } from "@/lib/structures/members";
 import { groupMembers, type MemberGroup } from "@/lib/structures/render/instances";
 import type { Slab, SurfaceMaterial } from "@/lib/structures/render/surfaces";
 import type { StructureSpec } from "@/lib/structures/spec";
+import { insideCamera } from "@/lib/structures/render/inside";
 
 /** Inches → scene units */
 const S = 1 / 48;
 const FOV = 40;
+/** Wider inside, as a person standing in the room sees it */
+const INSIDE_FOV = 72;
+/** Inside, the camera turns about a point this close in front of it (scene units) */
+const LOOK_RADIUS = 0.01;
 const SELECT_COLOR = new Color("#60a5fa");
 const WHITE = new Color("#ffffff");
 /** Pointer travel (px) under which a press counts as a tap, not an orbit */
 const TAP_PX = 5;
 
-export type StructureView = "finished" | "xray" | "framing";
+export type StructureView = "finished" | "xray" | "framing" | "inside";
 
 export interface StructureViewportProps {
   spec: StructureSpec;
@@ -65,6 +73,8 @@ export interface StructureViewportProps {
   view: StructureView;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  /** Top of the subfloor, inches: the Inside view stands on it */
+  floorTop: number;
   /** Bump to frame the whole structure */
   frameRequest: number;
   /** When this changes (a new size or roof), the camera reframes, keeping its direction */
@@ -253,10 +263,11 @@ function Skin({ spec, slabs, view }: { spec: StructureSpec; slabs: Slab[]; view:
         <mesh
           key={m}
           geometry={geometries.get(m)}
-          material={finish.materials[m]}
-          castShadow={view === "finished"}
+          // Inside, a wall shows the back of its panels: bare plywood, not the paint
+          material={view === "inside" && m === "siding" ? finish.materials.sheathing : finish.materials[m]}
+          castShadow={view === "finished" || view === "inside"}
           receiveShadow
-          // The skin never takes a tap: members behind it do
+          // Outside, the finished skin takes the tap; otherwise members do
           raycast={view === "finished" ? undefined : () => null}
           renderOrder={view === "xray" ? 2 : 0}
         />
@@ -287,16 +298,54 @@ function bounds(members: Member[], slabs: Slab[]) {
   return { min, max };
 }
 
-function CameraRig({ members, slabs, frameRequest, fitKey }: Pick<StructureViewportProps, "members" | "slabs" | "frameRequest" | "fitKey">) {
+function CameraRig({
+  spec,
+  members,
+  slabs,
+  view,
+  floorTop,
+  frameRequest,
+  fitKey,
+}: Pick<StructureViewportProps, "spec" | "members" | "slabs" | "view" | "floorTop" | "frameRequest" | "fitKey">) {
+  const inside = view === "inside";
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const controls = useRef<OrbitControlsImpl | null>(null);
-  const latest = useRef({ members, slabs });
-  latest.current = { members, slabs };
+  const latest = useRef({ members, slabs, spec, floorTop });
+  latest.current = { members, slabs, spec, floorTop };
+  const invalidate = useThree((s) => s.invalidate);
   const first = useRef(true);
+  /** Coming back out: frame from the usual corner, not from where the head was turned */
+  const leftInside = useRef(false);
+  useEffect(() => {
+    if (inside) leftInside.current = true;
+  }, [inside]);
+
+  const setFov = (fov: number) => {
+    if (camera.fov === fov) return;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  };
+
+  /** Stand inside the front wall, looking across the room */
+  const standInside = () => {
+    const c = controls.current;
+    if (!c) return;
+    setFov(INSIDE_FOV);
+    const { eye, look } = insideCamera(latest.current.spec, latest.current.floorTop);
+    const e = new Vector3(...eye).multiplyScalar(S);
+    const dir = new Vector3(...look).multiplyScalar(S).sub(e).normalize();
+    // The camera orbits a point just ahead of it: dragging turns the head
+    c.target.copy(e).addScaledVector(dir, LOOK_RADIUS);
+    camera.position.copy(e);
+    c.update();
+    invalidate();
+  };
 
   const frame = () => {
     const c = controls.current;
     if (!c) return;
+    if (view === "inside") return standInside();
+    setFov(FOV);
     const { min, max } = bounds(latest.current.members, latest.current.slabs);
     const center = min.clone().add(max).multiplyScalar(S / 2);
     center.y *= 0.8;
@@ -305,28 +354,31 @@ function CameraRig({ members, slabs, frameRequest, fitKey }: Pick<StructureViewp
     // The bounding sphere is loose around a shed's box: fill most of the view
     const distance = (radius / Math.sin(MathUtils.degToRad(FOV / 2))) * (0.72 / narrow);
     // Keep the direction the buyer is looking from, after the first time
-    const dir = first.current ? VIEW_DIRECTION.clone() : camera.position.clone().sub(c.target).normalize();
+    const dir = first.current || leftInside.current ? VIEW_DIRECTION.clone() : camera.position.clone().sub(c.target).normalize();
     first.current = false;
+    leftInside.current = false;
     camera.position.copy(center).addScaledVector(dir, distance);
     c.target.copy(center);
     c.update();
   };
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(frame, [frameRequest, fitKey]);
+  useLayoutEffect(frame, [frameRequest, fitKey, inside]);
 
   return (
     <OrbitControls
       ref={controls}
       makeDefault
-      enablePan
+      enablePan={!inside}
+      enableZoom={!inside}
       panSpeed={0.6}
-      rotateSpeed={0.6}
+      // Inside, a drag turns the head the way the finger moves the room
+      rotateSpeed={inside ? -0.35 : 0.6}
       zoomSpeed={0.8}
-      minPolarAngle={0.05}
-      maxPolarAngle={Math.PI / 2 - 0.03}
-      minDistance={0.5}
-      maxDistance={80}
+      minPolarAngle={inside ? 0.35 : 0.05}
+      maxPolarAngle={inside ? Math.PI - 0.35 : Math.PI / 2 - 0.03}
+      minDistance={inside ? LOOK_RADIUS : 0.5}
+      maxDistance={inside ? LOOK_RADIUS : 80}
     />
   );
 }
@@ -364,7 +416,7 @@ function Stats({ onStats, groups, members }: { onStats?: StructureViewportProps[
 // ── View ─────────────────────────────────────────────────────────────────
 
 export default function StructureViewport3D(props: StructureViewportProps) {
-  const { spec, members, slabs, view, selectedId, onSelect, frameRequest, fitKey, onStats } = props;
+  const { spec, members, slabs, view, floorTop, selectedId, onSelect, frameRequest, fitKey, onStats } = props;
   const groupCount = useMemo(() => groupMembers(members).length, [members]);
   return (
     <Canvas
@@ -392,7 +444,7 @@ export default function StructureViewport3D(props: StructureViewportProps) {
       </mesh>
 
       <TextureGuard />
-      <CameraRig members={members} slabs={slabs} frameRequest={frameRequest} fitKey={fitKey} />
+      <CameraRig spec={spec} members={members} slabs={slabs} view={view} floorTop={floorTop} frameRequest={frameRequest} fitKey={fitKey} />
       <group scale={S}>
         <Frame members={members} selectedId={selectedId} pickable={view !== "finished"} onSelect={onSelect} />
         <Skin spec={spec} slabs={slabs} view={view} />

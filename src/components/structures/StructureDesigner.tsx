@@ -40,6 +40,7 @@ const VIEWS: { id: StructureView; label: string }[] = [
   { id: "finished", label: "Finished" },
   { id: "xray", label: "X-ray" },
   { id: "framing", label: "Framing" },
+  { id: "inside", label: "Inside" },
 ];
 
 const ft = (inches: number) => {
@@ -86,6 +87,7 @@ export default function StructureDesigner() {
               members={framing.members}
               slabs={d.slabs}
               view={view}
+              floorTop={framing.floor.floorTop}
               selectedId={selected?.id ?? null}
               onSelect={d.select}
               frameRequest={d.frameRequest}
@@ -126,7 +128,11 @@ export default function StructureDesigner() {
                     <span className="block font-mono text-[11px] text-stone-400">{selected.id}</span>
                   </div>
                 ) : (
-                  view !== "finished" && <span className="rounded-lg bg-white/90 px-2.5 py-1.5 text-[13px] text-stone-600 shadow">Tap a member to see its cut</span>
+                  view !== "finished" && (
+                    <span className="rounded-lg bg-white/90 px-2.5 py-1.5 text-[13px] text-stone-600 shadow">
+                      {view === "inside" ? "Drag to look around. Tap a stud or rafter to see its cut" : "Tap a member to see its cut"}
+                    </span>
+                  )
                 )}
               </div>
               <div className="pointer-events-auto flex gap-1.5">
