@@ -92,6 +92,8 @@ export interface StructureViewportProps {
   frameRequest: number;
   /** When this changes (a new size or roof), the camera reframes, keeping its direction */
   fitKey: string;
+  /** Keep the drawn frame so the canvas can be saved as a picture (the design PDF) */
+  capture?: boolean;
   /** Renderer stats for the perf check: draw calls and triangles of the last frame */
   onStats?: (stats: { calls: number; triangles: number; groups: number; members: number }) => void;
 }
@@ -688,7 +690,7 @@ function Stats({ onStats, groups, members }: { onStats?: StructureViewportProps[
 // ── View ─────────────────────────────────────────────────────────────────
 
 export default function StructureViewport3D(props: StructureViewportProps) {
-  const { spec, members, slabs, view, floorTop, selectedId, onSelect, frameRequest, fitKey, onStats } = props;
+  const { spec, members, slabs, view, floorTop, selectedId, onSelect, frameRequest, fitKey, onStats, capture } = props;
   const groupCount = useMemo(() => groupMembers(members).length, [members]);
   return (
     <Canvas
@@ -696,7 +698,7 @@ export default function StructureViewport3D(props: StructureViewportProps) {
       frameloop="demand"
       dpr={[1, 2]}
       camera={{ fov: FOV, near: 0.05, far: 500 }}
-      gl={{ antialias: true, alpha: false }}
+      gl={{ antialias: true, alpha: false, preserveDrawingBuffer: capture === true }}
       style={{ touchAction: "none", position: "absolute", inset: 0 }}
       onPointerMissed={(e) => {
         if (e.button === 0) onSelect(null);

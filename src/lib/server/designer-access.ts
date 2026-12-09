@@ -11,10 +11,8 @@ import { designerSubscriptionOpen } from "@/lib/structures/designer-offer";
 //   • one an admin switched on (designer_access: access without paying), or
 //   • an admin.
 //
-// Everyone else gets the public designer.
-//
-// STRUCTURE_DESIGNER_OPEN=1 (server env only) opens the designer, without
-// projects, to anyone: for local work and previews, never set in production.
+// Everyone else gets the public designer: free to design, $29 per design to
+// share it or download its PDF.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export interface DesignerAccount {
@@ -78,4 +76,3 @@ export async function designerAccount(): Promise<DesignerAccount | null> {
   return s?.access ? { id: s.userId, admin: s.via === "admin", name: s.name } : null;
 }
 
-export const designerOpenToAll = () => process.env.STRUCTURE_DESIGNER_OPEN === "1";

@@ -1,0 +1,189 @@
+"use client";
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STRUCTURES — an unlocked design (/designs/<token>): what the $29 buys
+//
+//   name · 3D (turn it) · Share the link · Download the PDF · Open in designer
+//   every choice, section by section · the materials list, priced
+//
+// Anyone with the link sees this page; that's the share.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { useMemo, useRef, useState } from "react";
+import { Check, Copy, Download, Loader2, Pencil, Share2 } from "lucide-react";
+import StructurePreview3D from "@/components/structures/StructurePreview3D";
+import { GROUPS, formatMoney } from "@/components/structures/StructureMaterials";
+import { encodeSpec } from "@/lib/structures/designer/storage";
+import { frameStructure } from "@/lib/structures/framing";
+import { baselineBook, priceTakeoff } from "@/lib/structures/pricing/pricing";
+import { takeoff } from "@/lib/structures/pricing/takeoff";
+import { projectHeadline } from "@/lib/structures/projects";
+import { buildSurfaces } from "@/lib/structures/render/surfaces";
+import type { StructureSpec } from "@/lib/structures/spec";
+import { designSummary } from "@/lib/structures/summary";
+
+const prettyDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+export default function DesignView({ token, name, spec, justPaid }: { token: string; name: string; spec: StructureSpec; justPaid: boolean }) {
+  const view = useRef<HTMLDivElement>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const { sections, priced, groups, notes, source } = useMemo(() => {
+    const framing = frameStructure(spec);
+    const slabs = buildSurfaces(spec, framing);
+    const t = takeoff(spec, framing, slabs);
+    const book = baselineBook();
+    const priced = priceTakeoff(t.lines, book);
+    const groups = GROUPS.map((g) => {
+      const lines = priced.lines.filter((l) => l.group === g.id);
+      return { label: g.label, lines, subtotal: lines.reduce((s, l) => s + (l.total ?? 0), 0) };
+    }).filter((g) => g.lines.length > 0);
+    const unpriced = [...new Set(priced.unpriced.map((l) => l.label))];
+    const notes = [...(unpriced.length ? [`Not in the total: ${unpriced.join(", ")}.`] : []), ...t.assumptions];
+    return { sections: designSummary(spec, framing), priced, groups, notes, source: `Home Depot, ZIP ${book.baseline.zip}, checked ${prettyDate(book.baseline.date)}` };
+  }, [spec]);
+  const headline = projectHeadline(spec);
+  const link = typeof window === "undefined" ? `/designs/${token}` : `${window.location.origin}/designs/${token}`;
+
+  const share = async () => {
+    try {
+      if (navigator.share && /Mobi|Android|iPhone|iPad/.test(navigator.userAgent)) {
+        await navigator.share({ title: name, text: `${name}: ${headline}`, url: link });
+        return;
+      }
+      await navigator.clipboard.writeText(link);
+      setNote("Link copied");
+    } catch {
+      setNote(null);
+    }
+  };
+
+  const pdf = async () => {
+    setBusy(true);
+    try {
+      const canvas = view.current?.querySelector("canvas");
+      let image: string | null = null;
+      let imageRatio: number | undefined;
+      if (canvas && canvas.width > 0) {
+        image = canvas.toDataURL("image/jpeg", 0.88);
+        imageRatio = canvas.height / canvas.width;
+      }
+      const { generateDesignPdf } = await import("@/lib/structures/design-pdf");
+      const doc = generateDesignPdf({
+        name,
+        headline,
+        image,
+        imageRatio,
+        sections,
+        groups: groups.map((g) => ({ label: g.label, subtotal: g.subtotal, lines: g.lines.map((l) => ({ qty: l.qty, label: l.label, detail: l.detail, total: l.total })) })),
+        total: priced.total,
+        priceSource: source,
+        notes,
+        link,
+      });
+      doc.save(`${name.replace(/[^\w -]+/g, "").trim() || "design"}.pdf`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const btn = "flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold";
+  return (
+    <div className="min-h-screen bg-[#fbfaf7] text-stone-900">
+      <main className="mx-auto max-w-[1100px] px-4 py-6 sm:px-[5vw]">
+        {justPaid && (
+          <p className="mb-4 flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
+            <Check className="h-4 w-4 flex-none" /> Paid. This page is yours: share the link or download the PDF anytime.
+          </p>
+        )}
+        <p className="text-sm font-semibold text-blue-700">Storage Network</p>
+        <h1 className="mt-1 text-[clamp(26px,3.2vw,38px)] font-extrabold leading-tight">{name}</h1>
+        <p className="mt-1 text-stone-700">
+          {headline}. Materials {formatMoney(priced.total)} before tax. Drag to turn it.
+        </p>
+
+        <div ref={view}>
+          <StructurePreview3D spec={spec} capture className="mt-4 h-[clamp(300px,52vh,540px)]" />
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => void share()} className={`${btn} bg-blue-700 text-white hover:bg-blue-800`}>
+            {note ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />} {note ?? "Share the link"}
+          </button>
+          <button type="button" onClick={() => void pdf()} disabled={busy} className={`${btn} border border-stone-300 bg-white hover:bg-stone-50 disabled:opacity-60`}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Download the PDF
+          </button>
+          <a href={`/plans/structures#d=${encodeSpec(spec)}`} className={`${btn} text-blue-700 hover:bg-blue-50`}>
+            <Pencil className="h-4 w-4" /> Open in the designer
+          </a>
+          <span className="sr-only" aria-live="polite">
+            {note}
+          </span>
+        </div>
+        <label className="mt-2 flex items-center gap-2 text-sm text-stone-600">
+          <Copy aria-hidden className="h-4 w-4 flex-none" />
+          <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Link to this design" className="min-h-10 w-full max-w-xl rounded-lg bg-stone-100 px-2 text-[13px] text-stone-800" />
+        </label>
+
+        <section aria-labelledby="design-heading" className="mt-8">
+          <h2 id="design-heading" className="text-lg font-extrabold">
+            Every choice
+          </h2>
+          <div className="mt-3 grid items-start gap-3 sm:grid-cols-2">
+            {sections.map((s) => (
+              <section key={s.id} aria-labelledby={`d-${s.id}`} className="rounded-xl border border-stone-200 bg-white">
+                <h3 id={`d-${s.id}`} className="border-b border-stone-100 px-3 py-2.5 text-[15px] font-bold">
+                  {s.title}
+                </h3>
+                <dl className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1.5 px-3 py-2.5 text-sm">
+                  {s.rows.map((r, i) => (
+                    <div key={i} className="contents">
+                      <dt className="text-stone-500">{r.label}</dt>
+                      <dd>{r.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ))}
+          </div>
+        </section>
+
+        <section aria-labelledby="materials-heading" className="mt-8 rounded-2xl border border-stone-200 bg-white p-4 sm:p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="materials-heading" className="text-lg font-extrabold">
+              Materials
+            </h2>
+            <p className="text-2xl font-extrabold tabular-nums">{formatMoney(priced.total)}</p>
+          </div>
+          <p className="text-xs text-stone-500">{source}. Before tax and delivery.</p>
+          <div className="mt-3 grid gap-x-8 md:grid-cols-2">
+            {groups.map((g) => (
+              <div key={g.label} className="mt-3">
+                <h3 className="flex justify-between border-b border-stone-200 pb-1 text-sm font-bold text-stone-700">
+                  {g.label} <span className="tabular-nums">{g.subtotal > 0 ? formatMoney(g.subtotal) : ""}</span>
+                </h3>
+                <ul className="divide-y divide-stone-100">
+                  {g.lines.map((l) => (
+                    <li key={`${l.group}:${l.key}`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-1.5 text-sm">
+                      <span className="min-w-0">
+                        <b>{l.qty.toLocaleString("en-US")}</b> {l.label}
+                        <span className="block text-xs text-stone-500">{l.detail}</span>
+                      </span>
+                      <span className="text-right tabular-nums">{l.total !== undefined ? formatMoney(l.total) : "—"}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 space-y-1 text-xs text-stone-500">
+            {notes.map((n) => (
+              <p key={n}>{n}</p>
+            ))}
+          </div>
+        </section>
+
+      </main>
+    </div>
+  );
+}

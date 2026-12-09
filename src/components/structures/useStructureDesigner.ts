@@ -36,8 +36,12 @@ let gestures = 0;
 /** A key for one continuous change (a slider drag): it undoes as one step */
 export const newGesture = () => `g${++gestures}`;
 
-/** `initial`: a saved project's design, opened instead of the address or the device's copy */
-export function useStructureDesigner(initial?: StructureSpec | null) {
+/**
+ * `initial`: a saved project's design, opened instead of the address or the device's copy.
+ * `inAddress`: keep the design in the page address. Off for the public designer, where a
+ * shareable link is what the $29 unlock buys; there it is kept on the device only.
+ */
+export function useStructureDesigner(initial?: StructureSpec | null, { inAddress = true }: { inAddress?: boolean } = {}) {
   const [history, setHistory] = useState<History<StructureSpec>>(() => startHistory(initial ?? START_SPEC));
   const [view, setView] = useState<DesignerView>("finished");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -64,11 +68,12 @@ export function useStructureDesigner(initial?: StructureSpec | null) {
     if (!loaded.current) return;
     const id = window.setTimeout(() => {
       saveLocal(spec);
-      const url = `${window.location.pathname}${window.location.search}${hashFor(spec)}`;
+      // Public: drop a design link it was opened from, so the address never carries one
+      const url = `${window.location.pathname}${window.location.search}${inAddress ? hashFor(spec) : ""}`;
       window.history.replaceState(window.history.state, "", url);
     }, SAVE_DELAY_MS);
     return () => window.clearTimeout(id);
-  }, [spec]);
+  }, [spec, inAddress]);
 
   const apply = useCallback((next: StructureSpec, gesture?: string) => {
     setHistory((h) => commitHistory(h, next, gesture));

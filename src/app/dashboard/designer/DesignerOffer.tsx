@@ -1,19 +1,13 @@
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import PageHeader from "@/components/dashboard/PageHeader";
-import { DESIGNER_ADDON, designerIntroPriceCents, dollars } from "@/lib/structures/designer-offer";
+import { DESIGNER_ADDON, DESIGNER_STEPS as STEPS, designerIntroPriceCents, dollars } from "@/lib/structures/designer-offer";
 import DesignerDemo from "./DesignerDemo";
 import { SubscribeButton } from "./DesignerOfferActions";
 
 // The offer, for installers without the designer. `member`: already in the
 // Storage Network installer network (else the button joins it first).
 
-const STEPS = [
-  { title: "Design it with your customer", text: "Size, roof, doors, windows, siding and colors in 3D. For coops, say how many hens: nests, roosts and vents size themselves." },
-  { title: "Save it with your price", text: "Add the customer and your price for the build. The materials list, priced at Home Depot, shows what it takes." },
-  { title: "Send the link", text: "Text or email it. The customer turns the design in 3D and sees what's included, your price and the deposit." },
-  { title: "Get booked", text: "They pick a date and pay your deposit, and the job lands in your jobs like every other booking." },
-];
 
 export default function DesignerOffer({ introEligible, member }: { introEligible: boolean; member: boolean }) {
   const full = dollars(DESIGNER_ADDON.priceCents);

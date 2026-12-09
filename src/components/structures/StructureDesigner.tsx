@@ -25,7 +25,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Bird, BrickWall, DoorOpen, Expand, Fence, FilePlus2, FolderOpen, House, Warehouse, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, type LucideIcon } from "lucide-react";
+import { Bird, BrickWall, DoorOpen, Expand, Fence, FileDown, FilePlus2, FolderOpen, House, Warehouse, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, type LucideIcon } from "lucide-react";
 import type { WallId } from "@/lib/structures/spec";
 import StructureSummary from "@/components/structures/StructureSummary";
 import StructureProjectPanel, { useProject } from "@/components/structures/StructureProjectPanel";
@@ -39,6 +39,8 @@ import StructureStart from "@/components/structures/StructureStart";
 import StructureChecks, { useChecks } from "@/components/structures/StructureChecks";
 import type { CheckTab } from "@/lib/structures/checks";
 import { useStructureDesigner, type DesignerView } from "@/components/structures/useStructureDesigner";
+import DesignUnlockDialog, { type UnlockReason } from "@/components/structures/DesignUnlockDialog";
+import { DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
 import { hashFor } from "@/lib/structures/designer/storage";
 import { formatFeetInches, formatInches } from "@/lib/builder/units";
 import { getStructureStock } from "@/lib/structures/catalog";
@@ -78,7 +80,9 @@ export interface DesignerAccountProps {
  * `project`: the saved project the page opened (?project=<id>).
  */
 export default function StructureDesigner({ account = null, project: initialProject = null }: { account?: DesignerAccountProps | null; project?: Project | null } = {}) {
-  const d = useStructureDesigner(initialProject?.spec);
+  // Public: no design link in the address; sharing is what the unlock buys
+  const d = useStructureDesigner(initialProject?.spec, { inAddress: !!account });
+  const [unlock, setUnlock] = useState<UnlockReason | null>(null);
   const pricing = usePricedMaterials(d);
   const projectState = useProject(d, initialProject);
   const [panel, setPanel] = useState(false);
@@ -202,7 +206,7 @@ export default function StructureDesigner({ account = null, project: initialProj
     <div className="min-h-screen bg-[#fbfaf7] pb-20 text-stone-900 lg:pb-0">
       <header className="bg-[#e6cfa6] px-4 pb-5 pt-4 sm:px-[5vw]">
         <div className="mx-auto max-w-[1400px]">
-          <p className="text-sm font-semibold uppercase tracking-wide text-stone-700">Storage Network Plans · Preview</p>
+          <p className="text-sm font-semibold text-stone-700">Storage Network sheds and coops</p>
           <h1 className="mt-1 max-w-[28ch] text-[clamp(26px,3.4vw,40px)] font-extrabold leading-[1.05]">Design a shed or chicken coop in 3D, framed member by member</h1>
           <p className="mt-2 max-w-[62ch] text-stone-700">
             Pick a size, a roof and where the doors go. For a coop, say how many birds: nests, roosts and vents are sized for the flock. The framing
@@ -213,11 +217,10 @@ export default function StructureDesigner({ account = null, project: initialProj
               Signed in as {account.name}. Save a design as a project, add the customer and your price, and send them a link to book.
             </p>
           ) : (
-            // Nothing to buy here yet: say so, and point to the plans that are for sale
             <p className="mt-3 inline-block rounded-lg bg-white/70 px-3 py-1.5 text-sm font-semibold text-stone-800">
-              Shed and coop plans are coming soon. This designer is a preview.{" "}
-              <a href="/plans" className="underline underline-offset-2">
-                Tote rack plans are available now
+              Free to design. Share it or download the PDF for {DESIGN_UNLOCK_PRICE} per design.{" "}
+              <a href="/sheds-and-coops?for=installer" className="underline underline-offset-2">
+                Installers: send designs to customers
               </a>
             </p>
           )}
@@ -275,7 +278,12 @@ export default function StructureDesigner({ account = null, project: initialProj
               {projectState.dirty && <span aria-hidden className="absolute right-1 top-1.5 h-2 w-2 rounded-full bg-amber-500 sm:static sm:flex-none" />}
             </button>
           )}
-          <button type="button" onClick={() => void share()} aria-label="Share this design" className={`${account ? "max-sm:hidden" : ""} flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-stone-700 hover:bg-stone-100`}>
+          {!account && (
+            <button type="button" onClick={() => setUnlock("pdf")} aria-label="Download the PDF" className="flex max-sm:hidden h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-stone-700 hover:bg-stone-100">
+              <FileDown className="h-5 w-5" /> <span className="hidden sm:inline">PDF</span>
+            </button>
+          )}
+          <button type="button" onClick={() => (account ? void share() : setUnlock("share"))} aria-label="Share this design" className={`${account ? "max-sm:hidden" : ""} flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-stone-700 hover:bg-stone-100`}>
             <Share2 className="h-5 w-5" /> <span className="hidden sm:inline">Share</span>
           </button>
           <a
@@ -300,6 +308,8 @@ export default function StructureDesigner({ account = null, project: initialProj
       {account && panel && (
         <StructureProjectPanel d={d} state={projectState} installerId={account.id} materialsTotal={pricing.priced.total} onClose={() => setPanel(false)} />
       )}
+
+      {unlock && <DesignUnlockDialog spec={spec} reason={unlock} onClose={() => setUnlock(null)} />}
 
       {/* What sharing did */}
       <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex justify-center px-4 lg:bottom-6">

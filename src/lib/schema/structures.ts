@@ -1,0 +1,98 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// /sheds-and-coops — the questions on the page and its JSON-LD
+// (WebApplication with its offers, FAQPage). One source, so what search
+// engines read is what visitors read.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { DESIGN_UNLOCK_CENTS, DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
+import { DESIGNER_ADDON, designerIntroPriceCents, dollars } from "@/lib/structures/designer-offer";
+
+const BASE = "https://storage-network.app";
+export const STRUCTURES_PATH = "/sheds-and-coops";
+
+const full = dollars(DESIGNER_ADDON.priceCents);
+const intro = dollars(designerIntroPriceCents);
+const { months, percentOff } = DESIGNER_ADDON.intro;
+
+export interface Faq {
+  q: string;
+  a: string;
+}
+
+export const HOMEOWNER_FAQ: Faq[] = [
+  {
+    q: "Is designing really free?",
+    a: `Yes. Design as many sheds and coops as you like, turn them in 3D and see the materials list priced, without an account. You pay ${DESIGN_UNLOCK_PRICE} only when you want to share a design or download its PDF.`,
+  },
+  {
+    q: `What do I get for ${DESIGN_UNLOCK_PRICE}?`,
+    a: "That design, unlocked for good: a link anyone can open to turn it in 3D, and a PDF with 3D views, every choice you made and the full materials list priced at Home Depot. You pay once per design, not monthly.",
+  },
+  {
+    q: "Is the materials list accurate?",
+    a: "The list is counted from the frame itself: every stud, header, joist and rafter in the 3D view is one on the list, plus sheathing, siding, roofing, trim and fasteners. Prices are Home Depot's and change with the store, so check them before you buy.",
+  },
+  {
+    q: "Are these building plans I can get a permit with?",
+    a: "No. The design is a framing guide and a shopping list, not stamped plans. Check with your town about permits, setbacks and any engineering it asks for before you build.",
+  },
+  {
+    q: "Can I have it built instead?",
+    a: "Yes. Storage Network installers use the same designer. When one sends you a design with their price, you can book them and pay the deposit from the link.",
+  },
+];
+
+export const INSTALLER_FAQ: Faq[] = [
+  {
+    q: "Who can add the designer?",
+    a: "Storage Network installers. If you aren't in the installer network yet, joining is the first step: you get a profile customers can find and book, scheduling and payments, and then the designer on top.",
+  },
+  {
+    q: "What does it cost?",
+    a: `${full}/month. New installers get ${percentOff}% off their first ${months} months, ${intro}/month. Cancel anytime from your dashboard.`,
+  },
+  {
+    q: "What does my customer see?",
+    a: "A page with your business name, the design in 3D, what's included, your price and the deposit. They pick a day and pay the deposit to book you. They don't see your materials cost.",
+  },
+  {
+    q: "Do I pay per design?",
+    a: "No. Installers make and send as many designs as they like. The per-design price is only for homeowners designing on their own.",
+  },
+];
+
+export function structuresJsonLd() {
+  const url = `${BASE}${STRUCTURES_PATH}`;
+  return [
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      name: "Storage Network shed and coop designer",
+      url,
+      applicationCategory: "DesignApplication",
+      operatingSystem: "Any (web browser)",
+      description: "Design a shed or chicken coop in 3D. The frame is drawn member by member and the materials list is priced as you design.",
+      offers: [
+        { "@type": "Offer", name: "Design in 3D", price: "0", priceCurrency: "USD" },
+        { "@type": "Offer", name: "Unlock a design: share link and PDF", price: (DESIGN_UNLOCK_CENTS / 100).toFixed(2), priceCurrency: "USD" },
+        {
+          "@type": "Offer",
+          name: "Designer for Storage Network installers",
+          price: (DESIGNER_ADDON.priceCents / 100).toFixed(2),
+          priceCurrency: "USD",
+          priceSpecification: { "@type": "UnitPriceSpecification", price: (DESIGNER_ADDON.priceCents / 100).toFixed(2), priceCurrency: "USD", unitCode: "MON" },
+        },
+      ],
+      publisher: { "@type": "Organization", name: "Storage Network", url: BASE },
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: [...HOMEOWNER_FAQ, ...INSTALLER_FAQ].map((f) => ({
+        "@type": "Question",
+        name: f.q,
+        acceptedAnswer: { "@type": "Answer", text: f.a },
+      })),
+    },
+  ];
+}

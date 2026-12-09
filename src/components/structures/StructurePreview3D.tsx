@@ -21,7 +21,8 @@ const StructureViewport3D = dynamic(() => import("@/components/structures/Struct
 
 const noop = () => {};
 
-export default function StructurePreview3D({ spec, className = "" }: { spec: StructureSpec; className?: string }) {
+/** `capture`: keep the frame so the canvas can be saved as a picture */
+export default function StructurePreview3D({ spec, className = "", capture = false }: { spec: StructureSpec; className?: string; capture?: boolean }) {
   const framing = useMemo(() => frameStructure(spec), [spec]);
   const slabs = useMemo(() => buildSurfaces(spec, framing), [spec, framing]);
   return (
@@ -37,6 +38,7 @@ export default function StructurePreview3D({ spec, className = "" }: { spec: Str
         onSelect={noop}
         frameRequest={0}
         fitKey={`${spec.width}|${spec.depth}`}
+        capture={capture}
       />
     </div>
   );

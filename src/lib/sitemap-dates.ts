@@ -28,6 +28,8 @@ export const PAGE_UPDATED = {
   "/legal/privacy": "2026-06-11",
   "/legal/terms": "2026-06-11",
   "/rentals": "2026-12-06",
+  /** The shed and coop designer's landing page */
+  "/sheds-and-coops": "2026-12-09",
   /** The tote rental city directory (city pages follow their businesses) */
   "/tote-rentals": "2026-12-06",
   /** /become-installer/[region] template */

@@ -12,7 +12,7 @@ import { priceTakeoff, type PriceBook, type PricedLine } from "@/lib/structures/
 import type { StructureSpec } from "@/lib/structures/spec";
 import type { TakeoffGroup } from "@/lib/structures/pricing/types";
 
-const GROUPS: { id: TakeoffGroup; label: string }[] = [
+export const GROUPS: { id: TakeoffGroup; label: string }[] = [
   { id: "site", label: "Site work" },
   { id: "foundation", label: "Foundation" },
   { id: "floor", label: "Floor" },
