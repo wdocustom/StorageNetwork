@@ -25,7 +25,7 @@ const GROUPS: { id: TakeoffGroup; label: string }[] = [
   { id: "fasteners", label: "Fasteners" },
 ];
 
-const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+const money = (n: number) => formatMoney(n);
 const prettyDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 function Line({ line }: { line: PricedLine }) {
@@ -55,11 +55,22 @@ function Line({ line }: { line: PricedLine }) {
   );
 }
 
-export default function StructureMaterials({ d }: { d: Designer }) {
-  const { materials, validation } = d;
+/** The design's materials, priced: one lookup shared by the list and the running total in the bar */
+export function usePricedMaterials(d: Designer) {
+  const { materials } = d;
   const keys = useMemo(() => materials.lines.filter((l) => l.priceable).map((l) => l.key), [materials]);
-  const { zip, setZip, book, status } = useZipPrices(keys);
-  const priced = useMemo(() => priceTakeoff(materials.lines, book), [materials, book]);
+  const zipPrices = useZipPrices(keys);
+  const priced = useMemo(() => priceTakeoff(materials.lines, zipPrices.book), [materials, zipPrices.book]);
+  return { ...zipPrices, priced };
+}
+
+export type PricedMaterials = ReturnType<typeof usePricedMaterials>;
+
+export const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+
+export default function StructureMaterials({ d, pricing }: { d: Designer; pricing: PricedMaterials }) {
+  const { materials, validation } = d;
+  const { zip, setZip, book, status, priced } = pricing;
 
   const pricedCount = priced.lines.filter((l) => l.total !== undefined).length;
   const source = book.local
@@ -68,7 +79,7 @@ export default function StructureMaterials({ d }: { d: Designer }) {
     : `Home Depot, ZIP ${book.baseline.zip}, checked ${prettyDate(book.baseline.date)}`;
 
   return (
-    <section aria-labelledby="materials-heading" className="mt-6 rounded-2xl border border-stone-200 bg-white p-4 sm:p-5">
+    <section id="materials" aria-labelledby="materials-heading" className="mt-6 scroll-mt-20 rounded-2xl border border-stone-200 bg-white p-4 sm:p-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="materials-heading" className="text-lg font-extrabold">
