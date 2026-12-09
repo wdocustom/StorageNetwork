@@ -1146,6 +1146,7 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
   return (
     <TabLabel.Provider value={tab ? (inspectorTabs(spec).find((t) => t.id === tab)?.label ?? null) : null}>
     <div>
+      {!tab && <span id="inspect-size" className="block scroll-mt-4" />}
       {show("size") && (
       <Section title="Size" aside={`${Math.round((spec.width * spec.depth) / 144)} sq ft`}>
         <p className="mb-2 text-sm text-stone-600">
@@ -1250,12 +1251,16 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
       </Section>
       )}
 
+      {!tab && <span id="inspect-flock" className="block scroll-mt-4" />}
       {show("flock") && spec.kind === "coop" && spec.coop && <FlockSection d={d} coop={spec.coop} />}
+      {!tab && <span id="inspect-run" className="block scroll-mt-4" />}
       {show("run") && spec.kind === "coop" && spec.coop && <RunSection d={d} coop={spec.coop} />}
+      {!tab && <span id="inspect-site" className="block scroll-mt-4" />}
       {show("site") && <FoundationSection d={d} />}
       {show("site") && <FacingSection d={d} />}
       {show("site") && spec.kind === "coop" && spec.coop && <HaulSection d={d} />}
 
+      {!tab && <span id="inspect-roof" className="block scroll-mt-4" />}
       {show("roof") && (
       <Section title="Roof">
         <Segmented
@@ -1400,6 +1405,7 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
       </Section>
       )}
 
+      {!tab && <span id="inspect-openings" className="block scroll-mt-4" />}
       {show("openings") && (
       <Section title={spec.kind === "coop" ? "Doors, vents & windows" : "Doors & windows"} aside={spec.openings.length ? `${spec.openings.length} placed` : undefined}>
         {spec.openings.length === 0 && <p className="mb-2 text-sm text-stone-500">No doors or windows yet.</p>}
@@ -1480,6 +1486,7 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
       </Section>
       )}
 
+      {!tab && <span id="inspect-walls" className="block scroll-mt-4" />}
       {show("walls") && (
       <Section title="Walls & floor">
         <Row label="Siding" htmlFor="siding">

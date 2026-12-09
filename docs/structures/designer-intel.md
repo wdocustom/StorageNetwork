@@ -190,7 +190,7 @@ A second competitor recording, of a coop-only planner, phone-sized. Features onl
 | Pop door opener (cord or automatic) | Done: by hand, pull cord (slide track, cord and pulleys), automatic (opener and a power note) |
 | Walk-in door width chips (24–36″) | Partly: doors take any width on the Openings tab |
 | Snow load and frost line, "confirm yours" | Partly: snow load on the Site tab; no frost line (no posts until the run) |
-| Checks tab with counts (OK / worth a read / to fix) | Partly: the checks line under the view; no counts |
+| Checks tab with counts (OK / worth a read / to fix) | Done: "Checks" under the view: counts, what needs fixing and what's worth a read open, every passing check with its numbers under "See all", a Change link to the controls. Unsourced rules stand apart: they block a plan but there's nothing for the buyer to change |
 | "Your design in detail" summary with Change links | Missing |
 | Tap a wall to edit it | Partly: the plan view selects openings and nests, not walls |
 
