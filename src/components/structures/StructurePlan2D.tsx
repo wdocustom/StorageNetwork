@@ -10,6 +10,7 @@
 // size. Wheel or pinch to zoom, drag the background to pan, Recenter to fit.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import StructureWallCard from "@/components/structures/StructureWallCard";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { newGesture, type Designer } from "@/components/structures/useStructureDesigner";
@@ -28,6 +29,9 @@ export type PlanSelection = string | null;
 export const PLAN_SIZE = "@size";
 /** The selection for the coop's nest bank */
 export const PLAN_NESTS = "@nests";
+/** A wall's selection: "@wall:left" */
+export const PLAN_WALL = "@wall:";
+export const planWallOf = (s: PlanSelection): WallId | null => (s?.startsWith(PLAN_WALL) ? (s.slice(PLAN_WALL.length) as WallId) : null);
 
 const WALL_NAMES: Record<WallId, string> = { front: "Front", back: "Back", left: "Left", right: "Right" };
 const DOORS = new Set(["door-prehung", "door-double", "door-barn-sitebuilt", "rollup"]);
@@ -292,8 +296,11 @@ export default function StructurePlan2D({
   const onUp = (e: ReactPointerEvent<SVGSVGElement>) => {
     pointers.current.delete(e.pointerId);
     const g = drag.current;
-    // A tap on the background clears the selection
-    if (g?.kind === "pan" && !g.moved && pointers.current.size === 0) onSelect(null);
+    // A tap on a wall picks it; on the background, clears the selection
+    if (g?.kind === "pan" && !g.moved && pointers.current.size === 0) {
+      const at = cam ? nearestWall(spec, toPlan(e.clientX, e.clientY)) : null;
+      onSelect(at && cam && at.distance <= thickness + 14 / cam.s ? `${PLAN_WALL}${at.wall}` : null);
+    }
     if (pointers.current.size === 0) drag.current = null;
     else if (g?.kind === "pinch" && cam) {
       // One finger left down: carry on panning from here
@@ -385,7 +392,7 @@ export default function StructurePlan2D({
           }
           if (at < w.length) runs.push([at, w.length]);
           return runs.map(([a, b]) => (
-            <polygon key={`${w.id}${a}`} points={poly([wallPoint(w, a), wallPoint(w, b), wallPoint(w, b, -thickness), wallPoint(w, a, -thickness)])} className={showStuds ? "fill-stone-300/60 stroke-stone-700" : "fill-stone-700 stroke-stone-800"} strokeWidth={1} vectorEffect="non-scaling-stroke" pointerEvents="none" />
+            <polygon key={`${w.id}${a}`} points={poly([wallPoint(w, a), wallPoint(w, b), wallPoint(w, b, -thickness), wallPoint(w, a, -thickness)])} className={selection === `${PLAN_WALL}${w.id}` ? "fill-blue-600 stroke-blue-800" : showStuds ? "fill-stone-300/60 stroke-stone-700" : "fill-stone-700 stroke-stone-800"} strokeWidth={1} vectorEffect="non-scaling-stroke" pointerEvents="none" />
           ));
         })}
         {studs.map((m) => (
@@ -778,6 +785,9 @@ export function PlanEditor({
       <X className="h-4 w-4" />
     </button>
   );
+
+  const wallSel = planWallOf(selection);
+  if (wallSel) return <StructureWallCard d={d} wall={wallSel} onClose={() => onSelect(null)} className="w-full sm:w-[min(100%,24rem)]" />;
 
   if (selection === PLAN_SIZE) {
     const lim = sizeLimits(spec);

@@ -192,7 +192,7 @@ A second competitor recording, of a coop-only planner, phone-sized. Features onl
 | Snow load and frost line, "confirm yours" | Partly: snow load on the Site tab; no frost line (no posts until the run) |
 | Checks tab with counts (OK / worth a read / to fix) | Done: "Checks" under the view: counts, what needs fixing and what's worth a read open, every passing check with its numbers under "See all", a Change link to the controls. Unsourced rules stand apart: they block a plan but there's nothing for the buyer to change |
 | "Your design in detail" summary with Change links | Done: under the materials, a card per tab (size, flock, run, roof, openings, walls and floor, site), every choice in words, with what the engine sized ("2×6 at 16″, sized for the span") and what the flock needs beside what it has; each card's Change opens that tab |
-| Tap a wall to edit it | Partly: the plan view selects openings and nests, not walls |
+| Tap a wall to edit it | Done: tap a wall's siding in the finished 3D view, or a wall in the plan, for a card with its length (chips), the wall height, its own siding and color, what's in it with quick add, and on a coop "move the run here" and "move the nests here". The card floats over the view on wider screens and sits below it on phones |
 
 While building the chooser, "size for my flock" turned out to slide
 openings into each other when it shrank a coop (a 4×8's pop door onto its

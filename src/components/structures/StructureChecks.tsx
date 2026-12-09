@@ -58,7 +58,7 @@ export default function StructureChecks({ d, onChange }: { d: Designer; onChange
             if (!list.length) return null;
             return (
               <div key={g}>
-                {all && <h3 className="mb-1 text-[12px] font-semibold uppercase tracking-wide text-stone-500">{g}</h3>}
+                {all && <h3 className="mb-1 text-[13px] font-semibold text-stone-500">{g}</h3>}
                 <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white">
                   {list.map((c) => (
                     <CheckRow key={c.id} c={c} onChange={onChange} />
@@ -71,7 +71,7 @@ export default function StructureChecks({ d, onChange }: { d: Designer; onChange
       )}
 
       <button type="button" aria-expanded={all} onClick={() => setAll((v) => !v)} className="mt-2 flex min-h-11 items-center gap-1 text-sm font-semibold text-blue-700">
-        <ChevronDown className={`h-4 w-4 transition-transform ${all ? "rotate-180" : ""}`} aria-hidden />
+        <ChevronDown className={`h-4 w-4 transition-transform motion-reduce:transition-none ${all ? "rotate-180" : ""}`} aria-hidden />
         {all ? "Hide the passing checks" : `See all ${checks.length} checks`}
       </button>
 
@@ -83,7 +83,7 @@ export default function StructureChecks({ d, onChange }: { d: Designer; onChange
               <b>{sourcing.length} {sourcing.length === 1 ? "rule is" : "rules are"} waiting on published numbers.</b> Until we source {sourcing.length === 1 ? "it" : "them"}, this can&apos;t become a plan; there&apos;s
               nothing for you to change.
             </span>
-            <ChevronDown className={`h-4 w-4 flex-none transition-transform ${sources ? "rotate-180" : ""}`} aria-hidden />
+            <ChevronDown className={`h-4 w-4 flex-none transition-transform motion-reduce:transition-none ${sources ? "rotate-180" : ""}`} aria-hidden />
           </button>
           {sources && (
             <ul className="mt-1 list-disc space-y-1 pb-1 pl-8 text-[13px] text-stone-600">
