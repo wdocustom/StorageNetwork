@@ -11,7 +11,8 @@
 // foundations frame floor and walls only; validate.ts says why.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import type { Member, MemberRole } from "@/lib/structures/members";
+import { membersBounds, type Member, type MemberRole } from "@/lib/structures/members";
+import type { Vec3 } from "@/lib/structures/geometry";
 import type { StructureSpec } from "@/lib/structures/spec";
 import { frameFloor } from "@/lib/structures/framing/floor";
 import { frameGableRoof } from "@/lib/structures/framing/roof-gable";
@@ -91,6 +92,14 @@ export function frameStructure(input: StructureSpec): FramingResult {
   const coop = frameCoop(spec, floor.info.floorTop, grade, walls.walls, legs);
   const coopBottom = Math.min(...floor.members.map((m) => m.position[1] - m.thickness / 2));
   const run = frameRun(spec, { grade, coopBottom, plateTop });
+  // A tractor's runners bolt to every leg and run post standing against them
+  if (run.info?.tractor) {
+    const box = (m: Member) => membersBounds([m])!;
+    const runners = run.members.filter((m) => m.role === "tractor-runner").map(box);
+    const touches = (a: { min: Vec3; max: Vec3 }, b: { min: Vec3; max: Vec3 }) => [0, 1, 2].every((k) => Math.max(a.min[k] - b.max[k], b.min[k] - a.max[k]) <= 0.25);
+    const against = [...legs, ...run.members.filter((m) => m.role === "run-post")].filter((m) => runners.some((r) => touches(box(m), r)));
+    run.info.tractor.bolted = against.length;
+  }
 
   const members = [...legs, ...floor.members, ...walls.members, ...(roof?.members ?? []), ...doors.members, ...ramp.members, ...(coop?.members ?? []), ...run.members];
   const byRole: Partial<Record<MemberRole, number>> = {};

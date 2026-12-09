@@ -18,7 +18,7 @@ import { NEST_BANK_ID, nestBankWidth, nestsFor, nestsMovable } from "@/lib/struc
 import { NOMINAL_DEPTH, requireStock } from "@/lib/structures/catalog";
 import { roughOpening } from "@/lib/structures/framing/openings";
 import { PRESETS, type PresetId } from "@/lib/structures/presets";
-import { runLengthFor } from "@/lib/structures/framing/run";
+import { runLengthFor, tractorMaxRunLength } from "@/lib/structures/framing/run";
 import { COOP_SPACE, NEST_BANK, POP_DOOR, ROOST_HEIGHT, VENT_PER_BIRD } from "@/lib/structures/rules/coop";
 import { MIDCO_DOOR_SIZES } from "@/lib/structures/rules/products";
 import { StructureSpecSchema, type Opening, type StructureSpec, type WallId } from "@/lib/structures/spec";
@@ -382,6 +382,8 @@ export function setKind(spec: StructureSpec, kind: StructureSpec["kind"]): Struc
 type Run = NonNullable<NonNullable<StructureSpec["coop"]>["run"]>;
 /** A run's starting height at its far side: headroom for its door (RUN_FRAME.door) under the top rail and joists */
 const RUN_START_HEIGHT = 84;
+/** A tractor's run starts low: it's pushed across the grass, and nobody walks in */
+const TRACTOR_RUN_HEIGHT = 48;
 
 /** The tallest run the coop allows on this side with this roof, from the framing */
 export function runMaxHeight(spec: StructureSpec, run: Pick<Run, "side" | "roof" | "length">): number {
@@ -398,10 +400,12 @@ export function runMaxHeight(spec: StructureSpec, run: Pick<Run, "side" | "roof"
 export function addRun(spec: StructureSpec): StructureSpec {
   if (!spec.coop || spec.coop.run) return spec;
   const side = spec.openings.find((o) => o.type === "pop-door")?.wall ?? spec.coop.nests.side;
-  const length = runLengthFor(spec, side);
-  const height = Math.max(24, Math.min(RUN_START_HEIGHT, runMaxHeight(spec, { side, roof: "cloth", length })));
+  // A tractor's run is low, with no people door, and no longer than its runners carry
+  const tractor = spec.coop.style === "tractor";
+  const length = tractor ? Math.max(24, Math.min(runLengthFor(spec, side), tractorMaxRunLength(spec, side))) : runLengthFor(spec, side);
+  const height = Math.max(24, Math.min(tractor ? TRACTOR_RUN_HEIGHT : RUN_START_HEIGHT, runMaxHeight(spec, { side, roof: "cloth", length })));
   return edit(spec, (d) => {
-    d.coop!.run = { side, length, height, roof: "cloth", apron: "buried", door: true };
+    d.coop!.run = { side, length, height, roof: "cloth", apron: "buried", door: !tractor };
   });
 }
 
@@ -419,7 +423,8 @@ export function setRun(spec: StructureSpec, patch: Partial<Run>): StructureSpec 
 }
 
 export function removeRun(spec: StructureSpec): StructureSpec {
-  if (!spec.coop?.run) return spec;
+  // A tractor keeps its run: it's half of what moves
+  if (!spec.coop?.run || spec.coop.style === "tractor") return spec;
   return edit(spec, (d) => {
     delete d.coop!.run;
   });
@@ -435,8 +440,8 @@ export const FLOCK_BANDS = [
   { label: "21–30", hens: 30 },
 ] as const;
 
-/** Coop styles the starter offers: a hutch on legs, or one you walk into */
-export type CoopStartStyle = "raised" | "walk-in";
+/** Coop styles the starter offers: a hutch on legs, one you walk into, or a tractor you move across the grass */
+export type CoopStartStyle = "raised" | "walk-in" | "tractor";
 
 /**
  * A new coop for a flock: the style's preset (its doors, vents and nest
@@ -444,13 +449,14 @@ export type CoopStartStyle = "raised" | "walk-in";
  * a nest for every HENS_PER_NEST birds. The site and finishes are kept.
  */
 export function startCoop(spec: StructureSpec, start: { hens: number; style: CoopStartStyle; birdSize?: Coop["birdSize"] }): StructureSpec {
-  const base = applyPreset(spec, start.style === "raised" ? "coop-4x8" : "coop-8x8");
-  const sized = sizeForFlock(setCoop(base, { birds: Math.round(clamp(start.hens, [1, 100])), birdSize: start.birdSize ?? "standard" }));
+  const base = applyPreset(spec, start.style === "walk-in" ? "coop-8x8" : "coop-4x8");
+  const sized = sizeForFlock(setCoop(base, { birds: Math.round(clamp(start.hens, [1, 100])), birdSize: start.birdSize ?? "standard", ...(start.style === "tractor" ? { style: "tractor" as const } : {}) }));
   // A bank of nests too long to frame a header over (past IRC Table
   // R602.7(1)) goes inside, where it stands on the floor and needs none
   const tooLong = frameStructure(sized).issues.some((i) => i.code === "header-span" && i.ref === "nest-bank");
-  // With a run on the pop door's wall, sized for the flock
-  return addRun(tooLong ? setCoop(sized, { nests: { ...sized.coop!.nests, access: "interior" } }) : sized);
+  const done = tooLong ? setCoop(sized, { nests: { ...sized.coop!.nests, access: "interior" } }) : sized;
+  // With a run on the pop door's wall, sized for the flock (a tractor's, laid out again for the coop's final size)
+  return addRun(start.style === "tractor" ? edit(done, (d) => void delete d.coop!.run) : done);
 }
 
 /** Whether a coop's floor gives its flock COOP_SPACE's recommended room (the "design" value) */
@@ -469,7 +475,7 @@ type Coop = NonNullable<StructureSpec["coop"]>;
  * coop on two 4×4 runners.
  */
 export function setCoop(spec: StructureSpec, patch: Partial<Coop>): StructureSpec {
-  return edit(spec, (d) => {
+  const next = edit(spec, (d) => {
     if (!d.coop) return;
     const was = d.coop.style;
     const wasSide = d.coop.nests.side;
@@ -477,8 +483,8 @@ export function setCoop(spec: StructureSpec, patch: Partial<Coop>): StructureSpe
     // Nests moved to another wall start centered there
     if (d.coop.nests.side !== wasSide) delete d.coop.nests.offset;
     if (d.coop.style !== was) {
-      if (d.coop.style === "raised") {
-        d.foundation = { ...d.foundation, type: "legs", skid: "4x4", skidCount: "auto", critterSkirt: undefined };
+      if (d.coop.style === "raised" || d.coop.style === "tractor") {
+        d.foundation = { ...d.foundation, type: "legs", skid: "4x4", skidCount: "auto", critterSkirt: undefined, existing: undefined };
         if (d.coop.legHeight === 0) d.coop.legHeight = 24;
       } else if (d.coop.style === "walk-in") {
         d.foundation = { ...d.foundation, type: "gravel-skids", skid: "4x6", skidCount: "auto" };
@@ -492,6 +498,13 @@ export function setCoop(spec: StructureSpec, patch: Partial<Coop>): StructureSpe
     // A new count, size or access changes the bank's width and range
     keepNestsOnWall(d);
   });
+  // A tractor moves with its run: one that becomes a tractor gets a tractor's run (low, on its runners), keeping its side and top
+  if (next.coop?.style === "tractor" && spec.coop?.style !== "tractor") {
+    const was = next.coop.run;
+    const fresh = addRun(edit(next, (d) => void delete d.coop!.run));
+    return was ? setRun(fresh, { side: was.side, roof: was.roof }) : fresh;
+  }
+  return next;
 }
 
 /** Footprints "size for my flock" picks from, smallest first: low ones for raised coops, walk-in ones from 8 ft wide */
@@ -526,7 +539,7 @@ export function sizeForFlock(spec: StructureSpec): StructureSpec {
   if (!coop) return spec;
   const t = spec.walls.stud === "2x6" ? 5.5 : 3.5;
   const need = coop.birds * COOP_SPACE[coop.birdSize].value.design * 144;
-  const list = FLOCK_FOOTPRINTS[coop.style === "raised" || coop.style === "portable" ? "raised" : "walk-in"];
+  const list = FLOCK_FOOTPRINTS[coop.style === "walk-in" ? "walk-in" : "raised"];
   const fit = list.find(([w, dd]) => (w - 2 * t) * (dd - 2 * t) >= need - 1e-6) ?? list[list.length - 1];
   return edit(spec, (d) => {
     // Openings keep their place along a wall that grows or shrinks, in

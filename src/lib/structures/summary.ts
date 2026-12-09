@@ -110,7 +110,15 @@ function flockSection(spec: StructureSpec, f: FramingResult): SummarySection | n
   const info = f.coop;
   const rows: SummaryRow[] = [
     { label: "Birds", value: `${plural(c.birds, `${BIRD[c.birdSize]} hen`)}` },
-    { label: "Style", value: c.style === "raised" ? `Raised, on ${feetInches(c.legHeight)} legs` : STYLE[c.style] },
+    {
+      label: "Style",
+      value:
+        c.style === "raised"
+          ? `Raised, on ${feetInches(c.legHeight)} legs`
+          : c.style === "tractor"
+            ? `Tractor: on ${feetInches(c.legHeight)} legs, with its run, on runners and wheels`
+            : STYLE[c.style],
+    },
   ];
   if (info) rows.push({ label: "Room inside", value: `${r1(info.area)} sq ft (${r1(info.needArea.design)} recommended)` });
   const nests = info?.nests;
@@ -143,7 +151,9 @@ function runSection(spec: StructureSpec, f: FramingResult): SummarySection | nul
       { label: "Size", value: `${r1(info.width / 12)} × ${r1(info.length / 12)} ft, ${Math.round(info.area)} sq ft (${Math.round(info.needed)} recommended)` },
       { label: "Height", value: `${feetInches(info.height)}${info.drop > 0 ? `, rising ${feetInches(info.drop)} toward the coop` : ""}` },
       { label: "Top", value: RUN_TOP[run.roof] },
-      { label: "Apron", value: run.apron === "buried" ? "Buried around the run" : "Laid flat on the ground around the run" },
+      info.tractor
+        ? { label: "Moving", value: `Two ${feetInches(info.tractor.runnerLength)} runners, handles ${feetInches(info.tractor.handle)} past the run, wheels at the coop; no apron` }
+        : { label: "Apron", value: run.apron === "buried" ? "Buried around the run" : "Laid flat on the ground around the run" },
       { label: "Door", value: run.door ? (info.door ? `Yes, ${feetInches(info.door.height)} tall` : "Yes") : "No" },
     ],
   };

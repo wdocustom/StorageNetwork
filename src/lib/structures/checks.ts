@@ -242,6 +242,18 @@ const DEFS: Def[] = [
     applies: (s) => s.coop?.style === "portable",
     ok: () => "Runners set for a pallet jack's forks",
   },
+  {
+    id: "tractor",
+    group: "Coop",
+    title: "Moving the tractor",
+    tab: "run",
+    codes: ["tractor-run", "tractor-legs", "tractor-length"],
+    applies: (s) => s.coop?.style === "tractor",
+    ok: (_, f) =>
+      f.run?.tractor
+        ? `Two runners ${Math.round((f.run.tractor.runnerLength / 12) * 10) / 10} ft long, bolted to ${f.run.tractor.bolted} legs and posts; handles ${f.run.tractor.handle}″ past the run, wheels at the coop`
+        : "",
+  },
   // ── Run ───────────────────────────────────────────────────────────────
   {
     id: "run-space",

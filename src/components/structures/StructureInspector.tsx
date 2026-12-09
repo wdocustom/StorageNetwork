@@ -8,7 +8,7 @@
 // control edits the spec through designer/edits.ts; sliders send one
 // gesture per drag, so a drag undoes in one step.
 //
-// What the engine can't frame yet (trusses, coop tractors) is shown but
+// What the engine can't frame yet (trusses) is shown but
 // disabled, so the buyer sees it's coming without being able to pick it.
 // A coop adds the Flock section (birds, nests, roosts) and pop doors,
 // clean-out doors and vents to the openings.
@@ -52,7 +52,7 @@ import { COOP_PRESETS, PRESETS, SHED_PRESETS, type PresetId } from "@/lib/struct
 import { nestCenter, nestsFor, nestsMovable } from "@/lib/structures/framing/coop";
 import { isCoopOpening } from "@/lib/structures/framing/openings";
 import { HAUL_VEHICLES, LOAD_GAP, installedEnvelope, loadPlan, palletCheck, travelEnvelope, type HaulVehicle } from "@/lib/structures/haul";
-import { COOP_LEGS, COOP_SPACE, HENS_PER_NEST, MESH, NEST_PLACEMENT, ROOST_HEIGHT, RUN_FRAME, RUN_MESH, RUN_SPACE, meshOf } from "@/lib/structures/rules/coop";
+import { COOP_LEGS, COOP_SPACE, HENS_PER_NEST, MESH, NEST_PLACEMENT, ROOST_HEIGHT, RUN_FRAME, RUN_MESH, RUN_SPACE, TRACTOR, meshOf } from "@/lib/structures/rules/coop";
 import { DOOR_COLORS, ROOF_COLORS, SIDING_COLORS, SIDING_LABELS, TRIM_COLORS, WINDOW_COLORS, swatchHex, wallColor, wallSiding, type Siding, type Swatch } from "@/lib/structures/render/finishes";
 import { GAMBREL_DEFAULT } from "@/lib/structures/framing/roof-gambrel";
 import { CRITTER_SKIRT, GRAVEL_PAD } from "@/lib/structures/rules/site";
@@ -567,6 +567,7 @@ function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
           onChange={(v) => put({ roof: v })}
         />
       </div>
+      {coop.style !== "tractor" && (
       <div className="mb-3">
         <div className="mb-1 text-[13px] text-stone-500">Against digging</div>
         <Segmented
@@ -579,6 +580,7 @@ function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
           onChange={(v) => put({ apron: v })}
         />
       </div>
+      )}
       <label className="my-3 flex items-start gap-3 text-sm">
         <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-blue-700" checked={run.door} onChange={(e) => put({ door: e.target.checked })} />
         <span>
@@ -589,7 +591,10 @@ function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
         </span>
       </label>
       <p className="text-[13px] text-stone-500">
-        {MESH.value[meshOf(coop)].label} on the sides{run.roof === "cloth" ? " and top" : ""} (Flock tab), on treated 4×4 posts{info ? ` (${info.posts})` : ""} set {RUN_FRAME.value.embed}″ into the ground.
+        {MESH.value[meshOf(coop)].label} on the sides{run.roof === "cloth" ? " and top" : ""} (Flock tab), on treated 4×4 posts{info ? ` (${info.posts})` : ""}
+        {info?.tractor
+          ? ` standing on the ground. Two treated ${TRACTOR.value.runner.replace("x", "×")} runners, ${ft(info.tractor.runnerLength)} long, carry the coop and run; lift the handles ${TRACTOR.value.handle}″ past the run and it rolls on two ${TRACTOR.value.wheelDiameter}″ wheels at the coop end. No apron: move it to fresh grass, and shut the flock in the coop at night.`
+          : ` set ${RUN_FRAME.value.embed}″ into the ground.`}
       </p>
       {issues.length > 0 && (
         <ul className="mt-3 space-y-1.5">
@@ -600,9 +605,9 @@ function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
           ))}
         </ul>
       )}
-      <button type="button" onClick={() => d.change(removeRun)} className="mt-3 text-sm font-semibold text-stone-600 underline underline-offset-2">
+      {coop.style !== "tractor" && <button type="button" onClick={() => d.change(removeRun)} className="mt-3 text-sm font-semibold text-stone-600 underline underline-offset-2">
         Remove the run
-      </button>
+      </button>}
     </Section>
   );
 }
@@ -650,12 +655,12 @@ function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
             { value: "portable", label: "Portable" },
             { value: "raised", label: "Raised" },
             { value: "walk-in", label: "Walk-in" },
-            { value: "tractor", label: "Tractor", disabled: "Coop tractors are coming in a later release" },
+            { value: "tractor", label: "Tractor" },
           ]}
           onChange={(v) => put({ style: v })}
         />
       </Row>
-      {coop.style === "raised" && (
+      {(coop.style === "raised" || coop.style === "tractor") && (
         <Row label="Legs (in)" htmlFor="legs">
           <Slider id="legs" value={coop.legHeight} min={12} max={COOP_LEGS.value.maxHeight} step={1} unit="inches" onChange={(v, g) => put({ legHeight: v }, g)} />
         </Row>
@@ -1001,12 +1006,18 @@ function FoundationDrawing({ type }: { type: FoundationChoice }) {
 function FoundationSection({ d }: { d: Designer }) {
   const { spec } = d;
   const set = (fn: (draft: StructureSpec) => void) => d.change((s) => edit(s, fn));
-  const raised = spec.kind === "coop" && spec.coop?.style === "raised";
+  const raised = spec.kind === "coop" && (spec.coop?.style === "raised" || spec.coop?.style === "tractor");
   const type = spec.foundation.type;
   const onSkids = type === "skids" || type === "gravel-skids";
   const { past, depth } = GRAVEL_PAD.value;
   const options: { id: FoundationChoice; label: string; note: string }[] = raised
-    ? [{ id: "legs", label: "Legs", note: `Treated 4×4 legs, ${formatInches(spec.coop?.legHeight ?? 0)} tall, with knee braces` }]
+    ? [
+        {
+          id: "legs",
+          label: "Legs",
+          note: `Treated 4×4 legs, ${formatInches(spec.coop?.legHeight ?? 0)} tall, with knee braces${spec.coop?.style === "tractor" ? `, bolted to the tractor's runners` : ""}`,
+        },
+      ]
     : [
         { id: "skids", label: "Skids on the ground", note: "Treated skids on firm, level ground" },
         { id: "gravel-skids", label: "Skids on a gravel pad", note: `${depth}″ of crushed stone, ${past}″ past the building all round` },

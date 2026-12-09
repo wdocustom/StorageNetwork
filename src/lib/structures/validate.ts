@@ -38,7 +38,7 @@ import {
 } from "@/lib/structures/rules/framing";
 import { isMidcoWindow } from "@/lib/structures/rules/products";
 import { palletCheck } from "@/lib/structures/haul";
-import { CLEAR_PANEL, MESH, COOP_LEGS, COOP_SPACE, DROPPINGS_BOARD, HENS_PER_NEST, NEST_BANK, NEST_HEIGHT, NEST_LIP, NEST_SIZE, POP_DOOR, POP_RAMP, RAMP_CLEATS, ROOST_BAR, ROOST_CLEARANCE, ROOST_FROM_WALL, ROOST_HEIGHT, ROOST_NEST_DISTANCE, ROOST_PER_BIRD, ROOST_SPACING, ROOST_SUPPORT, RUN_FRAME, RUN_MESH, RUN_SPACE, VENT_PER_BIRD, VENT_SCREEN } from "@/lib/structures/rules/coop";
+import { CLEAR_PANEL, MESH, COOP_LEGS, COOP_SPACE, DROPPINGS_BOARD, HENS_PER_NEST, NEST_BANK, NEST_HEIGHT, NEST_LIP, NEST_SIZE, POP_DOOR, POP_RAMP, RAMP_CLEATS, ROOST_BAR, ROOST_CLEARANCE, ROOST_FROM_WALL, ROOST_HEIGHT, ROOST_NEST_DISTANCE, ROOST_PER_BIRD, ROOST_SPACING, ROOST_SUPPORT, RUN_FRAME, RUN_MESH, RUN_SPACE, TRACTOR, VENT_PER_BIRD, VENT_SCREEN } from "@/lib/structures/rules/coop";
 import { DESIGN_BASIS } from "@/lib/structures/rules/spans";
 import type { StructureSpec } from "@/lib/structures/spec";
 
@@ -55,11 +55,14 @@ function unsupportedFeatures(spec: StructureSpec): FramingIssue[] {
   const out: FramingIssue[] = [];
   if (spec.kind === "coop" && !spec.coop) out.push({ level: "error", code: "coop-missing", ref: "coop", message: "This coop has no flock set: say how many birds it's for." });
   const coop = spec.kind === "coop" ? spec.coop : undefined;
-  if (coop?.style === "tractor") out.push(unsupported("coop", "A coop tractor (skids, handles and wheels)"));
+  if (coop?.style === "tractor") {
+    if (!coop.run) out.push({ level: "error", code: "tractor-run", ref: "run", message: "A tractor moves with its run: add the run (Run tab)." });
+    if (spec.foundation.type !== "legs") out.push({ level: "error", code: "tractor-legs", ref: "foundation", message: "A tractor's coop stands on legs over its runners." });
+  }
   if (spec.roof.framing !== "rafters") out.push(unsupported("roof", "Truss framing"));
   if (spec.walls.corners !== "three-stud") out.push(unsupported("walls", "California corners"));
   const legs = spec.foundation.type === "legs";
-  if (legs && coop?.style !== "raised") out.push(unsupported("foundation", "Legs under anything but a raised coop"));
+  if (legs && coop?.style !== "raised" && coop?.style !== "tractor") out.push(unsupported("foundation", "Legs under anything but a raised coop or a tractor"));
   else if (!legs && spec.foundation.type !== "skids" && spec.foundation.type !== "gravel-skids") out.push(unsupported("foundation", `A ${spec.foundation.type} foundation`));
   if (coop?.style === "raised" && !legs) out.push({ level: "error", code: "coop-style", ref: "foundation", message: "A raised coop stands on legs: set its foundation to legs." });
   if (spec.kind !== "coop" && spec.openings.some((o) => isCoopOpening(o.type))) out.push({ level: "error", code: "coop-opening", ref: "openings", message: "Pop doors, clean-out doors and vents are for coops." });
@@ -104,6 +107,7 @@ function unsourced(spec: StructureSpec, framing: FramingResult): FramingIssue[] 
     if (framing.coop.popRamp) used.push(POP_RAMP, RAMP_CLEATS);
     if (framing.coop.legs) used.push(COOP_LEGS);
     if (framing.run) used.push(RUN_SPACE[coop.birdSize], RUN_MESH, RUN_FRAME);
+    if (framing.run?.tractor) used.push(TRACTOR);
     if (framing.run || spec.openings.some((o) => o.type === "vent")) used.push(MESH);
     if (coop.run?.roof === "clear") used.push(CLEAR_PANEL);
   }

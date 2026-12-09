@@ -26,10 +26,10 @@
 // up. All of RUN_FRAME is a placeholder rule; validate.ts reports it.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { lumberStock, NOMINAL_DEPTH } from "@/lib/structures/catalog";
+import { longestLength, lumberStock, NOMINAL_DEPTH, requireStock } from "@/lib/structures/catalog";
 import { add, cross, scale, type Vec3 } from "@/lib/structures/geometry";
 import { boxMember, planarMember, type Member, type MemberRole } from "@/lib/structures/members";
-import { RUN_FRAME, RUN_MESH, RUN_SPACE } from "@/lib/structures/rules/coop";
+import { RUN_FRAME, RUN_MESH, RUN_SPACE, TRACTOR } from "@/lib/structures/rules/coop";
 import type { StructureSpec, WallId } from "@/lib/structures/spec";
 import type { FramingIssue } from "@/lib/structures/framing/types";
 import { wallFrame } from "@/lib/structures/framing/wall-frame";
@@ -74,6 +74,18 @@ export interface RunInfo {
   clothSqFt: number;
   apronSqFt: number;
   roofSqFt: number;
+  /** A chicken tractor's runners (n range, the handle end past the run) and wheels; null for a run that stays put */
+  tractor: TractorInfo | null;
+}
+
+export interface TractorInfo {
+  /** Runner length, inches, and the coop end and handle end along n */
+  runnerLength: number;
+  n: [number, number];
+  handle: number;
+  /** Legs and run posts the runners are bolted to (counted once everything is framed) */
+  bolted: number;
+  wheels: { center: Vec3; axis: Vec3; radius: number; width: number }[];
 }
 
 /** Area of a flat polygon, square inches */
@@ -129,6 +141,10 @@ export function frameRun(
   const L = side === "front" || side === "back" ? spec.width : spec.depth;
   const R = run.length;
   const H = run.height;
+  // A tractor's run sits on the ground and moves with the coop: no posts in the ground, no apron
+  const tractor = spec.coop.style === "tractor";
+  /** The coop's depth out from this wall, to its far wall */
+  const D = side === "front" || side === "back" ? spec.depth : spec.width;
   const g0 = RUN_GAP;
   const g1 = RUN_GAP + R;
   const grade = ctx.grade;
@@ -183,7 +199,7 @@ export function frameRun(
   };
 
   // ── Posts ─────────────────────────────────────────────────────────────
-  const bottom = grade - rule.embed;
+  const bottom = tractor ? grade : grade - rule.embed;
   // The coop side: corners, then bays, each intermediate post moved out of
   // the way of a door, window, vent or outside nest bank (spec carries the
   // bank's opening: frameStructure adds it)
@@ -314,7 +330,9 @@ export function frameRun(
   // Apron on the open sides: down into a trench, or out along the ground
   const A = RUN_MESH.value.apron;
   const ay = grade + 0.2;
-  if (run.apron === "buried") {
+  if (tractor) {
+    // Nothing: the runners and bottom rails lie on the ground, and the run moves
+  } else if (run.apron === "buried") {
     panels.push({ kind: "apron", points: [p(0, g1 + SKIN, grade), p(L, g1 + SKIN, grade), p(L, g1 + SKIN, grade - A), p(0, g1 + SKIN, grade - A)] });
     for (const s of [-SKIN, L + SKIN]) panels.push({ kind: "apron", points: [p(s, g0, grade), p(s, g1, grade), p(s, g1, grade - A), p(s, g0, grade - A)] });
   } else {
@@ -324,6 +342,39 @@ export function frameRun(
   }
   const lap = RUN_MESH.value.lap;
   const sq = (kind: RunPanelKind) => panels.filter((x) => x.kind === kind).reduce((a, x) => a + (polygonArea(x.points) + lap * perimeter(x.points)) / 144, 0);
+
+  // ── Tractor: runners along the ends, handles past the run, wheels at the coop ──
+  let tractorInfo: TractorInfo | null = null;
+  if (tractor) {
+    const t = TRACTOR.value;
+    const rd = NOMINAL_DEPTH[t.runner];
+    const runnerStock = lumberStock(t.runner, true);
+    const n0 = -D;
+    const n1 = g1 + t.handle;
+    for (const [i, s] of [
+      [1, [-rd, 0]],
+      [2, [L, L + rd]],
+    ] as const) {
+      members.push(box(`runner/${i}`, "tractor-runner", "Tractor runner", runnerStock, [s[0], s[1]], [n0, n1], [grade, grade + rd], "n", "s"));
+    }
+    const r = t.wheelDiameter / 2;
+    const wheels = ([-rd - t.wheelWidth / 2 - 0.5, L + rd + t.wheelWidth / 2 + 0.5] as const).map((s) => ({
+      center: world(s, n0 + r, grade + t.wheelClear + r),
+      axis: f.u,
+      radius: r,
+      width: t.wheelWidth,
+    }));
+    tractorInfo = { runnerLength: n1 - n0, n: [n0, n1], handle: t.handle, bolted: 0, wheels };
+    const longest = longestLength(requireStock(runnerStock));
+    if (n1 - n0 > longest + EPS) {
+      issues.push({
+        level: "error",
+        code: "tractor-length",
+        ref: "run",
+        message: `The tractor's runners would be ${Math.round(((n1 - n0) / 12) * 10) / 10} ft (coop, run and ${t.handle}" handles), longer than the ${longest / 12} ft treated ${t.runner.replace("x", "×")}s sold. Shorten the run to ${Math.floor((longest - D - RUN_GAP - t.handle) / 12)} ft or less.`,
+      });
+    }
+  }
 
   // ── The flock's room ──────────────────────────────────────────────────
   const area = (L * R) / 144;
@@ -352,14 +403,22 @@ export function frameRun(
       area,
       needed,
       posts: members.filter((m) => m.role === "run-post").length,
-      embed: rule.embed,
+      embed: tractor ? 0 : rule.embed,
       door: doorInfo,
       panels,
       clothSqFt: sq("cloth"),
       apronSqFt: sq("apron"),
       roofSqFt: paneled ? panels.filter((x) => x.kind === "roof" || x.kind === "clear").reduce((a, x) => a + polygonArea(x.points) / 144, 0) : 0,
+      tractor: tractorInfo,
     },
   };
+}
+
+/** The longest run (whole feet) a tractor's runners carry: coop, gap, run and handles within the longest treated runner sold */
+export function tractorMaxRunLength(spec: StructureSpec, side: WallId): number {
+  const D = side === "front" || side === "back" ? spec.depth : spec.width;
+  const longest = longestLength(requireStock(lumberStock(TRACTOR.value.runner, true)));
+  return Math.floor((longest - D - RUN_GAP - TRACTOR.value.handle) / 12) * 12;
 }
 
 /** A run sized for the flock (RUN_SPACE), along the pop door's wall, in whole feet */

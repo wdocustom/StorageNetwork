@@ -359,10 +359,12 @@ function RunSkin({ run, mesh, view }: { run: RunInfo; mesh: Mesh; view: Structur
   const geos = useMemo(() => run.panels.map((p) => ({ kind: p.kind, geo: panelGeometry(p, p.kind === "cloth" ? cell : 4) })), [run, cell]);
   useEffect(() => () => geos.forEach((g) => g.geo.dispose()), [geos]);
   useEffect(() => () => texture?.dispose(), [texture]);
-  // The frame view shows wood only; cloth is a light film in x-ray
-  if (view === "framing") return null;
+  // The frame view shows wood only (and a tractor's wheels); cloth is a light film in x-ray
+  const wheels = run.tractor && <TractorWheels wheels={run.tractor.wheels} />;
+  if (view === "framing") return wheels || null;
   return (
     <group>
+      {wheels}
       {geos.map(({ kind, geo }, i) =>
         kind === "roof" ? (
           <mesh key={i} geometry={geo} castShadow receiveShadow raycast={noRaycast}>
@@ -386,6 +388,29 @@ function RunSkin({ run, mesh, view }: { run: RunInfo; mesh: Mesh; view: Structur
           </mesh>
         ),
       )}
+    </group>
+  );
+}
+
+/** A tractor's wheels: a dark tire with a light hub, turned to its axle */
+function TractorWheels({ wheels }: { wheels: NonNullable<RunInfo["tractor"]>["wheels"] }) {
+  return (
+    <group>
+      {wheels.map((w, i) => {
+        const q = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), new Vector3(...w.axis).normalize());
+        return (
+          <group key={i} position={w.center} quaternion={q}>
+            <mesh castShadow raycast={noRaycast}>
+              <cylinderGeometry args={[w.radius, w.radius, w.width, 28]} />
+              <meshStandardMaterial color="#26262a" roughness={0.9} />
+            </mesh>
+            <mesh raycast={noRaycast}>
+              <cylinderGeometry args={[w.radius * 0.45, w.radius * 0.45, w.width + 0.4, 20]} />
+              <meshStandardMaterial color="#c9ccd1" metalness={0.5} roughness={0.4} />
+            </mesh>
+          </group>
+        );
+      })}
     </group>
   );
 }
