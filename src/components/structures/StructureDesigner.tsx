@@ -16,8 +16,10 @@
 // the top so the model stays in sight while it changes. Tap the open tab,
 // the close button or Escape to put the sheet away.
 //
-// Below the view: the materials list, priced at Home Depot (near the buyer
-// once they give a ZIP). The cut list, drawings and the build guide are
+// A bar stuck to the top of the screen keeps the size and the running
+// materials total in sight while scrolling or changing the design. Below
+// the view: the materials list, priced at Home Depot (near the buyer once
+// they give a ZIP). The cut list, drawings and the build guide are
 // later phases; the frame shown here is the real one the plans are built from.
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -25,7 +27,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { AlertTriangle, Bird, BrickWall, CheckCircle2, DoorOpen, House, Loader2, MapPin, Maximize, Redo2, Ruler, Undo2, X, XCircle, type LucideIcon } from "lucide-react";
 import StructureInspector, { inspectorTabs, type InspectorTab } from "@/components/structures/StructureInspector";
-import StructureMaterials from "@/components/structures/StructureMaterials";
+import StructureMaterials, { formatMoney, usePricedMaterials } from "@/components/structures/StructureMaterials";
 import type { StructureView, StructureViewportProps } from "@/components/structures/StructureViewport3D";
 import { useStructureDesigner } from "@/components/structures/useStructureDesigner";
 import { formatFeetInches, formatInches } from "@/lib/builder/units";
@@ -56,6 +58,7 @@ const ft = (inches: number) => {
 
 export default function StructureDesigner() {
   const d = useStructureDesigner();
+  const pricing = usePricedMaterials(d);
   const { spec, framing, validation, view, selected } = d;
   const [stats, setStats] = useState<Parameters<NonNullable<StructureViewportProps["onStats"]>>[0] | null>(null);
   const onStats = useCallback((s: NonNullable<typeof stats>) => setStats(s), []);
@@ -110,11 +113,34 @@ export default function StructureDesigner() {
         </div>
       </header>
 
+      {/* Always in sight: what this is and what its materials cost so far */}
+      <div className="sticky top-0 z-20 border-b border-stone-200 bg-white/95 px-4 backdrop-blur sm:px-[5vw]">
+        <div className="mx-auto flex min-h-14 max-w-[1400px] items-center justify-between gap-3 py-2">
+          <p className="min-w-0 truncate text-sm font-semibold text-stone-700">
+            {ft(spec.width)} × {ft(spec.depth)} {spec.kind === "coop" ? "coop" : "shed"}
+            <span className="font-normal text-stone-500"> · {spec.roof.style} roof</span>
+          </p>
+          <a
+            href="#materials"
+            className="flex min-h-12 flex-none items-center gap-2 rounded-xl px-2 text-right hover:bg-stone-100"
+            aria-label={`Materials ${formatMoney(pricing.priced.total)} before tax${pricing.priced.unpriced.length ? ", not counting items without a store price" : ""}. See the list.`}
+          >
+            <span className="leading-tight">
+              <b className="block text-lg font-extrabold tabular-nums">
+                {formatMoney(pricing.priced.total)}
+              </b>
+              <span className="block text-[11px] text-stone-500">materials, before tax{pricing.priced.unpriced.length ? " · some items unpriced" : ""}</span>
+            </span>
+            <span className="text-sm font-semibold text-blue-700 underline underline-offset-2">List</span>
+          </a>
+        </div>
+      </div>
+
       <main className="mx-auto grid max-w-[1400px] grid-cols-[minmax(0,1fr)] gap-4 px-4 py-4 sm:px-[5vw] lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0">
           <div
             ref={viewBox}
-            className={`relative scroll-mt-2 overflow-hidden rounded-2xl ${openTab ? "h-[38dvh] lg:h-[clamp(380px,62vh,680px)]" : "h-[clamp(380px,62vh,680px)]"} bg-gradient-to-b from-[#d9e6ee] to-[#f4efe6] shadow-[0_1px_0_#ddd2c0]`}
+            className={`relative scroll-mt-[4.5rem] overflow-hidden rounded-2xl ${openTab ? "h-[38dvh] lg:h-[clamp(380px,62vh,680px)]" : "h-[clamp(380px,62vh,680px)]"} bg-gradient-to-b from-[#d9e6ee] to-[#f4efe6] shadow-[0_1px_0_#ddd2c0]`}
           >
             <StructureViewport3D
               spec={spec}
@@ -214,10 +240,10 @@ export default function StructureDesigner() {
             )}
           </div>
 
-          <StructureMaterials d={d} />
+          <StructureMaterials d={d} pricing={pricing} />
         </div>
 
-        <aside aria-label="Design controls" className="hidden rounded-2xl border border-stone-200 bg-white lg:max-h-[calc(100vh-2rem)] lg:overflow-auto lg:sticky lg:top-4 lg:block lg:self-start">
+        <aside aria-label="Design controls" className="hidden rounded-2xl border border-stone-200 bg-white lg:max-h-[calc(100vh-6rem)] lg:overflow-auto lg:sticky lg:top-[4.5rem] lg:block lg:self-start">
           {/* Not while the phone sheet shows the same controls: one copy of each field and id */}
           {!openTab && <StructureInspector d={d} />}
         </aside>

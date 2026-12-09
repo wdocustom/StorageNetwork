@@ -22,7 +22,7 @@ Each feature is mapped against our designer (`src/lib/structures`,
 | Framing, Finished and Inside views | part | We have Finished, X-ray and Framing. **Inside is a gap**: a camera standing in the building, looking at walls, door and windows from within |
 | Compass rose with N/E/S/W, tied to the building's orientation | have | A ring on the ground with N, E, S and W painted on it, turned by Site → Facing |
 | Reset view button | have | "Recenter" |
-| Live price in the header, always visible | part | Materials list is priced; no running total in the header |
+| Live price in the header, always visible | have | A bar stuck to the top shows the size and the running materials total (the same priced list, one lookup), and jumps to the list |
 | Type a request to change the design ("describe your shed…") | gap | A text box that edits the spec. Needs care: every change still goes through the same edits and checks |
 | Disclaimer under the controls: design output, not stamped engineering | part | Our validation says what isn't sourced; a short standing line would be clearer |
 
@@ -55,7 +55,7 @@ Each feature is mapped against our designer (`src/lib/structures`,
 | Gable, lean-to, saltbox | have | Plus gambrel, which they don't show |
 | Hip, A-frame | gap | |
 | Pitch picker, high-wall height | have | |
-| Small diagram explaining the lean-to: rise, span, which wall is high | gap | Cheap and clears up "which side is high" |
+| Small diagram explaining the lean-to: rise, span, which wall is high | have | Front view to scale: low and high wall heights, the rise, width and pitch, which side drains, and the compass direction of each side when Facing is set |
 | Overhang, per-side overhang | part | Eave and rake today |
 | Gutters toggle | gap | |
 | Construction details (rafter size, spacing) | have | |
@@ -166,7 +166,7 @@ These are the gaps with the most value for the least risk:
    - colors for doors, windows, corner trim and soffit
    - corner board size
 5. **Structure choices:** stud size and stud spacing (done). Balloon-framed end walls were not in the engine after all: their own item, after sources for the raked top plate and gable-end bracing.
-6. **Lean-to diagram and a running total** in the header.
+6. **Lean-to diagram and a running total** in the header (done).
 7. **Editable 2D plan,** the largest piece: drag openings and fittings, type dimensions.
 8. **Share link and fullscreen.**
 

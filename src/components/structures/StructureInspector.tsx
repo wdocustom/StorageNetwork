@@ -628,6 +628,71 @@ export function inspectorTabs(spec: StructureSpec): { id: InspectorTab; label: s
   ];
 }
 
+// ── Lean-to: which wall is high, and by how much ─────────────────────────
+
+/** Seen from the front: the low left wall, the high right wall, the roof between, and the numbers */
+function LeanToDiagram({ d }: { d: Designer }) {
+  const { spec, framing } = d;
+  const low = framing.walls.find((w) => w.id === "left")?.height ?? spec.wallHeight;
+  const high = framing.walls.find((w) => w.id === "right")?.height ?? spec.wallHeight;
+  const W = spec.width;
+  const eave = spec.roof.eaveOverhang;
+  const rise = high - low;
+  const sides = spec.site.facing ? wallFacings(spec.site.facing) : null;
+  const dir = (f: Facing) => FACINGS.find((x) => x.id === f)!.label.toLowerCase();
+  // Drawing units: inches, one scale both ways (so the slope reads true), fitted
+  // to 210 wide and to the roof's highest point (the high eave) 115 tall
+  const highEave = high + eave * Math.tan(Math.atan(spec.roof.pitch / 12));
+  const k = Math.min(210 / (W + 2 * eave), 115 / highEave);
+  const x0 = 140 - (W * k) / 2;
+  const x1 = x0 + W * k;
+  const ground = 150;
+  const yLow = ground - low * k;
+  const yHigh = ground - high * k;
+  const slope = (yHigh - yLow) / (x1 - x0);
+  const roofY = (x: number) => yLow + (x - x0) * slope;
+  const ex0 = x0 - eave * k;
+  const ex1 = x1 + eave * k;
+  return (
+    <figure className="mb-3 rounded-xl border border-stone-200 bg-stone-50 p-2">
+      <svg viewBox="0 0 300 172" role="img" aria-label={`Lean-to seen from the front: the left wall is ${formatInches(Math.round(low))} tall, the right wall ${formatInches(Math.round(high))}; the roof rises ${formatInches(Math.round(rise * 8) / 8)} over the ${formatFeetInches(W)} width and drains to the left.`} className="w-full">
+        <line x1="10" y1={ground} x2="290" y2={ground} stroke="#56657B" strokeWidth="1.5" />
+        {/* Walls */}
+        <rect x={x0} y={yLow} width="5" height={ground - yLow} fill="#E2C08F" stroke="#8A6F4E" strokeWidth="0.75" />
+        <rect x={x1 - 5} y={yHigh} width="5" height={ground - yHigh} fill="#E2C08F" stroke="#8A6F4E" strokeWidth="0.75" />
+        {/* Roof, with its overhangs */}
+        <line x1={ex0} y1={roofY(ex0)} x2={ex1} y2={roofY(ex1)} stroke="#0E1A2B" strokeWidth="4" strokeLinecap="round" />
+        {/* Rain off the low side */}
+        <path d={`M${ex0 - 2} ${roofY(ex0) + 6} q -6 10 -2 22`} fill="none" stroke="#3B82F6" strokeWidth="1.5" strokeDasharray="3 3" />
+        <text x={ex0 - 4} y={roofY(ex0) + 42} textAnchor="middle" fontSize="10" fill="#3F5068">drains</text>
+        {/* Wall heights */}
+        <text x={x0 + 9} y={(yLow + ground) / 2} fontSize="11" fill="#3F5068">
+          Low {formatInches(Math.round(low))}
+        </text>
+        <text x={x1 - 9} y={(yHigh + ground) / 2} fontSize="11" fill="#3F5068" textAnchor="end">
+          High {formatInches(Math.round(high))}
+        </text>
+        {/* Rise over the run */}
+        <line x1={x1 + 10} y1={yHigh} x2={x1 + 10} y2={yLow} stroke="#C2410C" strokeWidth="1" />
+        <line x1={x1 + 6} y1={yLow} x2={x1 + 14} y2={yLow} stroke="#C2410C" strokeWidth="1" />
+        <line x1={x1 + 6} y1={yHigh} x2={x1 + 14} y2={yHigh} stroke="#C2410C" strokeWidth="1" />
+        <line x1={x0} y1={yLow} x2={x1} y2={yLow} stroke="#C2410C" strokeWidth="0.75" strokeDasharray="3 3" />
+        <text x={x1 + 16} y={(yHigh + yLow) / 2 + 4} fontSize="11" fill="#C2410C">
+          rise
+        </text>
+        <text x={(x0 + x1) / 2} y={ground + 16} fontSize="11" fill="#3F5068" textAnchor="middle">
+          {formatFeetInches(W)} wide · {spec.roof.pitch}/12
+        </text>
+      </svg>
+      <figcaption className="px-1 text-[13px] text-stone-600">
+        The roof rises <b>{formatInches(Math.round(rise * 8) / 8)}</b> from the left wall to the right wall and drains off the left
+        {sides ? ` (${dir(sides.left)}) side; the high side faces ${dir(sides.right)}` : " side"}.
+        {sides ? "" : " Set Facing in Site to see which way that is."}
+      </figcaption>
+    </figure>
+  );
+}
+
 // ── Finish: colours, corner boards, accent walls ─────────────────────────
 
 function FinishSection({ d }: { d: Designer }) {
@@ -1115,11 +1180,7 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
             </select>
           </Row>
         )}
-        {spec.roof.style === "lean-to" && (
-          <p className="mb-2 text-xs text-stone-500">
-            The roof slopes down to the left wall; the right wall is framed {formatInches(d.framing.walls.find((w) => w.id === "right")?.height ?? spec.wallHeight)} tall.
-          </p>
-        )}
+        {spec.roof.style === "lean-to" && <LeanToDiagram d={d} />}
         {spec.roof.style !== "gambrel" && (
           <Row label="Eave overhang" htmlFor="eave">
             <select id="eave" className={selectClass} value={spec.roof.eaveOverhang} onChange={(e) => set((s) => void (s.roof.eaveOverhang = Number(e.target.value)))}>
