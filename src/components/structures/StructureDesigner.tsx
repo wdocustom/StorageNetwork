@@ -25,8 +25,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { ArrowLeft, Bird, Hammer, BrickWall, DoorOpen, Expand, Fence, FileDown, FilePlus2, FolderOpen, House, Warehouse, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Bird, Camera, Check, Hammer, BrickWall, DoorOpen, Expand, Fence, FileDown, FilePlus2, FolderOpen, House, Warehouse, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, type LucideIcon } from "lucide-react";
 import StructureSummary from "@/components/structures/StructureSummary";
+import { preloadSnapshotLogo, takeSnapshot } from "@/components/structures/snapshot";
 import StructureProjectPanel, { useProject } from "@/components/structures/StructureProjectPanel";
 import type { Project } from "@/app/actions/structure-projects";
 import StructureItemCard from "@/components/structures/StructureItemCard";
@@ -106,6 +107,19 @@ export default function StructureDesigner({ account = null, project: initialProj
   // What was tapped in the finished 3D view: a wall, a door, window or vent in it, or the run
   const [picked, setPicked] = useState<PickedItem | null>(null);
   const closePicked = useCallback(() => setPicked(null), []);
+  // The camera button: the view as a picture, with the logo stamped on
+  const snapshot = useRef<(() => HTMLCanvasElement) | null>(null);
+  const [snap, setSnap] = useState<"idle" | "busy" | "saved">("idle");
+  useEffect(() => preloadSnapshotLogo(), []);
+  const takePicture = async () => {
+    const draw = snapshot.current;
+    if (!draw || snap === "busy") return;
+    setSnap("busy");
+    const name = `${ft(spec.width)} x ${ft(spec.depth)} ${spec.kind === "coop" ? "coop" : "shed"}`;
+    const result = await takeSnapshot(draw, `${ft(spec.width)} × ${ft(spec.depth)} ${spec.kind === "coop" ? "coop" : "shed"}, designed on Storage Network`, `${name.replace(/[^\w -]+/g, "").trim()}.png`);
+    setSnap(result === "failed" ? "idle" : "saved");
+    if (result !== "failed") window.setTimeout(() => setSnap("idle"), 2000);
+  };
   const [planDims, setPlanDims] = useState(true);
   const [planStuds, setPlanStuds] = useState(false);
   const plan = view === "plan";
@@ -368,7 +382,13 @@ export default function StructureDesigner({ account = null, project: initialProj
               onPick={!plan && view === "finished" ? setPicked : null}
               frameRequest={d.frameRequest}
               fitKey={fitKey}
+              snapshot={snapshot}
             />
+            {!plan && (
+              // The watermark: on screen here, and stamped on every saved picture
+              // eslint-disable-next-line @next/next/no-img-element -- a fixed small logo over the canvas
+              <img src="/landing_page_logo.png" alt="" aria-hidden width={512} height={196} className="pointer-events-none absolute right-3 top-[7.75rem] h-7 w-auto sm:top-[4.25rem] select-none opacity-75 sm:h-8" />
+            )}
             {plan && <StructurePlan2D d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} showStuds={planStuds} />}
 
             <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2">
@@ -426,6 +446,11 @@ export default function StructureDesigner({ account = null, project: initialProj
                 <button type="button" onClick={d.redo} disabled={!d.canRedo} aria-label="Redo" className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 shadow disabled:opacity-40">
                   <Redo2 className="h-5 w-5" />
                 </button>
+                {!plan && (
+                  <button type="button" onClick={() => void takePicture()} disabled={snap === "busy"} aria-label={snap === "saved" ? "Picture saved" : "Save a picture of this view"} className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 shadow disabled:opacity-60">
+                    {snap === "busy" ? <Loader2 className="h-5 w-5 animate-spin" /> : snap === "saved" ? <Check className="h-5 w-5 text-emerald-400" /> : <Camera className="h-5 w-5" />}
+                  </button>
+                )}
                 <button type="button" onClick={d.frame} aria-label="Recenter" className="flex h-11 items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3 text-sm font-medium shadow">
                   <Maximize className="h-4 w-4" /> <span className="hidden sm:inline">Recenter</span>
                 </button>

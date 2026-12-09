@@ -25,7 +25,7 @@
 // Same lighting, lumber materials and 1/48 scale as the Custom Builder.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from "react";
 import { Canvas, useThree, type ThreeEvent } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import {
@@ -94,6 +94,8 @@ export interface StructureViewportProps {
   fitKey: string;
   /** Keep the drawn frame so the canvas can be saved as a picture (the design PDF) */
   capture?: boolean;
+  /** Filled with a function that draws the current view and returns it as a canvas (the camera button) */
+  snapshot?: MutableRefObject<(() => HTMLCanvasElement) | null>;
   /** Renderer stats for the perf check: draw calls and triangles of the last frame */
   onStats?: (stats: { calls: number; triangles: number; groups: number; members: number }) => void;
 }
@@ -702,6 +704,21 @@ function Stats({ onStats, groups, members }: { onStats?: StructureViewportProps[
   return null;
 }
 
+/** Draws a fresh frame on demand and hands back the canvas, so it can be read without keeping every frame */
+function Snapshot({ target }: { target: MutableRefObject<(() => HTMLCanvasElement) | null> }) {
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    target.current = () => {
+      gl.render(scene, camera);
+      return gl.domElement;
+    };
+    return () => {
+      target.current = null;
+    };
+  }, [gl, scene, camera, target]);
+  return null;
+}
+
 // ── View ─────────────────────────────────────────────────────────────────
 
 export default function StructureViewport3D(props: StructureViewportProps) {
@@ -741,6 +758,7 @@ export default function StructureViewport3D(props: StructureViewportProps) {
         {props.run && <RunSkin run={props.run} mesh={meshOf(spec.coop)} view={view} onPick={props.onPick} />}
       </group>
       <Stats onStats={onStats} groups={groupCount} members={members.length} />
+      {props.snapshot && <Snapshot target={props.snapshot} />}
     </Canvas>
   );
 }
