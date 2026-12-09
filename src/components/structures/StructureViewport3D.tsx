@@ -233,7 +233,9 @@ function Frame({
 
 // ── Skin ─────────────────────────────────────────────────────────────────
 
-const DRAW_ORDER: SurfaceMaterial[] = ["subfloor", "sheathing", "roof", "siding", "trim", "door", "glass", "mesh"];
+const DRAW_ORDER: SurfaceMaterial[] = ["subfloor", "sheathing", "roof", "siding", "trim", "corner", "door", "window", "glass", "mesh"];
+/** Draw order of a material key ("siding:front" draws with siding) */
+const drawRank = (key: string) => DRAW_ORDER.indexOf(key.split(":")[0] as SurfaceMaterial);
 
 function Skin({ spec, slabs, view }: { spec: StructureSpec; slabs: Slab[]; view: StructureView }) {
   const geometries = useMemo(() => slabGeometries(slabs), [slabs]);
@@ -244,7 +246,7 @@ function Skin({ spec, slabs, view }: { spec: StructureSpec; slabs: Slab[]; view:
     () => finishMaterials(spec),
     // Rebuild only when a finish changes, not on every edit
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [spec.walls.siding, spec.roof.covering, spec.finishes.sidingColor, spec.finishes.roofColor, spec.finishes.trimColor],
+    [spec.walls.siding, spec.roof.covering, JSON.stringify(spec.finishes)],
   );
   useEffect(() => () => finish.dispose(), [finish]);
 
@@ -264,12 +266,12 @@ function Skin({ spec, slabs, view }: { spec: StructureSpec; slabs: Slab[]; view:
   if (view === "framing") return null;
   return (
     <>
-      {DRAW_ORDER.filter((m) => geometries.has(m)).map((m) => (
+      {[...geometries.keys()].sort((a, b) => drawRank(a) - drawRank(b)).map((m) => (
         <mesh
           key={m}
           geometry={geometries.get(m)}
           // Inside, a wall shows the back of its panels: bare plywood, not the paint
-          material={view === "inside" && m === "siding" ? finish.materials.sheathing : finish.materials[m]}
+          material={view === "inside" && m.startsWith("siding") ? finish.materials.sheathing : (finish.materials[m] ?? finish.materials[m.split(":")[0]])}
           castShadow={view === "finished" || view === "inside"}
           receiveShadow
           // Outside, the finished skin takes the tap; otherwise members do

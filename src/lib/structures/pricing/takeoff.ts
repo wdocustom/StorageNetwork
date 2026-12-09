@@ -33,7 +33,7 @@ import { getStructureStock, lumberStock } from "@/lib/structures/catalog";
 import type { FramingResult } from "@/lib/structures/framing";
 import type { Member, MemberRole } from "@/lib/structures/members";
 import type { Slab } from "@/lib/structures/render/surfaces";
-import type { StructureSpec } from "@/lib/structures/spec";
+import type { StructureSpec, WallId } from "@/lib/structures/spec";
 import type { Vec2 } from "@/lib/structures/geometry";
 import { isCoopOpening, isDoor } from "@/lib/structures/framing/openings";
 import { NEST_BANK_ID } from "@/lib/structures/framing/coop";
@@ -41,6 +41,7 @@ import { LOFT_DECK } from "@/lib/structures/framing/loft";
 import { GAMBREL_TRUSS, LOFT_LEDGER, RAMP, RAMP_FASTENING, RIDGE_STRAP, SHINGLE_MIN_SLOPE, SITE_DOOR } from "@/lib/structures/rules/framing";
 import { CRITTER_SKIRT, GRAVEL_PAD } from "@/lib/structures/rules/site";
 import { critterSkirt, gravelPad } from "@/lib/structures/site";
+import { SIDING_LABELS, wallSiding, type Siding } from "@/lib/structures/render/finishes";
 import { BASELINE_PRICES } from "@/lib/structures/pricing/home-depot-baseline";
 import type { TakeoffGroup, TakeoffLine } from "@/lib/structures/pricing/types";
 
@@ -483,16 +484,22 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
   const studSpacing = spec.walls.spacing;
   let wallArea = 0;
   let sidingNails = 0;
-  const sidingPieces: Piece[] = [];
+  // Panels by stock: T1-11, or LP panel (also under board and batten)
+  const sidingPieces: Record<"siding-t1-11" | "siding-lp-panel", Piece[]> = { "siding-t1-11": [], "siding-lp-panel": [] };
+  const areaBy: Record<Siding, number> = { "t1-11": 0, "lp-lap": 0, "board-batten": 0 };
   const lapRuns: number[] = [];
   const battens: number[] = [];
+  const panelStock = (t: Siding) => (t === "t1-11" ? "siding-t1-11" : "siding-lp-panel");
   for (const s of siding) {
+    const type = wallSiding(spec, s.id.slice("siding:".length) as WallId);
     const b = bounds(s.outline);
     const holes = s.holes ?? [];
     // Area of the outline less its openings
     const area = (pts: Vec2[]) => Math.abs(pts.reduce((sum, p, i) => sum + p[0] * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * p[1], 0)) / 2;
-    wallArea += area(s.outline) - holes.reduce((sum, h) => sum + area(h), 0);
-    if (spec.walls.siding === "lp-lap") {
+    const net = area(s.outline) - holes.reduce((sum, h) => sum + area(h), 0);
+    wallArea += net;
+    areaBy[type] += net;
+    if (type === "lp-lap") {
       for (let v = b.v0; v < b.v1 - 1e-6; v += LAP_EXPOSURE.value) {
         const mid = Math.min(v + LAP_EXPOSURE.value / 2, b.v1);
         let run = widthAt(s.outline, mid);
@@ -507,10 +514,10 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
       }
     } else {
       const pieces = panelColumns(s.outline, holes);
-      sidingPieces.push(...pieces);
+      sidingPieces[panelStock(type)].push(...pieces);
       // Panel siding: 6" at panel edges, 12" at intermediate studs
       sidingNails += pieces.reduce((n, p) => n + sheetNails({ length: p.width, width: p.length }, studSpacing, 12), 0);
-      if (spec.walls.siding === "board-batten") {
+      if (type === "board-batten") {
         for (let u = b.u0 + BATTEN_SPACING.value; u < b.u1 - 1e-6; u += BATTEN_SPACING.value) {
           const top = topBetween(s.outline, u, u);
           battens.push(...splitRun(top - b.v0));
@@ -518,16 +525,29 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
       }
     }
   }
-  if (spec.walls.siding === "lp-lap") {
-    add({ key: "siding-lp-lap", group: "siding", label: "LP SmartSide 8\" lap, 16 ft", qty: boardsFor("siding-lp-lap", lapRuns), unit: "board", detail: `${Math.round(wallArea / 144)} sq ft of wall` });
+  const sqft = (n: number) => `${Math.round(n / 144)} sq ft`;
+  /** Which walls a siding is on, when not all of them */
+  const onWalls = (types: Siding[]) => {
+    const walls = siding.map((s) => s.id.slice("siding:".length) as WallId).filter((w) => types.includes(wallSiding(spec, w)));
+    const list = walls.length > 1 ? `${walls.slice(0, -1).join(", ")} and ${walls[walls.length - 1]}` : walls[0];
+    return walls.length === siding.length ? "" : ` (${list} ${walls.length === 1 ? "wall" : "walls"})`;
+  };
+  if (lapRuns.length) {
+    add({ key: "siding-lp-lap", group: "siding", label: "LP SmartSide 8\" lap, 16 ft", qty: boardsFor("siding-lp-lap", lapRuns), unit: "board", detail: `${sqft(areaBy["lp-lap"])} of wall${onWalls(["lp-lap"])}` });
     assumptions.push(`Lap siding courses are counted at ${LAP_EXPOSURE.value}" exposure, a stand-in until the maker's installation guide is checked.`);
-  } else {
-    const stock = spec.walls.siding === "t1-11" ? "siding-t1-11" : "siding-lp-panel";
-    add({ key: stock, group: "siding", label: spec.walls.siding === "t1-11" ? "T1-11 siding panel 4×8" : "LP SmartSide panel 4×8", qty: sheetsFor(stock, sidingPieces), unit: "sheet", detail: `${Math.round(wallArea / 144)} sq ft of wall, panels upright` });
-    if (spec.walls.siding === "board-batten") {
-      add({ key: "batten", group: "siding", label: "1×3 batten, 16 ft", qty: boardsFor("batten", battens), unit: "board", detail: `a batten every ${BATTEN_SPACING.value}"` });
-      assumptions.push(`Battens are counted at ${BATTEN_SPACING.value}" apart, as the designer draws them.`);
-    }
+  }
+  if (sidingPieces["siding-t1-11"].length) {
+    add({ key: "siding-t1-11", group: "siding", label: "T1-11 siding panel 4×8", qty: sheetsFor("siding-t1-11", sidingPieces["siding-t1-11"]), unit: "sheet", detail: `${sqft(areaBy["t1-11"])} of wall${onWalls(["t1-11"])}, panels upright` });
+  }
+  if (sidingPieces["siding-lp-panel"].length) {
+    add({ key: "siding-lp-panel", group: "siding", label: "LP SmartSide panel 4×8", qty: sheetsFor("siding-lp-panel", sidingPieces["siding-lp-panel"]), unit: "sheet", detail: `${sqft(areaBy["board-batten"])} of wall${onWalls(["board-batten"])}, panels upright` });
+  }
+  if (battens.length) {
+    add({ key: "batten", group: "siding", label: "1×3 batten, 16 ft", qty: boardsFor("batten", battens), unit: "board", detail: `a batten every ${BATTEN_SPACING.value}"${onWalls(["board-batten"])}` });
+    assumptions.push(`Battens are counted at ${BATTEN_SPACING.value}" apart, as the designer draws them.`);
+  }
+  if (new Set(siding.map((s) => wallSiding(spec, s.id.slice("siding:".length) as WallId))).size > 1) {
+    assumptions.push(`Accent walls: ${siding.map((s) => `${s.id.slice("siding:".length)} ${SIDING_LABELS[wallSiding(spec, s.id.slice("siding:".length) as WallId)]}`).join(", ")}. Where two sidings meet at a corner, the corner board covers the joint.`);
   }
   if (spec.walls.housewrap) {
     add({ key: "housewrap", group: "siding", label: "House wrap 9×100 ft", qty: Math.ceil(wallArea / 144 / PACKS.housewrap.per), unit: "roll", detail: `${Math.round(wallArea / 144)} sq ft of wall` });
@@ -538,8 +558,14 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
   // ── Trim ─────────────────────────────────────────────────────────────
   const trim1x4: number[] = [];
   const trim1x6: number[] = [];
+  const corners: number[] = [];
   for (const s of slabs) {
-    if (s.material !== "trim" || s.id.startsWith("rail:")) continue;
+    if (s.material === "corner") {
+      const b = bounds(s.outline);
+      corners.push(...splitRun(b.v1 - b.v0));
+      continue;
+    }
+    if (s.material !== "trim") continue;
     const b = bounds(s.outline);
     if (s.id.startsWith("fascia:")) trim1x6.push(...splitRun(b.u1 - b.u0));
     else if (s.id.startsWith("rake:")) {
@@ -548,8 +574,11 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
       trim1x6.push(...splitRun(Math.hypot(tr[0] - tl[0], tr[1] - tl[1])));
     } else trim1x4.push(...splitRun(Math.max(b.u1 - b.u0, b.v1 - b.v0)));
   }
-  add({ key: "trim-1x4-16", group: "trim", label: "1×4 trim, 16 ft", qty: boardsFor("trim-1x4", trim1x4), unit: "board", detail: "corner boards and casings" });
-  add({ key: "trim-1x6-16", group: "trim", label: "1×6 trim, 16 ft", qty: boardsFor("trim-1x6", trim1x6), unit: "board", detail: "fascia and rake boards" });
+  const wideCorners = spec.finishes.cornerBoard === "1x6";
+  if (wideCorners) trim1x6.push(...corners);
+  else trim1x4.push(...corners);
+  add({ key: "trim-1x4-16", group: "trim", label: "1×4 trim, 16 ft", qty: boardsFor("trim-1x4", trim1x4), unit: "board", detail: wideCorners ? "casings" : "corner boards and casings" });
+  add({ key: "trim-1x6-16", group: "trim", label: "1×6 trim, 16 ft", qty: boardsFor("trim-1x6", trim1x6), unit: "board", detail: wideCorners ? "corner boards, fascia and rake boards" : "fascia and rake boards" });
 
   // ── Loft deck ────────────────────────────────────────────────────────
   const loftPieces: Piece[] = [];
@@ -563,10 +592,14 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
   }
 
   // ── Site-built doors ─────────────────────────────────────────────────
-  const skinStock = spec.walls.siding === "t1-11" ? "siding-t1-11" : "siding-lp-panel";
+  // Each door skinned in its wall's panel (a lap wall's door in LP panel)
+  const skinStockOf = (d: (typeof framing.doors)[number]) => panelStock(wallSiding(spec, spec.openings.find((o) => o.id === d.id)?.wall ?? "front"));
   const skins: Piece[] = framing.doors.flatMap((d) => d.leaves.map((l) => ({ length: l.y1 - l.y0, width: l.s1 - l.s0 })));
+  for (const stock of ["siding-t1-11", "siding-lp-panel"] as const) {
+    const these = framing.doors.filter((d) => skinStockOf(d) === stock).flatMap((d) => d.leaves.map((l) => ({ length: l.y1 - l.y0, width: l.s1 - l.s0 })));
+    if (these.length) add({ key: stock, group: "doors", label: pricedStock(stock)!.label, qty: sheetsFor(stock, these), unit: "sheet", detail: "the skin of the site-built doors" });
+  }
   if (skins.length) {
-    add({ key: skinStock, group: "doors", label: pricedStock(skinStock)!.label, qty: sheetsFor(skinStock, skins), unit: "sheet", detail: "the skin of the site-built doors" });
     // Skins nailed like panel siding to the frame: 6" at the edges, 12" in the field over the brace
     add({ key: "nail-siding", group: "fasteners", label: "Galvanized siding nails", qty: skins.reduce((n, p) => n + sheetNails({ length: p.width, width: p.length }, 24, 12), 0), unit: "nail", detail: "the price list doesn't say how many are in a box", priceable: false });
     const leaves = skins.length;

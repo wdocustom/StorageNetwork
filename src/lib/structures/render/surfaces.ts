@@ -14,18 +14,21 @@
 //   roof       per roof plane (framing.roof.planes): sheathing on the
 //              framing's top edges from the ridge or knee line to the
 //              tails and out to the fly rafters, covering on top
-//   trim       corner boards, fascia on the rafter tails, rake boards on
-//              the fly rafters (one per plane, mitred), casing around
-//              doors and windows
+//   trim       fascia on the rafter tails, rake boards on the fly rafters
+//              (one per plane, mitred), casing around doors and windows
+//   corner     corner boards, 1×4 or 1×6, in their own colour if chosen
 //   doors      slabs in the rough openings (two leaves for French doors);
 //              site-built doors are siding on their leaves' frames
 //   loft       the loft's plywood deck on its joists
 //   glass      window units in their rough openings
+//   window     the window units' frames and meeting rails
 //   mesh       hardware cloth over a coop's vents (its pop-door and
 //              clean-out leaves and nest bank are framing members)
 //
 // Every surface is a flat outline (with holes) in a world plane, extruded
-// along the plane's normal: slab.frame.u × slab.frame.v.
+// along the plane's normal: slab.frame.u × slab.frame.v. An accent wall's
+// siding carries `finish: <wall id>` so it can draw in its own siding and
+// colour.
 //
 // Client-safe: no three.js.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -36,10 +39,11 @@ import type { StructureSpec, WallId } from "@/lib/structures/spec";
 import { isCoopOpening, isDoor } from "@/lib/structures/framing/openings";
 import { wallFrame } from "@/lib/structures/framing/wall-frame";
 import { LOFT_DECK } from "@/lib/structures/framing/loft";
+import { cornerBoardWidth, isAccentWall } from "@/lib/structures/render/finishes";
 
 export { wallFrame };
 
-export type SurfaceMaterial = "siding" | "roof" | "sheathing" | "trim" | "door" | "glass" | "mesh" | "subfloor";
+export type SurfaceMaterial = "siding" | "roof" | "sheathing" | "trim" | "corner" | "door" | "glass" | "window" | "mesh" | "subfloor";
 
 export interface Slab {
   id: string;
@@ -51,6 +55,8 @@ export interface Slab {
   /** Extruded from n0 to n1 along u × v */
   n0: number;
   n1: number;
+  /** Which variant of the material: an accent wall's id for its siding */
+  finish?: string;
 }
 
 /** 19/32" T1-11 or LP panel siding */
@@ -59,6 +65,8 @@ export const SIDING_THICKNESS = 19 / 32;
 export const TRIM = { thickness: 0.75, width: 3.5 } as const;
 const SHEATHING_THICKNESS: Record<StructureSpec["roof"]["sheathing"], number> = { "osb-7/16": 7 / 16, "ply-1/2": 0.5 };
 const COVERING_THICKNESS: Record<StructureSpec["roof"]["covering"], number> = { asphalt: 0.25, metal: 0.125, none: 0 };
+/** Window unit frame: face width inside the rough opening */
+const WINDOW_FRAME = 1.25;
 /** Door slab thickness, set back in the opening */
 const DOOR_SLAB = 1.75;
 
@@ -132,7 +140,8 @@ export function buildSurfaces(spec: StructureSpec, framing: FramingResult): Slab
       outline = rect(0, frameBottom, wall.length, eave ?? floorTop + wall.height);
     }
     const holes = wall.openings.map((o) => rect(o.ro.s0, floorTop + o.ro.bottom, o.ro.s1, floorTop + o.ro.top));
-    slabs.push({ id: `siding:${wall.id}`, material: "siding", outline, holes, frame, n0: 0, n1: SIDING_THICKNESS });
+    const finish = isAccentWall(spec, wall.id) ? wall.id : undefined;
+    slabs.push({ id: `siding:${wall.id}`, material: "siding", outline, holes, frame, n0: 0, n1: SIDING_THICKNESS, finish });
 
     const t0 = SIDING_THICKNESS;
     const t1 = SIDING_THICKNESS + TRIM.thickness;
@@ -146,8 +155,10 @@ export function buildSurfaces(spec: StructureSpec, framing: FramingResult): Slab
     const reach = endWall ? t1 : t0;
     const [atStart, atEnd]: [WallId, WallId] = wall.id === "front" ? ["left", "right"] : wall.id === "back" ? ["right", "left"] : [wall.id, wall.id];
     const cornerTop = (w: WallId) => floorTop + (heightOf.get(w) ?? spec.wallHeight);
-    casing(`corner:${wall.id}:start`, -reach, frameBottom, TRIM.width, cornerTop(atStart));
-    casing(`corner:${wall.id}:end`, wall.length - TRIM.width, frameBottom, wall.length + reach, cornerTop(atEnd));
+    const cw = cornerBoardWidth(spec);
+    const corner = (id: string, u0: number, u1: number, top: number) => slabs.push({ id, material: "corner", outline: rect(u0, frameBottom, u1, top), frame, n0: t0, n1: t1 });
+    corner(`corner:${wall.id}:start`, -reach, cw, cornerTop(atStart));
+    corner(`corner:${wall.id}:end`, wall.length - cw, wall.length + reach, cornerTop(atEnd));
 
     for (const o of wall.openings) {
       const s0 = o.ro.s0;
@@ -174,7 +185,7 @@ export function buildSurfaces(spec: StructureSpec, framing: FramingResult): Slab
       const site = framing.doors.find((sd) => sd.id === o.id);
       if (site) {
         // Site-built: the siding on each leaf's frame, flush with the wall's siding
-        site.leaves.forEach((l, i) => slabs.push({ id: `doorskin:${o.id}:${i}`, material: "siding", outline: rect(l.s0, floorTop + l.y0, l.s1, floorTop + l.y1), frame, n0: 0, n1: SIDING_THICKNESS }));
+        site.leaves.forEach((l, i) => slabs.push({ id: `doorskin:${o.id}:${i}`, material: "siding", outline: rect(l.s0, floorTop + l.y0, l.s1, floorTop + l.y1), frame, n0: 0, n1: SIDING_THICKNESS, finish }));
       } else if (isDoor(o.type)) {
         // Set back in the opening, outside face 1/4" behind the wall line
         const leaves = o.type === "door-double" ? 2 : 1;
@@ -186,9 +197,19 @@ export function buildSurfaces(spec: StructureSpec, framing: FramingResult): Slab
         }
       } else {
         slabs.push({ id: `glass:${o.id}`, material: "glass", outline: rect(s0, y0, s1, y1), frame, n0: -1.25, n1: -0.75 });
-        // Muntin: the slider's meeting rail down the middle
+        // The unit's frame round the glass, and the slider's meeting rail down the middle
+        const f = WINDOW_FRAME;
+        slabs.push({
+          id: `window:${o.id}`,
+          material: "window",
+          outline: rect(s0, y0, s1, y1),
+          holes: [rect(s0 + f, y0 + f, s1 - f, y1 - f)],
+          frame,
+          n0: -1.5,
+          n1: -0.25,
+        });
         const mid = (s0 + s1) / 2;
-        slabs.push({ id: `rail:${o.id}`, material: "trim", outline: rect(mid - 0.75, y0, mid + 0.75, y1), frame, n0: -0.75, n1: -0.25 });
+        slabs.push({ id: `rail:${o.id}`, material: "window", outline: rect(mid - 0.75, y0 + f, mid + 0.75, y1 - f), frame, n0: -0.75, n1: -0.25 });
       }
     }
   }

@@ -35,9 +35,9 @@ import {
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createConstructionLumberMaterial, createPlywoodTopMaterial } from "@/components/visualizer/woodTextures";
 import type { MemberGroup } from "@/lib/structures/render/instances";
-import { ROOF_COLORS, SIDING_COLORS, TRIM_COLORS, swatchHex } from "@/lib/structures/render/finishes";
+import { DOOR_COLORS, ROOF_COLORS, SIDING_COLORS, TRIM_COLORS, WINDOW_COLORS, swatchHex, wallColor, wallSiding } from "@/lib/structures/render/finishes";
 import type { Slab, SurfaceMaterial } from "@/lib/structures/render/surfaces";
-import type { StructureSpec } from "@/lib/structures/spec";
+import { WALL_IDS, type StructureSpec } from "@/lib/structures/spec";
 
 // ── Members ──────────────────────────────────────────────────────────────
 
@@ -118,15 +118,19 @@ function slabToGeometry(slab: Slab): BufferGeometry {
   return g;
 }
 
-/** Slabs merged by material: a handful of draw calls for the whole skin */
-export function slabGeometries(slabs: Slab[]): Map<SurfaceMaterial, BufferGeometry> {
-  const by = new Map<SurfaceMaterial, BufferGeometry[]>();
+/** A slab's material key: the material, or "material:finish" for a variant (an accent wall's siding) */
+export const slabKey = (s: Pick<Slab, "material" | "finish">): string => (s.finish ? `${s.material}:${s.finish}` : s.material);
+
+/** Slabs merged by material key: a handful of draw calls for the whole skin */
+export function slabGeometries(slabs: Slab[]): Map<string, BufferGeometry> {
+  const by = new Map<string, BufferGeometry[]>();
   for (const s of slabs) {
-    const list = by.get(s.material) ?? [];
+    const key = slabKey(s);
+    const list = by.get(key) ?? [];
     list.push(slabToGeometry(s));
-    by.set(s.material, list);
+    by.set(key, list);
   }
-  const out = new Map<SurfaceMaterial, BufferGeometry>();
+  const out = new Map<string, BufferGeometry>();
   for (const [m, list] of by) {
     const merged = list.length === 1 ? list[0] : mergeGeometries(list, false);
     if (merged) out.set(m, merged);
@@ -210,21 +214,25 @@ const ROOF_PATTERN: Record<StructureSpec["roof"]["covering"], () => Texture | nu
 };
 
 export interface FinishMaterials {
-  materials: Record<SurfaceMaterial, MeshStandardMaterial>;
+  /** By material, plus "siding:<wall>" for each accent wall */
+  materials: Record<SurfaceMaterial, MeshStandardMaterial> & Record<string, MeshStandardMaterial>;
   dispose: () => void;
 }
 
 /** One set of surface materials for a spec's finishes */
 export function finishMaterials(spec: StructureSpec): FinishMaterials {
-  const siding = SIDING_PATTERN[spec.walls.siding]();
+  const sidingMaterial = (type: StructureSpec["walls"]["siding"], colorId: string) => {
+    const map = SIDING_PATTERN[type]();
+    return new MeshStandardMaterial({ color: swatchHex(SIDING_COLORS, colorId), roughness: 0.85, ...(map ? { map } : {}) });
+  };
   const roof = ROOF_PATTERN[spec.roof.covering]();
   const trim = swatchHex(TRIM_COLORS, spec.finishes.trimColor);
   const sheathing = createPlywoodTopMaterial(91);
   sheathing.map?.repeat.set(1 / 48, 1 / 48);
   const subfloor = createPlywoodTopMaterial(250);
   subfloor.map?.repeat.set(1 / 48, 1 / 48);
-  const materials: Record<SurfaceMaterial, MeshStandardMaterial> = {
-    siding: new MeshStandardMaterial({ color: swatchHex(SIDING_COLORS, spec.finishes.sidingColor), roughness: 0.85, ...(siding ? { map: siding } : {}) }),
+  const materials: FinishMaterials["materials"] = {
+    siding: sidingMaterial(spec.walls.siding, spec.finishes.sidingColor),
     roof: new MeshStandardMaterial({
       color: swatchHex(ROOF_COLORS, spec.finishes.roofColor),
       roughness: spec.roof.covering === "metal" ? 0.45 : 0.95,
@@ -233,12 +241,18 @@ export function finishMaterials(spec: StructureSpec): FinishMaterials {
     }),
     sheathing,
     trim: new MeshStandardMaterial({ color: trim, roughness: 0.7 }),
-    door: new MeshStandardMaterial({ color: new Color(trim).multiplyScalar(0.93), roughness: 0.6 }),
+    corner: new MeshStandardMaterial({ color: spec.finishes.cornerColor ? swatchHex(DOOR_COLORS, spec.finishes.cornerColor) : trim, roughness: 0.7 }),
+    // Unset, a door is the trim colour a shade darker, so it reads against its casing
+    door: new MeshStandardMaterial({ color: spec.finishes.doorColor ? swatchHex(DOOR_COLORS, spec.finishes.doorColor) : new Color(trim).multiplyScalar(0.93), roughness: 0.6 }),
+    window: new MeshStandardMaterial({ color: spec.finishes.windowColor ? swatchHex(WINDOW_COLORS, spec.finishes.windowColor) : trim, roughness: 0.5 }),
     glass: new MeshStandardMaterial({ color: "#9cc3d8", roughness: 0.08, metalness: 0.35, transparent: true, opacity: 0.55 }),
     // 1/2" hardware cloth over a coop's vents: dark, see-through
     mesh: new MeshStandardMaterial({ color: "#3b3f42", roughness: 0.5, metalness: 0.6, transparent: true, opacity: 0.45 }),
     subfloor,
   };
+  for (const w of WALL_IDS) {
+    if (spec.finishes.perWall?.[w]) materials[`siding:${w}`] = sidingMaterial(wallSiding(spec, w), wallColor(spec, w));
+  }
   return {
     materials,
     dispose: () => {
