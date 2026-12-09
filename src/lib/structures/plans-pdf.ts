@@ -19,6 +19,7 @@ import jsPDF from "jspdf";
 import { pdfText } from "@/lib/diy-pdf-generator";
 import { formatFeetInches } from "@/lib/builder/units";
 import { getStructureStock } from "@/lib/structures/catalog";
+import { drawQr } from "@/lib/pdf/qr";
 import { buildSteps, materialText } from "@/lib/structures/build-steps";
 import type { StepWritings } from "@/lib/structures/step-writer";
 import type { TakeoffLine } from "@/lib/structures/pricing/types";
@@ -599,6 +600,17 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
     ty += hl.length * 3.2 + 4;
     font(doc, 7, MUTED);
     doc.text(pdfText(`Drawn ${input.date}`), x + 4, ty);
+    // The cover: a code to scan for the 3D guide, for a phone on the job
+    if (i === 0) {
+      const q = 26;
+      const qy = H - M - 34 - q - 12;
+      if (qy > ty + 6) {
+        drawQr(doc, guide, x + 4, qy, q);
+        font(doc, 7.5, INK, "bold");
+        doc.text("Scan for the 3D build guide", x + 4, qy + q + 5);
+        doc.link(x + 4, qy, q, q, { url: guide });
+      }
+    }
     // The sheet itself, at the foot
     doc.setLineWidth(0.2);
     doc.line(x, H - M - 34, W - M, H - M - 34);

@@ -140,7 +140,7 @@ The rule from the tote-rack engine holds: **the engine owns every number; the mo
    - also shipped:
      - tap a part to find it in blue, or tap a piece in 3D for its mark and cut
      - the walls go see-through for inside work (nests, roosts, a loft)
-     - "See this step in 3D" on every step page of the plans
+     - "See this step in 3D" on every step page of the plans, and a code to scan for the guide on the cover
    - code: `lib/structures/guide.ts` (tested), `components/structures/StructureGuide.tsx`
 3. **Guide v2 (shipped: drop-in, walls framed flat then stood up, pull apart, "Ask about this step"; progress photos per step, kept on the device):**
    - wall layout mode
