@@ -179,7 +179,7 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
     const height = heights[g.id];
     const studLength = height - 3 * PLY;
     const plateTopBottom = PLY + studLength; // underside of the top plate
-    const studStock = precutFor(studLength) ?? studNominal;
+    const studStock = precutFor(studLength, studNominal) ?? studNominal;
     const parts: Part[] = [];
     const [f0, f1] = g.framed;
     const vertical = (role: MemberRole, label: string, s0: number, y0: number, y1: number, stock: string = lumber): Part => ({

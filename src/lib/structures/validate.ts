@@ -57,7 +57,6 @@ function unsupportedFeatures(spec: StructureSpec): FramingIssue[] {
   if (coop?.style === "tractor") out.push(unsupported("coop", "A coop tractor (skids, handles and wheels)"));
   if (coop?.run) out.push(unsupported("coop", "A run attached to the coop"));
   if (spec.roof.framing !== "rafters") out.push(unsupported("roof", "Truss framing"));
-  if (spec.walls.stud !== "2x4") out.push(unsupported("walls", "2×6 wall framing"));
   if (spec.walls.corners !== "three-stud") out.push(unsupported("walls", "California corners"));
   const legs = spec.foundation.type === "legs";
   if (legs && coop?.style !== "raised") out.push(unsupported("foundation", "Legs under anything but a raised coop"));

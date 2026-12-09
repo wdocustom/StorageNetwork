@@ -684,6 +684,11 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
     add({ key: "nail-ramp", group: "fasteners", label: "Hot-dip galvanized 16d nails", qty: rampNails, unit: "nail", detail: "for the treated ramp; the price list has no galvanized box", priceable: false });
   }
   if (framing.roof?.ridgeStraps) add({ key: "ridge-strap", group: "fasteners", label: "Strap tie, 1-1/4\" × 20 ga", qty: framing.roof.ridgeStraps, unit: "strap", detail: "over the ridge at each rafter pair without a collar tie" });
+  if (spec.walls.stud === "2x6") {
+    assumptions.push(
+      "2×6 walls: studs are cut from 2×6 boards (the price list has no 2×6 precut). Headers are two plies with a 1/2\" spacer as IRC Table R602.7(1) sizes them, set flush with the outside, so the inside 2\" stays open. Doors and windows need jamb extensions for the deeper wall; they aren't counted.",
+    );
+  }
   assumptions.push("Nail counts follow IRC Table R602.3(1) using its common-nail choices, in whole 5 lb boxes with no spare.");
 
   return { lines, assumptions, tooLong };
