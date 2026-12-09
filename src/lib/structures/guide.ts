@@ -112,38 +112,8 @@ export function membersOfMark(step: BuildStep, mark: string, marks: Map<string, 
 
 // ── Progress ────────────────────────────────────────────────────────────
 
-export interface GuideProgress {
-  /** The step open last */
-  step: number;
-  /** Steps ticked off as done, by id */
-  done: string[];
-}
-
 export const progressKey = (token: string) => `sn-structure-guide:${token}`;
-
-/** Read saved progress, ignoring anything malformed or out of range */
-export function readProgress(raw: string | null, steps: BuildStep[]): GuideProgress {
-  const empty = { step: 0, done: [] };
-  if (!raw) return empty;
-  try {
-    const p = JSON.parse(raw) as Partial<GuideProgress>;
-    const ids = new Set(steps.map((s) => s.id));
-    const step = typeof p.step === "number" && Number.isInteger(p.step) && p.step >= 0 && p.step < steps.length ? p.step : 0;
-    const done = Array.isArray(p.done) ? p.done.filter((d): d is string => typeof d === "string" && ids.has(d)) : [];
-    return { step, done };
-  } catch {
-    return empty;
-  }
-}
-
-/** The step a deep link names (?step=wall-front or ?step=3, 1-based), or null */
-export function stepFromParam(param: string | null, steps: BuildStep[]): number | null {
-  if (!param) return null;
-  const byId = steps.findIndex((s) => s.id === param);
-  if (byId >= 0) return byId;
-  const n = Number(param);
-  return Number.isInteger(n) && n >= 1 && n <= steps.length ? n - 1 : null;
-}
+export { readProgress, stepFromParam, type GuideProgress } from "@/lib/guide-progress";
 
 // ── Walls framed flat, then stood up ─────────────────────────────────────
 

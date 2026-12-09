@@ -8,7 +8,10 @@
 // yellow, everything built before stays solid, everything still to come is
 // hidden. Drag to rotate, pinch or scroll to zoom, tap a piece for its part
 // letter and size, and "Explode" pulls the build apart to show how it goes
-// together.
+// together. Tap a part in the step's list to find its pieces in blue.
+//
+// Like the shed and coop guide, the step open last, the steps ticked off
+// and progress photos per step are kept on this device.
 //
 // The step panel sits beside the model on wide screens and under it on a
 // phone, sized so the model stays visible while reading.
@@ -22,12 +25,15 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { MathUtils, Vector3, type Group, type PerspectiveCamera } from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import { ChevronLeft, ChevronRight, Expand, Lightbulb, Shrink, Wrench, X } from "lucide-react";
+import { Camera, Check, ChevronLeft, ChevronRight, Expand, Lightbulb, ListChecks, Shrink, Wrench, X } from "lucide-react";
 import PieceBody, { PIECE_EDGE_COLOR, TextureGuard } from "@/components/builder/PieceBody";
 import { COLORS } from "@/components/builder/viewport";
 import type { CustomPlan, PlanStep } from "@/lib/builder/plan";
 import { boundsOf, pieceLabel, type Scene, type ScenePiece, type Vec3 } from "@/lib/builder/scene";
 import { formatInches } from "@/lib/builder/units";
+import { piecesOfPart, planBuildKey, planProgressKey } from "@/lib/builder/guide";
+import { readProgress } from "@/lib/guide-progress";
+import { PhotoViewer, StepPhotosSection, useStepPhotos, type StepPhotos } from "@/components/guide/StepPhotos";
 
 /** Inches → scene units (same scale as the editor's 3D view) */
 const S = 1 / 48;
@@ -37,6 +43,8 @@ const DROP_IN = 9;
 /** How far "Explode" pushes pieces out from the middle (1 = not at all) */
 const EXPLODE = 1.4;
 const VIEW_DIRECTION = new Vector3(0.75, 0.6, 1).normalize();
+/** A part found from the step's list: the shed and coop guide's blue */
+const MARKED_EDGE = "#3b82f6";
 
 // ── Scene ────────────────────────────────────────────────────────────────
 
@@ -79,6 +87,7 @@ function GuidePiece({
   piece,
   offset,
   current,
+  marked = false,
   animate,
   onPick,
 }: {
@@ -86,6 +95,8 @@ function GuidePiece({
   /** Where the piece should be, relative to its place in the build (inches) */
   offset: Vec3;
   current: boolean;
+  /** Found from the parts list */
+  marked?: boolean;
   animate: boolean;
   onPick?: (piece: ScenePiece) => void;
 }) {
@@ -129,7 +140,7 @@ function GuidePiece({
           : undefined
       }
     >
-      <PieceBody piece={piece} edgeColor={current ? COLORS.select : PIECE_EDGE_COLOR} edgeWidth={current ? 3 : 1} />
+      <PieceBody piece={piece} edgeColor={marked ? MARKED_EDGE : current ? COLORS.select : PIECE_EDGE_COLOR} edgeWidth={marked ? 4 : current ? 3 : 1} />
     </group>
   );
 }
@@ -141,6 +152,7 @@ function StepScene({
   stepIndex,
   exploded,
   animate,
+  marked,
   onPick,
 }: {
   scene: Scene;
@@ -149,6 +161,8 @@ function StepScene({
   stepIndex: number;
   exploded: boolean;
   animate: boolean;
+  /** Pieces to outline in blue */
+  marked?: ReadonlySet<string>;
   onPick?: (piece: ScenePiece) => void;
 }) {
   const step = plan.steps[stepIndex];
@@ -185,6 +199,7 @@ function StepScene({
             piece={piece}
             offset={offset}
             current={!overview && at === stepIndex}
+            marked={marked?.has(piece.id)}
             animate={animate}
             onPick={onPick}
           />
@@ -234,11 +249,30 @@ function GuideCamera({ scene }: { scene: Scene }) {
 
 // ── Step panel ───────────────────────────────────────────────────────────
 
-function StepPanel({ step, total }: { step: PlanStep; total: number }) {
+function StepPanel({
+  step,
+  total,
+  done,
+  onDone,
+  found,
+  onPart,
+  photos,
+}: {
+  step: PlanStep;
+  total: number;
+  done: boolean;
+  onDone: () => void;
+  /** The part being shown in blue, by letter */
+  found: string | null;
+  /** Show (or stop showing) a part's pieces; only parts this step puts on can be found */
+  onPart?: (letter: string) => void;
+  photos: StepPhotos;
+}) {
+  const findable = (letter: string) => !!onPart && !!letter && step.pieceIds.length > 0;
   return (
     <div className="space-y-3">
       <div>
-        <p className="text-[10px] font-bold uppercase tracking-widest text-yellow-400">
+        <p className="text-xs font-bold text-yellow-400">
           Step {step.number} of {total}
         </p>
         <h2 className="text-lg font-black leading-tight text-white">{step.title}</h2>
@@ -246,30 +280,54 @@ function StepPanel({ step, total }: { step: PlanStep; total: number }) {
       <p className="text-sm leading-relaxed text-stone-300">{step.instruction}</p>
 
       {(step.parts.length > 0 || step.fasteners.length > 0) && (
-        <ul className="space-y-1 rounded-xl bg-slate-800/60 p-3">
-          {step.parts.map((p) => (
-            <li key={`${p.letter}${p.label}${p.size}`} className="flex gap-2 text-xs text-stone-300">
-              <span className="w-7 shrink-0 font-mono font-bold text-yellow-400">{p.qty}×</span>
-              <span className="min-w-0 flex-1">
-                {p.label}
-                {p.size && <span className="text-stone-500"> · {p.size}</span>}
-              </span>
-            </li>
-          ))}
-          {step.fasteners.map((f) => (
-            <li key={f.name} className="flex gap-2 text-xs text-orange-200">
-              <span className="w-7 shrink-0 font-mono font-bold text-orange-300">{f.qty}×</span>
-              <span className="min-w-0 flex-1">{f.name}</span>
-            </li>
-          ))}
-        </ul>
+        <div>
+          {step.parts.some((p) => findable(p.letter)) && <p className="mb-1 text-xs text-stone-500">Tap a part to find it in 3D.</p>}
+          <ul className="space-y-1 rounded-xl bg-slate-800/60 p-2">
+            {step.parts.map((p) => {
+              const label = (
+                <>
+                  <span className="w-7 shrink-0 font-mono font-bold text-yellow-400">{p.qty}×</span>
+                  <span className="min-w-0 flex-1">
+                    {p.label}
+                    {p.size && <span className="text-stone-500">, {p.size}</span>}
+                  </span>
+                </>
+              );
+              const key = `${p.letter}${p.label}${p.size}`;
+              return findable(p.letter) ? (
+                <li key={key}>
+                  <button
+                    type="button"
+                    onClick={() => onPart?.(p.letter)}
+                    aria-pressed={found === p.letter}
+                    className={`flex min-h-9 w-full items-center gap-2 rounded-lg px-1.5 text-left text-xs transition ${
+                      found === p.letter ? "bg-blue-500/20 text-blue-100 ring-1 ring-blue-400" : "text-stone-300 hover:bg-slate-700/60"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                </li>
+              ) : (
+                <li key={key} className="flex gap-2 px-1.5 py-1 text-xs text-stone-300">
+                  {label}
+                </li>
+              );
+            })}
+            {step.fasteners.map((f) => (
+              <li key={f.name} className="flex gap-2 px-1.5 py-1 text-xs text-orange-200">
+                <span className="w-7 shrink-0 font-mono font-bold text-orange-300">{f.qty}×</span>
+                <span className="min-w-0 flex-1">{f.name}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {step.tools.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <Wrench className="h-3.5 w-3.5 text-stone-500" />
+          <Wrench className="h-3.5 w-3.5 text-stone-500" aria-label="Tools" />
           {step.tools.map((t) => (
-            <span key={t} className="rounded-full bg-slate-800 px-2.5 py-1 text-[10px] text-stone-300">
+            <span key={t} className="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] text-stone-300">
               {t}
             </span>
           ))}
@@ -282,6 +340,19 @@ function StepPanel({ step, total }: { step: PlanStep; total: number }) {
           <p className="text-xs italic text-yellow-100/90">{step.tip}</p>
         </div>
       )}
+
+      <button
+        type="button"
+        onClick={onDone}
+        aria-pressed={done}
+        className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border text-sm font-semibold transition ${
+          done ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-200" : "border-slate-700 text-stone-200 hover:border-yellow-400/50"
+        }`}
+      >
+        <Check className="h-4 w-4" /> {done ? "Done" : "Mark this step done"}
+      </button>
+
+      <StepPhotosSection photos={photos} step={step.id} />
     </div>
   );
 }
@@ -295,22 +366,67 @@ export default function BuilderGuide({ scene, plan, onClose }: { scene: Scene; p
   const total = plan.steps.length;
   const step = plan.steps[Math.min(index, total - 1)];
   const go = useCallback((i: number) => setIndex(Math.max(0, Math.min(total - 1, i))), [total]);
+  const [done, setDone] = useState<string[]>([]);
+  const [list, setList] = useState(false);
+  const [found, setFound] = useState<string | null>(null);
 
-  // Arrow keys step through; Esc closes
+  // ── Progress, kept on this device ──────────────────────────────────────
+  const storeKey = useMemo(() => planProgressKey(plan), [plan]);
+  // State, not a ref: saving waits for the render that holds what was read
+  const [loaded, setLoaded] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      const saved = readProgress(window.localStorage.getItem(storeKey), plan.steps);
+      setIndex(saved.step);
+      setDone(saved.done);
+    } catch {
+      // Storage blocked: start at the top
+    }
+    setLoaded(storeKey);
+  }, [plan.steps, storeKey]);
+  useEffect(() => {
+    // Not until the saved progress is read, so it isn't overwritten with step 1
+    if (loaded !== storeKey) return;
+    try {
+      window.localStorage.setItem(storeKey, JSON.stringify({ step: index, done }));
+    } catch {
+      // Storage full or blocked: progress just isn't kept
+    }
+  }, [done, index, loaded, storeKey]);
+  const toggleDone = (id: string) => setDone((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id]));
+
+  // ── Photos ─────────────────────────────────────────────────────────────
+  const stepNumber = useCallback((id: string) => plan.steps.findIndex((s) => s.id === id) + 1, [plan.steps]);
+  const photos = useStepPhotos(useMemo(() => planBuildKey(plan), [plan]), plan.name, stepNumber);
+
+  // ── Finding a part ─────────────────────────────────────────────────────
+  const marked = useMemo(() => new Set(found && step ? piecesOfPart(step, found, plan.letterOf) : []), [found, plan.letterOf, step]);
+
+  // Arrow keys step through; Esc closes what's on top, then the guide
+  const viewingPhoto = !!photos.viewing;
+  const closePhoto = photos.view;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowRight") go(index + 1);
+      if ((e.target as HTMLElement | null)?.closest?.("input, textarea")) return;
+      if (e.key === "Escape") {
+        if (viewingPhoto) closePhoto(null);
+        else if (list) setList(false);
+        else onClose();
+      } else if (list || viewingPhoto) return;
+      else if (e.key === "ArrowRight") go(index + 1);
       else if (e.key === "ArrowLeft") go(index - 1);
-      else if (e.key === "Escape") onClose();
       else return;
       e.stopPropagation();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [go, index, onClose]);
+  }, [closePhoto, go, index, list, onClose, viewingPhoto]);
 
-  // A picked piece's label goes away when the step changes
-  useEffect(() => setPicked(null), [index]);
+  // A picked piece's label and a found part go away when the step changes
+  useEffect(() => {
+    setPicked(null);
+    setFound(null);
+  }, [index]);
 
   if (!step) return null;
   const letter = picked ? plan.letterOf[picked.id] : "";
@@ -331,15 +447,23 @@ export default function BuilderGuide({ scene, plan, onClose }: { scene: Scene; p
           <Floor />
           <TextureGuard />
           <GuideCamera scene={scene} />
-          <StepScene scene={scene} plan={plan} stepIndex={index} exploded={exploded} animate onPick={setPicked} />
+          <StepScene scene={scene} plan={plan} stepIndex={index} exploded={exploded} animate marked={marked} onPick={setPicked} />
         </Canvas>
 
         <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between gap-2">
           <div className="pointer-events-auto max-w-[60%] rounded-xl bg-slate-900/95 px-3 py-2 shadow-lg backdrop-blur">
             <p className="truncate text-xs font-black text-white">{plan.name}</p>
-            <p className="text-[10px] text-stone-400">Drag to rotate · pinch to zoom · tap a part</p>
+            <p className="hidden text-[11px] text-stone-400 sm:block">Drag to turn it, pinch to zoom, tap a piece for its size</p>
           </div>
           <div className="pointer-events-auto flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => setList(true)}
+              aria-label="All steps"
+              className="flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl bg-slate-900/95 px-2.5 text-[11px] font-bold text-stone-200 shadow-lg transition hover:text-yellow-300 sm:px-3"
+            >
+              <ListChecks className="h-4 w-4" /> <span className="hidden sm:inline">All steps</span>
+            </button>
             <button
               type="button"
               onClick={() => setExploded((v) => !v)}
@@ -378,7 +502,15 @@ export default function BuilderGuide({ scene, plan, onClose }: { scene: Scene; p
       {/* Step */}
       <div className="flex max-h-[46dvh] shrink-0 flex-col border-t border-slate-800 bg-slate-900 lg:max-h-none lg:w-[380px] lg:border-l lg:border-t-0">
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
-          <StepPanel step={step} total={total} />
+          <StepPanel
+            step={step}
+            total={total}
+            done={done.includes(step.id)}
+            onDone={() => toggleDone(step.id)}
+            found={found}
+            onPart={(l) => setFound((f) => (f === l ? null : l))}
+            photos={photos}
+          />
         </div>
         <div className="shrink-0 border-t border-slate-800 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <div className="mb-2 h-1 overflow-hidden rounded-full bg-slate-800">
@@ -396,13 +528,70 @@ export default function BuilderGuide({ scene, plan, onClose }: { scene: Scene; p
             <button
               type="button"
               onClick={() => (index === total - 1 ? onClose() : go(index + 1))}
-              className="flex h-12 flex-[2] items-center justify-center gap-1 rounded-xl bg-yellow-400 text-sm font-black uppercase tracking-wider text-gray-950 transition hover:bg-yellow-300"
+              className="flex h-12 flex-[2] items-center justify-center gap-1 rounded-xl bg-yellow-400 text-sm font-black text-gray-950 transition hover:bg-yellow-300"
             >
-              {index === total - 1 ? "Done" : "Next step"} {index < total - 1 && <ChevronRight className="h-4 w-4" />}
+              {index === total - 1 ? "Finish" : "Next step"} {index < total - 1 && <ChevronRight className="h-4 w-4" />}
             </button>
           </div>
         </div>
       </div>
+
+      <PhotoViewer photos={photos} stepNumber={stepNumber} />
+
+      {/* ── All steps ── */}
+      {list && (
+        <div role="dialog" aria-modal="true" aria-labelledby="custom-steps-title" className="fixed inset-0 z-[55] flex items-end justify-center bg-black/60 sm:items-center sm:p-6" onClick={() => setList(false)}>
+          <div className="flex max-h-[85dvh] w-full max-w-md flex-col rounded-t-2xl bg-slate-900 text-white sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
+              <div>
+                <h2 id="custom-steps-title" className="font-extrabold">
+                  All steps
+                </h2>
+                <p className="text-xs text-stone-400">
+                  {done.length} of {total} done
+                </p>
+              </div>
+              <button type="button" onClick={() => setList(false)} aria-label="Close" className="flex h-10 w-10 items-center justify-center rounded-xl hover:bg-slate-800">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <ol className="min-h-0 flex-1 overflow-y-auto p-2">
+              {plan.steps.map((s, i) => {
+                const ticked = done.includes(s.id);
+                const shots = photos.countFor(s.id);
+                return (
+                  <li key={s.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        go(i);
+                        setList(false);
+                      }}
+                      aria-current={i === index ? "step" : undefined}
+                      className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition hover:bg-slate-800 ${i === index ? "bg-slate-800" : ""}`}
+                    >
+                      <span
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                          ticked ? "bg-emerald-500 text-slate-950" : i === index ? "bg-yellow-400 text-slate-950" : "bg-slate-800 text-stone-300"
+                        }`}
+                      >
+                        {ticked ? <Check className="h-4 w-4" aria-label="Done" /> : s.number}
+                      </span>
+                      <span className="min-w-0 flex-1">{s.title}</span>
+                      {shots > 0 && (
+                        <span className="flex items-center gap-1 text-xs text-stone-400">
+                          <Camera className="h-3.5 w-3.5" aria-hidden /> {shots}
+                          <span className="sr-only"> photos</span>
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

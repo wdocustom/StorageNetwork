@@ -151,6 +151,12 @@ The rule from the tote-rack engine holds: **the engine owns every number; the mo
 4. **For builders** (designer access or subscription; shipped: the guide at `/plans/structures/build/<project id>` and the plans from the project panel; still to do: a crew view the homeowner can follow):
    - the same guide and plans for their customers' designs from the project panel
    - a crew view with checkboxes per step that the homeowner can follow
+5. **The custom builder's guide, brought level (shipped):**
+   - the step open last and the steps done are kept on the device, under a key made from the plan's steps (an edited design starts fresh)
+   - "All steps" with done ticks and photo counts
+   - tap a part in a step to find its pieces in blue
+   - progress photos per step, the same code as this guide (`components/guide/StepPhotos.tsx`)
+   - code: `lib/builder/guide.ts`, `lib/guide-progress.ts` (both tested)
 
 ## Open questions for the product
 
