@@ -80,7 +80,7 @@ const DEFS: Def[] = [
     group: "Structure",
     title: "Floor joists",
     tab: "walls",
-    codes: ["floor-span", "joist-length", "rim-splice", "skid-splice"],
+    codes: ["floor-span", "joist-length", "rim-splice", "skid-splice", "subfloor-span"],
     ok: (_, f) => `${f.floor.joist.replace("x", "×")} at ${f.floor.spacing}″, spanning ${inch(f.floor.clearSpan)}${f.floor.maxSpan ? ` of ${inch(f.floor.maxSpan)} allowed` : ""}`,
   },
   {
@@ -132,6 +132,7 @@ const DEFS: Def[] = [
       "gambrel-pitches",
       "gambrel-shape",
       "rake-small",
+      "sheathing-span",
     ],
     ok: (s, f) =>
       f.roof

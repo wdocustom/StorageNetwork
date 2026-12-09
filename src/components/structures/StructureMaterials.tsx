@@ -3,11 +3,13 @@
 // The live materials list: what the design takes, priced at Home Depot,
 // near the buyer when they give a ZIP.
 
-import { useMemo } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { ExternalLink, Loader2, MapPin } from "lucide-react";
 import type { Designer } from "@/components/structures/useStructureDesigner";
 import { useZipPrices } from "@/components/structures/useZipPrices";
-import { priceTakeoff, type PricedLine } from "@/lib/structures/pricing/pricing";
+import { budgetBuild } from "@/lib/structures/budget";
+import { priceTakeoff, type PriceBook, type PricedLine } from "@/lib/structures/pricing/pricing";
+import type { StructureSpec } from "@/lib/structures/spec";
 import type { TakeoffGroup } from "@/lib/structures/pricing/types";
 
 const GROUPS: { id: TakeoffGroup; label: string }[] = [
@@ -69,6 +71,69 @@ export type PricedMaterials = ReturnType<typeof usePricedMaterials>;
 
 export const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
+
+/**
+ * Standard or budget: the design as drawn, or the same building with the
+ * cheaper framing and sheets that still pass every check (lib/structures/budget).
+ * Choosing budget is one change, so it undoes in one step; "Standard" puts
+ * back the design it was made from.
+ */
+function BudgetChoice({ d, book }: { d: Designer; book: PriceBook }) {
+  const spec = useDeferredValue(d.spec);
+  const budget = useMemo(() => budgetBuild(spec, book), [spec, book]);
+  // The design the budget build was made from, while the budget build is what's shown
+  const [from, setFrom] = useState<{ standard: StructureSpec; budget: StructureSpec } | null>(null);
+  const onBudget = from !== null && from.budget === d.spec;
+  const fromStandard = useMemo(() => (from ? budgetBuild(from.standard, book) : null), [from, book]);
+  const standard = onBudget && fromStandard ? fromStandard : budget;
+  if (!onBudget && budget.changes.length === 0) return null;
+  const saves = standard.total - standard.budgetTotal;
+
+  const pick = (which: "standard" | "budget") => {
+    if (which === "budget" && !onBudget) {
+      setFrom({ standard: d.spec, budget: budget.spec });
+      d.change(() => budget.spec);
+    } else if (which === "standard" && onBudget) {
+      const back = from.standard;
+      setFrom(null);
+      d.change(() => back);
+    }
+  };
+  const card = (which: "standard" | "budget", title: string, total: number, note: string) => {
+    const on = (which === "budget") === onBudget;
+    return (
+      <button
+        type="button"
+        role="radio"
+        aria-checked={on}
+        onClick={() => pick(which)}
+        className={`flex min-h-11 flex-col rounded-xl border px-3 py-2 text-left ${on ? "border-blue-600 bg-blue-50 ring-1 ring-blue-600" : "border-stone-300 bg-white hover:border-stone-400"}`}
+      >
+        <span className="text-sm font-bold">{title}</span>
+        <span className="text-lg font-extrabold tabular-nums">{money(total)}</span>
+        <span className="text-xs text-stone-600">{note}</span>
+      </button>
+    );
+  };
+
+  return (
+    <div className="mt-3 rounded-xl bg-stone-50 p-3">
+      <div role="radiogroup" aria-label="Materials" className="grid grid-cols-2 gap-2">
+        {card("standard", "Standard", standard.total, "as you designed it")}
+        {card("budget", "Budget", standard.budgetTotal, `saves ${money(saves)}`)}
+      </div>
+      <p className="mt-2 text-sm text-stone-700">Same size and look, and it passes every check this design passes. The budget build changes:</p>
+      <ul className="mt-1 list-disc pl-5 text-sm text-stone-700">
+        {standard.changes.map((c) => (
+          <li key={c.id}>
+            {c.label}: {c.from} → {c.to}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export default function StructureMaterials({ d, pricing }: { d: Designer; pricing: PricedMaterials }) {
   const { materials, validation } = d;
   const { zip, setZip, book, status, priced } = pricing;
@@ -115,6 +180,8 @@ export default function StructureMaterials({ d, pricing }: { d: Designer; pricin
         {status.state === "error" && <span className="text-red-700">{status.message} Showing the {book.baseline.zip} prices.</span>}
         {status.state === "done" && priced.localCount === 0 && <span className="text-stone-600">No listings found for {status.zip}; showing the {book.baseline.zip} prices.</span>}
       </p>
+
+      <BudgetChoice d={d} book={book} />
 
       {!validation.ok && <p className="mt-1 text-sm text-red-700">The framing has problems to fix (listed above), so this list may change.</p>}
 

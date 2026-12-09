@@ -122,6 +122,25 @@ export const LADDER_SPACING: Rule<number> = {
   source: "Owner decision: no wider than the roof sheathing's span rating (7/16 OSB, 24/16)",
 };
 
+/**
+ * Wood structural panels: the span rating each sheet we list carries, and
+ * the widest joist or rafter spacing it may span as subfloor and as roof
+ * sheathing (IRC Table R503.2.1.1(1)). The 5/8" and 1/2" plywood are taken
+ * as 40/20 and 32/16 rated sheets, the 3/4" tongue-and-groove as 48/24.
+ */
+export const PANEL_SPAN: Rule<Record<"osb-7/16" | "ply-1/2" | "ply-5/8" | "ply-3/4-tg", { rating: string; floor: number; roof: number }>> = {
+  id: "panel-span",
+  value: {
+    "osb-7/16": { rating: "24/16", floor: 16, roof: 24 },
+    "ply-1/2": { rating: "32/16", floor: 16, roof: 32 },
+    "ply-5/8": { rating: "40/20", floor: 20, roof: 40 },
+    "ply-3/4-tg": { rating: "48/24", floor: 24, roof: 48 },
+  },
+  status: "placeholder",
+  source:
+    "TODO(source): IRC Table R503.2.1.1(1), as reproduced by building-department handouts (LA County DPW); confirm against the adopted code, its edge-support footnotes, and the span rating stamped on the sheets we list",
+};
+
 // ── Walls ──────────────────────────────────────────────────────────────
 
 export type RoughOpeningType = "door-prehung" | "door-double" | "door-barn-sitebuilt" | "window" | "pop-door" | "cleanout" | "egg-door" | "vent";
