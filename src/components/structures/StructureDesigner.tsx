@@ -26,6 +26,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Bird, BrickWall, DoorOpen, Expand, Fence, FilePlus2, House, Warehouse, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, type LucideIcon } from "lucide-react";
+import StructureSummary from "@/components/structures/StructureSummary";
 import StructureInspector, { inspectorTabs, type InspectorTab } from "@/components/structures/StructureInspector";
 import StructureMaterials, { formatMoney, usePricedMaterials } from "@/components/structures/StructureMaterials";
 import type { StructureViewportProps } from "@/components/structures/StructureViewport3D";
@@ -358,6 +359,7 @@ export default function StructureDesigner() {
           </div>
 
           <StructureMaterials d={d} pricing={pricing} />
+          <StructureSummary d={d} onChange={changeFromCheck} />
         </div>
 
         <aside aria-label="Design controls" className="hidden rounded-2xl border border-stone-200 bg-white lg:max-h-[calc(100vh-6rem)] lg:overflow-auto lg:sticky lg:top-[4.5rem] lg:block lg:self-start">
