@@ -36,8 +36,9 @@ let gestures = 0;
 /** A key for one continuous change (a slider drag): it undoes as one step */
 export const newGesture = () => `g${++gestures}`;
 
-export function useStructureDesigner() {
-  const [history, setHistory] = useState<History<StructureSpec>>(() => startHistory(START_SPEC));
+/** `initial`: a saved project's design, opened instead of the address or the device's copy */
+export function useStructureDesigner(initial?: StructureSpec | null) {
+  const [history, setHistory] = useState<History<StructureSpec>>(() => startHistory(initial ?? START_SPEC));
   const [view, setView] = useState<DesignerView>("finished");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [frameRequest, setFrameRequest] = useState(0);
@@ -49,10 +50,13 @@ export function useStructureDesigner() {
   // Open the design in the address, else the one kept on this device; with
   // neither, a first visit: ask what they're building
   useEffect(() => {
-    const saved = specFromHash(window.location.hash) ?? loadLocal();
-    if (saved) setHistory(startHistory(saved));
-    else setStarter("shed");
+    if (!initial) {
+      const saved = specFromHash(window.location.hash) ?? loadLocal();
+      if (saved) setHistory(startHistory(saved));
+      else setStarter("shed");
+    }
     loaded.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on load
   }, []);
 
   // Keep it: on the device and in the address (replace, so Back leaves the page)
