@@ -1,0 +1,174 @@
+# Shed and coop designer: features worth having
+
+Taken from five phone screen recordings of a competing shed-design app
+(the owner's "Sheds Midwest" workspace, December 8, 2026; Drive folder
+"Shed / Coop intel"). It records features, not the other app's look,
+copy or branding: our designer keeps its own.
+
+Each feature is mapped against our designer (`src/lib/structures`,
+`src/components/structures`).
+
+**Status key**
+
+- **have**: our designer already does it
+- **part**: some of it is in
+- **gap**: we don't have it
+- **later**: belongs to a later phase or to the installer platform, not the designer
+
+## The 3D view
+
+| Feature seen | Ours | Notes |
+|---|---|---|
+| Framing, Finished and Inside views | part | We have Finished, X-ray and Framing. **Inside is a gap**: a camera standing in the building, looking at walls, door and windows from within |
+| Compass rose with N/E/S/W, tied to the building's orientation | gap | Pairs with an orientation setting (Site) |
+| Reset view button | have | "Recenter" |
+| Live price in the header, always visible | part | Materials list is priced; no running total in the header |
+| Type a request to change the design ("describe your shed…") | gap | A text box that edits the spec. Needs care: every change still goes through the same edits and checks |
+| Disclaimer under the controls: design output, not stamped engineering | part | Our validation says what isn't sourced; a short standing line would be clearer |
+
+## Layout of the controls (phone)
+
+| Feature seen | Ours | Notes |
+|---|---|---|
+| Bottom tab bar: Shed, Openings, Exterior, Interior, Site, Objects | gap | We have one long inspector. Tabs make the phone layout far shorter |
+| 2D/3D toggle beside the tabs | gap | See 2D plan below |
+| Properties sheet slides up over the model, model stays visible | part | Ours scrolls below the model on phones |
+| Steppers (− value +) for sizes and counts | part | Sliders and number fields |
+
+## Shed tab: size and structure
+
+| Feature seen | Ours | Notes |
+|---|---|---|
+| Building type with a one-line description, and "Change" | have | Shed / Chicken coop switch |
+| Width and length steppers | have | |
+| Finish package: Shell (framed and sided, open studs inside) and others | gap | Finish level as one choice that sets interior layers |
+| 2×4 standard or 2×6 insulated walls | part | Spec has `walls.stud`; not offered in the inspector |
+| End walls: platform (separate infill above the wall) or balloon (full-height studs following the roof) | gap | Real framing choice for lean-to and gable end walls |
+| Stud spacing (16" OC) | gap | Engine has spacing; not offered |
+| Advanced: rake blocking, lean-to high wall continuous or stacked, wall blocking | gap | |
+| Additions: carport as a roof extension on one wall, entry porch | gap | Checklist "covered entry" |
+
+## Roof
+
+| Feature seen | Ours | Notes |
+|---|---|---|
+| Gable, lean-to, saltbox | have | Plus gambrel, which they don't show |
+| Hip, A-frame | gap | |
+| Pitch picker, high-wall height | have | |
+| Small diagram explaining the lean-to: rise, span, which wall is high | gap | Cheap and clears up "which side is high" |
+| Overhang, per-side overhang | part | Eave and rake today |
+| Gutters toggle | gap | |
+| Construction details (rafter size, spacing) | have | |
+
+## Exterior
+
+| Feature seen | Ours | Notes |
+|---|---|---|
+| Corner board width (1×4) and thickness (4/4) | gap | |
+| Exterior foam | gap | Needs a source |
+| Siding color, accent cladding, and cladding chosen per wall (N/S/E/W) | part | One siding and color for the whole building |
+| Separate colors: trim, corner trim, all doors, all windows, soffit | part | Siding, roof and trim today |
+| Roof material and roof color | have | |
+
+## Interior
+
+| Feature seen | Ours | Notes |
+|---|---|---|
+| Partitions and closets | gap | |
+| Finishes and insulation: bare framing, plywood | gap | Needs sources per layer |
+| Loft | have | |
+| Equipment: workbench, base cabinet, upper cabinet, countertop, shelf | gap | Placed items, no framing |
+| Electrical, HVAC "add" sections | gap | |
+
+## Coop
+
+| Feature seen | Ours | Notes |
+|---|---|---|
+| Hens stepper | have | |
+| Reach-in toggle: walk-in keeps a person-height door | part | We have walk-in, raised, portable |
+| Run length, with the overall size spelled out ("coop 12×16 + run 12×9.6 = 12×25.6 overall") | later | Coop part 2; the overall-size line is worth copying |
+| Nest bank: wall, exterior access, lockable | part | Wall and access; no lock option |
+| Roosts listed one by one: wall, single bar, removable | part | Rows on one wall; not removable or listed singly |
+| Pop door: wall, manual slide, ramp | part | Manual, not slide vs hinge |
+| Vent: ridge, hardware cloth | part | Wall vents only |
+
+## Site
+
+| Feature seen | Ours | Notes |
+|---|---|---|
+| Orientation (which way the front faces) | gap | Feeds the compass and the plan |
+| Foundation picker with a small drawing per option: skids, skids on gravel pad, deck blocks, composite deck blocks, CMU piers, concrete piers, concrete slab, legs | part | We have skids, gravel-skids, blocks, piers, slab, legs; no drawings, and coops only get three |
+| "Already built" foundation toggle | gap | Leaves the foundation off the materials list |
+| Joists span the short side; joist tape; floor joist size with a check mark | part | Joists sized by span tables; no direction or tape option |
+| Site prep and critter skirt toggles | gap | Critter skirt matches the checklist's predator skirt |
+| Design conditions: snow load (psf), wind zone | part | Wind in the spec, snow not |
+| Site location (address) | gap | Would set design conditions automatically |
+
+## 2D plan
+
+| Feature seen | Ours | Notes |
+|---|---|---|
+| Editable floor plan: drag anything to move it, tap a dimension to type it, pinch to zoom | gap | The biggest single gap. Doors, windows, nests, roosts move by drag in plan |
+| Add partition, closet, fixture from the plan | gap | |
+| Detail dimensions toggle | gap | |
+| Objects list: every door, window, nest bank, roost, pop door, vent with its wall and size, tap to edit | part | Openings list in the inspector; fittings not listed one by one |
+
+## Plans and documents
+
+| Feature seen | Ours | Notes |
+|---|---|---|
+| Wall elevations per wall (N/S/E/W), "viewed from outside", member count | later | Phase 5; our engine has the members |
+| Color legend by member type: plates, studs, kings, jacks, headers, cripples, sills, corners, blocks, straps | later | Same |
+| Member table per drawing: lumber, cut length, quantity, angle | part | Materials list groups by assembly; no cut angles |
+| Sheathing overlay with panel count | later | |
+| Floor, roof (rafters with cut length and angle), loft, cut list tabs | later | |
+
+## Menu and help
+
+| Feature seen | Ours | Notes |
+|---|---|---|
+| Undo and redo | have | |
+| Fullscreen | gap | |
+| Light and dark mode | gap | |
+| Share design (link) | gap | Autosave exists; no share link |
+| Guided tour, help center, contact support | gap | |
+
+## Installer platform (not the designer)
+
+The same app runs the builder's business around the designer. Most of
+this matches or extends what Storage Network does for tote installers,
+so it is listed for the installer side, not built into the structures
+designer:
+
+- **Workspace:** name, subdomain, plan, workshop address used to price travel time.
+- **Embeddable configurator:** iframe snippet, custom domain, search visibility toggle, branding (logo, color, header and button text, phone).
+- **Visitor analytics:** the company's own PostHog or GA4 alongside the platform's.
+- **Lead form:** require phone or address, lead alert email, thank-you message. Option to show a price range to visitors, with a buffer percentage.
+- **Material pricing by retailer and metro:** for example Home Depot plus the job-site metro, with a refresh. Each price is marked verified, current, national median or stale. Searchable by category: framing lumber, sheet goods, roofing, doors, skylights, fasteners, finishes, foundation, electrical, upgrades.
+- **Labor:** cost per worker-hour, crew size, management fee, profit margin, and "calibrate to your crew": enter how many hours a reference build actually took and every estimate scales.
+- **Plans and permitting fees** as their own line items.
+- **Payment schedule** milestones (30/30/30/10). A master contract link and a change-order cap.
+- **Dashboard:** setup checklist, leads, pipeline, projects as a kanban or list, customers, notifications, saved designs and templates.
+- **Pro add-ons:** timesheets, schedule, purchasing, receivables, reviews, website.
+
+## What to build first
+
+These are the gaps with the most value for the least risk:
+
+1. **Inside view** for sheds and walk-in coops.
+2. **Phone layout with tabs:** Size, Openings, Exterior, Inside, Site, Flock. The properties sheet slides over the model.
+3. **Site tab:**
+   - orientation with a compass in the 3D view
+   - every foundation for coops, each with a small drawing
+   - "already built" and critter-skirt toggles
+4. **Exterior:**
+   - siding chosen per wall, with accent cladding
+   - colors for doors, windows, corner trim and soffit
+   - corner board size
+5. **Structure choices already in the engine:** stud size, stud spacing, platform or balloon end walls.
+6. **Lean-to diagram and a running total** in the header.
+7. **Editable 2D plan,** the largest piece: drag openings and fittings, type dimensions.
+8. **Share link and fullscreen.**
+
+The coop checklist (`coop-checklist.md`) lists the same gaps from the
+owner's side. Items 3–5 close several of its "next" rows.

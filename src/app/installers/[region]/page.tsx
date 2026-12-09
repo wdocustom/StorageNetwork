@@ -5,6 +5,8 @@ import { Check } from "lucide-react";
 import { notFound } from "next/navigation";
 import { legible } from "@/app/fonts/legible";
 import { INSTALLER_REGIONS } from "@/lib/installer-regions";
+import { PLANS_PRICES } from "@/lib/schema/plans";
+import { BAY_OPENING_IN } from "@/lib/tote-plans";
 import { generateBreadcrumbJsonLd } from "@/lib/schema/breadcrumb";
 import {
   getInstallerDerivedRegions,
@@ -29,6 +31,10 @@ import {
 //   included  what every installation comes with
 //   area      the city's ZIP codes, other installers, nearby cities
 //   footer    DIY plans, the installer network, building these for a living
+//
+// SEO: a city-specific title and description, canonical URL, share card
+// (a render from the 3D designer), breadcrumb, Service + installers
+// ItemList + FAQPage structured data, and every FAQ visible on the page.
 //
 // No prices: every installer sets their own, so the structured data names
 // the service and the city, not a price.
@@ -111,19 +117,42 @@ export async function generateMetadata({
     return { title: "Installer Region Not Found | Storage Network" };
   }
 
+  const st = stateCodeOf(region.slug);
+  const title = `Tote Rack Installers in ${region.label}, ${st}`;
+  const description = metaDescription(region);
+  const image = { url: SHARE_IMAGE.src, width: SHARE_IMAGE.width, height: SHARE_IMAGE.height, alt: RACK_IMAGE.alt };
   return {
-    title: `Tote Rack Installers in ${region.label}, ${region.state} | Storage Network`,
-    description: region.description,
+    title: `${title} | Storage Network`,
+    description,
+    keywords: [
+      `tote rack installers ${region.label}`,
+      `tote rack installation ${region.label} ${st}`,
+      `garage tote storage ${region.label}`,
+      `27 gallon tote rack ${region.label}`,
+      `custom tote shelving ${region.label}`,
+      `garage storage installer ${region.label} ${region.state}`,
+    ],
     alternates: {
       canonical: `/installers/${region.slug}`,
     },
     openGraph: {
-      title: `Tote Rack Installers in ${region.label}, ${region.state}`,
-      description: region.description,
+      title,
+      description,
       url: `/installers/${region.slug}`,
       type: "website",
       siteName: "Storage Network",
       locale: "en_US",
+      images: [image],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [image],
+    },
+    other: {
+      "geo.region": `US-${st}`,
+      "geo.placename": region.label,
     },
   };
 }
@@ -160,7 +189,8 @@ export default async function InstallerRegionPage({ params }: PageProps) {
     : primaryZip
       ? `/design?zip=${encodeURIComponent(primaryZip)}&from=network`
       : "/design?from=network";
-  const stateCode = region.slug.slice(region.slug.lastIndexOf("-") + 1).toUpperCase();
+  const stateCode = stateCodeOf(region.slug);
+  const faqs = cityFaqs(region.label, region.zips);
 
   // Other hand-written cities in the same state, for people near the edge of this one
   const nearby = Object.entries(INSTALLER_REGIONS)
@@ -181,6 +211,30 @@ export default async function InstallerRegionPage({ params }: PageProps) {
       },
       serviceType: "Tote storage rack installation",
       description: region.description,
+      image: `${SITE}${RACK_IMAGE.src}`,
+    },
+    ...(installers.length
+      ? [
+          {
+            "@context": "https://schema.org",
+            "@type": "ItemList",
+            name: `Tote rack installers in ${region.label}, ${stateCode}`,
+            itemListElement: installers.map((installer, i) => ({
+              "@type": "ListItem",
+              position: i + 1,
+              item: {
+                "@type": "HomeAndConstructionBusiness",
+                name: installerDisplayName(installer),
+                areaServed: { "@type": "City", name: region.label },
+              },
+            })),
+          },
+        ]
+      : []),
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: faqs.map((f) => ({ "@type": "Question", name: f.question, acceptedAnswer: { "@type": "Answer", text: f.answer } })),
     },
     generateBreadcrumbJsonLd([
       { name: "Installers", path: "/installer-network" },
@@ -281,9 +335,24 @@ export default async function InstallerRegionPage({ params }: PageProps) {
         {/* ── What every installation includes ──────────────────────── */}
         <section className="border-y border-[#DCE3EC] bg-white" aria-labelledby="included">
           <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-[1fr_1.3fr]">
-            <h2 id="included" className={h2}>
-              What every installation includes
-            </h2>
+            <div>
+              <h2 id="included" className={h2}>
+                What every installation includes
+              </h2>
+              <figure className="mt-8">
+                <Image
+                  src={RACK_IMAGE.src}
+                  width={RACK_IMAGE.width}
+                  height={RACK_IMAGE.height}
+                  alt={RACK_IMAGE.alt}
+                  sizes="(min-width: 1024px) 480px, 100vw"
+                  className="h-auto w-full rounded-2xl border-2 border-[#DCE3EC]"
+                />
+                <figcaption className="mt-3 text-base text-[#56657B]">
+                  A 12-tote rack from the 3D designer, the same tool your {region.label} installer builds from: 91-1/2&quot; wide, 69-1/4&quot; tall, 30&quot; deep.
+                </figcaption>
+              </figure>
+            </div>
             <ul className="space-y-5">
               {INCLUDED.map(([title, body]) => (
                 <li key={title} className="flex gap-4">
@@ -358,6 +427,23 @@ export default async function InstallerRegionPage({ params }: PageProps) {
           )}
         </section>
 
+        {/* ── Questions (also FAQPage structured data) ──────────────── */}
+        <section className="border-t border-[#DCE3EC] bg-white" aria-labelledby="questions">
+          <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-24">
+            <h2 id="questions" className={h2}>
+              Questions about tote racks in {region.label}
+            </h2>
+            <dl className="mt-8 divide-y divide-[#DCE3EC] border-y border-[#DCE3EC]">
+              {faqs.map((f) => (
+                <div key={f.question} className="py-6">
+                  <dt className="text-xl font-extrabold">{f.question}</dt>
+                  <dd className="mt-2 text-lg text-[#3F5068]">{f.answer}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+
         {/* ── Closing call ──────────────────────────────────────────── */}
         <section className="bg-[#0E1A2B] text-white" aria-labelledby="start">
           <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-14 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
@@ -388,6 +474,53 @@ export default async function InstallerRegionPage({ params }: PageProps) {
 }
 
 // ── Content ──────────────────────────────────────────────────────────────
+
+const SITE = "https://storage-network.app";
+
+/** A render from the tote rack designer (the /plans default: 4 wide, 3 high, casters, worktop) */
+const RACK_IMAGE = {
+  src: "/images/tote-rack-3d-design-12-totes.webp",
+  width: 1194,
+  height: 908,
+  alt: "3D design of a 2×4 tote rack for twelve 27-gallon totes, four bays wide and three high, on casters with a worktop",
+};
+/** The same render on a 1200×630 card for link previews */
+const SHARE_IMAGE = { src: "/images/tote-rack-3d-design-share.jpg", width: 1200, height: 630 };
+
+function stateCodeOf(slug: string): string {
+  return slug.slice(slug.lastIndexOf("-") + 1).toUpperCase();
+}
+
+/** The city's description, then what to do, kept near 155 characters */
+function metaDescription(region: { label: string; description: string }): string {
+  const tail = ` Design your rack free in 3D and book a local installer.`;
+  const d = region.description.trim();
+  return d.length + tail.length <= 160 ? d + tail : d;
+}
+
+function cityFaqs(city: string, zips: string[]): { question: string; answer: string }[] {
+  return [
+    {
+      question: `How much does tote rack installation cost in ${city}?`,
+      answer:
+        "Each installer sets their own price. You see the price and the deposit for your design before you pay anything, and the balance is due on installation day.",
+    },
+    {
+      question: "What totes do the racks fit?",
+      answer: `27-gallon totes such as HDX and Greenmade, in ${BAY_OPENING_IN}" bays. Measure one of your totes before you book.`,
+    },
+    {
+      question: `Which parts of ${city} do installers cover?`,
+      answer: zips.length
+        ? `ZIP codes including ${zips.slice(0, 6).join(", ")}. Enter yours in the designer to see who builds near you.`
+        : "Enter your ZIP code in the designer to see who builds near you.",
+    },
+    {
+      question: "Can I build a tote rack myself instead?",
+      answer: `Yes. Plans for the same racks are ${PLANS_PRICES.allAccess}, paid once: a cut list, a shopping list and every step in 3D.`,
+    },
+  ];
+}
 
 const STEPS = [
   { title: "Design it in 3D", body: "Measure your wall, pick the totes and the size. You see the finished rack before you book." },
