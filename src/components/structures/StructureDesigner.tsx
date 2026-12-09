@@ -25,9 +25,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Bird, BrickWall, DoorOpen, Expand, Fence, FilePlus2, House, Warehouse, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, type LucideIcon } from "lucide-react";
+import { Bird, BrickWall, DoorOpen, Expand, Fence, FilePlus2, FolderOpen, House, Warehouse, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, type LucideIcon } from "lucide-react";
 import type { WallId } from "@/lib/structures/spec";
 import StructureSummary from "@/components/structures/StructureSummary";
+import StructureProjectPanel, { useProject } from "@/components/structures/StructureProjectPanel";
+import type { Project } from "@/app/actions/structure-projects";
 import StructureWallCard from "@/components/structures/StructureWallCard";
 import StructureInspector, { inspectorTabs, type InspectorTab } from "@/components/structures/StructureInspector";
 import StructureMaterials, { formatMoney, usePricedMaterials } from "@/components/structures/StructureMaterials";
@@ -65,9 +67,30 @@ const ft = (inches: number) => {
   return Number.isInteger(f) ? `${f}′` : formatFeetInches(inches);
 };
 
-export default function StructureDesigner() {
-  const d = useStructureDesigner();
+export interface DesignerAccountProps {
+  /** The installer's id (for their deposit setting) and name */
+  id: string;
+  name: string;
+}
+
+/**
+ * `account`: an installer with designer access; they get projects.
+ * `project`: the saved project the page opened (?project=<id>).
+ */
+export default function StructureDesigner({ account = null, project: initialProject = null }: { account?: DesignerAccountProps | null; project?: Project | null } = {}) {
+  const d = useStructureDesigner(initialProject?.spec);
   const pricing = usePricedMaterials(d);
+  const projectState = useProject(d, initialProject);
+  const [panel, setPanel] = useState(false);
+  // "New project" from the list: start from the chooser, not the last design
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("new") !== "1") return;
+    url.searchParams.delete("new");
+    window.history.replaceState(window.history.state, "", url);
+    d.openStarter(d.spec.kind);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on load
+  }, []);
   const { spec, framing, validation, view, selected } = d;
   const [stats, setStats] = useState<Parameters<NonNullable<StructureViewportProps["onStats"]>>[0] | null>(null);
   const onStats = useCallback((s: NonNullable<typeof stats>) => setStats(s), []);
@@ -185,13 +208,19 @@ export default function StructureDesigner() {
             Pick a size, a roof and where the doors go. For a coop, say how many birds: nests, roosts and vents are sized for the flock. The framing
             updates with every change: every stud, header and rafter is the one the plans will call for.
           </p>
-          {/* Nothing to buy here yet: say so, and point to the plans that are for sale */}
-          <p className="mt-3 inline-block rounded-lg bg-white/70 px-3 py-1.5 text-sm font-semibold text-stone-800">
-            Shed and coop plans are coming soon. This designer is a preview.{" "}
-            <a href="/plans" className="underline underline-offset-2">
-              Tote rack plans are available now
-            </a>
-          </p>
+          {account ? (
+            <p className="mt-3 inline-block rounded-lg bg-white/70 px-3 py-1.5 text-sm font-semibold text-stone-800">
+              Signed in as {account.name}. Save a design as a project, add the customer and your price, and send them a link to book.
+            </p>
+          ) : (
+            // Nothing to buy here yet: say so, and point to the plans that are for sale
+            <p className="mt-3 inline-block rounded-lg bg-white/70 px-3 py-1.5 text-sm font-semibold text-stone-800">
+              Shed and coop plans are coming soon. This designer is a preview.{" "}
+              <a href="/plans" className="underline underline-offset-2">
+                Tote rack plans are available now
+              </a>
+            </p>
+          )}
         </div>
       </header>
 
@@ -233,7 +262,20 @@ export default function StructureDesigner() {
             </p>
           </div>
           <div className="flex flex-none items-center gap-1">
-          <button type="button" onClick={() => void share()} aria-label="Share this design" className="flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-stone-700 hover:bg-stone-100">
+          {account && (
+            <button
+              type="button"
+              onClick={() => setPanel(true)}
+              aria-haspopup="dialog"
+              aria-label={`Project: ${projectState.project?.name ?? "not saved"}${projectState.dirty ? ", unsaved changes" : ""}`}
+              className="relative flex h-11 min-w-11 max-w-[14rem] items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-stone-700 hover:bg-stone-100"
+            >
+              <FolderOpen className="h-5 w-5 flex-none" />
+              <span className="hidden truncate sm:inline">{projectState.project?.name ?? "Save project"}</span>
+              {projectState.dirty && <span aria-hidden className="absolute right-1 top-1.5 h-2 w-2 rounded-full bg-amber-500 sm:static sm:flex-none" />}
+            </button>
+          )}
+          <button type="button" onClick={() => void share()} aria-label="Share this design" className={`${account ? "max-sm:hidden" : ""} flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-stone-700 hover:bg-stone-100`}>
             <Share2 className="h-5 w-5" /> <span className="hidden sm:inline">Share</span>
           </button>
           <a
@@ -254,6 +296,10 @@ export default function StructureDesigner() {
           </div>
         </div>
       </div>
+
+      {account && panel && (
+        <StructureProjectPanel d={d} state={projectState} installerId={account.id} materialsTotal={pricing.priced.total} onClose={() => setPanel(false)} />
+      )}
 
       {/* What sharing did */}
       <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex justify-center px-4 lg:bottom-6">

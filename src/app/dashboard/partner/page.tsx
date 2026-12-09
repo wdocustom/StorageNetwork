@@ -26,6 +26,7 @@ import {
   type InstallerOutreachMeta,
   type OutreachSendResult,
 } from "@/app/actions/admin-installer-outreach";
+import { getDesignerAccessIds, setDesignerAccess } from "@/app/actions/structure-projects";
 import {
   ArrowLeft,
   Loader2,
@@ -106,6 +107,10 @@ export default function PartnerDashboardPage() {
   const [outreachMeta, setOutreachMeta] = useState<Record<string, InstallerOutreachMeta>>({});
   const [outreachRecipients, setOutreachRecipients] = useState<string[] | null>(null);
   const [proBusyUser, setProBusyUser] = useState<string | null>(null);
+  // Shed and coop designer access, per installer
+  const [designerIds, setDesignerIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [designerBusy, setDesignerBusy] = useState<string | null>(null);
+  const [designerError, setDesignerError] = useState<Record<string, string>>({});
   const [trialDays, setTrialDays] = useState<Record<string, string>>({});
   const [proError, setProError] = useState<Record<string, string>>({});
 
@@ -150,11 +155,13 @@ export default function PartnerDashboardPage() {
         setAdminLoading(true);
         setBountyLoading(true);
 
-        const [adminResult, bountyResult, outreachResult] = await Promise.all([
+        const [adminResult, bountyResult, outreachResult, designerResult] = await Promise.all([
           getAdminPlatformUsers(user.id),
           getAdminReferralBounties(user.id),
           getInstallerOutreachMeta(),
+          getDesignerAccessIds(),
         ]);
+        if (designerResult.ok) setDesignerIds(new Set(designerResult.ids));
 
         if (adminResult.success) {
           setPlatformUsers(adminResult.users ?? []);
@@ -245,6 +252,24 @@ export default function PartnerDashboardPage() {
       setCreditError((prev) => ({ ...prev, [u.id]: result.error ?? "Failed." }));
     }
     setCreditingUser(null);
+  }
+
+  async function handleToggleDesigner(u: PlatformUser) {
+    const enable = !designerIds.has(u.id);
+    setDesignerBusy(u.id);
+    setDesignerError((prev) => ({ ...prev, [u.id]: "" }));
+    const result = await setDesignerAccess(u.id, enable);
+    if (result.ok) {
+      setDesignerIds((prev) => {
+        const next = new Set(prev);
+        if (result.enabled) next.add(u.id);
+        else next.delete(u.id);
+        return next;
+      });
+    } else {
+      setDesignerError((prev) => ({ ...prev, [u.id]: result.error }));
+    }
+    setDesignerBusy(null);
   }
 
   async function handleToggleComplimentaryPro(u: PlatformUser) {
@@ -1126,6 +1151,35 @@ export default function PartnerDashboardPage() {
                                 </div>
                               );
                             })()}
+
+                            {/* Shed and coop designer access */}
+                            <div className="mt-3 rounded-lg border border-sky-500/20 bg-slate-800 px-4 py-3">
+                              <div className="flex items-center justify-between gap-3">
+                                <div>
+                                  <p className="text-xs font-semibold text-stone-300">Shed and coop designer</p>
+                                  <p className="text-[10px] text-stone-500">
+                                    {designerIds.has(u.id) ? "On: full designer, projects and customer links" : "Off: sees the coming soon page"}
+                                  </p>
+                                </div>
+                                <button
+                                  onClick={() => handleToggleDesigner(u)}
+                                  disabled={designerBusy === u.id}
+                                  role="switch"
+                                  aria-checked={designerIds.has(u.id)}
+                                  aria-label={`Shed and coop designer for ${u.business_name || u.email}`}
+                                  className="p-1 transition-colors hover:opacity-80 disabled:opacity-40"
+                                >
+                                  {designerBusy === u.id ? (
+                                    <Loader2 className="h-5 w-5 animate-spin text-stone-500" />
+                                  ) : designerIds.has(u.id) ? (
+                                    <ToggleRight className="h-6 w-6 text-sky-400" />
+                                  ) : (
+                                    <ToggleLeft className="h-6 w-6 text-stone-500" />
+                                  )}
+                                </button>
+                              </div>
+                              {designerError[u.id] && <p className="mt-1.5 text-[10px] font-semibold text-red-400">{designerError[u.id]}</p>}
+                            </div>
 
                             {/* Account Lock Toggle */}
                             <div className="mt-3 flex items-center justify-between rounded-lg border border-slate-700 bg-slate-800 px-4 py-3">
