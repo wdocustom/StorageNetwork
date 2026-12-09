@@ -646,7 +646,7 @@ function Site({ spec, view }: { spec: StructureSpec; view: StructureView }) {
   );
 }
 
-function bounds(members: Member[], slabs: Slab[]) {
+function bounds(members: Member[], slabs: Slab[], spec?: StructureSpec) {
   const min = new Vector3(Infinity, Infinity, Infinity);
   const max = new Vector3(-Infinity, -Infinity, -Infinity);
   const add = (x: number, y: number, z: number) => {
@@ -659,8 +659,17 @@ function bounds(members: Member[], slabs: Slab[]) {
     add(m.position[0] + r, m.position[1] + r, m.position[2] + r);
   }
   for (const s of slabs) if (s.material === "roof" || s.material === "sheathing") add(...s.frame.origin);
-  if (!Number.isFinite(min.x)) return { min: new Vector3(-48, 0, -48), max: new Vector3(48, 96, 48) };
+  if (!Number.isFinite(min.x)) {
+    // Nothing built yet (the site step): frame the footprint and the pad around it
+    if (!spec) return { min: new Vector3(-48, 0, -48), max: new Vector3(48, 96, 48) };
+    // Members' bounds are loose (a cube half each piece's length around it); match that
+    // scale, so the pad sits in view the way the skids and floor do in the next steps
+    const half = Math.max(spec.width, spec.depth) / 2 + (gravelPad(spec) ? GRAVEL_PAD.value.past : 12) + 24;
+    return { min: new Vector3(-half, 0, -half), max: new Vector3(half, 0.8 * half, half) };
+  }
   min.y = Math.max(0, min.y);
+  // Flat work (a pad, skids, the floor frame) framed like a box, so it isn't filled edge to edge
+  max.y = Math.max(max.y, 0.4 * Math.max(max.x - min.x, max.z - min.z));
   return { min, max };
 }
 
@@ -713,7 +722,7 @@ function CameraRig({
     if (!c) return;
     if (view === "inside") return standInside();
     setFov(FOV);
-    const { min, max } = bounds(latest.current.members, latest.current.slabs);
+    const { min, max } = bounds(latest.current.members, latest.current.slabs, latest.current.spec);
     const center = min.clone().add(max).multiplyScalar(S / 2);
     center.y *= 0.8;
     const radius = (max.clone().sub(min).length() / 2) * S;

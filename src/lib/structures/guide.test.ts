@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSteps } from "@/lib/structures/build-steps";
-import { startCoop } from "@/lib/structures/designer/edits";
+import { addOpening, setLoft, startCoop } from "@/lib/structures/designer/edits";
 import { frameStructure } from "@/lib/structures/framing";
 import { explode, FLAT, guideFrame, readProgress, slabSteps, stepDirection, stepFromParam, stepWall, wallHinge } from "@/lib/structures/guide";
 import { memberSolids } from "@/lib/structures/members";
@@ -15,8 +15,13 @@ const setup = (spec: StructureSpec) => {
   return { f, slabs, steps: buildSteps(spec, f, takeoff(spec, f, slabs).lines) };
 };
 
+const shed = PRESETS["shed-12x16"];
 const designs: [string, StructureSpec][] = [
   ...Object.entries(PRESETS),
+  ["lean-to", { ...PRESETS["shed-10x12"], roof: { ...PRESETS["shed-10x12"].roof, style: "lean-to", pitch: 2 } }],
+  ["saltbox", { ...shed, roof: { ...shed.roof, style: "saltbox", pitch: 5, saltbox: { steepPitch: 10 } } }],
+  ["gambrel", { ...shed, roof: { ...shed.roof, style: "gambrel", pitch: 5, eaveOverhang: 0, gambrel: { lowerPitch: 29, upperPitch: 5, kneeRatio: 0.29 } } }],
+  ["loft and barn doors", setLoft(addOpening(shed, "door-barn-sitebuilt", "back").spec, { depth: 48, side: "back" })],
   ["tractor", startCoop(DEFAULT_SPEC, { hens: 6, style: "tractor" })],
   ["walk-in coop", startCoop(DEFAULT_SPEC, { hens: 10, style: "walk-in" })],
 ];
