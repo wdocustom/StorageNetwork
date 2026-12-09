@@ -25,7 +25,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { AlertTriangle, Bird, BrickWall, CheckCircle2, DoorOpen, Expand, FilePlus2, House, Warehouse, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, XCircle, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Bird, BrickWall, CheckCircle2, DoorOpen, Expand, Fence, FilePlus2, House, Warehouse, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, XCircle, type LucideIcon } from "lucide-react";
 import StructureInspector, { inspectorTabs, type InspectorTab } from "@/components/structures/StructureInspector";
 import StructureMaterials, { formatMoney, usePricedMaterials } from "@/components/structures/StructureMaterials";
 import type { StructureViewportProps } from "@/components/structures/StructureViewport3D";
@@ -53,7 +53,7 @@ const VIEWS: { id: DesignerView; label: string }[] = [
   { id: "plan", label: "Plan" },
 ];
 
-const TAB_ICONS: Record<InspectorTab, LucideIcon> = { size: Ruler, flock: Bird, roof: House, openings: DoorOpen, walls: BrickWall, site: MapPin };
+const TAB_ICONS: Record<InspectorTab, LucideIcon> = { size: Ruler, flock: Bird, run: Fence, roof: House, openings: DoorOpen, walls: BrickWall, site: MapPin };
 
 const ft = (inches: number) => {
   const f = inches / 12;
@@ -256,6 +256,7 @@ export default function StructureDesigner() {
               spec={spec}
               members={framing.members}
               slabs={d.slabs}
+              run={framing.run}
               view={plan ? "finished" : view}
               floorTop={framing.floor.floorTop}
               selectedId={selected?.id ?? null}

@@ -35,6 +35,7 @@ import {
   Euler,
   CanvasTexture,
   DoubleSide,
+  RepeatWrapping,
   SRGBColorSpace,
   Float32BufferAttribute,
   InstancedMesh,
@@ -49,6 +50,7 @@ import {
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { PIECE_EDGE_COLOR, TextureGuard } from "@/components/builder/PieceBody";
 import { finishMaterials, lumberMaterials, memberGeometry, slabGeometries } from "@/components/structures/meshes";
+import type { RunInfo, RunPanel } from "@/lib/structures/framing";
 import type { Member } from "@/lib/structures/members";
 import { groupMembers, type MemberGroup } from "@/lib/structures/render/instances";
 import type { Slab, SurfaceMaterial } from "@/lib/structures/render/surfaces";
@@ -75,6 +77,8 @@ export interface StructureViewportProps {
   spec: StructureSpec;
   members: Member[];
   slabs: Slab[];
+  /** A coop's run: its cloth, apron and roof (its frame is in `members`) */
+  run?: RunInfo | null;
   view: StructureView;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
@@ -286,6 +290,77 @@ function Skin({ spec, slabs, view }: { spec: StructureSpec; slabs: Slab[]; view:
 // ── Camera, light ───────────────────────────────────────────────────────
 
 const VIEW_DIRECTION = new Vector3(0.78, 0.5, 1).normalize();
+
+// ── The run's cloth, apron and roof ─────────────────────────────────────
+
+/** Hardware cloth: a square grid, drawn coarser than ½" so it reads at a distance */
+function clothTexture(): CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d")!;
+  g.clearRect(0, 0, 64, 64);
+  g.strokeStyle = "rgba(55,62,72,0.9)";
+  g.lineWidth = 3;
+  g.strokeRect(0, 0, 64, 64);
+  const t = new CanvasTexture(c);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** A flat convex polygon as a triangle fan, its UVs in inches over `cell` */
+function panelGeometry(p: RunPanel, cell: number): BufferGeometry {
+  const [a, b, c] = p.points.map((q) => new Vector3(...q));
+  const u = b.clone().sub(a).normalize();
+  const n = c.clone().sub(a).cross(u).normalize();
+  const v = n.clone().cross(u).normalize();
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const put = (q: Vector3) => {
+    pos.push(q.x, q.y, q.z);
+    const d = q.clone().sub(a);
+    uv.push(d.dot(u) / cell, d.dot(v) / cell);
+  };
+  const pts = p.points.map((q) => new Vector3(...q));
+  for (let i = 1; i + 1 < pts.length; i++) [pts[0], pts[i], pts[i + 1]].forEach(put);
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function RunSkin({ run, view }: { run: RunInfo; view: StructureView }) {
+  const texture = useMemo(() => (typeof document === "undefined" ? null : clothTexture()), []);
+  const geos = useMemo(() => run.panels.map((p) => ({ kind: p.kind, geo: panelGeometry(p, p.kind === "cloth" ? 2 : 4) })), [run]);
+  useEffect(() => () => geos.forEach((g) => g.geo.dispose()), [geos]);
+  useEffect(() => () => texture?.dispose(), [texture]);
+  // The frame view shows wood only; cloth is a light film in x-ray
+  if (view === "framing") return null;
+  return (
+    <group>
+      {geos.map(({ kind, geo }, i) =>
+        kind === "roof" ? (
+          <mesh key={i} geometry={geo} castShadow receiveShadow raycast={noRaycast}>
+            <meshStandardMaterial color="#8b9299" metalness={0.4} roughness={0.5} side={DoubleSide} transparent={view === "xray"} opacity={view === "xray" ? 0.2 : 1} />
+          </mesh>
+        ) : (
+          <mesh key={i} geometry={geo} raycast={noRaycast} renderOrder={3}>
+            <meshStandardMaterial
+              map={texture}
+              color={kind === "apron" ? "#4b5563" : "#9aa3ad"}
+              transparent
+              opacity={view === "xray" ? 0.25 : kind === "apron" ? 0.55 : 0.9}
+              alphaTest={0.05}
+              depthWrite={false}
+              side={DoubleSide}
+            />
+          </mesh>
+        ),
+      )}
+    </group>
+  );
+}
 
 // ── The site: gravel pad, critter skirt, compass ────────────────────────
 
@@ -579,6 +654,7 @@ export default function StructureViewport3D(props: StructureViewportProps) {
         <Frame members={members} selectedId={selectedId} pickable={view !== "finished"} onSelect={onSelect} />
         <Skin spec={spec} slabs={slabs} view={view} />
         <Site spec={spec} view={view} />
+        {props.run && <RunSkin run={props.run} view={view} />}
       </group>
       <Stats onStats={onStats} groups={groupCount} members={members.length} />
     </Canvas>

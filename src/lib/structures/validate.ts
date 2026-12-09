@@ -37,7 +37,7 @@ import {
 } from "@/lib/structures/rules/framing";
 import { isMidcoWindow } from "@/lib/structures/rules/products";
 import { palletCheck } from "@/lib/structures/haul";
-import { COOP_LEGS, COOP_SPACE, DROPPINGS_BOARD, HENS_PER_NEST, NEST_BANK, NEST_HEIGHT, NEST_LIP, NEST_SIZE, POP_DOOR, POP_RAMP, RAMP_CLEATS, ROOST_BAR, ROOST_CLEARANCE, ROOST_FROM_WALL, ROOST_HEIGHT, ROOST_NEST_DISTANCE, ROOST_PER_BIRD, ROOST_SPACING, ROOST_SUPPORT, VENT_PER_BIRD, VENT_SCREEN } from "@/lib/structures/rules/coop";
+import { COOP_LEGS, COOP_SPACE, DROPPINGS_BOARD, HENS_PER_NEST, NEST_BANK, NEST_HEIGHT, NEST_LIP, NEST_SIZE, POP_DOOR, POP_RAMP, RAMP_CLEATS, ROOST_BAR, ROOST_CLEARANCE, ROOST_FROM_WALL, ROOST_HEIGHT, ROOST_NEST_DISTANCE, ROOST_PER_BIRD, ROOST_SPACING, ROOST_SUPPORT, RUN_FRAME, RUN_MESH, RUN_SPACE, VENT_PER_BIRD, VENT_SCREEN } from "@/lib/structures/rules/coop";
 import { DESIGN_BASIS } from "@/lib/structures/rules/spans";
 import type { StructureSpec } from "@/lib/structures/spec";
 
@@ -55,7 +55,6 @@ function unsupportedFeatures(spec: StructureSpec): FramingIssue[] {
   if (spec.kind === "coop" && !spec.coop) out.push({ level: "error", code: "coop-missing", ref: "coop", message: "This coop has no flock set: say how many birds it's for." });
   const coop = spec.kind === "coop" ? spec.coop : undefined;
   if (coop?.style === "tractor") out.push(unsupported("coop", "A coop tractor (skids, handles and wheels)"));
-  if (coop?.run) out.push(unsupported("coop", "A run attached to the coop"));
   if (spec.roof.framing !== "rafters") out.push(unsupported("roof", "Truss framing"));
   if (spec.walls.corners !== "three-stud") out.push(unsupported("walls", "California corners"));
   const legs = spec.foundation.type === "legs";
@@ -101,6 +100,7 @@ function unsourced(spec: StructureSpec, framing: FramingResult): FramingIssue[] 
     if (spec.openings.some((o) => o.type === "pop-door")) used.push(POP_DOOR);
     if (framing.coop.popRamp) used.push(POP_RAMP, RAMP_CLEATS);
     if (framing.coop.legs) used.push(COOP_LEGS);
+    if (framing.run) used.push(RUN_SPACE[coop.birdSize], RUN_MESH, RUN_FRAME);
   }
 
   const out: FramingIssue[] = [...new Set(used)]

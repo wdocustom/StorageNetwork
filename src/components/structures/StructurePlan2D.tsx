@@ -16,6 +16,7 @@ import { newGesture, type Designer } from "@/components/structures/useStructureD
 import { formatFeetInches, parseLength } from "@/lib/builder/units";
 import { OPENING_NAMES, nestRange, offsetRange, placeNests, setSize, sizeLimits, updateOpening, type DesignerOpeningType } from "@/lib/structures/designer/edits";
 import { NEST_BANK_ID, nestBankWidth, nestCenter, nestsMovable } from "@/lib/structures/framing/coop";
+import { RUN_GAP, type RunInfo } from "@/lib/structures/framing/run";
 import { NEST_PLACEMENT, NEST_SIZE } from "@/lib/structures/rules/coop";
 import { membersBounds, type Member, type MemberRole } from "@/lib/structures/members";
 import { dimensionChain, nearestWall, planOpenings, planWalls, snapHalf, wallPoint, type P2, type PlanOpening, type PlanWall } from "@/lib/structures/render/plan";
@@ -109,6 +110,15 @@ export default function StructurePlan2D({
       if (n.side === "left") box[0] -= out;
       else if (n.side === "right") box[1] += out;
       else if (n.side === "back") box[2] -= out;
+      else box[3] += out;
+    }
+    // The run, beside the coop
+    const run = spec.kind === "coop" ? spec.coop?.run : undefined;
+    if (run) {
+      const out = RUN_GAP + run.length;
+      if (run.side === "left") box[0] -= out;
+      else if (run.side === "right") box[1] += out;
+      else if (run.side === "back") box[2] -= out;
       else box[3] += out;
     }
     return box.join(",");
@@ -332,6 +342,9 @@ export default function StructurePlan2D({
         onPointerUp={onUp}
         onPointerCancel={onUp}
       >
+        {/* The run: its outline, posts and door */}
+        {framing.run && <RunPlan run={framing.run} posts={framing.members.filter((m) => m.role === "run-post")} w={wallOf(framing.run.side)} font={font} />}
+
         {/* Floor */}
         <rect x={-W / 2} y={-D / 2} width={W} height={D} fill="#fffdf8" />
 
@@ -480,6 +493,36 @@ export default function StructurePlan2D({
 function MemberRect({ m, className }: { m: Member; className: string }) {
   const b = membersBounds([m])!;
   return <rect x={b.min[0]} y={b.min[2]} width={b.max[0] - b.min[0]} height={b.max[2] - b.min[2]} className={className} strokeWidth={0.75} vectorEffect="non-scaling-stroke" pointerEvents="none" />;
+}
+
+function RunPlan({ run, posts, w, font }: { run: RunInfo; posts: Member[]; w: PlanWall; font: number }) {
+  const [n0, n1] = run.n;
+  const L = run.width;
+  const corners = [wallPoint(w, 0, n0), wallPoint(w, L, n0), wallPoint(w, L, n1), wallPoint(w, 0, n1)];
+  const ft = (n: number) => Math.round((n / 12) * 10) / 10;
+  const mid = wallPoint(w, L / 2, (n0 + n1) / 2);
+  return (
+    <g pointerEvents="none">
+      <polygon points={corners.map((p) => p.join(",")).join(" ")} className="fill-emerald-100/50 stroke-stone-500" strokeWidth={1.5} strokeDasharray="5 3" vectorEffect="non-scaling-stroke" />
+      {posts.map((m) => {
+        const b = membersBounds([m])!;
+        return <rect key={m.id} x={b.min[0]} y={b.min[2]} width={b.max[0] - b.min[0]} height={b.max[2] - b.min[2]} className="fill-stone-600" />;
+      })}
+      {run.door && (
+        <line
+          x1={wallPoint(w, run.door.s0, n1)[0]}
+          y1={wallPoint(w, run.door.s0, n1)[1]}
+          x2={wallPoint(w, run.door.s1, n1)[0]}
+          y2={wallPoint(w, run.door.s1, n1)[1]}
+          className="stroke-amber-600"
+          strokeWidth={4}
+          vectorEffect="non-scaling-stroke"
+        />
+      )}
+      <Label at={mid} font={font} text={`Run ${ft(run.width)} × ${ft(run.length)} ft`} />
+      <Label at={[mid[0], mid[1] + font * 1.3]} font={font * 0.85} text={`${Math.round(run.area)} sq ft`} />
+    </g>
+  );
 }
 
 function Footprint({ b, label, font, dashed }: { b: NonNullable<ReturnType<typeof membersBounds>>; label: string; font: number; dashed?: boolean }) {

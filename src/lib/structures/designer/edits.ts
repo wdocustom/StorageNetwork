@@ -18,6 +18,7 @@ import { NEST_BANK_ID, nestBankWidth, nestsFor, nestsMovable } from "@/lib/struc
 import { NOMINAL_DEPTH, requireStock } from "@/lib/structures/catalog";
 import { roughOpening } from "@/lib/structures/framing/openings";
 import { PRESETS, type PresetId } from "@/lib/structures/presets";
+import { runLengthFor } from "@/lib/structures/framing/run";
 import { COOP_SPACE, NEST_BANK, POP_DOOR, ROOST_HEIGHT, VENT_PER_BIRD } from "@/lib/structures/rules/coop";
 import { MIDCO_DOOR_SIZES } from "@/lib/structures/rules/products";
 import { StructureSpecSchema, type Opening, type StructureSpec, type WallId } from "@/lib/structures/spec";
@@ -376,6 +377,54 @@ export function setKind(spec: StructureSpec, kind: StructureSpec["kind"]): Struc
   return applyPreset(spec, kind === "coop" ? "coop-8x8" : "shed-10x12");
 }
 
+// ── Run ─────────────────────────────────────────────────────────────────
+
+type Run = NonNullable<NonNullable<StructureSpec["coop"]>["run"]>;
+/** A run's starting height at its far side: headroom for its door (RUN_FRAME.door) under the top rail and joists */
+const RUN_START_HEIGHT = 84;
+
+/** The tallest run the coop allows on this side with this roof, from the framing */
+export function runMaxHeight(spec: StructureSpec, run: Pick<Run, "side" | "roof" | "length">): number {
+  if (!spec.coop) return 0;
+  const probe = { ...spec, coop: { ...spec.coop, run: { side: run.side, roof: run.roof, length: run.length, height: 24, apron: "buried" as const, door: false } } };
+  return Math.floor(frameStructure(probe).run?.maxHeight ?? 0);
+}
+
+/**
+ * Add a run: on the pop door's wall, long enough for the flock
+ * (RUN_SPACE), as tall as the coop allows up to RUN_START_HEIGHT, with a
+ * cloth top, a buried apron and a door.
+ */
+export function addRun(spec: StructureSpec): StructureSpec {
+  if (!spec.coop || spec.coop.run) return spec;
+  const side = spec.openings.find((o) => o.type === "pop-door")?.wall ?? spec.coop.nests.side;
+  const length = runLengthFor(spec, side);
+  const height = Math.max(24, Math.min(RUN_START_HEIGHT, runMaxHeight(spec, { side, roof: "cloth", length })));
+  return edit(spec, (d) => {
+    d.coop!.run = { side, length, height, roof: "cloth", apron: "buried", door: true };
+  });
+}
+
+/** Change the run; its height comes down to what the coop allows */
+export function setRun(spec: StructureSpec, patch: Partial<Run>): StructureSpec {
+  const run = spec.coop?.run;
+  if (!run) return spec;
+  const next = { ...run, ...patch };
+  next.length = clamp(next.length, [24, 480]);
+  const max = runMaxHeight(spec, next);
+  next.height = clamp(next.height, [24, Math.max(24, Math.min(120, max))]);
+  return edit(spec, (d) => {
+    d.coop!.run = next;
+  });
+}
+
+export function removeRun(spec: StructureSpec): StructureSpec {
+  if (!spec.coop?.run) return spec;
+  return edit(spec, (d) => {
+    delete d.coop!.run;
+  });
+}
+
 /** Flock bands the starter offers; a band is sized for its top count */
 export const FLOCK_BANDS = [
   { label: "2–4", hens: 4 },
@@ -400,7 +449,8 @@ export function startCoop(spec: StructureSpec, start: { hens: number; style: Coo
   // A bank of nests too long to frame a header over (past IRC Table
   // R602.7(1)) goes inside, where it stands on the floor and needs none
   const tooLong = frameStructure(sized).issues.some((i) => i.code === "header-span" && i.ref === "nest-bank");
-  return tooLong ? setCoop(sized, { nests: { ...sized.coop!.nests, access: "interior" } }) : sized;
+  // With a run on the pop door's wall, sized for the flock
+  return addRun(tooLong ? setCoop(sized, { nests: { ...sized.coop!.nests, access: "interior" } }) : sized);
 }
 
 /** Whether a coop's floor gives its flock COOP_SPACE's recommended room (the "design" value) */

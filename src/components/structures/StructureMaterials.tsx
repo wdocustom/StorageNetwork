@@ -22,6 +22,7 @@ const GROUPS: { id: TakeoffGroup; label: string }[] = [
   { id: "doors", label: "Doors and windows" },
   { id: "ramp", label: "Ramp" },
   { id: "coop", label: "Coop fittings" },
+  { id: "run", label: "Run" },
   { id: "fasteners", label: "Fasteners" },
 ];
 

@@ -22,6 +22,7 @@ import { frameSiteDoors, type SiteDoor } from "@/lib/structures/framing/doors";
 import type { LoftInfo } from "@/lib/structures/framing/loft";
 import { frameRamp, type RampInfo } from "@/lib/structures/framing/ramp";
 import { coopOpenings, frameCoop, raiseOnLegs, type CoopInfo } from "@/lib/structures/framing/coop";
+import { frameRun, type RunInfo } from "@/lib/structures/framing/run";
 import type { FloorInfo, FramingIssue, RoofInfo, WallFrame } from "@/lib/structures/framing/types";
 
 export type * from "@/lib/structures/framing/types";
@@ -29,6 +30,7 @@ export type { LoftInfo, LoftDeck } from "@/lib/structures/framing/loft";
 export type { RampInfo } from "@/lib/structures/framing/ramp";
 export type { SiteDoor, DoorLeaf } from "@/lib/structures/framing/doors";
 export type { CoopInfo } from "@/lib/structures/framing/coop";
+export type { RunInfo, RunPanel } from "@/lib/structures/framing/run";
 
 export interface FramingResult {
   members: Member[];
@@ -41,6 +43,8 @@ export interface FramingResult {
   doors: SiteDoor[];
   /** Coops: what the fittings came to and the flock needs */
   coop: CoopInfo | null;
+  /** Coops: the run beside it */
+  run: RunInfo | null;
   issues: FramingIssue[];
   stats: {
     memberCount: number;
@@ -85,8 +89,10 @@ export function frameStructure(input: StructureSpec): FramingResult {
   const grade = Math.min(0, ...[...floor.members, ...legs].map((m) => m.position[1] - m.thickness / 2));
   const ramp = frameRamp(spec, floor.info.floorTop, grade);
   const coop = frameCoop(spec, floor.info.floorTop, grade, walls.walls, legs);
+  const coopBottom = Math.min(...floor.members.map((m) => m.position[1] - m.thickness / 2));
+  const run = frameRun(spec, { grade, coopBottom, plateTop });
 
-  const members = [...legs, ...floor.members, ...walls.members, ...(roof?.members ?? []), ...doors.members, ...ramp.members, ...(coop?.members ?? [])];
+  const members = [...legs, ...floor.members, ...walls.members, ...(roof?.members ?? []), ...doors.members, ...ramp.members, ...(coop?.members ?? []), ...run.members];
   const byRole: Partial<Record<MemberRole, number>> = {};
   for (const m of members) byRole[m.role] = (byRole[m.role] ?? 0) + 1;
 
@@ -99,7 +105,8 @@ export function frameStructure(input: StructureSpec): FramingResult {
     ramp: ramp.info,
     doors: doors.doors,
     coop: coop?.info ?? null,
-    issues: [...floor.issues, ...legIssues, ...walls.issues, ...(roof?.issues ?? []), ...ramp.issues, ...(coop?.issues ?? [])],
+    run: run.info,
+    issues: [...floor.issues, ...legIssues, ...walls.issues, ...(roof?.issues ?? []), ...ramp.issues, ...(coop?.issues ?? []), ...run.issues],
     stats: { memberCount: members.length, byRole, area: (spec.width * spec.depth) / 144 },
   };
 }
