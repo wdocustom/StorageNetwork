@@ -23,7 +23,7 @@ import { frameSiteDoors, type SiteDoor } from "@/lib/structures/framing/doors";
 import type { LoftInfo } from "@/lib/structures/framing/loft";
 import { frameRamp, type RampInfo } from "@/lib/structures/framing/ramp";
 import { coopOpenings, frameCoop, raiseOnLegs, type CoopInfo } from "@/lib/structures/framing/coop";
-import { frameRun, type RunInfo } from "@/lib/structures/framing/run";
+import { frameRun, runConflictIssues, runConflicts, type RunInfo } from "@/lib/structures/framing/run";
 import type { FloorInfo, FramingIssue, RoofInfo, WallFrame } from "@/lib/structures/framing/types";
 
 export type * from "@/lib/structures/framing/types";
@@ -31,7 +31,7 @@ export type { LoftInfo, LoftDeck } from "@/lib/structures/framing/loft";
 export type { RampInfo } from "@/lib/structures/framing/ramp";
 export type { SiteDoor, DoorLeaf } from "@/lib/structures/framing/doors";
 export type { CoopInfo } from "@/lib/structures/framing/coop";
-export type { RunInfo, RunPanel } from "@/lib/structures/framing/run";
+export type { RunConflict, RunInfo, RunPanel } from "@/lib/structures/framing/run";
 
 export interface FramingResult {
   members: Member[];
@@ -100,6 +100,11 @@ export function frameStructure(input: StructureSpec): FramingResult {
     const against = [...legs, ...run.members.filter((m) => m.role === "run-post")].filter((m) => runners.some((r) => touches(box(m), r)));
     run.info.tractor.bolted = against.length;
   }
+
+  // Doors, lids, windows and the pop door the run would clash with: errors, put right by the designer's edits
+  const conflicts = runConflicts(spec, { grade, floorTop: floor.info.floorTop, run: run.info, walls: walls.walls });
+  if (run.info) run.info.conflicts = conflicts;
+  run.issues.push(...(run.info ? runConflictIssues(conflicts, run.info.side) : []));
 
   const members = [...legs, ...floor.members, ...walls.members, ...(roof?.members ?? []), ...doors.members, ...ramp.members, ...(coop?.members ?? []), ...run.members];
   const byRole: Partial<Record<MemberRole, number>> = {};

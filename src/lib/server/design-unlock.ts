@@ -6,6 +6,7 @@ import { getServiceClient } from "@/lib/supabase-server";
 import { stripeConfig } from "@/lib/stripe/http";
 import { DESIGN_UNLOCK_CENTS } from "@/lib/structures/design-unlock";
 import { parseSpec, type StructureSpec } from "@/lib/structures/spec";
+import { settledSpec } from "@/lib/structures/settle";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Public designs, unlocked for $29: checkout, fulfilment, and the page's data.
@@ -65,6 +66,8 @@ export const loadDesign = cache(async (token: string): Promise<UnlockedDesign | 
   if (!UUID_RE.test(token)) return null;
   const { data } = await getServiceClient().from("structure_designs").select("token, name, spec, status").eq("token", token).maybeSingle();
   if (!data) return null;
-  const spec = parseSpec(data.spec);
+  // Designs saved before the run's clash checks are put right the same way
+  const read = parseSpec(data.spec);
+  const spec = read ? settledSpec(read) : null;
   return spec ? { token: data.token as string, name: data.name as string, spec, paid: data.status === "paid" } : null;
 });

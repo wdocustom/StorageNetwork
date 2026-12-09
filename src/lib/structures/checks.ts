@@ -274,6 +274,15 @@ const DEFS: Def[] = [
     ok: (_, f) => `The pop door opens into it, on the ${f.run!.side} wall`,
   },
   {
+    id: "run-clear",
+    group: "Run",
+    title: "Clear of the coop's doors",
+    tab: "run",
+    codes: ["run-conflict"],
+    applies: hasRun,
+    ok: (_, f) => `Nothing on the ${f.run!.side} wall opens into it but the pop door`,
+  },
+  {
     id: "run-height",
     group: "Run",
     title: "Height and door",

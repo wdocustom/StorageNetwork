@@ -19,6 +19,7 @@ import type { StructureView } from "@/components/structures/StructureViewport3D"
 /** The 3D views, and the plan from above */
 export type DesignerView = StructureView | "plan";
 import { commit as commitHistory, redo as redoHistory, startHistory, undo as undoHistory, type History } from "@/lib/structures/designer/history";
+import { resolveRunConflicts } from "@/lib/structures/designer/edits";
 import { hashFor, loadKind, loadLocal, saveKind, saveLocal, specFromHash } from "@/lib/structures/designer/storage";
 import { frameStructure } from "@/lib/structures/framing";
 import { PRESETS } from "@/lib/structures/presets";
@@ -42,7 +43,7 @@ export const newGesture = () => `g${++gestures}`;
  * shareable link is what the $29 unlock buys; there it is kept on the device only.
  */
 export function useStructureDesigner(initial?: StructureSpec | null, { inAddress = true }: { inAddress?: boolean } = {}) {
-  const [history, setHistory] = useState<History<StructureSpec>>(() => startHistory(initial ?? START_SPEC));
+  const [history, setHistory] = useState<History<StructureSpec>>(() => startHistory(resolveRunConflicts(initial ?? START_SPEC).spec));
   const [view, setView] = useState<DesignerView>("finished");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [frameRequest, setFrameRequest] = useState(0);
@@ -56,7 +57,7 @@ export function useStructureDesigner(initial?: StructureSpec | null, { inAddress
   useEffect(() => {
     if (!initial) {
       const saved = specFromHash(window.location.hash) ?? loadLocal();
-      if (saved) setHistory(startHistory(saved));
+      if (saved) setHistory(startHistory(resolveRunConflicts(saved).spec));
       else setStarter("shed");
     }
     loaded.current = true;
@@ -75,13 +76,34 @@ export function useStructureDesigner(initial?: StructureSpec | null, { inAddress
     return () => window.clearTimeout(id);
   }, [spec, inAddress]);
 
-  const apply = useCallback((next: StructureSpec, gesture?: string) => {
-    setHistory((h) => commitHistory(h, next, gesture));
+  // Every change is put right where the run would clash with a door, lid,
+  // window or the pop door (resolveRunConflicts); what moved is said once
+  const fixed = useRef<string[]>([]);
+  const [fixes, setFixes] = useState<string[]>([]);
+  const settle = useCallback((next: StructureSpec) => {
+    const r = resolveRunConflicts(next);
+    if (r.fixes.length) fixed.current = r.fixes;
+    return r.spec;
   }, []);
+  useEffect(() => {
+    if (!fixed.current.length) return;
+    setFixes(fixed.current);
+    fixed.current = [];
+  }, [history]);
+  const clearFixes = useCallback(() => setFixes([]), []);
+  const apply = useCallback(
+    (next: StructureSpec, gesture?: string) => {
+      setHistory((h) => commitHistory(h, settle(next), gesture));
+    },
+    [settle],
+  );
   /** Apply a change made from the current spec (safe against stale closures) */
-  const change = useCallback((fn: (current: StructureSpec) => StructureSpec, gesture?: string) => {
-    setHistory((h) => commitHistory(h, fn(h.present), gesture));
-  }, []);
+  const change = useCallback(
+    (fn: (current: StructureSpec) => StructureSpec, gesture?: string) => {
+      setHistory((h) => commitHistory(h, settle(fn(h.present)), gesture));
+    },
+    [settle],
+  );
   /**
    * Start a new design (from the chooser). The one it replaces is kept for
    * its kind, so the toggle can return to it; it also stays one undo away.
@@ -89,10 +111,10 @@ export function useStructureDesigner(initial?: StructureSpec | null, { inAddress
   const begin = useCallback((next: StructureSpec) => {
     setHistory((h) => {
       saveKind(h.present);
-      return commitHistory(h, next);
+      return commitHistory(h, settle(next));
     });
     setStarter(null);
-  }, []);
+  }, [settle]);
   /**
    * The shed / coop toggle: back to the last design of that kind on this
    * device, or, with none, the chooser open on it.
@@ -160,6 +182,9 @@ export function useStructureDesigner(initial?: StructureSpec | null, { inAddress
     redo,
     canUndo: history.past.length > 0,
     canRedo: history.future.length > 0,
+    /** What the last change moved to keep the run clear of the coop's doors */
+    fixes,
+    clearFixes,
     view,
     setView,
     selected,

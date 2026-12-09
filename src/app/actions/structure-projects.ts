@@ -1,5 +1,6 @@
 "use server";
 
+import { RUN_CONFLICT_ERROR, settledSpec } from "@/lib/structures/settle";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { getDepositAmount } from "@/app/actions/fee-engine";
@@ -133,8 +134,10 @@ export async function getStructureProject(id: string): Promise<{ ok: true; proje
 export async function saveStructureProject(input: { id?: string | null; spec: unknown; fields: ProjectFields }): Promise<{ ok: true; project: Project } | Fail> {
   const me = await designerAccount();
   if (!me) return fail(NO_ACCESS);
-  const spec = parseSpec(input.spec);
-  if (!spec) return fail("The design couldn't be read. Reload the page and try again.");
+  const read = parseSpec(input.spec);
+  if (!read) return fail("The design couldn't be read. Reload the page and try again.");
+  const spec = settledSpec(read);
+  if (!spec) return fail(RUN_CONFLICT_ERROR);
   const parsed = ProjectFieldsSchema.safeParse(input.fields);
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the project details.");
   const f = parsed.data;

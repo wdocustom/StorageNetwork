@@ -5,6 +5,7 @@ import { DESIGN_CHECKOUT_TYPE, designStripe } from "@/lib/server/design-unlock";
 import { DESIGN_UNLOCK_CENTS } from "@/lib/structures/design-unlock";
 import { projectHeadline } from "@/lib/structures/projects";
 import { parseSpec } from "@/lib/structures/spec";
+import { RUN_CONFLICT_ERROR, settledSpec } from "@/lib/structures/settle";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Unlock a public design for $29: keep a copy of it, then off to Stripe
@@ -12,8 +13,10 @@ import { parseSpec } from "@/lib/structures/spec";
 // ═══════════════════════════════════════════════════════════════════════════
 
 export async function startDesignUnlock(input: { spec: unknown; email?: string | null }): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
-  const spec = parseSpec(input.spec);
-  if (!spec) return { ok: false, error: "The design couldn't be read. Reload the page and try again." };
+  const read = parseSpec(input.spec);
+  if (!read) return { ok: false, error: "The design couldn't be read. Reload the page and try again." };
+  const spec = settledSpec(read);
+  if (!spec) return { ok: false, error: RUN_CONFLICT_ERROR };
   const email = input.email?.trim().toLowerCase() || null;
   if (email && (email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return { ok: false, error: "That email doesn't look right." };
   const stripe = designStripe();

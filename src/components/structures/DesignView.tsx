@@ -28,7 +28,7 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
   const view = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const { sections, priced, groups, notes, source } = useMemo(() => {
+  const { sections, priced, groups, notes, source, clashes } = useMemo(() => {
     const framing = frameStructure(spec);
     const slabs = buildSurfaces(spec, framing);
     const t = takeoff(spec, framing, slabs);
@@ -40,7 +40,7 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
     }).filter((g) => g.lines.length > 0);
     const unpriced = [...new Set(priced.unpriced.map((l) => l.label))];
     const notes = [...(unpriced.length ? [`Not in the total: ${unpriced.join(", ")}.`] : []), ...t.assumptions];
-    return { sections: designSummary(spec, framing), priced, groups, notes, source: `Home Depot, ZIP ${book.baseline.zip}, checked ${prettyDate(book.baseline.date)}` };
+    return { clashes: framing.run?.conflicts.length ?? 0, sections: designSummary(spec, framing), priced, groups, notes, source: `Home Depot, ZIP ${book.baseline.zip}, checked ${prettyDate(book.baseline.date)}` };
   }, [spec]);
   const headline = projectHeadline(spec);
   const link = typeof window === "undefined" ? `/designs/${token}` : `${window.location.origin}/designs/${token}`;
@@ -59,6 +59,11 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
   };
 
   const pdf = async () => {
+    // Never a PDF of a run built over a door (the page settles the design first; this is the backstop)
+    if (clashes) {
+      setNote("This design's run clashes with a door on its wall. Open it in the designer to put it right.");
+      return;
+    }
     setBusy(true);
     try {
       const canvas = view.current?.querySelector("canvas");

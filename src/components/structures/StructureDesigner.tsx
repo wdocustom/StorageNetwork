@@ -138,6 +138,13 @@ export default function StructureDesigner({ account = null, project: initialProj
 
   // Share: the design is in the link. A phone's share sheet where there is one, else copied
   const [shareNote, setShareNote] = useState<{ text: string; url?: string } | null>(null);
+  // A fix note goes after a while, like the share note
+  const { fixes, clearFixes } = d;
+  useEffect(() => {
+    if (!fixes.length) return;
+    const id = window.setTimeout(clearFixes, 7000);
+    return () => window.clearTimeout(id);
+  }, [fixes, clearFixes]);
   useEffect(() => {
     if (!shareNote) return;
     const id = window.setTimeout(() => setShareNote(null), shareNote.url ? 12000 : 2500);
@@ -311,8 +318,16 @@ export default function StructureDesigner({ account = null, project: initialProj
 
       {unlock && <DesignUnlockDialog spec={spec} reason={unlock} onClose={() => setUnlock(null)} />}
 
-      {/* What sharing did */}
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex justify-center px-4 lg:bottom-6">
+      {/* What sharing did, and what a change moved to keep the run clear */}
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-6">
+        {d.fixes.length > 0 && (
+          <div className="pointer-events-auto flex max-w-md items-start gap-3 rounded-xl bg-stone-900 px-4 py-3 text-sm text-white shadow-xl">
+            <span>{d.fixes.join(" ")}</span>
+            <button type="button" onClick={d.clearFixes} aria-label="Dismiss" className="-my-1 -mr-2 flex h-8 w-8 flex-none items-center justify-center rounded-lg hover:bg-white/10">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
         {shareNote && (
           <div className="pointer-events-auto max-w-md rounded-xl bg-stone-900 px-4 py-3 text-sm text-white shadow-xl">
             {shareNote.text}
