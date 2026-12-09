@@ -19,7 +19,7 @@ import type { StructureView } from "@/components/structures/StructureViewport3D"
 /** The 3D views, and the plan from above */
 export type DesignerView = StructureView | "plan";
 import { commit as commitHistory, redo as redoHistory, startHistory, undo as undoHistory, type History } from "@/lib/structures/designer/history";
-import { hashFor, loadLocal, saveLocal, specFromHash } from "@/lib/structures/designer/storage";
+import { hashFor, loadKind, loadLocal, saveKind, saveLocal, specFromHash } from "@/lib/structures/designer/storage";
 import { frameStructure } from "@/lib/structures/framing";
 import { PRESETS } from "@/lib/structures/presets";
 import { buildSurfaces } from "@/lib/structures/render/surfaces";
@@ -41,13 +41,17 @@ export function useStructureDesigner() {
   const [view, setView] = useState<DesignerView>("finished");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [frameRequest, setFrameRequest] = useState(0);
+  /** The "what are you building" chooser, open on a kind, or closed */
+  const [starter, setStarter] = useState<StructureSpec["kind"] | null>(null);
   const loaded = useRef(false);
   const spec = history.present;
 
-  // Open the design in the address, else the one kept on this device
+  // Open the design in the address, else the one kept on this device; with
+  // neither, a first visit: ask what they're building
   useEffect(() => {
     const saved = specFromHash(window.location.hash) ?? loadLocal();
     if (saved) setHistory(startHistory(saved));
+    else setStarter("shed");
     loaded.current = true;
   }, []);
 
@@ -69,6 +73,30 @@ export function useStructureDesigner() {
   const change = useCallback((fn: (current: StructureSpec) => StructureSpec, gesture?: string) => {
     setHistory((h) => commitHistory(h, fn(h.present), gesture));
   }, []);
+  /**
+   * Start a new design (from the chooser). The one it replaces is kept for
+   * its kind, so the toggle can return to it; it also stays one undo away.
+   */
+  const begin = useCallback((next: StructureSpec) => {
+    setHistory((h) => {
+      saveKind(h.present);
+      return commitHistory(h, next);
+    });
+    setStarter(null);
+  }, []);
+  /**
+   * The shed / coop toggle: back to the last design of that kind on this
+   * device, or, with none, the chooser open on it.
+   */
+  const switchKind = useCallback(
+    (kind: StructureSpec["kind"]) => {
+      if (kind === spec.kind) return;
+      const kept = loadKind(kind);
+      if (kept) begin(kept);
+      else setStarter(kind);
+    },
+    [spec.kind, begin],
+  );
   const undo = useCallback(() => setHistory(undoHistory), []);
   const redo = useCallback(() => setHistory(redoHistory), []);
   const frame = useCallback(() => setFrameRequest((n) => n + 1), []);
@@ -129,6 +157,10 @@ export function useStructureDesigner() {
     select: setSelectedId,
     frameRequest,
     frame,
+    starter,
+    openStarter: setStarter,
+    begin,
+    switchKind,
     ...derived,
   };
 }

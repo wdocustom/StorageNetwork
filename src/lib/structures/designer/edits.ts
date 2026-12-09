@@ -18,7 +18,7 @@ import { NEST_BANK_ID, nestBankWidth, nestsFor, nestsMovable } from "@/lib/struc
 import { NOMINAL_DEPTH, requireStock } from "@/lib/structures/catalog";
 import { roughOpening } from "@/lib/structures/framing/openings";
 import { PRESETS, type PresetId } from "@/lib/structures/presets";
-import { COOP_SPACE, NEST_BANK, POP_DOOR, ROOST_HEIGHT } from "@/lib/structures/rules/coop";
+import { COOP_SPACE, NEST_BANK, POP_DOOR, ROOST_HEIGHT, VENT_PER_BIRD } from "@/lib/structures/rules/coop";
 import { MIDCO_DOOR_SIZES } from "@/lib/structures/rules/products";
 import { StructureSpecSchema, type Opening, type StructureSpec, type WallId } from "@/lib/structures/spec";
 
@@ -213,6 +213,43 @@ const clamp = (v: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(l
 const half = (v: number) => Math.round(v * 2) / 2;
 
 /** Keep every opening's center within its wall (after a size change) */
+/**
+ * On a wall where openings run into each other, space them out evenly, in
+ * the order they stand, between the corners' clear stretch. Each opening's
+ * framed width is read from the framing, as offsetRange does. A wall too
+ * short for them all is left as is, for the checks to report.
+ */
+function spreadClashing(draft: StructureSpec) {
+  const clashing = new Set(
+    frameStructure(draft)
+      .issues.filter((i) => i.code === "opening-overlap")
+      .map((i) => draft.openings.find((o) => o.id === i.ref)?.wall)
+      .filter((w): w is WallId => w !== undefined),
+  );
+  for (const wallId of clashing) {
+    const on = draft.openings.filter((o) => o.wall === wallId).sort((a, b) => a.offset - b.offset);
+    const mid = wallLength(draft, wallId) / 2;
+    const coop = draft.coop ? { ...draft.coop, nests: { ...draft.coop.nests, access: "interior" as const } } : undefined;
+    const sized = on.map((o) => {
+      const alone: StructureSpec = { ...draft, openings: [{ ...o, offset: mid }], loft: undefined, ramp: undefined, coop };
+      const wall = frameStructure(alone).walls.find((w) => w.id === wallId);
+      const f = wall?.openings.find((x) => x.id === o.id);
+      return f && wall ? { o, before: mid - f.extent[0], after: f.extent[1] - mid, clear: wall.clear } : null;
+    });
+    if (sized.some((x) => x === null)) continue;
+    const parts = sized as NonNullable<(typeof sized)[number]>[];
+    const [c0, c1] = parts[0].clear;
+    const gap = (c1 - c0 - parts.reduce((a, p) => a + p.before + p.after, 0)) / (parts.length + 1);
+    if (gap < 0) continue;
+    let at = c0;
+    for (const p of parts) {
+      at += gap;
+      p.o.offset = Math.floor((at + p.before) * 2) / 2;
+      at += p.before + p.after;
+    }
+  }
+}
+
 function keepOpeningsOnWalls(draft: StructureSpec) {
   for (const o of draft.openings) o.offset = clamp(o.offset, offsetRange(draft, o));
   keepNestsOnWall(draft);
@@ -339,6 +376,41 @@ export function setKind(spec: StructureSpec, kind: StructureSpec["kind"]): Struc
   return applyPreset(spec, kind === "coop" ? "coop-8x8" : "shed-10x12");
 }
 
+/** Flock bands the starter offers; a band is sized for its top count */
+export const FLOCK_BANDS = [
+  { label: "2–4", hens: 4 },
+  { label: "5–6", hens: 6 },
+  { label: "7–10", hens: 10 },
+  { label: "11–15", hens: 15 },
+  { label: "16–20", hens: 20 },
+  { label: "21–30", hens: 30 },
+] as const;
+
+/** Coop styles the starter offers: a hutch on legs, or one you walk into */
+export type CoopStartStyle = "raised" | "walk-in";
+
+/**
+ * A new coop for a flock: the style's preset (its doors, vents and nest
+ * wall), then sized by sizeForFlock to COOP_SPACE's recommended room and
+ * a nest for every HENS_PER_NEST birds. The site and finishes are kept.
+ */
+export function startCoop(spec: StructureSpec, start: { hens: number; style: CoopStartStyle; birdSize?: Coop["birdSize"] }): StructureSpec {
+  const base = applyPreset(spec, start.style === "raised" ? "coop-4x8" : "coop-8x8");
+  const sized = sizeForFlock(setCoop(base, { birds: Math.round(clamp(start.hens, [1, 100])), birdSize: start.birdSize ?? "standard" }));
+  // A bank of nests too long to frame a header over (past IRC Table
+  // R602.7(1)) goes inside, where it stands on the floor and needs none
+  const tooLong = frameStructure(sized).issues.some((i) => i.code === "header-span" && i.ref === "nest-bank");
+  return tooLong ? setCoop(sized, { nests: { ...sized.coop!.nests, access: "interior" } }) : sized;
+}
+
+/** Whether a coop's floor gives its flock COOP_SPACE's recommended room (the "design" value) */
+export function coopRoomy(spec: StructureSpec): boolean {
+  const coop = spec.coop;
+  if (!coop) return true;
+  const t = spec.walls.stud === "2x6" ? 5.5 : 3.5;
+  return (spec.width - 2 * t) * (spec.depth - 2 * t) >= coop.birds * COOP_SPACE[coop.birdSize].value.design * 144 - 1e-6;
+}
+
 type Coop = NonNullable<StructureSpec["coop"]>;
 
 /**
@@ -407,9 +479,25 @@ export function sizeForFlock(spec: StructureSpec): StructureSpec {
   const list = FLOCK_FOOTPRINTS[coop.style === "raised" || coop.style === "portable" ? "raised" : "walk-in"];
   const fit = list.find(([w, dd]) => (w - 2 * t) * (dd - 2 * t) >= need - 1e-6) ?? list[list.length - 1];
   return edit(spec, (d) => {
+    // Openings keep their place along a wall that grows or shrinks, in
+    // proportion: clamped one by one, a shrinking wall slid them into each
+    // other (a 4×8's pop door onto its vent at 4×6)
+    const along = { front: fit[0] / d.width, back: fit[0] / d.width, left: fit[1] / d.depth, right: fit[1] / d.depth };
+    for (const o of d.openings) o.offset = Math.round(o.offset * along[o.wall] * 2) / 2;
+    if (d.coop!.nests.offset !== undefined) d.coop!.nests.offset = Math.round(d.coop!.nests.offset * along[d.coop!.nests.side] * 2) / 2;
     d.width = fit[0];
     d.depth = fit[1];
     d.coop!.nests.count = nestsFor(coop.birds);
+    // Vents more than this flock needs (VENT_PER_BIRD) come down to it, each
+    // in proportion, which frees wall for the rest. Short of it, they stay:
+    // wider ones may not fit, and the check says to add one
+    const vents = d.openings.filter((o) => o.type === "vent");
+    const area = vents.reduce((a, o) => a + (o.width * o.height) / 144, 0);
+    const k = area > 0 ? (coop.birds * VENT_PER_BIRD.value) / area : 1;
+    if (k < 1) {
+      for (const v of vents) v.width = Math.ceil(clamp(v.width * k, [12, 48]));
+    }
     keepOpeningsOnWalls(d);
+    spreadClashing(d);
   });
 }
