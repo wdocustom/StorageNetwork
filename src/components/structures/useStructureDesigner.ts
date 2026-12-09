@@ -102,6 +102,7 @@ export function useStructureDesigner() {
         if (key === "1") setView("finished");
         else if (key === "2") setView("xray");
         else if (key === "3") setView("framing");
+        else if (key === "4") setView("inside");
         else if (key === "f") frame();
         else if (key === "escape") setSelectedId(null);
       }
