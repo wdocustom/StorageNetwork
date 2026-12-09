@@ -14,18 +14,19 @@ const StructureViewport3D = dynamic(() => import("@/components/structures/Struct
   ssr: false,
   loading: () => (
     <div className="absolute inset-0 flex items-center justify-center">
-      <Loader2 className="h-7 w-7 animate-spin text-stone-400" />
+      <Loader2 className="h-7 w-7 animate-spin text-slate-500" />
     </div>
   ),
 });
 
 const noop = () => {};
 
-export default function StructurePreview3D({ spec, className = "" }: { spec: StructureSpec; className?: string }) {
+/** `capture`: keep the frame so the canvas can be saved as a picture */
+export default function StructurePreview3D({ spec, className = "", capture = false }: { spec: StructureSpec; className?: string; capture?: boolean }) {
   const framing = useMemo(() => frameStructure(spec), [spec]);
   const slabs = useMemo(() => buildSurfaces(spec, framing), [spec, framing]);
   return (
-    <div className={`relative overflow-hidden rounded-2xl bg-gradient-to-b from-[#d9e6ee] to-[#f4efe6] ${className}`}>
+    <div className={`relative overflow-hidden rounded-2xl bg-gradient-to-b from-[#1f2d40] to-[#0f172a] ${className}`}>
       <StructureViewport3D
         spec={spec}
         members={framing.members}
@@ -37,6 +38,7 @@ export default function StructurePreview3D({ spec, className = "" }: { spec: Str
         onSelect={noop}
         frameRequest={0}
         fitKey={`${spec.width}|${spec.depth}`}
+        capture={capture}
       />
     </div>
   );

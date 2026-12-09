@@ -4,6 +4,7 @@ import { cache } from "react";
 import { getServiceClient } from "@/lib/supabase-server";
 import { getDepositAmount } from "@/app/actions/fee-engine";
 import { parseSpec, type StructureSpec } from "@/lib/structures/spec";
+import { settledSpec } from "@/lib/structures/settle";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // The customer's project page (/projects/<token>): what it may show.
@@ -46,7 +47,9 @@ export const loadCustomerProject = cache(async (token: string): Promise<Customer
     .is("archived_at", null)
     .maybeSingle();
   if (!p) return null;
-  const spec = parseSpec(p.spec);
+  // Projects saved before the run's clash checks are put right the same way
+  const read = parseSpec(p.spec);
+  const spec = read ? settledSpec(read) : null;
   if (!spec) return null;
   const { data: i } = await db
     .from("profiles")

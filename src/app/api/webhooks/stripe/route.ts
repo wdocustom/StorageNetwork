@@ -709,6 +709,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true });
     }
 
+    if (metadata.type === "structure_design") {
+      if (!eventAccount && session.id) {
+        try {
+          const { fulfilDesignCheckout } = await import("@/lib/server/design-unlock");
+          await fulfilDesignCheckout(session.id);
+        } catch (err) {
+          console.error("[Webhook] design unlock failed:", err);
+        }
+      }
+      return NextResponse.json({ received: true });
+    }
+
     if (metadata.type === "designer_subscription") {
       const subId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
       if (subId && stripe) {

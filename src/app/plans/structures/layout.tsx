@@ -4,9 +4,10 @@ import type { Metadata } from "next";
 // linked from the plans pages and kept out of search results (crawlable, so
 // search engines can see this noindex), like the Custom Builder.
 export const metadata: Metadata = {
-  title: "Shed Designer (preview) | Storage Network",
-  description: "Design a shed in 3D and see every stud, header and rafter it takes.",
-  robots: { index: false, follow: false },
+  title: "Shed and Coop Designer | Storage Network",
+  description: "Design a shed or chicken coop in 3D for free and see every stud, header and rafter it takes, with the materials priced.",
+  // The landing page (/sheds-and-coops) is the one to find in search
+  robots: { index: false, follow: true },
   // Don't inherit the root layout's canonical ("/")
   alternates: { canonical: null },
 };

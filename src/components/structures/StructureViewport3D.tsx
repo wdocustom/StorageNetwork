@@ -54,9 +54,9 @@ import type { RunInfo, RunPanel } from "@/lib/structures/framing";
 import type { Member } from "@/lib/structures/members";
 import { groupMembers, type MemberGroup } from "@/lib/structures/render/instances";
 import type { Slab, SurfaceMaterial } from "@/lib/structures/render/surfaces";
-import type { StructureSpec, WallId } from "@/lib/structures/spec";
+import type { StructureSpec } from "@/lib/structures/spec";
 import { insideCamera } from "@/lib/structures/render/inside";
-import { wallAt } from "@/lib/structures/render/plan";
+import { itemAt, type PickedItem } from "@/lib/structures/render/plan";
 import { bearingDirection, critterSkirt, gravelPad } from "@/lib/structures/site";
 import { GRAVEL_PAD } from "@/lib/structures/rules/site";
 import { meshOf, type Mesh } from "@/lib/structures/rules/coop";
@@ -84,14 +84,16 @@ export interface StructureViewportProps {
   view: StructureView;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
-  /** Finished view: a tap on a wall's siding (null: walls don't take taps) */
-  onWall?: ((wall: WallId) => void) | null;
+  /** Finished view: a tap on a wall, a door, window or vent in it, or the run (null: nothing takes taps) */
+  onPick?: ((item: PickedItem) => void) | null;
   /** Top of the subfloor, inches: the Inside view stands on it */
   floorTop: number;
   /** Bump to frame the whole structure */
   frameRequest: number;
   /** When this changes (a new size or roof), the camera reframes, keeping its direction */
   fitKey: string;
+  /** Keep the drawn frame so the canvas can be saved as a picture (the design PDF) */
+  capture?: boolean;
   /** Renderer stats for the perf check: draw calls and triangles of the last frame */
   onStats?: (stats: { calls: number; triangles: number; groups: number; members: number }) => void;
 }
@@ -245,7 +247,10 @@ const DRAW_ORDER: SurfaceMaterial[] = ["subfloor", "sheathing", "roof", "siding"
 /** Draw order of a material key ("siding:front" draws with siding) */
 const drawRank = (key: string) => DRAW_ORDER.indexOf(key.split(":")[0] as SurfaceMaterial);
 
-function Skin({ spec, slabs, view, onWall }: { spec: StructureSpec; slabs: Slab[]; view: StructureView; onWall?: ((wall: WallId) => void) | null }) {
+/** Skin a tap picks with: the walls and what's in them, not the roof, floor or cloth */
+const PICKABLE_SKIN = new Set(["siding", "trim", "corner", "door", "window", "glass", "mesh"]);
+
+function Skin({ spec, slabs, view, floorTop, onPick }: { spec: StructureSpec; slabs: Slab[]; view: StructureView; floorTop: number; onPick?: ((item: PickedItem) => void) | null }) {
   const geometries = useMemo(() => slabGeometries(slabs), [slabs]);
   useEffect(() => () => geometries.forEach((g) => g.dispose()), [geometries]);
 
@@ -285,14 +290,14 @@ function Skin({ spec, slabs, view, onWall }: { spec: StructureSpec; slabs: Slab[
           // Outside, the finished skin takes the tap; otherwise members do
           raycast={view === "finished" ? undefined : () => null}
           renderOrder={view === "xray" ? 2 : 0}
-          // A tap on siding (not a drag to turn the view) picks its wall
+          // A tap on a wall (not a drag to turn the view) picks what's there: a door, window or vent, or the wall
           onClick={
-            onWall && view === "finished" && m.startsWith("siding")
+            onPick && view === "finished" && PICKABLE_SKIN.has(m.split(":")[0])
               ? (e: ThreeEvent<MouseEvent>) => {
                   if (e.delta > 6) return;
                   e.stopPropagation();
                   const p = e.object.worldToLocal(e.point.clone());
-                  onWall(wallAt(spec, p.x, p.z));
+                  onPick(itemAt(spec, floorTop, p.x, p.y, p.z));
                 }
               : undefined
           }
@@ -366,7 +371,9 @@ function panelGeometry(p: RunPanel, cell: number): BufferGeometry {
   return geo;
 }
 
-function RunSkin({ run, mesh, view }: { run: RunInfo; mesh: Mesh; view: StructureView }) {
+function RunSkin({ run, mesh, view, onPick }: { run: RunInfo; mesh: Mesh; view: StructureView; onPick?: ((item: PickedItem) => void) | null }) {
+  // Finished view: a tap on the run's cloth or roof picks the run
+  const pickable = !!onPick && view === "finished";
   const texture = useMemo(() => (typeof document === "undefined" ? null : clothTexture(mesh)), [mesh]);
   // The apron is always 1/2" cloth; the rest follows the mesh chosen (1/4" drawn finer, chicken wire coarser)
   const cell = mesh === "1/4-hardware-cloth" ? 1.2 : mesh === "chicken-wire" ? 3 : 2;
@@ -377,19 +384,29 @@ function RunSkin({ run, mesh, view }: { run: RunInfo; mesh: Mesh; view: Structur
   const wheels = run.tractor && <TractorWheels wheels={run.tractor.wheels} />;
   if (view === "framing") return wheels || null;
   return (
-    <group>
+    <group
+      onClick={
+        pickable
+          ? (e: ThreeEvent<MouseEvent>) => {
+              if (e.delta > 6) return;
+              e.stopPropagation();
+              onPick!({ kind: "run" });
+            }
+          : undefined
+      }
+    >
       {wheels}
       {geos.map(({ kind, geo }, i) =>
         kind === "roof" ? (
-          <mesh key={i} geometry={geo} castShadow receiveShadow raycast={noRaycast}>
+          <mesh key={i} geometry={geo} castShadow receiveShadow raycast={pickable ? undefined : noRaycast}>
             <meshStandardMaterial color="#8b9299" metalness={0.4} roughness={0.5} side={DoubleSide} transparent={view === "xray"} opacity={view === "xray" ? 0.2 : 1} />
           </mesh>
         ) : kind === "clear" ? (
-          <mesh key={i} geometry={geo} raycast={noRaycast} renderOrder={3}>
+          <mesh key={i} geometry={geo} raycast={pickable ? undefined : noRaycast} renderOrder={3}>
             <meshStandardMaterial color="#dbeafe" roughness={0.15} metalness={0} side={DoubleSide} transparent opacity={view === "xray" ? 0.15 : 0.35} depthWrite={false} />
           </mesh>
         ) : (
-          <mesh key={i} geometry={geo} raycast={noRaycast} renderOrder={3}>
+          <mesh key={i} geometry={geo} raycast={pickable ? undefined : noRaycast} renderOrder={3}>
             <meshStandardMaterial
               map={texture}
               color={kind === "apron" ? "#4b5563" : "#9aa3ad"}
@@ -688,7 +705,7 @@ function Stats({ onStats, groups, members }: { onStats?: StructureViewportProps[
 // ── View ─────────────────────────────────────────────────────────────────
 
 export default function StructureViewport3D(props: StructureViewportProps) {
-  const { spec, members, slabs, view, floorTop, selectedId, onSelect, frameRequest, fitKey, onStats } = props;
+  const { spec, members, slabs, view, floorTop, selectedId, onSelect, frameRequest, fitKey, onStats, capture } = props;
   const groupCount = useMemo(() => groupMembers(members).length, [members]);
   return (
     <Canvas
@@ -696,7 +713,7 @@ export default function StructureViewport3D(props: StructureViewportProps) {
       frameloop="demand"
       dpr={[1, 2]}
       camera={{ fov: FOV, near: 0.05, far: 500 }}
-      gl={{ antialias: true, alpha: false }}
+      gl={{ antialias: true, alpha: false, preserveDrawingBuffer: capture === true }}
       style={{ touchAction: "none", position: "absolute", inset: 0 }}
       onPointerMissed={(e) => {
         if (e.button === 0) onSelect(null);
@@ -719,9 +736,9 @@ export default function StructureViewport3D(props: StructureViewportProps) {
       <CameraRig spec={spec} members={members} slabs={slabs} view={view} floorTop={floorTop} frameRequest={frameRequest} fitKey={fitKey} />
       <group scale={S}>
         <Frame members={members} selectedId={selectedId} pickable={view !== "finished"} onSelect={onSelect} />
-        <Skin spec={spec} slabs={slabs} view={view} onWall={props.onWall} />
+        <Skin spec={spec} slabs={slabs} view={view} floorTop={floorTop} onPick={props.onPick} />
         <Site spec={spec} view={view} />
-        {props.run && <RunSkin run={props.run} mesh={meshOf(spec.coop)} view={view} />}
+        {props.run && <RunSkin run={props.run} mesh={meshOf(spec.coop)} view={view} onPick={props.onPick} />}
       </group>
       <Stats onStats={onStats} groups={groupCount} members={members.length} />
     </Canvas>

@@ -72,10 +72,10 @@ const TabLabel = createContext<string | null>(null);
 function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   const said = useContext(TabLabel) === title;
   return (
-    <section className="border-b border-stone-200 px-4 py-4 last:border-0">
-      <h3 className={`mb-3 flex items-baseline gap-2 text-[15px] font-bold text-stone-900 ${said ? "justify-end" : "justify-between"}`}>
+    <section className="border-b border-slate-800 px-4 py-4 last:border-0">
+      <h3 className={`mb-3 flex items-baseline gap-2 text-[15px] font-bold text-white ${said ? "justify-end" : "justify-between"}`}>
         <span className={said ? "sr-only" : undefined}>{title}</span>
-        {aside && <small className="text-[13px] font-normal text-stone-500">{aside}</small>}
+        {aside && <small className="text-[13px] font-normal text-slate-400">{aside}</small>}
       </h3>
       {children}
     </section>
@@ -85,7 +85,7 @@ function Section({ title, aside, children }: { title: string; aside?: ReactNode;
 function Row({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
   return (
     <div className="my-2 flex items-center gap-3">
-      <label htmlFor={htmlFor} className="w-24 flex-none text-sm text-stone-500">
+      <label htmlFor={htmlFor} className="w-24 flex-none text-sm text-slate-400">
         {label}
       </label>
       <div className="flex min-w-0 flex-1 items-center gap-2">{children}</div>
@@ -105,7 +105,7 @@ function Segmented<T extends string | number>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex flex-wrap gap-0.5 rounded-lg border border-stone-200 bg-white p-0.5">
+    <div role="group" aria-label={label} className="inline-flex flex-wrap gap-0.5 rounded-lg border border-slate-800 bg-slate-900 p-0.5">
       {options.map((o) => (
         <button
           key={String(o.value)}
@@ -114,7 +114,7 @@ function Segmented<T extends string | number>({
           disabled={Boolean(o.disabled)}
           title={o.disabled}
           onClick={() => onChange(o.value)}
-          className="min-h-[38px] rounded-md px-3 text-sm font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:text-stone-300 disabled:hover:bg-transparent aria-pressed:bg-blue-700 aria-pressed:text-white"
+          className="min-h-[38px] rounded-md px-3 text-sm font-medium text-slate-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:text-slate-600 disabled:hover:bg-transparent aria-pressed:bg-yellow-400 aria-pressed:text-slate-950"
         >
           {o.label}
         </button>
@@ -123,7 +123,7 @@ function Segmented<T extends string | number>({
   );
 }
 
-const selectClass = "min-h-[40px] min-w-0 flex-1 rounded-lg border border-stone-200 bg-stone-50 px-2 text-[15px]";
+const selectClass = "min-h-[40px] min-w-0 flex-1 rounded-lg border border-slate-800 bg-slate-800/60 px-2 text-[15px]";
 
 /** A slider plus a number field; a drag is one gesture */
 function Slider({
@@ -153,7 +153,7 @@ function Slider({
         max={max}
         step={step}
         value={value}
-        className="min-h-[34px] flex-1 accent-blue-700"
+        className="min-h-[34px] flex-1 accent-yellow-400"
         onPointerDown={() => (gesture.current = newGesture())}
         onKeyDown={() => (gesture.current = null)}
         onChange={(e) => onChange(Number(e.target.value), gesture.current ?? undefined)}
@@ -165,7 +165,7 @@ function Slider({
         max={max}
         step={step}
         value={Math.round(value * 100) / 100}
-        className="w-20 rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-[15px]"
+        className="w-20 rounded-lg border border-slate-800 bg-slate-800/60 px-2 py-1.5 text-[15px]"
         onChange={(e) => {
           const v = Number(e.target.value);
           if (e.target.value !== "" && Number.isFinite(v)) onChange(v);
@@ -191,16 +191,16 @@ function Swatches({
 }) {
   return (
     <div className="mb-3">
-      <div className="mb-1 text-[13px] text-stone-500">{label}</div>
+      <div className="mb-1 text-[13px] text-slate-400">{label}</div>
       <div role="group" aria-label={label} className="flex flex-wrap items-center gap-2">
         {same && (
           <button
             type="button"
             aria-pressed={value === undefined}
             onClick={() => onChange(undefined)}
-            className="flex h-9 items-center gap-1.5 rounded-full border border-stone-200 bg-white pl-1 pr-3 text-[13px] font-medium text-stone-700 aria-pressed:outline aria-pressed:outline-[3px] aria-pressed:outline-offset-2 aria-pressed:outline-blue-700"
+            className="flex h-9 items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900 pl-1 pr-3 text-[13px] font-medium text-slate-200 aria-pressed:outline aria-pressed:outline-[3px] aria-pressed:outline-offset-2 aria-pressed:outline-yellow-400"
           >
-            <span aria-hidden className="h-7 w-7 rounded-full border-2 border-black/10" style={{ background: same.hex }} />
+            <span aria-hidden className="h-7 w-7 rounded-full border-2 border-white/10" style={{ background: same.hex }} />
             {same.label}
           </button>
         )}
@@ -213,7 +213,7 @@ function Swatches({
             title={s.label}
             onClick={() => onChange(s.id)}
             style={{ background: s.hex }}
-            className="h-9 w-9 rounded-full border-2 border-black/10 aria-pressed:outline aria-pressed:outline-[3px] aria-pressed:outline-offset-2 aria-pressed:outline-blue-700"
+            className="h-9 w-9 rounded-full border-2 border-white/10 aria-pressed:outline aria-pressed:outline-[3px] aria-pressed:outline-offset-2 aria-pressed:outline-yellow-400"
           />
         ))}
       </div>
@@ -237,7 +237,7 @@ function sizeOptions(o: Opening): { key: string; w: number; h: number }[] {
   return widths.flatMap((w) => MIDCO_DOOR_SIZES.heights.map((h) => ({ key: sizeKey(w, h), w, h })));
 }
 
-function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
+export function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
   const gesture = useRef<string | null>(null);
   const [min, max] = offsetRange(d.spec, o);
   const sizes = sizeOptions(o);
@@ -248,7 +248,7 @@ function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
   const siteBuilt = o.type === "door-barn-sitebuilt";
   const errors = d.validation.errors.filter((e) => e.ref === o.id);
   return (
-    <div className="mb-2 rounded-xl border border-stone-200 p-3">
+    <div className="mb-2 rounded-xl border border-slate-800 p-3">
       <div className="flex items-center gap-2">
         <select
           aria-label="Opening type"
@@ -266,7 +266,7 @@ function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
           type="button"
           aria-label={`Remove ${o.id}`}
           onClick={() => d.change((s) => removeOpening(s, o.id))}
-          className="flex h-10 w-10 flex-none items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100"
+          className="flex h-10 w-10 flex-none items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800"
         >
           <X className="h-5 w-5" />
         </button>
@@ -310,16 +310,16 @@ function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
           step={0.5}
           value={o.offset}
           disabled={min === max}
-          className="min-h-[34px] flex-1 accent-blue-700"
+          className="min-h-[34px] flex-1 accent-yellow-400"
           onPointerDown={() => (gesture.current = newGesture())}
           onKeyDown={() => (gesture.current = null)}
           onChange={(e) => d.change((s) => updateOpening(s, o.id, { offset: Number(e.target.value) }), gesture.current ?? undefined)}
         />
-        <span className="w-16 text-right font-mono text-xs text-stone-500">{formatInches(o.offset)}</span>
+        <span className="w-16 text-right font-mono text-xs text-slate-400">{formatInches(o.offset)}</span>
       </div>
       <div className="mt-1 flex items-center gap-2 text-sm">
         {siteBuilt ? (
-          <span className="text-stone-500">Opening size; you build the doors to fit (Z-brace on the back)</span>
+          <span className="text-slate-400">Opening size; you build the doors to fit (Z-brace on the back)</span>
         ) : door ? (
           <Segmented
             label="Swing"
@@ -331,7 +331,7 @@ function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
             onChange={(v) => d.change((s) => updateOpening(s, o.id, { swing: v }))}
           />
         ) : (
-          <label className="flex items-center gap-2 text-stone-500">
+          <label className="flex items-center gap-2 text-slate-400">
             Sill
             <input
               type="number"
@@ -340,7 +340,7 @@ function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
               step={0.5}
               value={o.sill}
               aria-label="Sill height above the floor (inches)"
-              className="w-20 rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-[15px] text-stone-900"
+              className="w-20 rounded-lg border border-slate-800 bg-slate-800/60 px-2 py-1.5 text-[15px] text-white"
               onChange={(e) => {
                 const v = Number(e.target.value);
                 if (e.target.value !== "" && Number.isFinite(v)) d.change((s) => updateOpening(s, o.id, { sill: v }));
@@ -351,7 +351,7 @@ function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
         )}
       </div>
       {errors.map((e, i) => (
-        <p key={i} className="mt-2 text-[13px] text-red-700">
+        <p key={i} className="mt-2 text-[13px] text-red-300">
           {e.message}
         </p>
       ))}
@@ -381,7 +381,7 @@ function AddOpening({ d }: { d: Designer }) {
       <button
         type="button"
         onClick={() => d.change((s) => addOpening(s, type.current!.value as DesignerOpeningType, wall.current!.value as WallId).spec)}
-        className="flex min-h-[40px] items-center gap-1 rounded-lg bg-blue-700 px-3 text-sm font-semibold text-white hover:bg-blue-800"
+        className="flex min-h-[40px] items-center gap-1 rounded-lg bg-yellow-400 px-3 text-sm font-semibold text-slate-950 hover:bg-yellow-300"
       >
         <Plus className="h-4 w-4" /> Add
       </button>
@@ -401,7 +401,7 @@ function DeckDiagram({ vehicle, across, along, footprint }: { vehicle: HaulVehic
       boxes.push(<rect key={`${i}-${j}`} x={i * (footprint[1] + gapL)} y={j * (footprint[0] + gapA)} width={footprint[1]} height={footprint[0]} rx={2} className="fill-amber-200 stroke-amber-700" strokeWidth={1.5} />);
   return (
     <svg viewBox={`-6 -6 ${vehicle.deckLength + 12} ${vehicle.deckWidth + 12}`} className="mt-2 w-full" role="img" aria-label={`${across * along} coops on the deck, ${along} along and ${across} across`}>
-      <rect x={0} y={0} width={vehicle.deckLength} height={vehicle.deckWidth} className="fill-stone-100 stroke-stone-400" strokeWidth={1.5} strokeDasharray="6 4" />
+      <rect x={0} y={0} width={vehicle.deckLength} height={vehicle.deckWidth} className="fill-stone-100 stroke-slate-500" strokeWidth={1.5} strokeDasharray="6 4" />
       {boxes}
     </svg>
   );
@@ -418,14 +418,14 @@ function HaulSection({ d }: { d: Designer }) {
   const pallet = palletCheck(d.spec, d.framing);
   const r1 = (n: number) => Math.round(n * 10) / 10;
   const field = (key: "deckLength" | "deckWidth" | "deckHeight", label: string) => (
-    <label className="flex flex-col text-xs text-stone-500">
+    <label className="flex flex-col text-xs text-slate-400">
       {label}
       <input
         type="number"
         min={1}
         step={0.5}
         value={vehicle[key]}
-        className="mt-1 w-full rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-[15px] text-stone-900"
+        className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-800/60 px-2 py-1.5 text-[15px] text-white"
         onChange={(e) => {
           const v = Number(e.target.value);
           if (e.target.value !== "" && Number.isFinite(v) && v > 0) setDeck((p) => ({ ...p, [key]: v }));
@@ -457,24 +457,24 @@ function HaulSection({ d }: { d: Designer }) {
         {field("deckWidth", "Clear width (in)")}
         {field("deckHeight", "Deck height (in)")}
       </div>
-      <p className="mt-1 text-[12px] text-stone-400">{base.source} Measure your own trailer and put its numbers in.</p>
+      <p className="mt-1 text-[12px] text-slate-500">{base.source} Measure your own trailer and put its numbers in.</p>
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
-        <dt className="text-stone-500">Shell</dt>
-        <dd className="text-stone-800">
+        <dt className="text-slate-400">Shell</dt>
+        <dd className="text-slate-100">
           {formatFeetInches(d.spec.width)} × {formatFeetInches(d.spec.depth)}, outside of framing
         </dd>
-        <dt className="text-stone-500">Installed</dt>
-        <dd className="text-stone-800">
+        <dt className="text-slate-400">Installed</dt>
+        <dd className="text-slate-100">
           {formatFeetInches(Math.round(installed.x * 10) / 10)} × {formatFeetInches(Math.round(installed.z * 10) / 10)} footprint, {formatFeetInches(Math.round(installed.height * 10) / 10)} tall, with the overhangs, nests and ramp
         </dd>
-        <dt className="text-stone-500">Shipping</dt>
-        <dd className="text-stone-800">
+        <dt className="text-slate-400">Shipping</dt>
+        <dd className="text-slate-100">
           {formatFeetInches(Math.round(env.x * 10) / 10)} × {formatFeetInches(Math.round(env.z * 10) / 10)} × {formatFeetInches(Math.round(env.height * 10) / 10)} tall, ramp{d.spec.foundation.type === "legs" ? " and legs" : ""} off
         </dd>
-        <dt className="text-stone-500">Weight</dt>
-        <dd className="text-stone-800">Not estimated yet: needs sourced material weights</dd>
+        <dt className="text-slate-400">Weight</dt>
+        <dd className="text-slate-100">Not estimated yet: needs sourced material weights</dd>
       </dl>
-      <p className="mt-3 text-[13px] text-stone-600">
+      <p className="mt-3 text-[13px] text-slate-300">
         {plan.count > 0 && <span className="font-semibold">Geometry: </span>}
         {plan.count > 0
           ? `${plan.count} fit: ${plan.along} along the deck, ${plan.across} across, each turned with its ${plan.acrossIs === "z" ? "length" : "width"} across the trailer, ${LOAD_GAP_TEXT} apart.`
@@ -484,7 +484,7 @@ function HaulSection({ d }: { d: Designer }) {
         {plan.count > 0 && `${formatInches(Math.round(plan.roadHeight))} off the road loaded.`}
       </p>
       {plan.count > 0 && <DeckDiagram vehicle={vehicle} across={plan.across} along={plan.along} footprint={plan.footprint} />}
-      <p className={`mt-2 text-[13px] ${pallet.ok ? "text-stone-500" : "text-amber-700"}`}>
+      <p className={`mt-2 text-[13px] ${pallet.ok ? "text-slate-400" : "text-amber-300"}`}>
         {pallet.ok
           ? `A pallet jack goes in from the end, between the runners: ${r1(pallet.gap)}" between them, ${r1(pallet.clearance)}" under the floor.`
           : pallet.message}
@@ -501,7 +501,7 @@ type CoopSpec = NonNullable<StructureSpec["coop"]>;
 
 // ── Run ─────────────────────────────────────────────────────────────────
 
-function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
+export function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
   const { spec } = d;
   const run = coop.run;
   const info = d.framing.run;
@@ -513,10 +513,10 @@ function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
   if (!run) {
     return (
       <Section title="Run">
-        <p className="text-sm text-stone-600">
+        <p className="text-sm text-slate-300">
           A hardware-cloth run beside the coop, on the pop door&apos;s wall: {coop.birds} birds need about {need} sq ft ({perBird} each).
         </p>
-        <button type="button" onClick={() => d.change(addRun)} className="mt-3 flex min-h-11 items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 text-sm font-semibold text-blue-700 hover:bg-stone-50">
+        <button type="button" onClick={() => d.change(addRun)} className="mt-3 flex min-h-11 items-center gap-2 rounded-xl border border-slate-800 bg-slate-900 px-4 text-sm font-semibold text-yellow-300 hover:bg-slate-800">
           <Plus className="h-4 w-4" /> Add a run
         </button>
       </Section>
@@ -528,7 +528,7 @@ function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
   return (
     <Section title="Run" aside={info ? `${Math.round(info.area)} of ${need} sq ft` : undefined}>
       <div className="mb-3">
-        <div className="mb-1 text-[13px] text-stone-500">Beside the coop&apos;s</div>
+        <div className="mb-1 text-[13px] text-slate-400">Beside the coop&apos;s</div>
         <Segmented
           label="Run side"
           value={run.side}
@@ -539,10 +539,10 @@ function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
       <Row label="Out from coop" htmlFor="run-length">
         <Slider id="run-length" value={run.length} min={24} max={480} step={6} unit="in" onChange={(v, g) => put({ length: v }, g)} />
       </Row>
-      <p className="-mt-1 mb-2 text-[13px] text-stone-500">
+      <p className="-mt-1 mb-2 text-[13px] text-slate-400">
         {ft(info?.width ?? 0)} along the coop × {ft(run.length)}.{" "}
         {short && (
-          <button type="button" onClick={() => put({ length: runLengthFor(spec, run.side) })} className="font-semibold text-blue-700 underline underline-offset-2">
+          <button type="button" onClick={() => put({ length: runLengthFor(spec, run.side) })} className="font-semibold text-yellow-300 underline underline-offset-2">
             Size it for {coop.birds} birds
           </button>
         )}
@@ -550,11 +550,11 @@ function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
       <Row label="Height" htmlFor="run-height">
         <Slider id="run-height" value={run.height} min={24} max={max} step={1} unit="in" onChange={(v, g) => put({ height: v }, g)} />
       </Row>
-      <p className="-mt-1 mb-3 text-[13px] text-stone-500">
+      <p className="-mt-1 mb-3 text-[13px] text-slate-400">
         {(run.roof === "solid" || run.roof === "clear") && info ? `At the far side; ${ft(run.height + info.drop)} at the coop. ` : ""}Up to {ft(max)} under the coop&apos;s eaves.
       </p>
       <div className="mb-3">
-        <div className="mb-1 text-[13px] text-stone-500">Top</div>
+        <div className="mb-1 text-[13px] text-slate-400">Top</div>
         <Segmented
           label="Run top"
           value={run.roof}
@@ -569,7 +569,7 @@ function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
       </div>
       {coop.style !== "tractor" && (
       <div className="mb-3">
-        <div className="mb-1 text-[13px] text-stone-500">Against digging</div>
+        <div className="mb-1 text-[13px] text-slate-400">Against digging</div>
         <Segmented
           label="Run apron"
           value={run.apron}
@@ -582,15 +582,15 @@ function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
       </div>
       )}
       <label className="my-3 flex items-start gap-3 text-sm">
-        <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-blue-700" checked={run.door} onChange={(e) => put({ door: e.target.checked })} />
+        <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-yellow-400" checked={run.door} onChange={(e) => put({ door: e.target.checked })} />
         <span>
           <b className="block font-semibold">People door</b>
-          <span className="text-stone-600">
+          <span className="text-slate-300">
             {RUN_FRAME.value.door.width}&Prime; wide, in the middle of the far side{info?.door ? `, ${ft(info.door.height)} tall` : ""}
           </span>
         </span>
       </label>
-      <p className="text-[13px] text-stone-500">
+      <p className="text-[13px] text-slate-400">
         {MESH.value[meshOf(coop)].label} on the sides{run.roof === "cloth" ? " and top" : ""} (Flock tab), on treated 4×4 posts{info ? ` (${info.posts})` : ""}
         {info?.tractor
           ? ` standing on the ground. Two treated ${TRACTOR.value.runner.replace("x", "×")} runners, ${ft(info.tractor.runnerLength)} long, carry the coop and run; lift the handles ${TRACTOR.value.handle}″ past the run and it rolls on two ${TRACTOR.value.wheelDiameter}″ wheels at the coop end. No apron: move it to fresh grass, and shut the flock in the coop at night.`
@@ -599,13 +599,13 @@ function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
       {issues.length > 0 && (
         <ul className="mt-3 space-y-1.5">
           {issues.map((i) => (
-            <li key={i.code} className={`rounded-lg px-3 py-2 text-[13px] ${i.level === "error" ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`}>
+            <li key={i.code} className={`rounded-lg px-3 py-2 text-[13px] ${i.level === "error" ? "bg-red-500/10 text-red-200" : "bg-amber-400/10 text-amber-100"}`}>
               {i.message}
             </li>
           ))}
         </ul>
       )}
-      {coop.style !== "tractor" && <button type="button" onClick={() => d.change(removeRun)} className="mt-3 text-sm font-semibold text-stone-600 underline underline-offset-2">
+      {coop.style !== "tractor" && <button type="button" onClick={() => d.change(removeRun)} className="mt-3 text-sm font-semibold text-slate-300 underline underline-offset-2">
         Remove the run
       </button>}
     </Section>
@@ -627,7 +627,7 @@ function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
           max={100}
           step={1}
           value={coop.birds}
-          className="w-20 rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-[15px]"
+          className="w-20 rounded-lg border border-slate-800 bg-slate-800/60 px-2 py-1.5 text-[15px]"
           onChange={(e) => {
             const v = Math.round(Number(e.target.value));
             if (e.target.value !== "" && Number.isFinite(v)) put({ birds: v });
@@ -640,9 +640,9 @@ function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
         </select>
       </Row>
       {info && (
-        <p className="mb-2 text-[13px] text-stone-500">
+        <p className="mb-2 text-[13px] text-slate-400">
           {space.design} sq ft a bird inside is the recommended room ({r1(info.needArea.design)} sq ft); {space.min} is the least.{" "}
-          <button type="button" onClick={() => d.change(sizeForFlock)} className="font-semibold text-blue-700 underline underline-offset-2">
+          <button type="button" onClick={() => d.change(sizeForFlock)} className="font-semibold text-yellow-300 underline underline-offset-2">
             Size it for {coop.birds} {coop.birds === 1 ? "bird" : "birds"}
           </button>
         </p>
@@ -693,7 +693,7 @@ function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
         />
       </Row>
       {coop.nests.count > 0 && (
-        <p className="mb-2 text-[13px] text-stone-500">
+        <p className="mb-2 text-[13px] text-slate-400">
           {nestsMovable(d.spec) ? (
             <>
               {coop.nests.offset === undefined ? "Centered on the wall" : `Center ${formatFeetInches(nestCenter(d.spec))} from the wall's left end`}. Drag them in the Plan view to move them
@@ -701,7 +701,7 @@ function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
                 <>
                   {" "}
                   or{" "}
-                  <button type="button" className="font-semibold text-blue-700 underline underline-offset-2" onClick={() => d.change((s) => placeNests(s, { offset: null }))}>
+                  <button type="button" className="font-semibold text-yellow-300 underline underline-offset-2" onClick={() => d.change((s) => placeNests(s, { offset: null }))}>
                     center them
                   </button>
                 </>
@@ -714,9 +714,9 @@ function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
         </p>
       )}
       {coop.nests.count !== nestsFor(coop.birds) && (
-        <p className="mb-2 text-[13px] text-stone-500">
+        <p className="mb-2 text-[13px] text-slate-400">
           One nest for every {HENS_PER_NEST.value} hens: {nestsFor(coop.birds)} for {coop.birds}.{" "}
-          <button type="button" className="font-semibold text-blue-700 underline underline-offset-2" onClick={() => put({ nests: { ...coop.nests, count: nestsFor(coop.birds) } })}>
+          <button type="button" className="font-semibold text-yellow-300 underline underline-offset-2" onClick={() => put({ nests: { ...coop.nests, count: nestsFor(coop.birds) } })}>
             Use {nestsFor(coop.birds)}
           </button>
         </p>
@@ -736,12 +736,12 @@ function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
           ))}
         </select>
       </Row>
-      <label className="my-2 flex items-center gap-2 text-sm text-stone-700">
-        <input type="checkbox" className="h-5 w-5 accent-blue-700" checked={coop.droppingsBoard} onChange={(e) => put({ droppingsBoard: e.target.checked })} />
+      <label className="my-2 flex items-center gap-2 text-sm text-slate-200">
+        <input type="checkbox" className="h-5 w-5 accent-yellow-400" checked={coop.droppingsBoard} onChange={(e) => put({ droppingsBoard: e.target.checked })} />
         Droppings board under the roosts
       </label>
       <div className="my-3">
-        <div className="mb-1 text-[13px] text-stone-500">Mesh on the vents{coop.run ? " and run" : ""}</div>
+        <div className="mb-1 text-[13px] text-slate-400">Mesh on the vents{coop.run ? " and run" : ""}</div>
         <Segmented
           label="Mesh"
           value={meshOf(coop)}
@@ -752,11 +752,11 @@ function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
           ]}
           onChange={(v) => put({ mesh: v === "1/2-hardware-cloth" ? undefined : v })}
         />
-        {!MESH.value[meshOf(coop)].keepsPredatorsOut && <p className="mt-1 text-[13px] text-amber-800">Keeps the hens in, not predators out.</p>}
+        {!MESH.value[meshOf(coop)].keepsPredatorsOut && <p className="mt-1 text-[13px] text-amber-200">Keeps the hens in, not predators out.</p>}
       </div>
       {d.spec.openings.some((o) => o.type === "pop-door") && (
         <div className="my-3">
-          <div className="mb-1 text-[13px] text-stone-500">Pop door opens</div>
+          <div className="mb-1 text-[13px] text-slate-400">Pop door opens</div>
           <Segmented
             label="Pop door opener"
             value={coop.popDoorOpener ?? "manual"}
@@ -767,7 +767,7 @@ function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
             ]}
             onChange={(v) => put({ popDoorOpener: v === "manual" ? undefined : v })}
           />
-          <p className="mt-1 text-[13px] text-stone-500">
+          <p className="mt-1 text-[13px] text-slate-400">
             {coop.popDoorOpener === "cord"
               ? `A slide door on a cord and pulleys, opened from ${coop.run ? "outside the run" : "where you stand"}.`
               : coop.popDoorOpener === "automatic"
@@ -777,7 +777,7 @@ function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
         </div>
       )}
       {info && (
-        <p className="text-[13px] text-stone-500">
+        <p className="text-[13px] text-slate-400">
           {info.roosts.rows} {info.roosts.rows === 1 ? "row" : "rows"} of 2×4 roost bar on the {info.roosts.wall} wall, {formatInches(Math.round(info.roosts.total))} of bar ({formatInches(info.roosts.needed)} needed),{" "}
           {formatInches(ROOST_HEIGHT.value)} up. Vents: {r1(info.ventArea)} of {r1(info.ventNeeded)} sq ft.
           {info.popRamp && ` Pop-door ramp ${formatInches(Math.round(info.popRamp.length))} long with ${info.popRamp.cleats} cleats.`}
@@ -829,7 +829,7 @@ function LeanToDiagram({ d }: { d: Designer }) {
   const ex0 = x0 - eave * k;
   const ex1 = x1 + eave * k;
   return (
-    <figure className="mb-3 rounded-xl border border-stone-200 bg-stone-50 p-2">
+    <figure className="mb-3 rounded-xl border border-slate-800 bg-slate-800/60 p-2">
       <svg viewBox="0 0 300 172" role="img" aria-label={`Lean-to seen from the front: the left wall is ${formatInches(Math.round(low))} tall, the right wall ${formatInches(Math.round(high))}; the roof rises ${formatInches(Math.round(rise * 8) / 8)} over the ${formatFeetInches(W)} width and drains to the left.`} className="w-full">
         <line x1="10" y1={ground} x2="290" y2={ground} stroke="#56657B" strokeWidth="1.5" />
         {/* Walls */}
@@ -859,7 +859,7 @@ function LeanToDiagram({ d }: { d: Designer }) {
           {formatFeetInches(W)} wide · {spec.roof.pitch}/12
         </text>
       </svg>
-      <figcaption className="px-1 text-[13px] text-stone-600">
+      <figcaption className="px-1 text-[13px] text-slate-300">
         The roof rises <b>{formatInches(Math.round(rise * 8) / 8)}</b> from the left wall to the right wall and drains off the left
         {sides ? ` (${dir(sides.left)}) side; the high side faces ${dir(sides.right)}` : " side"}.
         {sides ? "" : " Set Facing in Site to see which way that is."}
@@ -895,7 +895,7 @@ function FinishSection({ d }: { d: Designer }) {
       </Row>
       {doors && <Swatches label="Doors" list={DOOR_COLORS} same={trim} value={spec.finishes.doorColor} onChange={(id) => set((s) => void (s.finishes.doorColor = id))} />}
       {windows && <Swatches label="Window frames" list={WINDOW_COLORS} same={trim} value={spec.finishes.windowColor} onChange={(id) => set((s) => void (s.finishes.windowColor = id))} />}
-      {spec.openings.some((o) => o.type === "door-barn-sitebuilt") && <p className="text-[13px] text-stone-500">Site-built doors are skinned in their wall&apos;s siding, so they take its color.</p>}
+      {spec.openings.some((o) => o.type === "door-barn-sitebuilt") && <p className="text-[13px] text-slate-400">Site-built doors are skinned in their wall&apos;s siding, so they take its color.</p>}
     </Section>
   );
 }
@@ -910,7 +910,7 @@ function AccentWallSection({ d }: { d: Designer }) {
   const accents = WALL_IDS.filter((w) => spec.finishes.perWall?.[w]);
   return (
     <Section title="Accent walls" aside={accents.length ? `${accents.length} set` : undefined}>
-      <p className="mb-2 text-[13px] text-stone-500">Give one wall its own siding or color, such as lap siding on the front of a T1-11 shed.</p>
+      <p className="mb-2 text-[13px] text-slate-400">Give one wall its own siding or color, such as lap siding on the front of a T1-11 shed.</p>
       <Segmented
         label="Wall"
         value={wall}
@@ -937,7 +937,7 @@ function AccentWallSection({ d }: { d: Designer }) {
         onChange={(id) => put({ color: id })}
       />
       {own && (
-        <p className="text-[13px] text-stone-500">
+        <p className="text-[13px] text-slate-400">
           {WALL_NAMES[wall]} wall: {SIDING_LABELS[wallSiding(spec, wall)]} in {SIDING_COLORS.find((c) => c.id === wallColor(spec, wall))?.label.toLowerCase()}.
         </p>
       )}
@@ -1023,17 +1023,17 @@ function FoundationSection({ d }: { d: Designer }) {
             role="radio"
             aria-checked={type === o.id}
             onClick={() => set((s) => void (s.foundation.type = o.id))}
-            className="flex min-h-14 items-center gap-3 rounded-xl border border-stone-200 bg-white p-2 text-left hover:border-stone-400 aria-checked:border-blue-700 aria-checked:bg-blue-50 aria-checked:ring-1 aria-checked:ring-blue-700"
+            className="flex min-h-14 items-center gap-3 rounded-xl border border-slate-800 bg-slate-900 p-2 text-left hover:border-slate-500 aria-checked:border-yellow-400 aria-checked:bg-yellow-400/10 aria-checked:ring-1 aria-checked:ring-yellow-400"
           >
             <FoundationDrawing type={o.id} />
             <span className="min-w-0">
-              <b className="block text-[15px] font-semibold text-stone-900">{o.label}</b>
-              <span className="block text-[13px] text-stone-500">{o.note}</span>
+              <b className="block text-[15px] font-semibold text-white">{o.label}</b>
+              <span className="block text-[13px] text-slate-400">{o.note}</span>
             </span>
           </button>
         ))}
       </div>
-      {raised && <p className="mt-2 text-[13px] text-stone-500">A raised coop stands on legs. To set it on skids, pick another style under Flock.</p>}
+      {raised && <p className="mt-2 text-[13px] text-slate-400">A raised coop stands on legs. To set it on skids, pick another style under Flock.</p>}
       {onSkids && (
         <Row label="Skids" htmlFor="skids">
           <select
@@ -1061,19 +1061,19 @@ function FoundationSection({ d }: { d: Designer }) {
         </Row>
       )}
       {type === "gravel-skids" && (
-        <label className="my-2 flex min-h-12 items-start gap-3 text-sm text-stone-700">
-          <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-blue-700" checked={Boolean(spec.foundation.existing)} onChange={(e) => set((s) => void (s.foundation.existing = e.target.checked || undefined))} />
+        <label className="my-2 flex min-h-12 items-start gap-3 text-sm text-slate-200">
+          <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-yellow-400" checked={Boolean(spec.foundation.existing)} onChange={(e) => set((s) => void (s.foundation.existing = e.target.checked || undefined))} />
           <span>
-            <b className="block font-semibold text-stone-900">The pad is already built</b>
+            <b className="block font-semibold text-white">The pad is already built</b>
             Takes the gravel pad off the materials list{pad ? ` (${Math.ceil(pad.cubicYards * 10) / 10} cu yd of stone, ${formatFeetInches(pad.x)} × ${formatFeetInches(pad.z)})` : ""}.
           </span>
         </label>
       )}
       {onSkids && (
-        <label className="my-2 flex min-h-12 items-start gap-3 text-sm text-stone-700">
-          <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-blue-700" checked={Boolean(spec.foundation.critterSkirt)} onChange={(e) => set((s) => void (s.foundation.critterSkirt = e.target.checked || undefined))} />
+        <label className="my-2 flex min-h-12 items-start gap-3 text-sm text-slate-200">
+          <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-yellow-400" checked={Boolean(spec.foundation.critterSkirt)} onChange={(e) => set((s) => void (s.foundation.critterSkirt = e.target.checked || undefined))} />
           <span>
-            <b className="block font-semibold text-stone-900">Critter skirt</b>
+            <b className="block font-semibold text-white">Critter skirt</b>
             ½″ hardware cloth from the floor frame down to the ground and {formatInches(CRITTER_SKIRT.value.apron)} out, so animals can&apos;t dig or nest underneath
             {skirt ? ` (${Math.ceil(skirt.sqFt)} sq ft)` : ""}.
           </span>
@@ -1104,21 +1104,21 @@ function FacingSection({ d }: { d: Designer }) {
                 aria-checked={facing === f}
                 aria-label={FACINGS.find((x) => x.id === f)!.label}
                 onClick={() => set((s) => void (s.site.facing = s.site.facing === f ? undefined : f))}
-                className="grid h-12 w-12 place-items-center rounded-lg border border-stone-200 bg-white text-sm font-bold text-stone-700 hover:bg-stone-100 aria-checked:border-blue-700 aria-checked:bg-blue-700 aria-checked:text-white"
+                className="grid h-12 w-12 place-items-center rounded-lg border border-slate-800 bg-slate-900 text-sm font-bold text-slate-200 hover:bg-slate-800 aria-checked:border-yellow-400 aria-checked:bg-yellow-400 aria-checked:text-slate-950"
               >
                 {f}
               </button>
             ) : (
-              <span key={i} aria-hidden className="grid h-12 w-12 place-items-center text-[11px] font-semibold uppercase tracking-wide text-stone-400">
+              <span key={i} aria-hidden className="grid h-12 w-12 place-items-center text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                 Front
               </span>
             ),
           )}
         </div>
-        <p className="text-[13px] text-stone-500">
+        <p className="text-[13px] text-slate-400">
           {walls ? (
             <>
-              The front faces <b className="text-stone-800">{name(walls.front)}</b>, the back {name(walls.back)}, the left side {name(walls.left)} and the right side {name(walls.right)}. The compass on the ground follows it.
+              The front faces <b className="text-slate-100">{name(walls.front)}</b>, the back {name(walls.back)}, the left side {name(walls.left)} and the right side {name(walls.right)}. The compass on the ground follows it.
             </>
           ) : (
             "Pick the way the front (door side) will face. The 3D view shows a compass so you can place windows and doors for sun and wind."
@@ -1149,9 +1149,9 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
       {!tab && <span id="inspect-size" className="block scroll-mt-4" />}
       {show("size") && (
       <Section title="Size" aside={`${Math.round((spec.width * spec.depth) / 144)} sq ft`}>
-        <p className="mb-2 text-sm text-stone-600">
+        <p className="mb-2 text-sm text-slate-300">
           Starting over?{" "}
-          <button type="button" onClick={() => d.openStarter(spec.kind)} className="font-semibold text-blue-700 underline underline-offset-2">
+          <button type="button" onClick={() => d.openStarter(spec.kind)} className="font-semibold text-yellow-300 underline underline-offset-2">
             New {spec.kind === "coop" ? "coop or shed" : "shed or coop"}
           </button>
         </p>
@@ -1162,10 +1162,10 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
               type="button"
               aria-pressed={presetActive(id)}
               onClick={() => d.change((s) => applyPreset(s, id))}
-              className="min-h-[44px] rounded-full border border-stone-200 bg-stone-50 px-3 py-1 text-left text-sm leading-tight aria-pressed:border-blue-700 aria-pressed:shadow-[inset_0_0_0_1px_#1d4ed8]"
+              className="min-h-[44px] rounded-full border border-slate-800 bg-slate-800/60 px-3 py-1 text-left text-sm leading-tight aria-pressed:border-yellow-400 aria-pressed:shadow-[inset_0_0_0_1px_#1d4ed8]"
             >
               {ft(PRESETS[id].width)}×{ft(PRESETS[id].depth)}
-              <small className="block text-[12px] text-stone-500">{PRESETS[id].name.replace(/^\S+\s/, "")}</small>
+              <small className="block text-[12px] text-slate-400">{PRESETS[id].name.replace(/^\S+\s/, "")}</small>
             </button>
           ))}
         </div>
@@ -1239,13 +1239,13 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
               max={144}
               step={0.125}
               value={spec.wallHeight}
-              className="w-24 rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-[15px]"
+              className="w-24 rounded-lg border border-slate-800 bg-slate-800/60 px-2 py-1.5 text-[15px]"
               onChange={(e) => {
                 const v = numberOrUndefined(e.target.value);
                 if (v !== undefined) d.change((s) => setSize(s, { wallHeight: v }));
               }}
             />
-            <span className="text-xs text-stone-500">subfloor to top of plates</span>
+            <span className="text-xs text-slate-400">subfloor to top of plates</span>
           </Row>
         )}
       </Section>
@@ -1374,7 +1374,7 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
         </Row>
         <Row label={spec.roof.style === "gambrel" ? "Trusses" : "Rafters"} htmlFor="rafter">
           {spec.roof.style === "gambrel" ? (
-            <span className="flex-1 text-sm text-stone-600">{GAMBREL_TRUSS.value.chord} chords, plywood gussets</span>
+            <span className="flex-1 text-sm text-slate-300">{GAMBREL_TRUSS.value.chord} chords, plywood gussets</span>
           ) : (
             <select id="rafter" className={selectClass} value={spec.roof.rafter} onChange={(e) => set((s) => void (s.roof.rafter = e.target.value as StructureSpec["roof"]["rafter"]))}>
               <option value="auto">Sized for the span{d.framing.roof ? ` (${d.framing.roof.rafter})` : ""}</option>
@@ -1408,12 +1408,12 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
       {!tab && <span id="inspect-openings" className="block scroll-mt-4" />}
       {show("openings") && (
       <Section title={spec.kind === "coop" ? "Doors, vents & windows" : "Doors & windows"} aside={spec.openings.length ? `${spec.openings.length} placed` : undefined}>
-        {spec.openings.length === 0 && <p className="mb-2 text-sm text-stone-500">No doors or windows yet.</p>}
+        {spec.openings.length === 0 && <p className="mb-2 text-sm text-slate-400">No doors or windows yet.</p>}
         {spec.openings.map((o) => (
           <OpeningCard key={o.id} d={d} o={o} />
         ))}
         <AddOpening d={d} />
-        <p className="mt-2 text-[13px] text-stone-500">
+        <p className="mt-2 text-[13px] text-slate-400">
           Prehung, French doors and windows are MIDCO stock units; barn doors are an opening you build doors for.
           {spec.kind === "coop" && " Pop doors, clean-out doors and vents are framed to the size you pick; vents get 1/2″ hardware cloth."} Position is the center from the left end of
           the wall, seen from outside.
@@ -1450,7 +1450,7 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
           </Row>
         )}
         {d.framing.loft && (
-          <p className="mb-2 text-xs text-stone-500">
+          <p className="mb-2 text-xs text-slate-400">
             {d.framing.loft.joist} loft joists, {d.framing.loft.spacing}″ on center, on the rafter layout (they tie the rafters too).
           </p>
         )}
@@ -1479,7 +1479,7 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
           )}
         </Row>
         {d.framing.ramp && (
-          <p className="mb-2 text-xs text-stone-500">
+          <p className="mb-2 text-xs text-slate-400">
             Runs {formatInches(Math.round(d.framing.ramp.run))} out from the wall at 1″ a foot: {d.framing.ramp.wedges.length} treated wedges under a plywood top, flush with the floor.
           </p>
         )}
@@ -1550,7 +1550,7 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
 
       {show("site") && (
       <Section title="Your site">
-        <p className="mb-2 text-[13px] text-stone-500">Loads for where it will stand. Your local building department can tell you these.</p>
+        <p className="mb-2 text-[13px] text-slate-400">Loads for where it will stand. Your local building department can tell you these.</p>
         <Row label="Ground snow" htmlFor="ground-snow">
           <input
             id="ground-snow"
@@ -1560,10 +1560,10 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
             step={5}
             value={spec.site.groundSnowLoadPsf ?? ""}
             placeholder="psf"
-            className="w-24 rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-[15px]"
+            className="w-24 rounded-lg border border-slate-800 bg-slate-800/60 px-2 py-1.5 text-[15px]"
             onChange={(e) => set((s) => void (s.site.groundSnowLoadPsf = numberOrUndefined(e.target.value)))}
           />
-          <span className="text-xs text-stone-500">psf (sizes headers)</span>
+          <span className="text-xs text-slate-400">psf (sizes headers)</span>
         </Row>
         <Row label="Roof snow" htmlFor="roof-snow">
           <select
@@ -1588,7 +1588,7 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
             step={5}
             value={spec.site.windMph ?? ""}
             placeholder="mph"
-            className="w-24 rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-[15px]"
+            className="w-24 rounded-lg border border-slate-800 bg-slate-800/60 px-2 py-1.5 text-[15px]"
             onChange={(e) => set((s) => void (s.site.windMph = numberOrUndefined(e.target.value)))}
           />
           <select

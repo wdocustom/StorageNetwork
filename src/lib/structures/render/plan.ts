@@ -109,3 +109,29 @@ export function wallAt(spec: StructureSpec, x: number, z: number): WallId {
   ];
   return d.reduce((a, b) => (b[1] < a[1] ? b : a))[0];
 }
+
+/** What a tap in the finished 3D view picks: an opening, the run, or else a wall */
+export type PickedItem = { kind: "wall"; wall: WallId } | { kind: "opening"; id: string } | { kind: "run" };
+
+/** How far around an opening a tap still picks it (its trim and casing), inches */
+const PICK_MARGIN = 4;
+
+/**
+ * The item at a point on the finished skin, model coordinates (x, y, z;
+ * y from grade). Outside the coop's walls is the run (its cloth); on a
+ * wall, an opening when the point is within it (and its trim), else the
+ * wall.
+ */
+export function itemAt(spec: StructureSpec, floorTop: number, x: number, y: number, z: number): PickedItem {
+  const W = spec.width / 2;
+  const D = spec.depth / 2;
+  if (spec.coop?.run && (Math.abs(x) > W + 2 || Math.abs(z) > D + 2)) return { kind: "run" };
+  const wall = wallAt(spec, x, z);
+  // s along the wall from its left end seen from outside (wallFrame)
+  const s = wall === "front" ? x + W : wall === "back" ? W - x : wall === "left" ? z + D : D - z;
+  const up = y - floorTop;
+  const hit = spec.openings.find(
+    (o) => o.wall === wall && Math.abs(s - o.offset) <= o.width / 2 + PICK_MARGIN && up >= o.sill - PICK_MARGIN && up <= o.sill + o.height + PICK_MARGIN,
+  );
+  return hit ? { kind: "opening", id: hit.id } : { kind: "wall", wall };
+}

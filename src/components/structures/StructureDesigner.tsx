@@ -25,12 +25,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Bird, BrickWall, DoorOpen, Expand, Fence, FilePlus2, FolderOpen, House, Warehouse, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, type LucideIcon } from "lucide-react";
-import type { WallId } from "@/lib/structures/spec";
+import { ArrowLeft, Bird, BrickWall, DoorOpen, Expand, Fence, FileDown, FilePlus2, FolderOpen, House, Warehouse, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, type LucideIcon } from "lucide-react";
 import StructureSummary from "@/components/structures/StructureSummary";
 import StructureProjectPanel, { useProject } from "@/components/structures/StructureProjectPanel";
 import type { Project } from "@/app/actions/structure-projects";
-import StructureWallCard from "@/components/structures/StructureWallCard";
+import StructureItemCard from "@/components/structures/StructureItemCard";
+import type { PickedItem } from "@/lib/structures/render/plan";
 import StructureInspector, { inspectorTabs, type InspectorTab } from "@/components/structures/StructureInspector";
 import StructureMaterials, { formatMoney, usePricedMaterials } from "@/components/structures/StructureMaterials";
 import type { StructureViewportProps } from "@/components/structures/StructureViewport3D";
@@ -39,6 +39,8 @@ import StructureStart from "@/components/structures/StructureStart";
 import StructureChecks, { useChecks } from "@/components/structures/StructureChecks";
 import type { CheckTab } from "@/lib/structures/checks";
 import { useStructureDesigner, type DesignerView } from "@/components/structures/useStructureDesigner";
+import DesignUnlockDialog, { type UnlockReason } from "@/components/structures/DesignUnlockDialog";
+import { DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
 import { hashFor } from "@/lib/structures/designer/storage";
 import { formatFeetInches, formatInches } from "@/lib/builder/units";
 import { getStructureStock } from "@/lib/structures/catalog";
@@ -47,7 +49,7 @@ const StructureViewport3D = dynamic(() => import("@/components/structures/Struct
   ssr: false,
   loading: () => (
     <div className="absolute inset-0 flex items-center justify-center">
-      <Loader2 className="h-7 w-7 animate-spin text-stone-400" />
+      <Loader2 className="h-7 w-7 animate-spin text-slate-500" />
     </div>
   ),
 });
@@ -78,7 +80,9 @@ export interface DesignerAccountProps {
  * `project`: the saved project the page opened (?project=<id>).
  */
 export default function StructureDesigner({ account = null, project: initialProject = null }: { account?: DesignerAccountProps | null; project?: Project | null } = {}) {
-  const d = useStructureDesigner(initialProject?.spec);
+  // Public: no design link in the address; sharing is what the unlock buys
+  const d = useStructureDesigner(initialProject?.spec, { inAddress: !!account });
+  const [unlock, setUnlock] = useState<UnlockReason | null>(null);
   const pricing = usePricedMaterials(d);
   const projectState = useProject(d, initialProject);
   const [panel, setPanel] = useState(false);
@@ -96,13 +100,14 @@ export default function StructureDesigner({ account = null, project: initialProj
   const onStats = useCallback((s: NonNullable<typeof stats>) => setStats(s), []);
   // The plan: what's selected on it, and what it shows
   const [planSel, setPlanSel] = useState<PlanSelection>(null);
-  // The wall tapped in the finished 3D view
-  const [wallSel, setWallSel] = useState<WallId | null>(null);
+  // What was tapped in the finished 3D view: a wall, a door, window or vent in it, or the run
+  const [picked, setPicked] = useState<PickedItem | null>(null);
+  const closePicked = useCallback(() => setPicked(null), []);
   const [planDims, setPlanDims] = useState(true);
   const [planStuds, setPlanStuds] = useState(false);
   const plan = view === "plan";
-  // A wall card only while the finished view shows the walls
-  const wallCard = !plan && view === "finished" ? wallSel : null;
+  // Its card only while the finished view shows it
+  const itemCard = !plan && view === "finished" ? picked : null;
 
   // Full screen: the browser's own where it has one for an element, else
   // the view stretched over the page (iPhone Safari has no element full screen)
@@ -134,6 +139,13 @@ export default function StructureDesigner({ account = null, project: initialProj
 
   // Share: the design is in the link. A phone's share sheet where there is one, else copied
   const [shareNote, setShareNote] = useState<{ text: string; url?: string } | null>(null);
+  // A fix note goes after a while, like the share note
+  const { fixes, clearFixes } = d;
+  useEffect(() => {
+    if (!fixes.length) return;
+    const id = window.setTimeout(clearFixes, 7000);
+    return () => window.clearTimeout(id);
+  }, [fixes, clearFixes]);
   useEffect(() => {
     if (!shareNote) return;
     const id = window.setTimeout(() => setShareNote(null), shareNote.url ? 12000 : 2500);
@@ -199,37 +211,32 @@ export default function StructureDesigner({ account = null, project: initialProj
   const label = `${ft(spec.width)} × ${ft(spec.depth)} ${spec.roof.style} · ${pitches} · ${formatInches(spec.wallHeight)} walls`;
 
   return (
-    <div className="min-h-screen bg-[#fbfaf7] pb-20 text-stone-900 lg:pb-0">
-      <header className="bg-[#e6cfa6] px-4 pb-5 pt-4 sm:px-[5vw]">
-        <div className="mx-auto max-w-[1400px]">
-          <p className="text-sm font-semibold uppercase tracking-wide text-stone-700">Storage Network Plans · Preview</p>
-          <h1 className="mt-1 max-w-[28ch] text-[clamp(26px,3.4vw,40px)] font-extrabold leading-[1.05]">Design a shed or chicken coop in 3D, framed member by member</h1>
-          <p className="mt-2 max-w-[62ch] text-stone-700">
-            Pick a size, a roof and where the doors go. For a coop, say how many birds: nests, roosts and vents are sized for the flock. The framing
-            updates with every change: every stud, header and rafter is the one the plans will call for.
-          </p>
-          {account ? (
-            <p className="mt-3 inline-block rounded-lg bg-white/70 px-3 py-1.5 text-sm font-semibold text-stone-800">
-              Signed in as {account.name}. Save a design as a project, add the customer and your price, and send them a link to book.
+    <div className="min-h-screen bg-slate-950 pb-20 text-white lg:pb-0">
+      {/* One slim bar, like the dashboard's pages: where you are, and the way back */}
+      <header className="border-b border-slate-800 bg-slate-900 px-4 py-3 sm:px-[5vw]">
+        <div className="mx-auto flex min-h-10 max-w-[1400px] items-center gap-3">
+          <a
+            href={account ? "/dashboard" : "/sheds-and-coops"}
+            aria-label={account ? "Back to your dashboard" : "Back to sheds and coops"}
+            className="-ml-1.5 rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </a>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-base font-bold text-white">Shed and coop designer</h1>
+            <p className="truncate text-xs text-slate-400">
+              {account ? account.name : `Free to design. ${DESIGN_UNLOCK_PRICE} to share it or get the PDF.`}
             </p>
-          ) : (
-            // Nothing to buy here yet: say so, and point to the plans that are for sale
-            <p className="mt-3 inline-block rounded-lg bg-white/70 px-3 py-1.5 text-sm font-semibold text-stone-800">
-              Shed and coop plans are coming soon. This designer is a preview.{" "}
-              <a href="/plans" className="underline underline-offset-2">
-                Tote rack plans are available now
-              </a>
-            </p>
-          )}
+          </div>
         </div>
       </header>
 
       {/* Always in sight: what this is and what its materials cost so far */}
-      <div className="sticky top-0 z-20 border-b border-stone-200 bg-white/95 px-4 backdrop-blur sm:px-[5vw]">
+      <div className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/95 px-4 backdrop-blur sm:px-[5vw]">
         <div className="mx-auto flex min-h-14 max-w-[1400px] items-center justify-between gap-3 py-2">
           <div className="flex min-w-0 items-center gap-2">
             {/* Shed or coop: back to the last of that kind, or the chooser */}
-            <div role="radiogroup" aria-label="Structure" className="flex flex-none rounded-xl bg-stone-100 p-1">
+            <div role="radiogroup" aria-label="Structure" className="flex flex-none rounded-xl bg-slate-800 p-1">
               {(
                 [
                   ["shed", "Shed", Warehouse],
@@ -242,7 +249,7 @@ export default function StructureDesigner({ account = null, project: initialProj
                   role="radio"
                   aria-checked={spec.kind === kind}
                   onClick={() => d.switchKind(kind)}
-                  className="flex h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-stone-600 aria-checked:bg-white aria-checked:text-stone-900 aria-checked:shadow sm:px-3"
+                  className="flex h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-slate-300 aria-checked:bg-slate-700 aria-checked:text-white aria-checked:shadow sm:px-3"
                 >
                   <Icon className="hidden h-4 w-4 sm:block" /> {text}
                 </button>
@@ -252,13 +259,13 @@ export default function StructureDesigner({ account = null, project: initialProj
               type="button"
               onClick={() => d.openStarter(spec.kind)}
               aria-label="Start a new design"
-              className="hidden h-11 min-w-11 flex-none sm:flex items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-stone-700 hover:bg-stone-100"
+              className="hidden h-11 min-w-11 flex-none sm:flex items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-slate-200 hover:bg-slate-800"
             >
               <FilePlus2 className="h-5 w-5" /> <span className="hidden xl:inline">New</span>
             </button>
-            <p className="hidden min-w-0 truncate text-sm font-semibold text-stone-700 md:block">
+            <p className="hidden min-w-0 truncate text-sm font-semibold text-slate-200 md:block">
               {ft(spec.width)} × {ft(spec.depth)}
-              <span className="font-normal text-stone-500"> · {spec.roof.style} roof</span>
+              <span className="font-normal text-slate-400"> · {spec.roof.style} roof</span>
             </p>
           </div>
           <div className="flex flex-none items-center gap-1">
@@ -268,30 +275,35 @@ export default function StructureDesigner({ account = null, project: initialProj
               onClick={() => setPanel(true)}
               aria-haspopup="dialog"
               aria-label={`Project: ${projectState.project?.name ?? "not saved"}${projectState.dirty ? ", unsaved changes" : ""}`}
-              className="relative flex h-11 min-w-11 max-w-[14rem] items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-stone-700 hover:bg-stone-100"
+              className="relative flex h-11 min-w-11 max-w-[14rem] items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-slate-200 hover:bg-slate-800"
             >
               <FolderOpen className="h-5 w-5 flex-none" />
               <span className="hidden truncate sm:inline">{projectState.project?.name ?? "Save project"}</span>
               {projectState.dirty && <span aria-hidden className="absolute right-1 top-1.5 h-2 w-2 rounded-full bg-amber-500 sm:static sm:flex-none" />}
             </button>
           )}
-          <button type="button" onClick={() => void share()} aria-label="Share this design" className={`${account ? "max-sm:hidden" : ""} flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-stone-700 hover:bg-stone-100`}>
+          {!account && (
+            <button type="button" onClick={() => setUnlock("pdf")} aria-label="Download the PDF" className="flex max-sm:hidden h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-slate-200 hover:bg-slate-800">
+              <FileDown className="h-5 w-5" /> <span className="hidden sm:inline">PDF</span>
+            </button>
+          )}
+          <button type="button" onClick={() => (account ? void share() : setUnlock("share"))} aria-label="Share this design" className={`${account ? "max-sm:hidden" : ""} flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-slate-200 hover:bg-slate-800`}>
             <Share2 className="h-5 w-5" /> <span className="hidden sm:inline">Share</span>
           </button>
           <a
             href="#materials"
-            className="flex min-h-12 flex-none items-center gap-2 rounded-xl px-2 text-right hover:bg-stone-100"
+            className="flex min-h-12 flex-none items-center gap-2 rounded-xl px-2 text-right hover:bg-slate-800"
             aria-label={`Materials ${formatMoney(pricing.priced.total)} before tax${pricing.priced.unpriced.length ? ", not counting items without a store price" : ""}. See the list.`}
           >
             <span className="leading-tight">
               <b className="block text-lg font-extrabold tabular-nums">
                 {formatMoney(pricing.priced.total)}
               </b>
-              <span className="block text-[11px] text-stone-500 max-sm:hidden">materials, before tax{pricing.priced.unpriced.length ? " · some items unpriced" : ""}</span>
+              <span className="block text-[11px] text-slate-400 max-sm:hidden">materials, before tax{pricing.priced.unpriced.length ? " · some items unpriced" : ""}</span>
               {/* Phones: short, so the size still shows beside it */}
-              <span className="block text-[11px] text-stone-500 sm:hidden">before tax{pricing.priced.unpriced.length ? " · not all priced" : ""}</span>
+              <span className="block text-[11px] text-slate-400 sm:hidden">before tax{pricing.priced.unpriced.length ? " · not all priced" : ""}</span>
             </span>
-            <span className="text-sm font-semibold text-blue-700 underline underline-offset-2">List</span>
+            <span className="text-sm font-semibold text-yellow-300 underline underline-offset-2">List</span>
           </a>
           </div>
         </div>
@@ -301,12 +313,22 @@ export default function StructureDesigner({ account = null, project: initialProj
         <StructureProjectPanel d={d} state={projectState} installerId={account.id} materialsTotal={pricing.priced.total} onClose={() => setPanel(false)} />
       )}
 
-      {/* What sharing did */}
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex justify-center px-4 lg:bottom-6">
+      {unlock && <DesignUnlockDialog spec={spec} reason={unlock} onClose={() => setUnlock(null)} />}
+
+      {/* What sharing did, and what a change moved to keep the run clear */}
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-6">
+        {d.fixes.length > 0 && (
+          <div className="pointer-events-auto flex max-w-md items-start gap-3 rounded-xl bg-slate-800 px-4 py-3 text-sm text-white shadow-xl ring-1 ring-white/10">
+            <span>{d.fixes.join(" ")}</span>
+            <button type="button" onClick={d.clearFixes} aria-label="Dismiss" className="-my-1 -mr-2 flex h-8 w-8 flex-none items-center justify-center rounded-lg hover:bg-white/10">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
         {shareNote && (
-          <div className="pointer-events-auto max-w-md rounded-xl bg-stone-900 px-4 py-3 text-sm text-white shadow-xl">
+          <div className="pointer-events-auto max-w-md rounded-xl bg-slate-800 px-4 py-3 text-sm text-white shadow-xl ring-1 ring-white/10">
             {shareNote.text}
-            {shareNote.url && <input readOnly value={shareNote.url} onFocus={(e) => e.currentTarget.select()} aria-label="Link to this design" className="mt-2 block w-full rounded-lg bg-white px-2 py-1.5 text-[13px] text-stone-900" />}
+            {shareNote.url && <input readOnly value={shareNote.url} onFocus={(e) => e.currentTarget.select()} aria-label="Link to this design" className="mt-2 block w-full rounded-lg bg-slate-900 px-2 py-1.5 text-[13px] text-white" />}
           </div>
         )}
       </div>
@@ -315,7 +337,7 @@ export default function StructureDesigner({ account = null, project: initialProj
         <div className="min-w-0">
           <div
             ref={viewBox}
-            className={`${full ? "fixed inset-0 z-50 h-[100dvh] w-screen" : `relative scroll-mt-[4.5rem] rounded-2xl ${openTab ? "h-[38dvh] lg:h-[clamp(380px,62vh,680px)]" : "h-[clamp(380px,62vh,680px)]"}`} overflow-hidden bg-gradient-to-b from-[#d9e6ee] to-[#f4efe6] shadow-[0_1px_0_#ddd2c0]`}
+            className={`${full ? "fixed inset-0 z-50 h-[100dvh] w-screen" : `relative scroll-mt-[4.5rem] rounded-2xl ${openTab ? "h-[38dvh] lg:h-[clamp(380px,62vh,680px)]" : "h-[clamp(380px,62vh,680px)]"}`} overflow-hidden bg-gradient-to-b from-[#1f2d40] to-[#0f172a] ring-1 ring-white/5`}
           >
             <StructureViewport3D
               spec={spec}
@@ -327,9 +349,9 @@ export default function StructureDesigner({ account = null, project: initialProj
               selectedId={selected?.id ?? null}
               onSelect={(id) => {
                 d.select(id);
-                if (id === null) setWallSel(null);
+                if (id === null) setPicked(null);
               }}
-              onWall={!plan && view === "finished" ? setWallSel : null}
+              onPick={!plan && view === "finished" ? setPicked : null}
               frameRequest={d.frameRequest}
               fitKey={fitKey}
               onStats={onStats}
@@ -337,20 +359,20 @@ export default function StructureDesigner({ account = null, project: initialProj
             {plan && <StructurePlan2D d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} showStuds={planStuds} />}
 
             <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2">
-              <div className={`pointer-events-auto rounded-xl bg-white/95 px-3 py-2 text-sm shadow-lg ${openTab ? "max-lg:hidden" : ""} ${plan ? "max-sm:hidden" : ""} ${wallCard ? "sm:invisible" : ""}`}>
+              <div className={`pointer-events-auto rounded-xl bg-slate-950/95 px-3 py-2 text-sm shadow-lg ${openTab ? "max-lg:hidden" : ""} ${plan ? "max-sm:hidden" : ""} ${itemCard ? "sm:invisible" : ""}`}>
                 <b className="block font-extrabold">{label}</b>
-                <span className="text-stone-500">
+                <span className="text-slate-400">
                   {framing.stats.memberCount} framing members · {Math.round(framing.stats.area)} sq ft
                 </span>
               </div>
-              <div role="group" aria-label="View" className="pointer-events-auto inline-flex gap-0.5 rounded-xl border border-stone-200 bg-white p-0.5 shadow-lg">
+              <div role="group" aria-label="View" className="pointer-events-auto inline-flex gap-0.5 rounded-xl border border-slate-800 bg-slate-900 p-0.5 shadow-lg">
                 {VIEWS.map((v) => (
                   <button
                     key={v.id}
                     type="button"
                     aria-pressed={view === v.id}
                     onClick={() => d.setView(v.id)}
-                    className="min-h-[40px] whitespace-nowrap rounded-lg px-2 text-sm font-medium aria-pressed:bg-blue-700 aria-pressed:text-white sm:px-3"
+                    className="min-h-[40px] whitespace-nowrap rounded-lg px-2 text-sm font-medium aria-pressed:bg-yellow-400 aria-pressed:text-slate-950 sm:px-3"
                   >
                     {v.label}
                   </button>
@@ -365,45 +387,45 @@ export default function StructureDesigner({ account = null, project: initialProj
                   <div className={planSel && !full ? "max-sm:hidden" : undefined}>
                     <PlanEditor d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} setShowDims={setPlanDims} showStuds={planStuds} setShowStuds={setPlanStuds} />
                   </div>
-                ) : wallCard ? (
-                  // Phones show the wall below the view, so the card never covers it
+                ) : itemCard ? (
+                  // Phones show it below the view, so the card never covers what was tapped
                   <div className={full ? undefined : "max-sm:hidden"}>
-                    <StructureWallCard d={d} wall={wallCard} onClose={() => setWallSel(null)} className={`w-[min(100vw-1.5rem,24rem)] overflow-y-auto ${full ? "max-h-[calc(100dvh-6rem)]" : "max-h-[calc(clamp(380px,62vh,680px)-5.5rem)]"}`} />
+                    <StructureItemCard d={d} item={itemCard} onClose={closePicked} className={`w-[min(100vw-1.5rem,24rem)] overflow-y-auto ${full ? "max-h-[calc(100dvh-6rem)]" : "max-h-[calc(clamp(380px,62vh,680px)-5.5rem)]"}`} />
                   </div>
                 ) : selected ? (
-                  <div className="rounded-xl bg-white/95 px-3 py-2 text-sm shadow-lg">
+                  <div className="rounded-xl bg-slate-950/95 px-3 py-2 text-sm shadow-lg">
                     <b className="block">{selected.label}</b>
-                    <span className="text-stone-600">
+                    <span className="text-slate-300">
                       {getStructureStock(selected.stock)?.label ?? selected.stock} · cut to {formatInches(Math.round(selected.length * 16) / 16)}
                     </span>
-                    <span className="block font-mono text-[11px] text-stone-400">{selected.id}</span>
+                    <span className="block font-mono text-[11px] text-slate-500">{selected.id}</span>
                   </div>
                 ) : (
-                  <span className="rounded-lg bg-white/90 px-2.5 py-1.5 text-[13px] text-stone-600 shadow">
-                    {view === "finished" ? "Tap a wall to change it" : view === "inside" ? "Drag to look around. Tap a stud or rafter to see its cut" : "Tap a member to see its cut"}
+                  <span className="rounded-lg bg-slate-900/90 px-2.5 py-1.5 text-[13px] text-slate-300 shadow">
+                    {view === "finished" ? "Tap a wall, door, window or the run to change it" : view === "inside" ? "Drag to look around. Tap a stud or rafter to see its cut" : "Tap a member to see its cut"}
                   </span>
                 )}
               </div>
               <div className="pointer-events-auto flex gap-1.5">
-                <button type="button" onClick={d.undo} disabled={!d.canUndo} aria-label="Undo" className="flex h-11 w-11 items-center justify-center rounded-xl border border-stone-200 bg-white shadow disabled:opacity-40">
+                <button type="button" onClick={d.undo} disabled={!d.canUndo} aria-label="Undo" className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 shadow disabled:opacity-40">
                   <Undo2 className="h-5 w-5" />
                 </button>
-                <button type="button" onClick={d.redo} disabled={!d.canRedo} aria-label="Redo" className="flex h-11 w-11 items-center justify-center rounded-xl border border-stone-200 bg-white shadow disabled:opacity-40">
+                <button type="button" onClick={d.redo} disabled={!d.canRedo} aria-label="Redo" className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 shadow disabled:opacity-40">
                   <Redo2 className="h-5 w-5" />
                 </button>
-                <button type="button" onClick={d.frame} aria-label="Recenter" className="flex h-11 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-sm font-medium shadow">
+                <button type="button" onClick={d.frame} aria-label="Recenter" className="flex h-11 items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3 text-sm font-medium shadow">
                   <Maximize className="h-4 w-4" /> <span className="hidden sm:inline">Recenter</span>
                 </button>
-                <button type="button" onClick={toggleFull} aria-label={full ? "Exit full screen" : "Full screen"} aria-pressed={full} className="flex h-11 w-11 items-center justify-center rounded-xl border border-stone-200 bg-white shadow">
+                <button type="button" onClick={toggleFull} aria-label={full ? "Exit full screen" : "Full screen"} aria-pressed={full} className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 shadow">
                   {full ? <Shrink className="h-5 w-5" /> : <Expand className="h-5 w-5" />}
                 </button>
               </div>
             </div>
           </div>
 
-          {wallCard && !full && (
+          {itemCard && !full && (
             <div className="mt-2 sm:hidden">
-              <StructureWallCard d={d} wall={wallCard} onClose={() => setWallSel(null)} />
+              <StructureItemCard d={d} item={itemCard} onClose={closePicked} />
             </div>
           )}
 
@@ -417,7 +439,7 @@ export default function StructureDesigner({ account = null, project: initialProj
           <div>
             {/* Browser-only numbers: shown once the 3D view reports, so the server's render matches */}
             {stats && (
-              <p className="mt-2 break-words font-mono text-[11px] text-stone-400">
+              <p className="mt-2 break-words font-mono text-[11px] text-slate-500">
                 framed in {d.ms.toFixed(1)} ms · {stats.groups} member shapes · {stats.calls} draw calls · {Math.round(stats.triangles / 1000)}k triangles
               </p>
             )}
@@ -427,7 +449,7 @@ export default function StructureDesigner({ account = null, project: initialProj
           <StructureSummary d={d} onChange={changeFromCheck} />
         </div>
 
-        <aside aria-label="Design controls" className="hidden rounded-2xl border border-stone-200 bg-white lg:max-h-[calc(100vh-6rem)] lg:overflow-auto lg:sticky lg:top-[4.5rem] lg:block lg:self-start">
+        <aside aria-label="Design controls" className="hidden rounded-2xl border border-slate-800 bg-slate-900 lg:max-h-[calc(100vh-6rem)] lg:overflow-auto lg:sticky lg:top-[4.5rem] lg:block lg:self-start">
           {/* Not while the phone sheet shows the same controls: one copy of each field and id */}
           {!openTab && <StructureInspector d={d} />}
         </aside>
@@ -437,9 +459,9 @@ export default function StructureDesigner({ account = null, project: initialProj
       {openTab && (
         <section
           aria-labelledby="sheet-title"
-          className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 flex max-h-[calc(58dvh-4rem)] flex-col rounded-t-2xl border-t border-stone-200 bg-white shadow-[0_-12px_32px_rgba(0,0,0,0.14)] lg:hidden"
+          className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 flex max-h-[calc(58dvh-4rem)] flex-col rounded-t-2xl border-t border-slate-800 bg-slate-900 shadow-[0_-12px_32px_rgba(0,0,0,0.14)] lg:hidden"
         >
-          <div className="flex items-center justify-between gap-3 border-b border-stone-200 px-4 py-2">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-2">
             <h2 id="sheet-title" ref={sheetTitle} tabIndex={-1} className="text-base font-bold outline-none">
               {tabs.find((t) => t.id === openTab)?.label}
             </h2>
@@ -447,11 +469,11 @@ export default function StructureDesigner({ account = null, project: initialProj
               <button
                 type="button"
                 onClick={toChecks}
-                className={`min-h-9 rounded-full px-2.5 py-1 text-[13px] font-semibold ${checks.counts.fix ? "bg-red-50 text-red-700" : checks.counts.read ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}
+                className={`min-h-9 rounded-full px-2.5 py-1 text-[13px] font-semibold ${checks.counts.fix ? "bg-red-500/10 text-red-300" : checks.counts.read ? "bg-amber-400/10 text-amber-200" : "bg-emerald-500/10 text-emerald-400"}`}
               >
                 {checks.counts.fix ? `${checks.counts.fix} to fix` : checks.counts.read ? `${checks.counts.read} to read` : "Checks out"}
               </button>
-              <button type="button" onClick={() => setSheet(null)} aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-xl hover:bg-stone-100">
+              <button type="button" onClick={() => setSheet(null)} aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-xl hover:bg-slate-800">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -463,7 +485,7 @@ export default function StructureDesigner({ account = null, project: initialProj
       )}
       <nav
         aria-label="Design controls"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-800 bg-slate-900 pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         <ul className="mx-auto flex max-w-xl">
           {tabs.map((t) => {
@@ -475,7 +497,7 @@ export default function StructureDesigner({ account = null, project: initialProj
                   type="button"
                   aria-pressed={on}
                   onClick={() => toggleTab(t.id)}
-                  className={`flex h-16 w-full flex-col items-center justify-center gap-0.5 text-[12px] font-semibold ${on ? "text-blue-700" : "text-stone-600"}`}
+                  className={`flex h-16 w-full flex-col items-center justify-center gap-0.5 text-[12px] font-semibold ${on ? "text-yellow-300" : "text-slate-300"}`}
                 >
                   <Icon className="h-5 w-5" aria-hidden />
                   {t.label}

@@ -61,10 +61,10 @@ const priceOf = (s: string): number | null => {
 };
 
 const STATUS_STYLE: Record<ProjectStatus, string> = {
-  draft: "bg-stone-100 text-stone-700",
-  sent: "bg-blue-50 text-blue-800",
-  booking: "bg-amber-50 text-amber-800",
-  booked: "bg-emerald-50 text-emerald-800",
+  draft: "bg-slate-800 text-slate-200",
+  sent: "bg-yellow-400/10 text-yellow-200",
+  booking: "bg-amber-400/10 text-amber-200",
+  booked: "bg-emerald-500/10 text-emerald-200",
 };
 
 function StatusChip({ status }: { status: ProjectStatus }) {
@@ -86,8 +86,8 @@ export function useProject(d: Designer, initial: Project | null) {
 export type ProjectState = ReturnType<typeof useProject>;
 
 const input =
-  "mt-1 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-[15px] text-stone-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/30";
-const label = "block text-sm font-medium text-stone-800";
+  "mt-1 block min-h-11 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 text-[15px] text-white outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-400/30";
+const label = "block text-sm font-medium text-slate-100";
 
 export default function StructureProjectPanel({
   d,
@@ -184,17 +184,17 @@ export default function StructureProjectPanel({
   const message = link ? `Here's the ${d.spec.kind === "coop" ? "coop" : "shed"} we talked about, with the price and a button to book: ${link}` : "";
 
   return (
-    <div className="fixed inset-0 z-[70] flex justify-end bg-stone-900/40" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <section role="dialog" aria-modal="true" aria-labelledby={titleId} className="flex h-full w-full max-w-[460px] flex-col bg-[#fbfaf7] shadow-2xl">
-        <div className="flex items-center justify-between gap-2 border-b border-stone-200 bg-white px-4 py-2">
+    <div className="fixed inset-0 z-[70] flex justify-end bg-black/50" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <section role="dialog" aria-modal="true" aria-labelledby={titleId} className="flex h-full w-full max-w-[460px] flex-col bg-slate-950 shadow-2xl">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-4 py-2">
           <h2 id={titleId} ref={heading} tabIndex={-1} className="text-lg font-extrabold outline-none">
             {tab === "project" ? "Project" : "All projects"}
           </h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="grid h-11 w-11 place-items-center rounded-xl text-stone-600 hover:bg-stone-100">
+          <button type="button" onClick={onClose} aria-label="Close" className="grid h-11 w-11 place-items-center rounded-xl text-slate-300 hover:bg-slate-800">
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div role="tablist" aria-label="Projects" className="flex gap-1 border-b border-stone-200 bg-white px-3">
+        <div role="tablist" aria-label="Projects" className="flex gap-1 border-b border-slate-800 bg-slate-900 px-3">
           {(
             [
               ["project", project ? "This project" : "Save this design"],
@@ -207,7 +207,7 @@ export default function StructureProjectPanel({
               role="tab"
               aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className="min-h-11 border-b-2 border-transparent px-3 text-sm font-semibold text-stone-600 aria-selected:border-blue-700 aria-selected:text-stone-900"
+              className="min-h-11 border-b-2 border-transparent px-3 text-sm font-semibold text-slate-300 aria-selected:border-yellow-400 aria-selected:text-white"
             >
               {text}
             </button>
@@ -224,14 +224,14 @@ export default function StructureProjectPanel({
                   Project name
                   <input value={fields.name} onChange={set("name")} placeholder={`e.g. Smith: ${projectHeadline(d.spec)}`} maxLength={120} className={input} />
                 </label>
-                <p className="mt-1.5 flex items-center gap-2 text-sm text-stone-600">
+                <p className="mt-1.5 flex items-center gap-2 text-sm text-slate-300">
                   {project ? <StatusChip status={project.status} /> : null}
                   {project ? (dirty ? "Unsaved changes" : `Saved ${fmtDate(project.updatedAt)}`) : "Not saved yet"}
                 </p>
               </div>
 
               <fieldset className="space-y-3">
-                <legend className="text-[15px] font-bold text-stone-900">Customer</legend>
+                <legend className="text-[15px] font-bold text-white">Customer</legend>
                 <label className={label}>
                   Name
                   <input value={fields.customerName} onChange={set("customerName")} autoComplete="off" maxLength={120} className={input} />
@@ -259,20 +259,20 @@ export default function StructureProjectPanel({
               </fieldset>
 
               <fieldset className="space-y-2">
-                <legend className="text-[15px] font-bold text-stone-900">Your price</legend>
+                <legend className="text-[15px] font-bold text-white">Your price</legend>
                 <label className={label}>
                   Price for the build, what the customer pays in all
-                  <span className="mt-1 flex items-center rounded-xl border border-stone-300 bg-white px-3 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-600/30">
-                    <span className="text-stone-500">$</span>
+                  <span className="mt-1 flex items-center rounded-xl border border-slate-700 bg-slate-900 px-3 focus-within:border-yellow-400 focus-within:ring-2 focus-within:ring-yellow-400/30">
+                    <span className="text-slate-400">$</span>
                     <input inputMode="decimal" value={fields.price} onChange={set("price")} placeholder="0" className="min-h-11 w-full bg-transparent pl-1 text-[15px] outline-none" />
                   </span>
                 </label>
-                <p className="text-sm text-stone-600">
+                <p className="text-sm text-slate-300">
                   Materials come to {formatMoney(materialsTotal)} before tax.
                   {price && deposit !== null ? (
                     <>
                       {" "}
-                      To book, the customer pays a <b className="text-stone-900">{formatMoney(deposit)}</b> deposit (your deposit setting), and {formatMoney(Math.max(0, price - deposit))} at the build.
+                      To book, the customer pays a <b className="text-white">{formatMoney(deposit)}</b> deposit (your deposit setting), and {formatMoney(Math.max(0, price - deposit))} at the build.
                     </>
                   ) : price ? (
                     " To book, the customer pays your usual deposit, and the rest at the build."
@@ -292,24 +292,24 @@ export default function StructureProjectPanel({
               </label>
 
               {link && (
-                <div className="rounded-xl border border-stone-200 bg-white p-3">
-                  <p className="text-[15px] font-bold text-stone-900">Customer link</p>
-                  <p className="mt-0.5 text-sm text-stone-600">
+                <div className="rounded-xl border border-slate-800 bg-slate-900 p-3">
+                  <p className="text-[15px] font-bold text-white">Customer link</p>
+                  <p className="mt-0.5 text-sm text-slate-300">
                     Shows the design, its basics, your price and the deposit, with a button to book.{dirty ? " Save first so it shows your latest changes." : ""}
                   </p>
-                  <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Customer link" className="mt-2 block min-h-11 w-full rounded-lg bg-stone-100 px-2 text-[13px] text-stone-800" />
+                  <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Customer link" className="mt-2 block min-h-11 w-full rounded-lg bg-slate-800 px-2 text-[13px] text-slate-100" />
                   <div className="mt-2 grid grid-cols-2 gap-2">
-                    <button type="button" onClick={() => void copy()} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-3 text-sm font-semibold text-white hover:bg-blue-800">
+                    <button type="button" onClick={() => void copy()} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-yellow-400 px-3 text-sm font-semibold text-slate-950 hover:bg-yellow-300">
                       <Copy className="h-4 w-4" /> Copy link
                     </button>
-                    <a href={link} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-50">
+                    <a href={link} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-700 px-3 text-sm font-semibold text-slate-100 hover:bg-slate-800">
                       <ExternalLink className="h-4 w-4" /> See their page
                     </a>
                     {fields.customerEmail && (
                       <a
                         href={`mailto:${encodeURIComponent(fields.customerEmail)}?subject=${encodeURIComponent(`Your ${d.spec.kind === "coop" ? "coop" : "shed"} design`)}&body=${encodeURIComponent(message)}`}
                         onClick={sent}
-                        className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-50"
+                        className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-700 px-3 text-sm font-semibold text-slate-100 hover:bg-slate-800"
                       >
                         <Mail className="h-4 w-4" /> Email it
                       </a>
@@ -318,7 +318,7 @@ export default function StructureProjectPanel({
                       <a
                         href={`sms:${fields.customerPhone.replace(/[^\d+]/g, "")}?&body=${encodeURIComponent(message)}`}
                         onClick={sent}
-                        className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-stone-300 px-3 text-sm font-semibold text-stone-800 hover:bg-stone-50"
+                        className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-700 px-3 text-sm font-semibold text-slate-100 hover:bg-slate-800"
                       >
                         <MessageSquare className="h-4 w-4" /> Text it
                       </a>
@@ -331,9 +331,9 @@ export default function StructureProjectPanel({
         </div>
 
         {tab === "project" && (
-          <div className="border-t border-stone-200 bg-white px-4 py-3">
+          <div className="border-t border-slate-800 bg-slate-900 px-4 py-3">
             {error && (
-              <p role="alert" className="mb-2 text-sm text-red-700">
+              <p role="alert" className="mb-2 text-sm text-red-300">
                 {error}
               </p>
             )}
@@ -342,12 +342,12 @@ export default function StructureProjectPanel({
                 type="button"
                 onClick={() => void save()}
                 disabled={busy !== null || (!!project && !dirty)}
-                className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-stone-900 px-4 font-semibold text-white hover:bg-stone-800 disabled:bg-stone-300 disabled:text-stone-600"
+                className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-yellow-400 px-4 font-bold text-slate-950 hover:bg-yellow-300 disabled:bg-slate-800 disabled:text-slate-400"
               >
                 {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : !dirty ? <Check className="h-4 w-4" /> : null}
                 {project ? (dirty ? "Save changes" : "Saved") : "Save project"}
               </button>
-              <span aria-live="polite" className="min-w-[6rem] text-sm font-semibold text-emerald-700">
+              <span aria-live="polite" className="min-w-[6rem] text-sm font-semibold text-emerald-400">
                 {note}
               </span>
             </div>
@@ -399,45 +399,45 @@ function AllProjects({ current, dirty, onClose }: { current: string | null; dirt
 
   return (
     <div>
-      <button type="button" onClick={startNew} className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-stone-400 px-3 text-sm font-semibold text-stone-800 hover:bg-white">
+      <button type="button" onClick={startNew} className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-600 px-3 text-sm font-semibold text-slate-100 hover:bg-slate-800">
         <Plus className="h-4 w-4" /> New project
       </button>
       {error && (
-        <p role="alert" className="mt-3 text-sm text-red-700">
+        <p role="alert" className="mt-3 text-sm text-red-300">
           {error}
         </p>
       )}
       {list === null && !error && (
-        <p className="mt-6 flex items-center justify-center gap-2 text-sm text-stone-600">
+        <p className="mt-6 flex items-center justify-center gap-2 text-sm text-slate-300">
           <Loader2 className="h-4 w-4 animate-spin" /> Loading your projects
         </p>
       )}
-      {list?.length === 0 && <p className="mt-6 text-center text-sm text-stone-600">No saved projects yet. Save this design to start one.</p>}
+      {list?.length === 0 && <p className="mt-6 text-center text-sm text-slate-300">No saved projects yet. Save this design to start one.</p>}
       <ul className="mt-3 space-y-2">
         {(list ?? []).map((p) => (
-          <li key={p.id} className={`rounded-xl border bg-white ${p.id === current ? "border-blue-600 ring-1 ring-blue-600" : "border-stone-200"}`}>
+          <li key={p.id} className={`rounded-xl border bg-slate-900 ${p.id === current ? "border-yellow-400 ring-1 ring-yellow-400" : "border-slate-800"}`}>
             <button type="button" onClick={() => open(p.id)} className="block w-full px-3 pb-1 pt-2.5 text-left">
               <span className="flex items-start justify-between gap-2">
-                <span className="min-w-0 font-semibold text-stone-900">
-                  <FolderOpen aria-hidden className="mr-1.5 inline h-4 w-4 align-[-2px] text-stone-400" />
+                <span className="min-w-0 font-semibold text-white">
+                  <FolderOpen aria-hidden className="mr-1.5 inline h-4 w-4 align-[-2px] text-slate-500" />
                   {p.name}
                 </span>
                 <StatusChip status={p.status} />
               </span>
-              <span className="mt-0.5 block text-sm text-stone-600">
+              <span className="mt-0.5 block text-sm text-slate-300">
                 {p.headline}
                 {p.customerName ? `, for ${p.customerName}` : ""}
               </span>
-              <span className="mt-0.5 block text-sm text-stone-500">
+              <span className="mt-0.5 block text-sm text-slate-400">
                 {p.price ? formatMoney(p.price) : "No price yet"}, saved {fmtDate(p.updatedAt)}
               </span>
             </button>
             <div className="flex justify-end gap-1 px-1 pb-1">
-              {p.id === current && <span className="mr-auto self-center pl-2 text-xs font-semibold text-blue-700">Open now</span>}
-              <button type="button" disabled={busy === p.id} onClick={() => void duplicate(p.id)} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50">
+              {p.id === current && <span className="mr-auto self-center pl-2 text-xs font-semibold text-yellow-300">Open now</span>}
+              <button type="button" disabled={busy === p.id} onClick={() => void duplicate(p.id)} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-yellow-300 hover:bg-yellow-400/10 disabled:opacity-50">
                 Duplicate
               </button>
-              <button type="button" disabled={busy === p.id} onClick={() => void remove(p)} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
+              <button type="button" disabled={busy === p.id} onClick={() => void remove(p)} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-red-300 hover:bg-red-500/10 disabled:opacity-50">
                 Remove
               </button>
             </div>

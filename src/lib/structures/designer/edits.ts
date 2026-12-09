@@ -395,7 +395,8 @@ export function runMaxHeight(spec: StructureSpec, run: Pick<Run, "side" | "roof"
 /**
  * Add a run: on the pop door's wall, long enough for the flock
  * (RUN_SPACE), as tall as the coop allows up to RUN_START_HEIGHT, with a
- * cloth top, a buried apron and a door.
+ * cloth top, a buried apron and a door; then anything on that wall it
+ * clashes with is put right (resolveRunConflicts).
  */
 export function addRun(spec: StructureSpec): StructureSpec {
   if (!spec.coop || spec.coop.run) return spec;
@@ -404,9 +405,11 @@ export function addRun(spec: StructureSpec): StructureSpec {
   const tractor = spec.coop.style === "tractor";
   const length = tractor ? Math.max(24, Math.min(runLengthFor(spec, side), tractorMaxRunLength(spec, side))) : runLengthFor(spec, side);
   const height = Math.max(24, Math.min(tractor ? TRACTOR_RUN_HEIGHT : RUN_START_HEIGHT, runMaxHeight(spec, { side, roof: "cloth", length })));
-  return edit(spec, (d) => {
+  const added = edit(spec, (d) => {
     d.coop!.run = { side, length, height, roof: "cloth", apron: "buried", door: !tractor };
   });
+  // Kept clear of the coop's doors, lids, windows and pop door on that wall
+  return resolveRunConflicts(added).spec;
 }
 
 /** Change the run; its height comes down to what the coop allows */
@@ -580,3 +583,75 @@ export function setWallFinish(spec: StructureSpec, wall: WallId, patch: { siding
     s.finishes.perWall = Object.keys(all).length ? all : undefined;
   });
 }
+
+// ── Run conflicts ───────────────────────────────────────────────────────
+
+const OPPOSITE: Record<WallId, WallId> = { front: "back", back: "front", left: "right", right: "left" };
+const WALL_NAME: Record<WallId, string> = { front: "front", back: "back", left: "left", right: "right" };
+const OPENING_TEXT: Record<string, string> = { "door-prehung": "door", "door-double": "double door", "door-barn-sitebuilt": "barn door", cleanout: "clean-out door", window: "window", vent: "vent", "pop-door": "pop door" };
+
+const conflictsOf = (spec: StructureSpec) => frameStructure(spec).run?.conflicts ?? [];
+/** Errors other than the run's clashes: a fix mustn't add any */
+const otherErrors = (spec: StructureSpec) =>
+  frameStructure(spec)
+    .issues.filter((i) => i.level === "error" && i.code !== "run-conflict")
+    .map((i) => `${i.code}:${i.ref}`);
+
+/**
+ * Put right whatever the run clashes with on its wall (framing/run.ts,
+ * runConflicts), one clash at a time, so no design with one is ever shown,
+ * shared or printed:
+ *   pop door above the top rail   the run goes up to clear it
+ *   top rail across a window/vent the run goes down under it, or up over it
+ *   people door, clean-out        moves to the opposite wall, else another
+ *   outside nest lid              the nests move to another wall
+ * A fix is kept only if it clears that clash without a new error. What
+ * was changed comes back in words, for the designer to say.
+ */
+export function resolveRunConflicts(spec: StructureSpec): { spec: StructureSpec; fixes: string[] } {
+  if (!spec.coop?.run) return { spec, fixes: [] };
+  let current = spec;
+  const fixes: string[] = [];
+  const tried = new Set<string>();
+  for (let round = 0; round < 8; round++) {
+    const conflicts = conflictsOf(current);
+    const c = conflicts.find((x) => !tried.has(x.id));
+    if (!c) break;
+    tried.add(c.id);
+    const run = current.coop!.run!;
+    const before = new Set(otherErrors(current));
+    const ok = (next: StructureSpec) => next !== current && !conflictsOf(next).some((x) => x.id === c.id) && otherErrors(next).every((e) => before.has(e));
+    const candidates: { next: StructureSpec; say: string }[] = [];
+    const max = runMaxHeight(current, run);
+    if (c.kind === "above" || c.kind === "rail") {
+      // Up: the top rail's bottom just over the opening
+      const up = Math.ceil(run.height + (c.top - c.railBottom) + 1);
+      if (up <= max) candidates.push({ next: setRun(current, { height: up }), say: `Made the run ${up}" tall so its top rail clears the ${OPENING_TEXT[c.type] ?? "opening"}.` });
+    }
+    if (c.kind === "rail") {
+      // Down: the whole run under the window or vent
+      const down = Math.floor(run.height - (c.runTop - c.bottom) - 1);
+      if (down >= 24) candidates.unshift({ next: setRun(current, { height: down }), say: `Made the run ${down}" tall so it stays under the ${OPENING_TEXT[c.type] ?? "opening"}.` });
+    }
+    if (c.type === "egg-door") {
+      for (const side of [OPPOSITE[run.side], ...WALL_IDS.filter((w) => w !== run.side && w !== OPPOSITE[run.side])]) {
+        candidates.push({ next: placeNests(current, { side }), say: `Moved the nest boxes to the ${WALL_NAME[side]} wall: the run covered their lid.` });
+      }
+    } else if (c.kind === "door" || c.kind === "covered" || c.kind === "rail") {
+      for (const wall of [OPPOSITE[run.side], ...WALL_IDS.filter((w) => w !== run.side && w !== OPPOSITE[run.side])]) {
+        candidates.push({ next: updateOpening(current, c.id, { wall }), say: `Moved the ${OPENING_TEXT[c.type] ?? "opening"} to the ${WALL_NAME[wall]} wall: the run was built over it.` });
+      }
+    }
+    const pick = candidates.find((x) => ok(x.next));
+    if (pick) {
+      current = pick.next;
+      fixes.push(pick.say);
+      tried.delete(c.id);
+    }
+  }
+  return { spec: current, fixes };
+}
+
+/** Whether the run clashes with anything on its wall (such a design can't be shared or printed) */
+export const hasRunConflicts = (spec: StructureSpec) => conflictsOf(spec).length > 0;
+

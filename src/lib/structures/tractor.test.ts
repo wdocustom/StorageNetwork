@@ -21,7 +21,8 @@ describe("chicken tractor", () => {
     const s = tractor();
     expect(s.coop!.style).toBe("tractor");
     expect(s.foundation.type).toBe("legs");
-    expect(s.coop!.run).toMatchObject({ height: 48, door: false });
+    // Low (48"), raised just enough that its top rail clears the pop door on the coop's 24" legs
+    expect(s.coop!.run).toMatchObject({ height: 56, door: false });
     expect(codes(s).filter((c) => c !== "wind-assumed")).toEqual([]);
   });
 
@@ -67,7 +68,7 @@ describe("chicken tractor", () => {
     const raised = addRun(PRESETS["coop-4x8"]);
     expect(raised.coop!.run!.height).toBeGreaterThan(48);
     const t = setCoop(raised, { style: "tractor" });
-    expect(t.coop!.run).toMatchObject({ height: 48, door: false, side: raised.coop!.run!.side });
+    expect(t.coop!.run).toMatchObject({ height: 56, door: false, side: raised.coop!.run!.side });
     expect(codes(t)).not.toContain("tractor-length");
   });
 

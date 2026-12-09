@@ -76,6 +76,8 @@ export interface RunInfo {
   roofSqFt: number;
   /** A chicken tractor's runners (n range, the handle end past the run) and wheels; null for a run that stays put */
   tractor: TractorInfo | null;
+  /** Openings on its wall it clashes with (filled in by frameStructure, once the walls are framed) */
+  conflicts: RunConflict[];
 }
 
 export interface TractorInfo {
@@ -410,6 +412,7 @@ export function frameRun(
       apronSqFt: sq("apron"),
       roofSqFt: paneled ? panels.filter((x) => x.kind === "roof" || x.kind === "clear").reduce((a, x) => a + polygonArea(x.points) / 144, 0) : 0,
       tractor: tractorInfo,
+      conflicts: [],
     },
   };
 }
@@ -428,4 +431,88 @@ export function runLengthFor(spec: StructureSpec, side: WallId): number {
   const L = side === "front" || side === "back" ? spec.width : spec.depth;
   const need = coop.birds * RUN_SPACE[coop.birdSize].value * 144;
   return Math.min(480, Math.max(48, Math.ceil(need / L / 12) * 12));
+}
+
+// ── What the run covers ─────────────────────────────────────────────────
+
+/**
+ * Why an opening on the run's wall and the run can't both be built:
+ *   door     a people door would open into the pen
+ *   covered  a clean-out or outside nest lid would be inside the pen, out of reach
+ *   rail     the run's top rail crosses a window or vent
+ *   above    the pop door reaches above the run's top rail: the birds can't get in under it
+ */
+export type RunConflictKind = "door" | "covered" | "rail" | "above";
+
+export interface RunConflict {
+  id: string;
+  type: string;
+  kind: RunConflictKind;
+  /** The opening's rough opening, inches above grade */
+  bottom: number;
+  top: number;
+  /** The run's top at the coop, and the bottom of its top rail there, above grade */
+  runTop: number;
+  railBottom: number;
+}
+
+const PEOPLE_DOORS = new Set(["door-prehung", "door-double", "door-barn-sitebuilt"]);
+
+/**
+ * The openings on the run's wall (the nest bank's lid included) that clash
+ * with the run, from the framed walls. Empty with no run.
+ */
+export function runConflicts(spec: StructureSpec, ctx: { grade: number; floorTop: number; run: RunInfo | null; walls: { id: WallId; openings: { id: string; type: string; ro: { bottom: number; top: number } }[] }[] }): RunConflict[] {
+  const run = ctx.run;
+  if (!run || !spec.coop?.run) return [];
+  const wall = ctx.walls.find((w) => w.id === run.side);
+  if (!wall) return [];
+  const runTop = run.height + run.drop;
+  const railBottom = runTop - NOMINAL_DEPTH[RUN_FRAME.value.rail];
+  const out: RunConflict[] = [];
+  // Every opening on the wall, framed or not (one that runs into another isn't framed, but is still there)
+  for (const opening of spec.openings.filter((x) => x.wall === run.side)) {
+    const framed = wall.openings.find((x) => x.id === opening.id);
+    const o = { id: opening.id, type: opening.type, ro: framed?.ro ?? { bottom: opening.sill, top: opening.sill + opening.height } };
+    const bottom = ctx.floorTop + o.ro.bottom - ctx.grade;
+    const top = ctx.floorTop + o.ro.top - ctx.grade;
+    const at = { id: o.id, type: o.type, bottom, top, runTop, railBottom };
+    if (o.type === "pop-door") {
+      if (top > railBottom + EPS) out.push({ ...at, kind: "above" });
+    } else if (PEOPLE_DOORS.has(o.type)) {
+      out.push({ ...at, kind: "door" });
+    } else if (o.type === "cleanout" || o.type === "egg-door") {
+      if (bottom < runTop - EPS) out.push({ ...at, kind: "covered" });
+    } else if (bottom < runTop - EPS && top > railBottom + EPS) {
+      out.push({ ...at, kind: "rail" });
+    }
+  }
+  return out;
+}
+
+const KIND_TEXT: Record<string, string> = {
+  "door-prehung": "door",
+  "door-double": "double door",
+  "door-barn-sitebuilt": "barn door",
+  cleanout: "clean-out door",
+  "egg-door": "nest box lid",
+  window: "window",
+  vent: "vent",
+  "pop-door": "pop door",
+};
+
+/** One error per clash: a design with any can't be shared, saved for a customer or printed */
+export function runConflictIssues(conflicts: RunConflict[], side: WallId): FramingIssue[] {
+  return conflicts.map((c) => {
+    const what = KIND_TEXT[c.type] ?? "opening";
+    const message =
+      c.kind === "door"
+        ? `The run is built over the ${what} on the ${side} wall: it would open into the pen. Move the ${what} or the run.`
+        : c.kind === "covered"
+          ? `The run covers the ${what} on the ${side} wall: you'd have to climb into the pen to reach it. Move the ${what} or the run.`
+          : c.kind === "rail"
+            ? `The run's top rail crosses the ${what} on the ${side} wall. Make the run taller or shorter, or move the ${what}.`
+            : `The pop door reaches above the run's top rail (${Math.round(c.railBottom)}" from the ground): make the run at least ${Math.ceil(c.top + (c.runTop - c.railBottom))}" tall at the coop.`;
+    return { level: "error" as const, code: "run-conflict", ref: c.id, message };
+  });
 }
