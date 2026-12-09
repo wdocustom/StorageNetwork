@@ -349,7 +349,20 @@ export const TRACTOR: Rule<{ runner: "4x4"; handle: number; wheelDiameter: numbe
   source: "TODO(source): chicken tractor frame: runner size and bolting to the legs and posts, handle length, wheel size and mounting (a flat-free wheel on a bolt through the runner), and the most weight a person should lift at the handles",
 };
 
+/**
+ * A tractor with its coop over the run: the birds walk under the coop's
+ * floor, so the legs give them at least `clearance` inches of headroom
+ * there, and the ground under the coop counts toward the run's room.
+ */
+export const TRACTOR_UNDER: Rule<{ clearance: number }> = {
+  id: "tractor-under",
+  value: { clearance: 18 },
+  status: "placeholder",
+  source: "TODO(source): headroom a standard hen needs to walk under a coop's floor, and whether the ground under it counts as run space",
+};
+
 export const COOP_RULES: Rule<unknown>[] = [
+  TRACTOR_UNDER,
   ...Object.values(COOP_SPACE),
   ...Object.values(RUN_SPACE),
   ROOST_PER_BIRD,

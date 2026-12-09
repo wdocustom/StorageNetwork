@@ -148,7 +148,7 @@ function runSection(spec: StructureSpec, f: FramingResult): SummarySection | nul
     tab: "run",
     rows: [
       { label: "Side", value: `${WALL[run.side]} of the coop` },
-      { label: "Size", value: `${r1(info.width / 12)} × ${r1(info.length / 12)} ft, ${Math.round(info.area)} sq ft (${Math.round(info.needed)} recommended)` },
+      { label: "Size", value: `${r1(info.width / 12)} × ${r1(info.length / 12)} ft${info.under ? " out from the coop, and on under it" : ""}, ${Math.round(info.area)} sq ft (${Math.round(info.needed)} recommended)` },
       { label: "Height", value: `${feetInches(info.height)}${info.drop > 0 ? `, rising ${feetInches(info.drop)} toward the coop` : ""}` },
       { label: "Top", value: RUN_TOP[run.roof] },
       info.tractor

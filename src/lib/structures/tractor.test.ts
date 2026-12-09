@@ -91,4 +91,45 @@ describe("chicken tractor", () => {
     expect(c.checks.find((x) => x.id === "tractor")).toMatchObject({ status: "ok" });
     expect(c.sourcing.some((i) => i.ref === "tractor")).toBe(true);
   });
+
+  describe("coop over the run", () => {
+    it("starts over its run, so the outside run and the runners are shorter", () => {
+      const s = tractor(6);
+      expect(s.coop!.run!.under).toBe(true);
+      const f = frameStructure(s);
+      expect(f.run!.under).toBe(true);
+      const off = setRun(s, { under: false });
+      expect(frameStructure(off).run!.under).toBe(false);
+      // The ground under the coop counts toward the flock's run space
+      const D = s.coop!.run!.side === "front" || s.coop!.run!.side === "back" ? s.depth : s.width;
+      const L = s.coop!.run!.side === "front" || s.coop!.run!.side === "back" ? s.width : s.depth;
+      expect(f.run!.area).toBeCloseTo((L * (s.coop!.run!.length + D)) / 144, 6);
+      expect(codes(s)).not.toContain("run-space");
+      expect(codes(s).filter((c) => c !== "wind-assumed")).toEqual([]);
+    });
+
+    it("closes in the ground under the coop on its ends and far side, open toward the run", () => {
+      const s = tractor(6);
+      const f = frameStructure(s);
+      const off = frameStructure(setRun(s, { under: false }));
+      // Two ends and the far side, in place of the cloth under the floor on the coop's side
+      expect(f.run!.panels.filter((p) => p.kind === "cloth").length).toBe(off.run!.panels.filter((p) => p.kind === "cloth").length + 2);
+      expect(f.members.some((m) => m.label === "Bottom rail (under the coop)")).toBe(true);
+      expect(off.members.some((m) => m.label === "Bottom rail (under the coop)")).toBe(false);
+      // No bottom rail across the coop's side: that's where the birds walk in
+      expect(f.members.filter((m) => m.role === "run-rail" && m.label === "Bottom rail").length).toBeLessThan(off.members.filter((m) => m.role === "run-rail" && m.label === "Bottom rail").length);
+    });
+
+    it("warns when the coop's floor is too low to walk under", () => {
+      const low = setCoop(tractor(6), { legHeight: 12 });
+      expect(codes(low)).toContain("run-under-clearance");
+      expect(codes(setRun(low, { under: false }))).not.toContain("run-under-clearance");
+    });
+
+    it("is a tractor's only", () => {
+      const raised = addRun(PRESETS["coop-4x8"]);
+      expect(raised.coop!.run!.under).toBeUndefined();
+      expect(setRun(raised, { under: true }).coop!.run!.under).toBeUndefined();
+    });
+  });
 });

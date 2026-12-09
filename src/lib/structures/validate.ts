@@ -38,7 +38,7 @@ import {
 } from "@/lib/structures/rules/framing";
 import { isMidcoWindow } from "@/lib/structures/rules/products";
 import { palletCheck } from "@/lib/structures/haul";
-import { CLEAR_PANEL, MESH, COOP_LEGS, COOP_SPACE, DROPPINGS_BOARD, HENS_PER_NEST, NEST_BANK, NEST_HEIGHT, NEST_LIP, NEST_SIZE, POP_DOOR, POP_RAMP, RAMP_CLEATS, ROOST_BAR, ROOST_CLEARANCE, ROOST_FROM_WALL, ROOST_HEIGHT, ROOST_NEST_DISTANCE, ROOST_PER_BIRD, ROOST_SPACING, ROOST_SUPPORT, RUN_FRAME, RUN_MESH, RUN_SPACE, TRACTOR, VENT_PER_BIRD, VENT_SCREEN } from "@/lib/structures/rules/coop";
+import { CLEAR_PANEL, MESH, COOP_LEGS, COOP_SPACE, DROPPINGS_BOARD, HENS_PER_NEST, NEST_BANK, NEST_HEIGHT, NEST_LIP, NEST_SIZE, POP_DOOR, POP_RAMP, RAMP_CLEATS, ROOST_BAR, ROOST_CLEARANCE, ROOST_FROM_WALL, ROOST_HEIGHT, ROOST_NEST_DISTANCE, ROOST_PER_BIRD, ROOST_SPACING, ROOST_SUPPORT, RUN_FRAME, RUN_MESH, RUN_SPACE, TRACTOR, TRACTOR_UNDER, VENT_PER_BIRD, VENT_SCREEN } from "@/lib/structures/rules/coop";
 import { DESIGN_BASIS } from "@/lib/structures/rules/spans";
 import type { StructureSpec } from "@/lib/structures/spec";
 
@@ -108,6 +108,7 @@ function unsourced(spec: StructureSpec, framing: FramingResult): FramingIssue[] 
     if (framing.coop.legs) used.push(COOP_LEGS);
     if (framing.run) used.push(RUN_SPACE[coop.birdSize], RUN_MESH, RUN_FRAME);
     if (framing.run?.tractor) used.push(TRACTOR);
+    if (framing.run?.under) used.push(TRACTOR_UNDER);
     if (framing.run || spec.openings.some((o) => o.type === "vent")) used.push(MESH);
     if (coop.run?.roof === "clear") used.push(CLEAR_PANEL);
   }

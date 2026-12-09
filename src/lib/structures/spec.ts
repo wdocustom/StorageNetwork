@@ -110,6 +110,12 @@ export const CoopSchema = z.object({
       roof: z.enum(["cloth", "solid", "clear", "none"]),
       apron: z.enum(["buried", "skirt"]),
       door: z.boolean(),
+      /**
+       * A tractor's coop stands over the near end of its run: the run goes on
+       * under the coop, closed in with cloth between the legs, and the
+       * flock has that ground too (added within version 1). Tractors only.
+       */
+      under: z.boolean().optional(),
     })
     .optional(),
 });
