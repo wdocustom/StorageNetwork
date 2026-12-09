@@ -25,7 +25,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { ArrowLeft, Bird, BrickWall, DoorOpen, Expand, Fence, FileDown, FilePlus2, FolderOpen, House, Warehouse, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Bird, Hammer, BrickWall, DoorOpen, Expand, Fence, FileDown, FilePlus2, FolderOpen, House, Warehouse, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, type LucideIcon } from "lucide-react";
 import StructureSummary from "@/components/structures/StructureSummary";
 import StructureProjectPanel, { useProject } from "@/components/structures/StructureProjectPanel";
 import type { Project } from "@/app/actions/structure-projects";
@@ -40,6 +40,7 @@ import StructureChecks, { useChecks } from "@/components/structures/StructureChe
 import type { CheckTab } from "@/lib/structures/checks";
 import { useStructureDesigner, type DesignerView } from "@/components/structures/useStructureDesigner";
 import DesignUnlockDialog, { type UnlockReason } from "@/components/structures/DesignUnlockDialog";
+import { GetItBuiltDialog } from "@/components/structures/BuilderFinder";
 import { DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
 import { hashFor } from "@/lib/structures/designer/storage";
 import { formatFeetInches, formatInches } from "@/lib/builder/units";
@@ -83,6 +84,11 @@ export default function StructureDesigner({ account = null, project: initialProj
   // Public: no design link in the address; sharing is what the unlock buys
   const d = useStructureDesigner(initialProject?.spec, { inAddress: !!account });
   const [unlock, setUnlock] = useState<UnlockReason | null>(null);
+  // "Get it built": find a builder by ZIP or send it to someone you know (#build opens it)
+  const [building, setBuilding] = useState(false);
+  useEffect(() => {
+    if (!account && window.location.hash === "#build") setBuilding(true);
+  }, [account]);
   const pricing = usePricedMaterials(d);
   const projectState = useProject(d, initialProject);
   const [panel, setPanel] = useState(false);
@@ -228,6 +234,16 @@ export default function StructureDesigner({ account = null, project: initialProj
               {account ? account.name : `Free to design. ${DESIGN_UNLOCK_PRICE} to share it or get the PDF.`}
             </p>
           </div>
+          {!account && (
+            <button
+              type="button"
+              onClick={() => setBuilding(true)}
+              aria-haspopup="dialog"
+              className="flex min-h-10 flex-none items-center gap-1.5 rounded-xl border border-yellow-400/50 px-3 text-sm font-bold text-yellow-300 hover:bg-yellow-400/10"
+            >
+              <Hammer className="h-4 w-4" aria-hidden /> Get it built
+            </button>
+          )}
         </div>
       </header>
 
@@ -314,6 +330,7 @@ export default function StructureDesigner({ account = null, project: initialProj
       )}
 
       {unlock && <DesignUnlockDialog spec={spec} reason={unlock} onClose={() => setUnlock(null)} />}
+      {building && <GetItBuiltDialog spec={spec} kind={spec.kind === "coop" ? "coop" : "shed"} onClose={() => setBuilding(false)} />}
 
       {/* What sharing did, and what a change moved to keep the run clear */}
       <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-6">

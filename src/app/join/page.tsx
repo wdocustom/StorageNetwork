@@ -1,7 +1,7 @@
 "use client";
 
 import { PRO_FREE_PROMO, PRO_MONTHLY_PRICE } from "@/config/pro-pricing";
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import dynamic from "next/dynamic";
 
 const InstallerChatWidget = dynamic(() => import("@/components/chat/InstallerChatWidget"), { ssr: false });
@@ -44,6 +44,7 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import { onboardInstaller } from "@/app/actions/onboard-installer";
+import { buildInvitePrefill } from "@/app/actions/build-requests";
 import { checkTerritoryAvailability } from "@/app/actions/territory";
 import { getDemandPreviewForZip } from "@/app/actions/demand-signals";
 import { isDisposableEmail } from "@/lib/disposable-emails";
@@ -99,6 +100,19 @@ export default function JoinPage() {
 
   // Customers within 85 miles already on the waitlist. Hidden when zero.
   const [demandWaiting, setDemandWaiting] = useState<number | null>(null);
+
+  // Opened from a homeowner's invitation to build their shed or coop (/build/<token>)
+  const [buildInvite, setBuildInvite] = useState<{ token: string; homeownerName: string; designName: string; kind: "shed" | "coop" } | null>(null);
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.search).get("build");
+    if (!token) return;
+    void buildInvitePrefill(token).then((invite) => {
+      if (!invite) return;
+      setBuildInvite({ token, homeownerName: invite.homeownerName, designName: invite.designName, kind: invite.kind });
+      if (invite.builderName) setName((v) => v || invite.builderName!);
+      if (invite.builderEmail) setEmail((v) => v || invite.builderEmail!);
+    }).catch(() => {});
+  }, []);
 
   const checkTerritory = useCallback(async (zip: string) => {
     // Canada is keyed by FSA ("M5V"), so talk about postal areas there.
@@ -171,6 +185,7 @@ export default function JoinPage() {
       password,
       zipCode: zipCode.trim(),
       withStandardTrial: true,
+      buildInvite: buildInvite?.token ?? null,
     });
 
     if (result.success) {
@@ -183,7 +198,7 @@ export default function JoinPage() {
         await stampLastLogin(signInData.user.id);
       }
       // Joining from the shed and coop designer offer: back to it to add the designer
-      const next = new URLSearchParams(window.location.search).get("next") === "designer" ? "/dashboard/designer" : null;
+      const next = buildInvite || new URLSearchParams(window.location.search).get("next") === "designer" ? "/dashboard/designer" : null;
       window.location.href = next || result.redirectUrl || "/dashboard";
     } else {
       setError(result.error || "Something went wrong.");
@@ -289,6 +304,17 @@ export default function JoinPage() {
                 60 seconds. No credit card. No Stripe setup required yet.
               </p>
             </div>
+
+            {buildInvite && (
+              <div className="mb-4 rounded-xl border border-slate-700 bg-slate-800/70 px-4 py-3">
+                <p className="text-sm font-bold text-white">
+                  {buildInvite.homeownerName}&apos;s {buildInvite.kind} is waiting for you
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-stone-400">
+                  Join free and &ldquo;{buildInvite.designName}&rdquo; lands in your projects with their details, ready for your price.
+                </p>
+              </div>
+            )}
 
             {/* Standard Trial Banner */}
             <div className="mb-4 flex items-center gap-3 rounded-xl border border-yellow-400/30 bg-yellow-400/10 px-4 py-3">

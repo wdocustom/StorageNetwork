@@ -1560,6 +1560,13 @@ export async function POST(request: NextRequest) {
         if (!subscriptionId) return;
 
         const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+        // The shed and coop designer add-on has its own email
+        if (subscription.metadata?.designerInstallerId) {
+          if (!(await claimReceiptSlot(`designer_failed:${invoice.id}:${invoice.attempt_count ?? 1}`))) return;
+          const { sendDesignerInvoiceFailed } = await import("@/lib/server/designer-billing");
+          await sendDesignerInvoiceFailed(stripe, invoice);
+          return;
+        }
         const userId = subscription.metadata?.userId;
         if (!userId) {
           console.log("[Webhook] invoice.payment_failed: no userId on subscription", subscriptionId);
@@ -1616,6 +1623,17 @@ export async function POST(request: NextRequest) {
         );
       });
     }
+  }
+
+  // ── Shed and coop designer add-on: renewal receipt ─────────────────────
+  if (event.type === "invoice.paid" && stripe && (event.data.object as Stripe.Invoice).billing_reason === "subscription_cycle") {
+    const invoice = event.data.object as Stripe.Invoice;
+    fireAndForget("designer_renewal_receipt", async () => {
+      const { designerInstallerOfInvoice, sendDesignerInvoicePaid } = await import("@/lib/server/designer-billing");
+      if (!(await designerInstallerOfInvoice(stripe, invoice))) return;
+      if (!(await claimReceiptSlot(`designer_paid:${invoice.id}`))) return;
+      await sendDesignerInvoicePaid(stripe, invoice);
+    });
   }
 
   // ── Cash/Venmo/check fee invoice — keep lead status in sync ────────────

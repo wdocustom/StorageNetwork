@@ -9,7 +9,7 @@ import { SubscribeButton } from "./DesignerOfferActions";
 // Storage Network installer network (else the button joins it first).
 
 
-export default function DesignerOffer({ introEligible, member }: { introEligible: boolean; member: boolean }) {
+export default function DesignerOffer({ introEligible, member, waiting = 0 }: { introEligible: boolean; member: boolean; waiting?: number }) {
   const full = dollars(DESIGNER_ADDON.priceCents);
   const intro = dollars(designerIntroPriceCents);
   const { months, percentOff } = DESIGNER_ADDON.intro;
@@ -19,6 +19,14 @@ export default function DesignerOffer({ introEligible, member }: { introEligible
       <PageHeader title="Shed and coop designer" back="/dashboard" />
       <main className="px-4 pb-16 pt-5 sm:px-6">
         <div className="mx-auto max-w-3xl">
+          {waiting > 0 && (
+            <p className="mb-5 rounded-2xl border border-yellow-400/30 bg-yellow-400/[0.06] px-4 py-3 text-sm text-stone-200">
+              <b className="text-white">
+                {waiting === 1 ? "A homeowner's design is" : `${waiting} homeowners' designs are`} waiting in your projects.
+              </b>{" "}
+              Add the designer to open {waiting === 1 ? "it" : "them"}, set your price and send the link that books the job.
+            </p>
+          )}
           <section>
             <h1 className="text-[clamp(28px,5vw,40px)] font-extrabold leading-[1.08]">Sell sheds and coops with a design your customer can turn in 3D</h1>
             <p className="mt-3 max-w-[60ch] text-stone-300">

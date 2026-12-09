@@ -12,6 +12,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Check, Copy, Download, Loader2, Pencil, Share2 } from "lucide-react";
 import StructurePreview3D from "@/components/structures/StructurePreview3D";
+import BuilderFinder from "@/components/structures/BuilderFinder";
 import { GROUPS, formatMoney } from "@/components/structures/StructureMaterials";
 import { encodeSpec } from "@/lib/structures/designer/storage";
 import { frameStructure } from "@/lib/structures/framing";
@@ -129,6 +130,18 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
           <Copy aria-hidden className="h-4 w-4 flex-none" />
           <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Link to this design" className="min-h-10 w-full max-w-xl rounded-lg bg-slate-800 px-2 text-[13px] text-slate-100" />
         </label>
+
+        <section id="build" aria-labelledby="build-heading" className="mt-8 scroll-mt-4 rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5">
+          <h2 id="build-heading" className="text-lg font-extrabold">
+            Get it built
+          </h2>
+          <p className="mb-4 mt-1 max-w-2xl text-sm text-slate-300">
+            Building it yourself? Everything is in the PDF. Want a builder? Find one on Storage Network near you, or send it to someone you know who builds.
+          </p>
+          <div className="max-w-xl">
+            <BuilderFinder designToken={token} kind={spec.kind === "coop" ? "coop" : "shed"} />
+          </div>
+        </section>
 
         <section aria-labelledby="design-heading" className="mt-8">
           <h2 id="design-heading" className="text-lg font-extrabold">

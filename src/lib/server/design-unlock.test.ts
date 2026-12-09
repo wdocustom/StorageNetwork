@@ -2,11 +2,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 let session: Record<string, unknown>;
 let row: Record<string, unknown> | null;
+let turned = true;
+const receipts: Record<string, unknown>[] = [];
 const updates: Record<string, unknown>[] = [];
 const inserts: Record<string, unknown>[] = [];
 const sessionsCreate = vi.fn(async (_args: Record<string, unknown>) => ({ id: "cs_new", url: "https://checkout.stripe.test/s" }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/emails/structureTemplates", () => ({
+  sendDesignUnlockedEmail: async (to: string, data: Record<string, unknown>) => {
+    receipts.push({ to, ...data });
+    return { success: true };
+  },
+}));
 vi.mock("@/lib/url-helper", () => ({ getAppUrl: () => "https://storage-network.app" }));
 vi.mock("@/lib/stripe/http", () => ({ stripeConfig: () => ({}) }));
 vi.mock("stripe", () => ({
@@ -24,7 +32,12 @@ vi.mock("@/lib/supabase-server", () => ({
       },
       update: (v: Record<string, unknown>) => {
         updates.push(v);
-        return { eq: async () => ({ error: null }) };
+        const chain = {
+          eq: () => chain,
+          select: async () => ({ data: turned ? [{ id: "d1" }] : [], error: null }),
+          then: (done: (r: { error: null }) => unknown) => done({ error: null }),
+        };
+        return chain;
       },
     }),
   }),
@@ -38,9 +51,11 @@ const { PRESETS } = await import("@/lib/structures/presets");
 beforeEach(() => {
   updates.length = 0;
   inserts.length = 0;
+  receipts.length = 0;
+  turned = true;
   sessionsCreate.mockClear();
   session = { id: "cs_1", payment_status: "paid", amount_total: 2900, metadata: { type: "structure_design", designId: "d1" }, customer_details: { email: "Ann@Example.com" } };
-  row = { id: "d1", token: "tok-1", status: "pending" };
+  row = { id: "d1", token: "tok-1", status: "pending", name: "Backyard coop", spec: PRESETS["coop-4x8"], email: null };
 });
 
 describe("unlocking a design", () => {
@@ -66,6 +81,15 @@ describe("fulfilling the checkout", () => {
   it("marks the design paid when Stripe says it was", async () => {
     expect(await fulfilDesignCheckout("cs_1", "tok-1")).toBe(true);
     expect(updates[0]).toMatchObject({ status: "paid", amount_cents: 2900, stripe_session_id: "cs_1", email: "ann@example.com" });
+  });
+  it("emails one receipt, from the call that turned it paid", async () => {
+    await fulfilDesignCheckout("cs_1");
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0]).toMatchObject({ to: "ann@example.com", token: "tok-1", kind: "coop", amountCents: 2900, name: "Backyard coop" });
+    // The webhook and the return from checkout racing: the second one finds it already paid
+    turned = false;
+    await fulfilDesignCheckout("cs_1");
+    expect(receipts).toHaveLength(1);
   });
   it("doesn't mark it paid when the payment isn't done", async () => {
     session.payment_status = "unpaid";

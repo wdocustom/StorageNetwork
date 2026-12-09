@@ -3,10 +3,12 @@ import Link from "next/link";
 import { Check, ExternalLink } from "lucide-react";
 import { legible } from "@/app/fonts/legible";
 import { ldJson } from "@/lib/schema/tote-rentals";
-import { HOMEOWNER_FAQ, INSTALLER_FAQ, STRUCTURES_PATH, structuresJsonLd, type Faq } from "@/lib/schema/structures";
+import { HOMEOWNER_FAQ, INSTALLER_FAQ, STRUCTURES_PATH, structuresJsonLd } from "@/lib/schema/structures";
 import { DESIGN_UNLOCK_INCLUDES, DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
 import { DESIGNER_ADDON, DESIGNER_STEPS, designerIntroPriceCents, dollars } from "@/lib/structures/designer-offer";
 import Audience from "./Audience";
+import { GetItBuilt, Questions, SiteFooter, SiteHeader, primary, secondary } from "./parts";
+import { KIND_PAGES } from "@/lib/schema/structure-kinds";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // /sheds-and-coops — the shed and coop designer, for two people:
@@ -23,6 +25,7 @@ const DESCRIPTION = `Design a shed or chicken coop in 3D for free. Every stud an
 export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
+  keywords: ["shed designer", "chicken coop designer", "DIY shed plans", "DIY chicken coop plans", "shed plans", "chicken coop plans", "3D shed design", "build a shed", "build a chicken coop", "shed builders near me", "chicken coop builders near me"],
   alternates: { canonical: STRUCTURES_PATH },
   openGraph: { title: TITLE, description: DESCRIPTION, url: STRUCTURES_PATH, type: "website", siteName: "Storage Network", locale: "en_US" },
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
@@ -40,9 +43,6 @@ const HOMEOWNER_STEPS = [
 
 const FREE = ["Design as many sheds and coops as you like", "Turn it in 3D, see the framing and the floor plan", "The materials total as you design", "No account needed"];
 
-const primary = "inline-flex min-h-12 items-center justify-center rounded-xl bg-yellow-400 px-6 text-base font-bold text-slate-950 hover:bg-yellow-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400";
-const secondary = "inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border-2 border-slate-600 px-5 text-base font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400";
-
 function Steps({ steps }: { steps: { title: string; text: string }[] }) {
   return (
     <ol className="mt-5 grid gap-x-8 gap-y-6 md:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]">
@@ -56,33 +56,6 @@ function Steps({ steps }: { steps: { title: string; text: string }[] }) {
         </li>
       ))}
     </ol>
-  );
-}
-
-function Questions({ faq }: { faq: Faq[] }) {
-  return (
-    <section className="px-4 py-12 sm:px-[5vw]" aria-labelledby="faq-heading">
-      <div className="mx-auto max-w-[1200px]">
-      <div className="max-w-[760px]">
-      <h2 id="faq-heading" className="text-2xl font-extrabold text-white">
-        Questions
-      </h2>
-      <div className="mt-4 divide-y divide-slate-800 border-y border-slate-800">
-        {faq.map((f) => (
-          <details key={f.q} className="group py-1">
-            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 py-2 text-[17px] font-bold text-white [&::-webkit-details-marker]:hidden">
-              {f.q}
-              <span aria-hidden className="text-2xl font-normal leading-none text-slate-400 transition-transform group-open:rotate-45 motion-reduce:transition-none">
-                +
-              </span>
-            </summary>
-            <p className="pb-4 text-slate-200">{f.a}</p>
-          </details>
-        ))}
-      </div>
-      </div>
-      </div>
-    </section>
   );
 }
 
@@ -170,16 +143,23 @@ const homeownerBody = (
       </div>
     </section>
 
-    <section className="px-4 pt-12 sm:px-[5vw]" aria-labelledby="built-home">
+    <section className="px-4 pt-12 sm:px-[5vw]" aria-labelledby="kinds-home">
       <div className="mx-auto max-w-[1200px]">
-      <h2 id="built-home" className="text-2xl font-extrabold text-white">
-        Rather have it built?
-      </h2>
-      <p className="mt-2 max-w-[62ch] text-slate-200">
-        Storage Network installers use this same designer. When one sends you a design with their price, you can turn it in 3D, see what&apos;s included, and book them with a deposit from the link.
-      </p>
-    </div>
+        <h2 id="kinds-home" className="text-2xl font-extrabold text-white sm:text-3xl">
+          What are you building?
+        </h2>
+        <div className="mt-5 grid gap-4 md:grid-cols-2">
+          {Object.values(KIND_PAGES).map((k) => (
+            <Link key={k.slug} href={k.path} className="group rounded-2xl border border-slate-800 bg-slate-900 p-5 hover:border-yellow-400/60">
+              <b className="block text-lg font-extrabold text-white group-hover:text-yellow-300">{k.kind === "coop" ? "DIY chicken coop plans" : "DIY shed plans"}</b>
+              <span className="mt-1 block text-slate-200">{k.sizes.map((x) => x.name).join(", ")}.</span>
+            </Link>
+          ))}
+        </div>
+      </div>
     </section>
+
+    <GetItBuilt kind="shed" startHref="/plans/structures" startLabel="Start your design" heading="Know someone who can build it?" />
 
     <Questions faq={HOMEOWNER_FAQ} />
   </>
@@ -253,33 +233,11 @@ export default function ShedsAndCoopsPage() {
       {structuresJsonLd().map((schema, i) => (
         <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(schema) }} />
       ))}
-      <header className="bg-slate-900 px-4 pt-4 sm:px-[5vw]">
-        <div className="mx-auto flex max-w-[1200px] items-center justify-between">
-          <Link href="/" className="font-extrabold text-white">
-            Storage Network
-          </Link>
-          <Link href="/plans/structures" className="text-sm font-semibold text-slate-100 underline underline-offset-2">
-            Open the designer
-          </Link>
-        </div>
-      </header>
+      <SiteHeader current={STRUCTURES_PATH} />
       <main>
         <Audience hero={{ homeowner: homeownerHero, installer: installerHero }} body={{ homeowner: homeownerBody, installer: installerBody }} />
       </main>
-      <footer className="border-t border-slate-800 px-4 py-8 text-sm text-slate-300 sm:px-[5vw]">
-        <div className="mx-auto flex max-w-[1200px] flex-wrap gap-x-6 gap-y-2">
-          <span>Storage Network</span>
-          <Link href="/plans" className="hover:underline">
-            DIY tote rack plans
-          </Link>
-          <Link href="/legal/terms" className="hover:underline">
-            Terms
-          </Link>
-          <Link href="/legal/privacy" className="hover:underline">
-            Privacy
-          </Link>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

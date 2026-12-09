@@ -30,6 +30,9 @@ export const PAGE_UPDATED = {
   "/rentals": "2026-12-06",
   /** The shed and coop designer's landing page */
   "/sheds-and-coops": "2026-12-09",
+  /** Its DIY pages, one per kind */
+  "/sheds-and-coops/chicken-coops": "2026-12-09",
+  "/sheds-and-coops/sheds": "2026-12-09",
   /** The tote rental city directory (city pages follow their businesses) */
   "/tote-rentals": "2026-12-06",
   /** /become-installer/[region] template */
