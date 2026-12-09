@@ -131,12 +131,17 @@ The rule from the tote-rack engine holds: **the engine owns every number; the mo
    - the plans PDF
    - the build-steps engine
    - the step wording gate
-2. **Guide v1:**
+2. **Guide v1 (shipped, `/designs/<token>/build`):**
    - step-through with highlight, ghosting and per-step camera
    - the step card
    - progress saved
    - deep links from the PDF
    - phone first: one hand, the bottom sheet, big next/back buttons
+   - also shipped:
+     - tap a part to find it in blue, or tap a piece in 3D for its mark and cut
+     - the walls go see-through for inside work (nests, roosts, a loft)
+     - "See this step in 3D" on every step page of the plans
+   - code: `lib/structures/guide.ts` (tested), `components/structures/StructureGuide.tsx`
 3. **Guide v2:**
    - wall layout mode
    - exploded view

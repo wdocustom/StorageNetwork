@@ -22,7 +22,7 @@ import { getStructureStock } from "@/lib/structures/catalog";
 import { buildSteps } from "@/lib/structures/build-steps";
 import type { StepWritings } from "@/lib/structures/step-writer";
 import type { TakeoffLine } from "@/lib/structures/pricing/types";
-import { CUT_GROUPS, cutList, cutText, floorFramingPlan, roofSection, threeQuarter, wallElevation, type Drawing, type DrawnMember, type P2, type WallElevation } from "@/lib/structures/drawings";
+import { CUT_GROUPS, cutList, cutText, floorFramingPlan, roofSection, sheetCodes, WALL_SHEET_ORDER, stepSheet, threeQuarter, wallElevation, type Drawing, type DrawnMember, type P2, type WallElevation } from "@/lib/structures/drawings";
 import type { FramingResult } from "@/lib/structures/framing";
 import { dimensionChain, planOpenings, planWalls, wallPoint } from "@/lib/structures/render/plan";
 import type { StructureSpec, WallId } from "@/lib/structures/spec";
@@ -190,6 +190,9 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
     doc.text(pdfText(title), AREA.x0, M + 8);
   };
 
+  // The 3D build guide: /designs/<token>/build
+  const guide = `${input.link.replace(/\/$/, "")}/build`;
+
   // ── Cover ──────────────────────────────────────────────────────────────
   start("G1", "Cover and notes");
   const half = (AREA.x1 - AREA.x0) * 0.56;
@@ -298,20 +301,14 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
   }
 
   // ── Wall framing ───────────────────────────────────────────────────────
-  const pairs: [WallId, WallId][] = [
-    ["front", "back"],
-    ["left", "right"],
-  ];
   // One wall a sheet, all four at one scale so they compare at a glance
-  const elevations = pairs.flat().map((id) => wallElevation(spec, framing, id)).filter((e): e is WallElevation => e !== null);
+  const elevations = WALL_SHEET_ORDER.map((id) => wallElevation(spec, framing, id)).filter((e): e is WallElevation => e !== null);
   const wallBox = { x0: AREA.x0 + 16, y0: AREA.y0 + 16, x1: AREA.x1 - 22, y1: AREA.y1 - 24 };
   const wallScale = Math.min(...elevations.map((e) => fit(e.min, e.max, { ...wallBox, y0: wallBox.y0 + 8, y1: wallBox.y1 - 14 }, true).scale));
-  let sheetNo = 2;
-  const wallSheets = new Map<WallId, string>();
-  let roofSheet: string | undefined;
+  // Numbered as sheetCodes says, so the 3D guide names the same sheets
+  const codes = sheetCodes(framing);
   for (const e of elevations) {
-    wallSheets.set(e.wall, `S${sheetNo}`);
-    start(`S${sheetNo++}`, `Wall framing: ${WALL_NAMES[e.wall].toLowerCase()} wall`);
+    start(codes.walls.get(e.wall)!, `Wall framing: ${WALL_NAMES[e.wall].toLowerCase()} wall`);
     drawWall(doc, e, wallBox, `${WALL_NAMES[e.wall]} wall, seen from outside`, wallScale);
   }
 
@@ -319,8 +316,7 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
   const section = roofSection(framing);
   const roof = framing.roof;
   if (section && roof) {
-    roofSheet = `S${sheetNo}`;
-    start(`S${sheetNo++}`, "Roof framing");
+    start(codes.roof!, "Roof framing");
     const box = { x0: AREA.x0 + 16, y0: AREA.y0 + 4, x1: AREA.x1 - 16, y1: AREA.y0 + (AREA.y1 - AREA.y0) * 0.58 };
     const f = fit(section.min, section.max, box, true);
     drawMembers(doc, section.members, f);
@@ -398,8 +394,12 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
         doc.text(`${k + 1}`, tx, ty);
         para(t, 8, INK, 4);
       });
-      const sheet = step.sheet?.startsWith("wall:") ? wallSheets.get(step.sheet.slice(5) as WallId) : step.sheet === "roof" ? roofSheet : step.sheet;
+      const sheet = stepSheet(step.sheet, codes);
       if (sheet) para(`Drawing: sheet ${sheet}`, 7, MUTED);
+      // Straight to this step in the 3D guide
+      font(doc, 7, DIM);
+      doc.textWithLink("See this step in 3D", tx, ty, { url: `${guide}?step=${encodeURIComponent(step.id)}` });
+      ty += 7 * 0.3528 * 1.3 + 1.2;
       if (step.checks.length > 0) {
         ty += 1.5;
         para("Check", 8, INK, 0, "bold");
@@ -558,7 +558,7 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
   const notes = [
     "Check with your local building department: many places need a permit for an accessory building, and setbacks from property lines apply.",
     "Dimensions govern. The drawings are fitted to each sheet, not to a scale.",
-    `See it in 3D: ${input.link}`,
+    `Every step in 3D, piece by piece: ${guide}`,
     ...(input.unverified.length > 0 ? [`Not yet checked against a code table or a maker's instructions: ${input.unverified.join(" ")}`] : []),
   ];
   for (const n of notes) {

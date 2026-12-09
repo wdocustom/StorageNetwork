@@ -26,7 +26,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from "react";
-import { Canvas, useThree, type ThreeEvent } from "@react-three/fiber";
+import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import {
   BufferGeometry,
@@ -69,6 +69,10 @@ const INSIDE_FOV = 72;
 /** Inside, the camera turns about a point this close in front of it (scene units) */
 const LOOK_RADIUS = 0.01;
 const SELECT_COLOR = new Color("#60a5fa");
+/** The build guide: the pieces this step adds */
+const FRESH_COLOR = new Color("#ffc93c");
+/** How long the camera takes to glide to a new step, ms */
+const GLIDE_MS = 650;
 const WHITE = new Color("#ffffff");
 /** Pointer travel (px) under which a press counts as a tap, not an orbit */
 const TAP_PX = 5;
@@ -96,6 +100,14 @@ export interface StructureViewportProps {
   capture?: boolean;
   /** Filled with a function that draws the current view and returns it as a canvas (the camera button) */
   snapshot?: MutableRefObject<(() => HTMLCanvasElement) | null>;
+  /** Build guide: these members drawn yellow (the step's new pieces) */
+  fresh?: ReadonlySet<string>;
+  /** Build guide: these members drawn blue (a part tapped in the list) */
+  marked?: ReadonlySet<string>;
+  /** Members take taps in the finished view too (the build guide) */
+  pickFrame?: boolean;
+  /** Look from this way when framing (unit vector, +z the front), gliding there; otherwise the current direction */
+  direction?: [number, number, number];
   /** Renderer stats for the perf check: draw calls and triangles of the last frame */
   onStats?: (stats: { calls: number; triangles: number; groups: number; members: number }) => void;
 }
@@ -123,12 +135,16 @@ function GroupMesh({
   group,
   geometry,
   selectedId,
+  fresh,
+  marked,
   pickable,
   onSelect,
 }: {
   group: MemberGroup;
   geometry: BufferGeometry;
   selectedId: string | null;
+  fresh?: ReadonlySet<string>;
+  marked?: ReadonlySet<string>;
   pickable: boolean;
   onSelect: (id: string | null) => void;
 }) {
@@ -143,13 +159,13 @@ function GroupMesh({
     const m = new Matrix4();
     group.instances.forEach((inst, i) => {
       mesh.setMatrixAt(i, instanceMatrix(inst.position, inst.rotation, m));
-      mesh.setColorAt(i, inst.id === selectedId ? SELECT_COLOR : WHITE);
+      mesh.setColorAt(i, inst.id === selectedId || marked?.has(inst.id) ? SELECT_COLOR : fresh?.has(inst.id) ? FRESH_COLOR : WHITE);
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
     invalidate();
-  }, [group, selectedId, invalidate]);
+  }, [group, selectedId, fresh, marked, invalidate]);
 
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     if (!pickable || e.delta > TAP_PX || e.instanceId === undefined) return;
@@ -173,11 +189,15 @@ function GroupMesh({
 function Frame({
   members,
   selectedId,
+  fresh,
+  marked,
   pickable,
   onSelect,
 }: {
   members: Member[];
   selectedId: string | null;
+  fresh?: ReadonlySet<string>;
+  marked?: ReadonlySet<string>;
   pickable: boolean;
   onSelect: (id: string | null) => void;
 }) {
@@ -236,7 +256,7 @@ function Frame({
   return (
     <>
       {groups.map((g) => (
-        <GroupMesh key={g.key} group={g} geometry={shapes.get(g.key)!.geometry} selectedId={selectedId} pickable={pickable} onSelect={onSelect} />
+        <GroupMesh key={g.key} group={g} geometry={shapes.get(g.key)!.geometry} selectedId={selectedId} fresh={fresh} marked={marked} pickable={pickable} onSelect={onSelect} />
       ))}
       <lineSegments geometry={outline} material={lineMaterial} raycast={() => null} />
     </>
@@ -597,7 +617,8 @@ function CameraRig({
   floorTop,
   frameRequest,
   fitKey,
-}: Pick<StructureViewportProps, "spec" | "members" | "slabs" | "view" | "floorTop" | "frameRequest" | "fitKey">) {
+  direction,
+}: Pick<StructureViewportProps, "spec" | "members" | "slabs" | "view" | "floorTop" | "frameRequest" | "fitKey" | "direction">) {
   const inside = view === "inside";
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const controls = useRef<OrbitControlsImpl | null>(null);
@@ -645,13 +666,40 @@ function CameraRig({
     // The bounding sphere is loose around a shed's box: fill most of the view
     const distance = (radius / Math.sin(MathUtils.degToRad(FOV / 2))) * (0.72 / narrow);
     // Keep the direction the buyer is looking from, after the first time
-    const dir = first.current || leftInside.current ? VIEW_DIRECTION.clone() : camera.position.clone().sub(c.target).normalize();
+    const dir = direction
+      ? new Vector3(...direction).normalize()
+      : first.current || leftInside.current
+        ? VIEW_DIRECTION.clone()
+        : camera.position.clone().sub(c.target).normalize();
+    const glide = !!direction && !first.current;
     first.current = false;
     leftInside.current = false;
-    camera.position.copy(center).addScaledVector(dir, distance);
+    const to = center.clone().addScaledVector(dir, distance);
+    if (glide) {
+      // The build guide: glide from where the camera is to the step's view
+      glideRef.current = { from: camera.position.clone(), fromTarget: c.target.clone(), to, toTarget: center, start: performance.now() };
+      invalidate();
+      return;
+    }
+    glideRef.current = null;
+    camera.position.copy(to);
     c.target.copy(center);
     c.update();
   };
+
+  const glideRef = useRef<{ from: Vector3; fromTarget: Vector3; to: Vector3; toTarget: Vector3; start: number } | null>(null);
+  useFrame(() => {
+    const g = glideRef.current;
+    const c = controls.current;
+    if (!g || !c) return;
+    const t = Math.min(1, (performance.now() - g.start) / GLIDE_MS);
+    const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    camera.position.lerpVectors(g.from, g.to, e);
+    c.target.lerpVectors(g.fromTarget, g.toTarget, e);
+    c.update();
+    if (t < 1) invalidate();
+    else glideRef.current = null;
+  });
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(frame, [frameRequest, fitKey, inside]);
@@ -750,9 +798,9 @@ export default function StructureViewport3D(props: StructureViewportProps) {
       </mesh>
 
       <TextureGuard />
-      <CameraRig spec={spec} members={members} slabs={slabs} view={view} floorTop={floorTop} frameRequest={frameRequest} fitKey={fitKey} />
+      <CameraRig spec={spec} members={members} slabs={slabs} view={view} floorTop={floorTop} frameRequest={frameRequest} fitKey={fitKey} direction={props.direction} />
       <group scale={S}>
-        <Frame members={members} selectedId={selectedId} pickable={view !== "finished"} onSelect={onSelect} />
+        <Frame members={members} selectedId={selectedId} fresh={props.fresh} marked={props.marked} pickable={view !== "finished" || props.pickFrame === true} onSelect={onSelect} />
         <Skin spec={spec} slabs={slabs} view={view} floorTop={floorTop} onPick={props.onPick} />
         <Site spec={spec} view={view} />
         {props.run && <RunSkin run={props.run} mesh={meshOf(spec.coop)} view={view} onPick={props.onPick} />}

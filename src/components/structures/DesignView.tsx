@@ -10,7 +10,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useMemo, useRef, useState } from "react";
-import { Check, Copy, Download, FileText, Loader2, Pencil, Share2 } from "lucide-react";
+import { Box, Check, Copy, Download, FileText, Loader2, Pencil, Share2 } from "lucide-react";
 import StructurePreview3D from "@/components/structures/StructurePreview3D";
 import BuilderFinder from "@/components/structures/BuilderFinder";
 import { GROUPS, formatMoney } from "@/components/structures/StructureMaterials";
@@ -156,7 +156,10 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => void share()} className={`${btn} bg-yellow-400 text-slate-950 hover:bg-yellow-300`}>
+          <a href={`/designs/${token}/build`} className={`${btn} bg-yellow-400 text-slate-950 hover:bg-yellow-300`}>
+            <Box className="h-4 w-4" /> Open the 3D build guide
+          </a>
+          <button type="button" onClick={() => void share()} className={`${btn} border border-slate-700 bg-slate-900 hover:bg-slate-800`}>
             {note ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />} {note ?? "Share the link"}
           </button>
           <button type="button" onClick={() => void plans()} disabled={busy !== null} className={`${btn} border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-60`}>
