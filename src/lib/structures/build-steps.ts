@@ -55,6 +55,15 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const GABLE_ROLES = new Set(["gable-stud", "ridge-post"]);
 const OVERHANG_ROLES = new Set(["fly-rafter", "ladder-block"]);
 
+/** A step's material as a builder reads it: "168 sq ft landscape fabric", "4 sheets", "2 bundles" read fine bare */
+const MEASURES = new Set(["sq ft", "lin ft", "cu yd"]);
+export function materialText(m: { label: string; qty: number; unit: string }): string {
+  const qty = m.qty.toLocaleString("en-US");
+  if (!MEASURES.has(m.unit)) return `${qty} ${m.label}`;
+  const label = /^[A-Z][a-z]/.test(m.label) ? m.label[0].toLowerCase() + m.label.slice(1) : m.label;
+  return `${qty} ${m.unit} ${label}`;
+}
+
 /** The materials list's non-lumber lines for a group (lumber is in the parts) */
 function materialsFor(lines: TakeoffLine[], groups: string[], opts: { boards?: boolean } = {}) {
   return lines.filter((l) => groups.includes(l.group) && l.qty > 0 && (opts.boards || l.unit !== "board")).map((l) => ({ label: l.label, qty: l.qty, unit: l.unit }));
@@ -254,8 +263,18 @@ export function buildSteps(spec: StructureSpec, framing: FramingResult, lines: T
       {
         id: "gable-ends",
         phase: "roof",
-        title: "Frame the gable ends",
-        instructions: ["Measure each gable stud in place from the top plate to the end rafter; the cut list gives the lengths and the angle for the top cut.", "Nail them in on the wall's stud layout, flush with the outside of the wall."],
+        ...(spec.roof.style === "lean-to"
+          ? {
+              title: "Frame the side walls up to the roof",
+              instructions: [
+                "The roof slopes across each side wall, so the studs above the top plate get shorter toward the low wall. Measure each one in place from the top plate to the end rafter; the cut list gives the lengths and the angle for the top cut.",
+                "Nail them in on the wall's stud layout, flush with the outside of the wall.",
+              ],
+            }
+          : {
+              title: "Frame the gable ends",
+              instructions: ["Measure each gable stud in place from the top plate to the end rafter; the cut list gives the lengths and the angle for the top cut.", "Nail them in on the wall's stud layout, flush with the outside of the wall."],
+            }),
         checks: ["The end rafters straight, not bowed by a stud cut long."],
         materials: [],
       },

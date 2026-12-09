@@ -26,7 +26,7 @@ import type { GuideMotion } from "@/components/structures/StructureViewport3D";
 import { preloadSnapshotLogo, saveFile, takeSnapshot } from "@/components/structures/snapshot";
 import { addStepPhoto, canKeepPhotos, deleteStepPhoto, listBuildPhotos, type StepPhoto } from "@/components/structures/step-photos";
 import { formatFeetInches } from "@/lib/builder/units";
-import { buildSteps, type BuildPhase } from "@/lib/structures/build-steps";
+import { buildSteps, materialText, type BuildPhase } from "@/lib/structures/build-steps";
 import { cutList, sheetCodes, stepSheet } from "@/lib/structures/drawings";
 import { frameStructure } from "@/lib/structures/framing";
 import { explode, FLAT, guideFrame, membersOfMark, progressKey, readProgress, stepFromParam, stepWall, wallHinge, type Vec3 } from "@/lib/structures/guide";
@@ -428,8 +428,8 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
                 <h3 className="text-sm font-bold">Materials</h3>
                 <ul className="mt-1.5 space-y-1 text-sm text-slate-200">
                   {current.materials.map((m, i) => (
-                    <li key={i}>
-                      <span className="tabular-nums">{m.qty.toLocaleString("en-US")}</span> {m.label}
+                    <li key={i} className="tabular-nums">
+                      {materialText(m)}
                     </li>
                   ))}
                 </ul>

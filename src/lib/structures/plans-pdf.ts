@@ -19,7 +19,7 @@ import jsPDF from "jspdf";
 import { pdfText } from "@/lib/diy-pdf-generator";
 import { formatFeetInches } from "@/lib/builder/units";
 import { getStructureStock } from "@/lib/structures/catalog";
-import { buildSteps } from "@/lib/structures/build-steps";
+import { buildSteps, materialText } from "@/lib/structures/build-steps";
 import type { StepWritings } from "@/lib/structures/step-writer";
 import type { TakeoffLine } from "@/lib/structures/pricing/types";
 import { CUT_GROUPS, cutList, cutText, floorFramingPlan, roofSection, sheetCodes, WALL_SHEET_ORDER, stepSheet, threeQuarter, wallElevation, type Drawing, type DrawnMember, type P2, type WallElevation } from "@/lib/structures/drawings";
@@ -437,7 +437,7 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
             para(`and ${step.materials.length - k} more: see the materials list`, 7.5, MUTED, 2);
             break;
           }
-          para(`${l.qty.toLocaleString("en-US")} ${l.label}`, 7.5, BODY, 2);
+          para(materialText(l), 7.5, BODY, 2);
         }
       } else if (step.materials.length > 0) {
         para("Materials for this step: see the materials list", 7.5, MUTED);

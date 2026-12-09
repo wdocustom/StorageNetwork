@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSteps } from "@/lib/structures/build-steps";
+import { buildSteps, materialText } from "@/lib/structures/build-steps";
 import { startCoop } from "@/lib/structures/designer/edits";
 import { frameStructure } from "@/lib/structures/framing";
 import { PRESETS } from "@/lib/structures/presets";
@@ -49,5 +49,19 @@ describe("build steps", () => {
     expect(floor.instructions.join(" ")).toContain(`${spec.floor.spacing}" on center`);
     expect(floor.checks[0]).toMatch(/diagonals 15' 7/);
     expect(steps.find((s) => s.id === "subfloor")!.materials.length).toBeGreaterThan(0);
+  });
+
+  it("names a lean-to's sloped side walls for what they are", () => {
+    const base = PRESETS["shed-10x12"];
+    const { steps } = stepsFor({ ...base, roof: { ...base.roof, style: "lean-to", pitch: 2 } });
+    const ends = steps.find((s) => s.id === "gable-ends");
+    if (ends) expect(ends.title).not.toMatch(/gable/i);
+    expect(stepsFor(base).steps.find((s) => s.id === "gable-ends")!.title).toBe("Frame the gable ends");
+  });
+
+  it("says the unit when a material is bought by measure", () => {
+    expect(materialText({ label: "Landscape fabric", qty: 168, unit: "sq ft" })).toBe("168 sq ft landscape fabric");
+    expect(materialText({ label: '3/4" crushed stone', qty: 2.1, unit: "cu yd" })).toBe('2.1 cu yd 3/4" crushed stone');
+    expect(materialText({ label: "OSB 7/16\" 4x8", qty: 6, unit: "sheet" })).toBe('6 OSB 7/16" 4x8');
   });
 });
