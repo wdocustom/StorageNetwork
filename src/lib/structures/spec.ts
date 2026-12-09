@@ -88,6 +88,12 @@ export const CoopSchema = z.object({
     count: z.number().int().min(0).max(30),
     side: WallIdSchema,
     access: z.enum(["exterior-lid", "interior"]),
+    /**
+     * Center of the bank, inches from the wall's left end seen from outside
+     * (as an opening's offset). Absent: centered. Only coops large enough
+     * to place their nests (NEST_PLACEMENT) use it. Added within version 1.
+     */
+    offset: num(0, 600).optional(),
   }),
   roosts: z.union([z.literal("auto"), z.object({ rows: z.number().int().min(1).max(6) })]),
   droppingsBoard: z.boolean(),

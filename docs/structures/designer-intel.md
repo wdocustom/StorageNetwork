@@ -108,7 +108,7 @@ Each feature is mapped against our designer (`src/lib/structures`,
 
 | Feature seen | Ours | Notes |
 |---|---|---|
-| Editable floor plan: drag anything to move it, tap a dimension to type it, pinch to zoom | part | Plan view: doors, windows and coop openings drag along a wall and onto another, move with the arrow keys, or take a typed center; tapping an overall dimension types the size; wheel or pinch zooms. Nests, roosts and the droppings board are drawn but not dragged: the engine places them from the coop settings, and the spec has no position for them yet |
+| Editable floor plan: drag anything to move it, tap a dimension to type it, pinch to zoom | part | Plan view: doors, windows and coop openings drag along a wall and onto another, move with the arrow keys, or take a typed center; tapping an overall dimension types the size; wheel or pinch zooms. Nests drag along a wall and onto another on coops 8 × 8 ft and up (NEST_PLACEMENT, the owner's call); smaller coops keep them centered. Roosts and the droppings board follow the nests (the wall opposite) and aren't dragged |
 | Add partition, closet, fixture from the plan | gap | |
 | Detail dimensions toggle | ours | Dimensions (each wall's chain to the opening centers) and Studs toggles |
 | Objects list: every door, window, nest bank, roost, pop door, vent with its wall and size, tap to edit | part | Openings list in the inspector; fittings not listed one by one |
@@ -128,9 +128,9 @@ Each feature is mapped against our designer (`src/lib/structures`,
 | Feature seen | Ours | Notes |
 |---|---|---|
 | Undo and redo | have | |
-| Fullscreen | gap | |
+| Fullscreen | ours | The browser's own full screen for the view where it has one; on iPhone, the view stretched over the page |
 | Light and dark mode | gap | |
-| Share design (link) | gap | Autosave exists; no share link |
+| Share design (link) | ours | Share: the phone's share sheet, else the link copied. The design is in the link |
 | Guided tour, help center, contact support | gap | |
 
 ## Installer platform (not the designer)
@@ -168,7 +168,7 @@ These are the gaps with the most value for the least risk:
 5. **Structure choices:** stud size and stud spacing (done). Balloon-framed end walls were not in the engine after all: their own item, after sources for the raked top plate and gable-end bracing.
 6. **Lean-to diagram and a running total** in the header (done).
 7. **Editable 2D plan** (done for openings and the size). Fittings are drawn, not dragged: they need a position in the spec first. While building it, the range an opening could be moved in turned out wider than the framing allows (a wide door's two king studs a side); the range now comes from the framing engine.
-8. **Share link and fullscreen.**
+8. **Share link and fullscreen** (done), with nest placement: on coops 8 × 8 and up the nest bank drags in the plan; under that it stays centered.
 
 The coop checklist (`coop-checklist.md`) lists the same gaps from the
 owner's side. Items 3–5 close several of its "next" rows.

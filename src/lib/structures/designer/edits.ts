@@ -14,10 +14,11 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { frameStructure } from "@/lib/structures/framing";
-import { nestsFor } from "@/lib/structures/framing/coop";
+import { NEST_BANK_ID, nestBankWidth, nestsFor, nestsMovable } from "@/lib/structures/framing/coop";
+import { NOMINAL_DEPTH, requireStock } from "@/lib/structures/catalog";
 import { roughOpening } from "@/lib/structures/framing/openings";
 import { PRESETS, type PresetId } from "@/lib/structures/presets";
-import { COOP_SPACE, POP_DOOR, ROOST_HEIGHT } from "@/lib/structures/rules/coop";
+import { COOP_SPACE, NEST_BANK, POP_DOOR, ROOST_HEIGHT } from "@/lib/structures/rules/coop";
 import { MIDCO_DOOR_SIZES } from "@/lib/structures/rules/products";
 import { StructureSpecSchema, type Opening, type StructureSpec, type WallId } from "@/lib/structures/spec";
 
@@ -131,13 +132,81 @@ function roughRange(spec: StructureSpec, opening: Opening): [number, number] {
 export function offsetRange(spec: StructureSpec, opening: Opening): [number, number] {
   const rough = roughRange(spec, opening);
   const mid = wallLength(spec, opening.wall) / 2;
-  const alone: StructureSpec = { ...spec, openings: [{ ...opening, offset: mid }], loft: undefined, ramp: undefined };
-  const wall = frameStructure(alone).walls.find((w) => w.id === opening.wall);
-  const f = wall?.openings.find((o) => o.id === opening.id);
-  if (!wall || !f) return rough;
+  // Alone: no other openings, and an inside nest box, so the nest bank's own opening can't clash with it
+  const coop = spec.coop ? { ...spec.coop, nests: { ...spec.coop.nests, access: "interior" as const } } : undefined;
+  const alone: StructureSpec = { ...spec, openings: [{ ...opening, offset: mid }], loft: undefined, ramp: undefined, coop };
+  return framedRange(alone, opening.wall, opening.id, mid) ?? rough;
+}
+
+/** Frame `alone` and read where the opening `id`, framed at `mid`, may go on its wall; null if it wasn't framed */
+function framedRange(alone: StructureSpec, wallId: WallId, id: string, mid: number): [number, number] | null {
+  const wall = frameStructure(alone).walls.find((w) => w.id === wallId);
+  const f = wall?.openings.find((o) => o.id === id);
+  if (!wall || !f) return null;
   const min = wall.clear[0] + (mid - f.extent[0]);
   const max = wall.clear[1] - (f.extent[1] - mid);
   return min <= max ? [min, max] : [mid, mid];
+}
+
+// ── Nests ───────────────────────────────────────────────────────────────
+
+/**
+ * Where the nest bank's center may go on its wall, in 1/2" steps. A coop too small to
+ * place its nests has the middle only. Outside nests hang over a framed
+ * opening, so their range is read from the framing like a door's; a box
+ * inside keeps its end panels clear of the corners.
+ */
+export function nestRange(spec: StructureSpec): [number, number] {
+  const coop = spec.coop;
+  if (!coop) return [0, 0];
+  const length = wallLength(spec, coop.nests.side);
+  const mid = length / 2;
+  if (!nestsMovable(spec) || coop.nests.count === 0) return [mid, mid];
+  const half = nestBankWidth(coop) / 2;
+  if (coop.nests.access === "interior") {
+    const edge = NOMINAL_DEPTH[spec.walls.stud] + requireStock(NEST_BANK.value.panel).thickness + half;
+    return onGrid(edge <= length - edge ? [edge, length - edge] : [mid, mid], mid);
+  }
+  const alone: StructureSpec = { ...spec, openings: [], loft: undefined, ramp: undefined, coop: { ...coop, nests: { ...coop.nests, offset: mid } } };
+  return onGrid(framedRange(alone, coop.nests.side, NEST_BANK_ID, mid) ?? [mid, mid], mid);
+}
+
+/** A range's ends moved inward onto the 1/2" grid the nests are placed on */
+function onGrid([lo, hi]: [number, number], mid: number): [number, number] {
+  const a = Math.ceil(lo * 2 - 1e-9) / 2;
+  const b = Math.floor(hi * 2 + 1e-9) / 2;
+  return a <= b ? [a, b] : [mid, mid];
+}
+
+/** Keep the nests' placement valid: none on a coop too small to place them, else on the wall */
+function keepNestsOnWall(d: StructureSpec) {
+  const nests = d.coop?.nests;
+  if (!nests || nests.offset === undefined) return;
+  if (!nestsMovable(d)) delete nests.offset;
+  else {
+    // On the 1/2" grid, and inside the range after rounding
+    const [lo, hi] = nestRange(d);
+    const v = half(nests.offset);
+    nests.offset = v > hi ? Math.max(lo, Math.floor(hi * 2) / 2) : v < lo ? Math.min(hi, Math.ceil(lo * 2) / 2) : v;
+  }
+}
+
+/**
+ * Put the nests on a wall and, on a coop large enough, at a center along
+ * it (in 1/2" steps, kept within nestRange). No offset: centered.
+ */
+export function placeNests(spec: StructureSpec, place: { side?: WallId; offset?: number | null }): StructureSpec {
+  return edit(spec, (d) => {
+    const nests = d.coop?.nests;
+    if (!nests) return;
+    if (place.side !== undefined && place.side !== nests.side) {
+      nests.side = place.side;
+      if (place.offset === undefined) delete nests.offset;
+    }
+    if (place.offset === null) delete nests.offset;
+    else if (place.offset !== undefined) nests.offset = place.offset;
+    keepNestsOnWall(d);
+  });
 }
 
 const clamp = (v: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, v));
@@ -146,6 +215,7 @@ const half = (v: number) => Math.round(v * 2) / 2;
 /** Keep every opening's center within its wall (after a size change) */
 function keepOpeningsOnWalls(draft: StructureSpec) {
   for (const o of draft.openings) o.offset = clamp(o.offset, offsetRange(draft, o));
+  keepNestsOnWall(draft);
 }
 
 export function applyPreset(spec: StructureSpec, id: PresetId): StructureSpec {
@@ -280,7 +350,10 @@ export function setCoop(spec: StructureSpec, patch: Partial<Coop>): StructureSpe
   return edit(spec, (d) => {
     if (!d.coop) return;
     const was = d.coop.style;
+    const wasSide = d.coop.nests.side;
     Object.assign(d.coop, patch);
+    // Nests moved to another wall start centered there
+    if (d.coop.nests.side !== wasSide) delete d.coop.nests.offset;
     if (d.coop.style !== was) {
       if (d.coop.style === "raised") {
         d.foundation = { ...d.foundation, type: "legs", skid: "4x4", skidCount: "auto", critterSkirt: undefined };
@@ -294,6 +367,8 @@ export function setCoop(spec: StructureSpec, patch: Partial<Coop>): StructureSpe
         d.coop.legHeight = 0;
       }
     }
+    // A new count, size or access changes the bank's width and range
+    keepNestsOnWall(d);
   });
 }
 

@@ -14,7 +14,9 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 import { X } from "lucide-react";
 import { newGesture, type Designer } from "@/components/structures/useStructureDesigner";
 import { formatFeetInches, parseLength } from "@/lib/builder/units";
-import { OPENING_NAMES, offsetRange, setSize, sizeLimits, updateOpening, type DesignerOpeningType } from "@/lib/structures/designer/edits";
+import { OPENING_NAMES, nestRange, offsetRange, placeNests, setSize, sizeLimits, updateOpening, type DesignerOpeningType } from "@/lib/structures/designer/edits";
+import { NEST_BANK_ID, nestBankWidth, nestCenter, nestsMovable } from "@/lib/structures/framing/coop";
+import { NEST_PLACEMENT, NEST_SIZE } from "@/lib/structures/rules/coop";
 import { membersBounds, type Member, type MemberRole } from "@/lib/structures/members";
 import { dimensionChain, nearestWall, planOpenings, planWalls, snapHalf, wallPoint, type P2, type PlanOpening, type PlanWall } from "@/lib/structures/render/plan";
 import { bearingDirection } from "@/lib/structures/site";
@@ -23,6 +25,8 @@ import { WALL_IDS, type WallId } from "@/lib/structures/spec";
 /** What the plan has selected: an opening's id, or the overall size */
 export type PlanSelection = string | null;
 export const PLAN_SIZE = "@size";
+/** The selection for the coop's nest bank */
+export const PLAN_NESTS = "@nests";
 
 const WALL_NAMES: Record<WallId, string> = { front: "Front", back: "Back", left: "Left", right: "Right" };
 const DOORS = new Set(["door-prehung", "door-double", "door-barn-sitebuilt", "rollup"]);
@@ -94,18 +98,37 @@ export default function StructurePlan2D({
     return () => ro.disconnect();
   }, []);
 
+  const fitKey = (() => {
+    const W = spec.width / 2;
+    const D = spec.depth / 2;
+    const n = spec.kind === "coop" ? spec.coop?.nests : undefined;
+    const box = [-W, W, -D, D];
+    if (n && n.count > 0 && n.access === "exterior-lid") {
+      // Out past the wall by about a nest's depth
+      const out = NEST_SIZE[spec.coop!.birdSize].value.depth;
+      if (n.side === "left") box[0] -= out;
+      else if (n.side === "right") box[1] += out;
+      else if (n.side === "back") box[2] -= out;
+      else box[3] += out;
+    }
+    return box.join(",");
+  })();
+  const fitBox = useMemo(() => fitKey.split(",").map(Number), [fitKey]);
+
   const fit = useCallback(() => {
     if (!size || size.w === 0) return;
     const PAD = size.w < 640 ? PAD_NARROW : PAD_WIDE;
     const availW = Math.max(80, size.w - PAD.left - PAD.right);
     const availH = Math.max(80, size.h - PAD.top - PAD.bottom);
-    const s = Math.min(availW / spec.width, availH / spec.depth);
+    // The building, and nests hung outside it
+    const [x0, x1, z0, z1] = fitBox;
+    const s = Math.min(availW / (x1 - x0), availH / (z1 - z0));
     fitScale.current = s;
-    // Center the building in the room left between the pads
+    // Center it in the room left between the pads
     const midX = (PAD.left + size.w - PAD.right) / 2;
     const midY = (PAD.top + size.h - PAD.bottom) / 2;
-    setCam({ cx: (size.w / 2 - midX) / s, cy: (size.h / 2 - midY) / s, s });
-  }, [size, spec.width, spec.depth]);
+    setCam({ cx: (x0 + x1) / 2 + (size.w / 2 - midX) / s, cy: (z0 + z1) / 2 + (size.h / 2 - midY) / s, s });
+  }, [size, fitBox]);
 
   useEffect(fit, [fit, d.frameRequest]);
 
@@ -122,6 +145,25 @@ export default function StructurePlan2D({
     }).filter((f) => f.bounds);
   }, [framing]);
   const loft = useMemo(() => membersBounds(framing.members.filter((m) => m.assembly === "loft")), [framing]);
+  // The nest bank: where it is, whether it can be moved, and the gap it leaves in the wall when it hangs outside
+  const nest = useMemo(() => {
+    const n = spec.kind === "coop" ? spec.coop?.nests : undefined;
+    if (!n || n.count === 0) return null;
+    const ro = framing.walls.find((w) => w.id === n.side)?.openings.find((o) => o.id === NEST_BANK_ID)?.ro ?? null;
+    // Where the bank goes, from the spec: drawn in red when the framing turned it down (it clashes), so it can be moved back
+    const w = planWalls(spec).find((x) => x.id === n.side)!;
+    const center = nestCenter(spec);
+    const half = nestBankWidth(spec.coop!) / 2;
+    const depth = NEST_SIZE[spec.coop!.birdSize].value.depth;
+    const t = spec.walls.stud === "2x6" ? 5.5 : 3.5;
+    const [o0, o1] = n.access === "exterior-lid" ? [depth - t, 0] : [-t, -t - depth];
+    const corners = [wallPoint(w, center - half, o0), wallPoint(w, center + half, o0), wallPoint(w, center + half, o1), wallPoint(w, center - half, o1)];
+    const xs = corners.map((c) => c[0]);
+    const zs = corners.map((c) => c[1]);
+    const where = { min: [Math.min(...xs), 0, Math.min(...zs)], max: [Math.max(...xs), 0, Math.max(...zs)] } as { min: [number, number, number]; max: [number, number, number] };
+    const framed = framing.members.some((m) => m.assembly === "coop" && m.role.startsWith("nest"));
+    return { wall: n.side, offset: center, movable: nestsMovable(spec), count: n.count, ro, where, framed };
+  }, [spec, framing]);
   const ramp = useMemo(() => membersBounds(framing.members.filter((m) => m.assembly === "ramp")), [framing]);
 
   // ── Screen ↔ plan ─────────────────────────────────────────────────────
@@ -159,6 +201,12 @@ export default function StructurePlan2D({
   const moveOpening = useCallback(
     (id: string, wall: WallId, offset: number, gesture: string) => {
       d.change((cur) => {
+        if (id === PLAN_NESTS) {
+          const n = cur.coop?.nests;
+          if (!n || !nestsMovable(cur)) return cur;
+          const next = placeNests(cur, { side: wall, offset: snapHalf(offset) });
+          return next.coop!.nests.side === n.side && next.coop!.nests.offset === n.offset ? cur : next;
+        }
         const o = cur.openings.find((x) => x.id === id);
         if (!o) return cur;
         const [lo, hi] = offsetRange(cur, { ...o, wall });
@@ -178,6 +226,18 @@ export default function StructurePlan2D({
     const at = nearestWall(spec, toPlan(e.clientX, e.clientY));
     drag.current = { kind: "opening", id: o.id, gesture: newGesture(), grab: at.wall === o.wall ? o.offset - at.s : 0, startX: e.clientX, startY: e.clientY, moved: false };
     onSelect(o.id);
+  };
+
+  const onNestDown = (e: ReactPointerEvent) => {
+    if (e.button !== 0 || !cam || !nest) return;
+    e.stopPropagation();
+    onSelect(PLAN_NESTS);
+    // Nests on a small coop stay put: a tap selects them, nothing more
+    if (!nest.movable) return;
+    svg.current?.setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId, [e.clientX, e.clientY]);
+    const at = nearestWall(spec, toPlan(e.clientX, e.clientY));
+    drag.current = { kind: "opening", id: PLAN_NESTS, gesture: newGesture(), grab: at.wall === nest.wall ? nest.offset - at.s : 0, startX: e.clientX, startY: e.clientY, moved: false };
   };
 
   const onDown = (e: ReactPointerEvent<SVGSVGElement>) => {
@@ -232,7 +292,7 @@ export default function StructurePlan2D({
     }
   };
 
-  const onOpeningKey = (e: ReactKeyboardEvent, o: PlanOpening) => {
+  const onOpeningKey = (e: ReactKeyboardEvent, o: Pick<PlanOpening, "id" | "wall" | "offset">, movable = true) => {
     const dirs: Record<string, P2> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
@@ -240,7 +300,7 @@ export default function StructurePlan2D({
       return;
     }
     const v = dirs[e.key];
-    if (!v) return;
+    if (!v || !movable) return;
     const w = walls.find((x) => x.id === o.wall)!;
     const along = v[0] * w.along[0] + v[1] * w.along[1];
     if (along === 0) return;
@@ -257,6 +317,7 @@ export default function StructurePlan2D({
   const D = spec.depth;
   const wallOf = (id: WallId) => walls.find((w) => w.id === id)!;
   const facing = spec.site.facing;
+  const nestBounds = fittings.find((f) => f.label === "Nest boxes")?.bounds ?? nest?.where ?? null;
 
   return (
     <div ref={box} className="absolute inset-0 bg-[#f7f4ee]">
@@ -278,19 +339,31 @@ export default function StructurePlan2D({
         {loft && <Footprint b={loft} label="Loft above" font={font} dashed />}
         {ramp && <Footprint b={ramp} label="Ramp" font={font} />}
 
-        {/* Coop fittings */}
-        {fittings.map((f) => (
-          <g key={f.label} pointerEvents="none">
-            {f.members.map((m) => (
-              <MemberRect key={m.id} m={m} className="fill-amber-200/70 stroke-amber-700" />
-            ))}
-            <Label at={[(f.bounds!.min[0] + f.bounds!.max[0]) / 2, (f.bounds!.min[2] + f.bounds!.max[2]) / 2]} font={font} text={f.label} />
-          </g>
-        ))}
+        {/* Coop fittings; the nest bank can be tapped, and moved on a coop large enough */}
+        {fittings.map((f) => {
+          const isNest = f.label === "Nest boxes" && nest;
+          const b = f.bounds!;
+          const sel = isNest && selection === PLAN_NESTS;
+          const body = (
+            <>
+              {f.members.map((m) => (
+                <MemberRect key={m.id} m={m} className={sel ? "fill-blue-200/80 stroke-blue-700" : "fill-amber-200/70 stroke-amber-700"} />
+              ))}
+              <Label at={[(b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2]} font={font} text={isNest ? `${nest.count} nest${nest.count === 1 ? "" : "s"}` : f.label} />
+            </>
+          );
+          return (
+            <g key={f.label} pointerEvents="none">
+              {body}
+            </g>
+          );
+        })}
 
         {/* Walls, open at each rough opening */}
         {walls.map((w) => {
-          const on = openings.filter((o) => o.wall === w.id && !o.unframed).sort((a, b) => a.s0 - b.s0);
+          const on: { s0: number; s1: number }[] = openings.filter((o) => o.wall === w.id && !o.unframed);
+          if (nest?.ro && nest.wall === w.id) on.push(nest.ro);
+          on.sort((a, b) => a.s0 - b.s0);
           const runs: [number, number][] = [];
           let at = 0;
           for (const o of on) {
@@ -310,8 +383,11 @@ export default function StructurePlan2D({
         {showDims &&
           walls.map((w) => {
             const on = openings.filter((o) => o.wall === w.id);
-            if (on.length === 0) return null;
-            return dimensionChain(w.length, on).map((seg, i) => (
+            // The nests' center joins the chain where they can be placed
+            const marks = nest?.movable && nest.wall === w.id ? [...on, { ...on[0], id: PLAN_NESTS, offset: nest.offset }] : on;
+            if (marks.length === 0) return null;
+            const nameOf = (id: string) => (id === PLAN_NESTS ? "Nest boxes" : openingName(on.find((o) => o.id === id)!.type));
+            return dimensionChain(w.length, marks).map((seg, i) => (
               <Dimension
                 key={`${w.id}-${i}`}
                 a={wallPoint(w, seg.s0, px(26))}
@@ -321,13 +397,13 @@ export default function StructurePlan2D({
                 font={font}
                 active={seg.to !== null && selection === seg.to}
                 onClick={seg.to ? () => onSelect(seg.to) : undefined}
-                label={seg.to ? `${openingName(on.find((o) => o.id === seg.to)!.type)}: ${formatFeetInches(seg.s1 - seg.s0)} to its center. Type a new position.` : undefined}
+                label={seg.to ? `${nameOf(seg.to)}: ${formatFeetInches(seg.s1 - seg.s0)} to the center. Type a new position.` : undefined}
               />
             ));
           })}
         {(["front", "right"] as const).map((id) => {
           const w = wallOf(id);
-          const out = px(showDims && openings.some((o) => o.wall === id) ? 58 : 30);
+          const out = px(showDims && (openings.some((o) => o.wall === id) || (nest?.movable && nest.wall === id)) ? 58 : 30);
           return (
             <Dimension
               key={`overall-${id}`}
@@ -358,6 +434,29 @@ export default function StructurePlan2D({
             onKeyDown={(e) => onOpeningKey(e, o)}
           />
         ))}
+
+        {/* Nests the framing turned down: where they were put, in red */}
+        {nest && !nest.framed && (
+          <g pointerEvents="none">
+            <rect x={nest.where.min[0]} y={nest.where.min[2]} width={nest.where.max[0] - nest.where.min[0]} height={nest.where.max[2] - nest.where.min[2]} className="fill-red-50 stroke-red-600" strokeWidth={1.5} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
+            <Label at={[(nest.where.min[0] + nest.where.max[0]) / 2, (nest.where.min[2] + nest.where.max[2]) / 2]} font={font} text={`${nest.count} nests: no room`} />
+          </g>
+        )}
+
+        {/* The nest bank's control: over the dimensions, so it's what's grabbed */}
+        {nestBounds && nest && (
+          <g
+            role="button"
+            tabIndex={0}
+            aria-label={`${nest.count} nest boxes on the ${nest.wall} wall${nest.movable ? `, center ${formatFeetInches(nest.offset)} from the left corner. Arrow keys move them.` : ", centered on the wall."}`}
+            aria-pressed={selection === PLAN_NESTS}
+            className={`${nest.movable ? "cursor-grab" : "cursor-pointer"} outline-none focus-visible:[&>rect]:stroke-blue-600`}
+            onPointerDown={onNestDown}
+            onKeyDown={(e) => onOpeningKey(e, { id: PLAN_NESTS, wall: nest.wall, offset: nest.offset }, nest.movable)}
+          >
+            <rect x={nestBounds.min[0] - px(6)} y={nestBounds.min[2] - px(6)} width={nestBounds.max[0] - nestBounds.min[0] + px(12)} height={nestBounds.max[2] - nestBounds.min[2] + px(12)} rx={px(4)} fill="transparent" stroke="transparent" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+          </g>
+        )}
 
         {/* The front, named: which way the plan is turned */}
         {(() => {
@@ -649,6 +748,57 @@ export function PlanEditor({
           <LengthField label="Width" value={spec.width} hint={`${formatFeetInches(lim.width.min)} to ${formatFeetInches(lim.width.max)}`} onCommit={(v) => d.change((s) => setSize(s, { width: Math.round(v) }))} />
           <LengthField label="Depth" value={spec.depth} hint={`${formatFeetInches(lim.depth.min)} to ${formatFeetInches(lim.depth.max)}`} onCommit={(v) => d.change((s) => setSize(s, { depth: Math.round(v) }))} />
         </div>
+      </div>
+    );
+  }
+
+  const nests = spec.kind === "coop" ? spec.coop?.nests : undefined;
+  if (selection === PLAN_NESTS && nests && nests.count > 0) {
+    const movable = nestsMovable(spec);
+    const center = nestCenter(spec);
+    const [lo, hi] = nestRange(spec);
+    const ft = NEST_PLACEMENT.value.minFootprint / 12;
+    return (
+      <div className={`${card} w-full sm:w-[min(100%,34rem)]`}>
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <p className="min-w-0 truncate">
+            <b>
+              {nests.count} nest box{nests.count === 1 ? "" : "es"}
+            </b>
+            <span className="text-stone-500"> · eggs from {nests.access === "exterior-lid" ? "a lid outside" : "inside"}</span>
+          </p>
+          {close}
+        </div>
+        <div className="flex flex-wrap items-start gap-2">
+          <label className="block w-[5.5rem] text-[13px] font-medium text-stone-700 sm:w-28">
+            Wall
+            <select value={nests.side} onChange={(e) => d.change((s) => placeNests(s, { side: e.target.value as WallId }))} className="mt-1 block h-11 w-full rounded-lg border border-stone-300 bg-white px-2 text-base">
+              {WALL_IDS.map((w) => (
+                <option key={w} value={w}>
+                  {WALL_NAMES[w]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {movable && (
+            <>
+              <div className="w-28 sm:w-36">
+                <LengthField label="Center from left" value={center} hint={`${formatFeetInches(lo)} to ${formatFeetInches(hi)}`} onCommit={(v) => d.change((s) => placeNests(s, { offset: snapHalf(v) }))} />
+              </div>
+              <div className="text-[13px] font-medium text-stone-700">
+                <span aria-hidden className="block">&nbsp;</span>
+                <button type="button" disabled={nests.offset === undefined} onClick={() => d.change((s) => placeNests(s, { offset: null }))} className="mt-1 h-11 rounded-lg border border-stone-300 bg-white px-3 text-[13px] font-medium disabled:opacity-40">
+                  Center them
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+        <p className="mt-1 text-[12px] text-stone-500">
+          {movable
+            ? `Drag them along a wall, or onto another. Left as seen from outside the ${nests.side} wall.`
+            : `On a coop under ${ft} × ${ft} ft the nests stay centered on their wall: a tight bank, with the wall framed the same either side. From ${ft} × ${ft} they can go anywhere along a wall.`}
+        </p>
       </div>
     );
   }
