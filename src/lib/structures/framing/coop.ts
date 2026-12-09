@@ -6,7 +6,9 @@
 //
 //   legs      raised coops: the floor frame sits on two or more 4×4 runners
 //             (the skids) lifted on 4×4 legs, a knee brace at each end leg
-//   nests     a bank of nests on `coop.nests.side`, centered on the wall.
+//   nests     a bank of nests on `coop.nests.side`: centered on the wall,
+//             or where the keeper put it on a coop large enough to place
+//             its nests (nestCenter, NEST_PLACEMENT).
 //             exterior-lid: the bank hangs outside the wall over a framed
 //             opening (coopOpenings() adds it as an "egg-door" opening), its
 //             floor flush with the rough sill and a lip inside; eggs come out
@@ -40,6 +42,7 @@ import {
   NEST_BANK,
   NEST_HEIGHT,
   NEST_LIP,
+  NEST_PLACEMENT,
   NEST_SIZE,
   POP_RAMP,
   RAMP_CLEATS,
@@ -171,21 +174,33 @@ export function nestBankWidth(coop: CoopSpec): number {
   return coop.nests.count * nest.width + Math.max(0, coop.nests.count - 1) * p;
 }
 
+/** Whether this coop's nests can be placed along a wall, or stay centered */
+export function nestsMovable(spec: StructureSpec): boolean {
+  const min = NEST_PLACEMENT.value.minFootprint;
+  return spec.kind === "coop" && !!spec.coop && spec.width >= min && spec.depth >= min;
+}
+
+/** Center of the nest bank along its wall, as an opening's offset */
+export function nestCenter(spec: StructureSpec): number {
+  const coop = spec.coop!;
+  const length = coop.nests.side === "front" || coop.nests.side === "back" ? spec.width : spec.depth;
+  return nestsMovable(spec) && coop.nests.offset !== undefined ? coop.nests.offset : length / 2;
+}
+
 /**
  * Openings the coop adds to its walls: the exterior nest bank's opening,
- * centered on its wall, its bottom the nest floor.
+ * at the bank's center, its bottom the nest floor.
  */
 export function coopOpenings(spec: StructureSpec): Opening[] {
   const coop = spec.kind === "coop" ? spec.coop : undefined;
   if (!coop || coop.nests.count === 0 || coop.nests.access !== "exterior-lid") return [];
   const nest = NEST_SIZE[coop.birdSize].value;
-  const length = coop.nests.side === "front" || coop.nests.side === "back" ? spec.width : spec.depth;
   return [
     {
       id: NEST_BANK_ID,
       type: "egg-door",
       wall: coop.nests.side,
-      offset: length / 2,
+      offset: nestCenter(spec),
       width: nestBankWidth(coop),
       height: nest.height,
       sill: NEST_HEIGHT.value,
@@ -319,10 +334,25 @@ export function frameCoop(spec: StructureSpec, floorTop: number, grade: number, 
   if (coop.nests.count > 0) {
     const b = wallBasis(spec, coop.nests.side);
     const width = nestBankWidth(coop);
-    const s0 = b.length / 2 - width / 2;
-    const s1 = b.length / 2 + width / 2;
+    const center = nestCenter(spec);
+    const s0 = center - width / 2;
+    const s1 = center + width / 2;
     const yb = floorTop + NEST_HEIGHT.value;
     const yt = yb + nest.height;
+    if (coop.nests.access === "interior") {
+      // A box inside stands on the floor: clear of the corners, and of any
+      // opening on its wall that comes down below the top of the box
+      if (s0 - P < t - EPS || s1 + P > b.length - t + EPS) {
+        issues.push({ level: "error", code: "coop-fit", ref: "coop", message: `The nest boxes run into the corner of the ${b.id} wall. Move them along the wall.` });
+      }
+      const top = NEST_HEIGHT.value + nest.height + NEST_BANK.value.lidRise;
+      for (const o of spec.openings) {
+        if (o.wall !== b.id || o.sill >= top) continue;
+        if (o.offset + o.width / 2 > s0 - P && o.offset - o.width / 2 < s1 + P) {
+          issues.push({ level: "error", code: "coop-fit", ref: "coop", message: `The nest boxes stand in front of "${o.id}" on the ${b.id} wall. Move one or the other.` });
+        }
+      }
+    }
     const rise = NEST_BANK.value.lidRise;
     const ovh = NEST_BANK.value.lidOverhang;
     const lip = NEST_LIP.value;

@@ -44,6 +44,10 @@ import type { Opening, StructureSpec, WallId } from "@/lib/structures/spec";
 import { isDoor, isFramedType, roughOpening } from "@/lib/structures/framing/openings";
 import type { FramingIssue, OpeningFrame, WallFrame, WallVertical } from "@/lib/structures/framing/types";
 import { ridgeCenter, wallHeights } from "@/lib/structures/framing/roof-shape";
+import { NEST_BANK_ID } from "@/lib/structures/framing/coop";
+
+/** How a message names an opening: its id in quotes, or the coop's nest bank by name */
+const named = (id: string, start = false) => (id === NEST_BANK_ID ? `${start ? "The" : "the"} nest bank` : `"${id}"`);
 
 const PLY = 1.5;
 const EPS = 1e-6;
@@ -294,12 +298,12 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
 
       const extent: [number, number] = [ro.s0 - (jacks + kings) * PLY, ro.s1 + (jacks + kings) * PLY];
       if (extent[0] < clear0 - EPS || extent[1] > clear1 + EPS) {
-        issues.push({ level: "error", code: "opening-outside", ref: opening.id, message: `"${opening.id}" doesn't fit on the ${g.id} wall: its framing runs into the corner or past the end.` });
+        issues.push({ level: "error", code: "opening-outside", ref: opening.id, message: `${named(opening.id, true)} doesn't fit on the ${g.id} wall: its framing runs into the corner or past the end.` });
         continue;
       }
       const clash = placed.find((p) => overlaps(p.frame.extent[0], p.frame.extent[1], extent[0], extent[1]));
       if (clash) {
-        issues.push({ level: "error", code: "opening-overlap", ref: opening.id, message: `"${opening.id}" overlaps "${clash.opening.id}" on the ${g.id} wall (king stud to king stud).` });
+        issues.push({ level: "error", code: "opening-overlap", ref: opening.id, message: `${named(opening.id, true)} overlaps ${named(clash.opening.id)} on the ${g.id} wall (king stud to king stud).` });
         continue;
       }
 

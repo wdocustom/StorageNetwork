@@ -189,6 +189,20 @@ export const NEST_LIP: Rule<number> = {
   source: `${USU}: "A front panel, 4 to 6 inches … high"; ${PSU}: "a three to four inch lip in the front of the nests"`,
 };
 
+/**
+ * Which coops place their nests. Under `minFootprint` inches either way
+ * (the raised and portable sizes, up to 4×8 and 6×8) the bank stays
+ * centered on its wall: tight, with the wall's framing kept symmetric and
+ * no second layout to cut. From 8×8 (the walk-in sizes) the keeper can put
+ * it anywhere along a wall.
+ */
+export const NEST_PLACEMENT: Rule<{ minFootprint: number }> = {
+  id: "nest-placement",
+  value: { minFootprint: 96 },
+  status: "owner",
+  source: "Owner, 2026-12-09: smaller coops keep the nests tight and where they make sense; larger ones can be moved. The 8 ft line between them is the designer's, between the 4×8 raised and the 8×8 walk-in presets",
+};
+
 /** Nest bank panels, and the stand-in for how the bank hangs on the wall. */
 export const NEST_BANK: Rule<{ panel: "ply-15/32"; lidOverhang: number; lidRise: number; screwsPerKing: number }> = {
   id: "nest-bank",
@@ -266,6 +280,7 @@ export const COOP_RULES: Rule<unknown>[] = [
   NEST_HEIGHT,
   NEST_LIP,
   NEST_BANK,
+  NEST_PLACEMENT,
   VENT_PER_BIRD,
   VENT_SCREEN,
   POP_DOOR,

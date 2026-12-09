@@ -35,6 +35,7 @@ import {
   applyPreset,
   edit,
   offsetRange,
+  placeNests,
   removeOpening,
   setLoft,
   setRamp,
@@ -44,10 +45,10 @@ import {
   type DesignerOpeningType,
 } from "@/lib/structures/designer/edits";
 import { COOP_PRESETS, PRESETS, SHED_PRESETS, type PresetId } from "@/lib/structures/presets";
-import { nestsFor } from "@/lib/structures/framing/coop";
+import { nestCenter, nestsFor, nestsMovable } from "@/lib/structures/framing/coop";
 import { isCoopOpening } from "@/lib/structures/framing/openings";
 import { HAUL_VEHICLES, LOAD_GAP, installedEnvelope, loadPlan, palletCheck, travelEnvelope, type HaulVehicle } from "@/lib/structures/haul";
-import { COOP_LEGS, COOP_SPACE, HENS_PER_NEST, ROOST_HEIGHT } from "@/lib/structures/rules/coop";
+import { COOP_LEGS, COOP_SPACE, HENS_PER_NEST, NEST_PLACEMENT, ROOST_HEIGHT } from "@/lib/structures/rules/coop";
 import { DOOR_COLORS, ROOF_COLORS, SIDING_COLORS, SIDING_LABELS, TRIM_COLORS, WINDOW_COLORS, swatchHex, wallColor, wallSiding, type Siding, type Swatch } from "@/lib/structures/render/finishes";
 import { GAMBREL_DEFAULT } from "@/lib/structures/framing/roof-gambrel";
 import { CRITTER_SKIRT, GRAVEL_PAD } from "@/lib/structures/rules/site";
@@ -574,6 +575,27 @@ function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
           onChange={(v) => put({ nests: { ...coop.nests, access: v } })}
         />
       </Row>
+      {coop.nests.count > 0 && (
+        <p className="mb-2 text-[13px] text-stone-500">
+          {nestsMovable(d.spec) ? (
+            <>
+              {coop.nests.offset === undefined ? "Centered on the wall" : `Center ${formatFeetInches(nestCenter(d.spec))} from the wall's left end`}. Drag them in the Plan view to move them
+              {coop.nests.offset !== undefined && (
+                <>
+                  {" "}
+                  or{" "}
+                  <button type="button" className="font-semibold text-blue-700 underline underline-offset-2" onClick={() => d.change((s) => placeNests(s, { offset: null }))}>
+                    center them
+                  </button>
+                </>
+              )}
+              .
+            </>
+          ) : (
+            `Centered on the wall. On a coop this size the bank stays put; from ${NEST_PLACEMENT.value.minFootprint / 12} × ${NEST_PLACEMENT.value.minFootprint / 12} ft it can be placed.`
+          )}
+        </p>
+      )}
       {coop.nests.count !== nestsFor(coop.birds) && (
         <p className="mb-2 text-[13px] text-stone-500">
           One nest for every {HENS_PER_NEST.value} hens: {nestsFor(coop.birds)} for {coop.birds}.{" "}

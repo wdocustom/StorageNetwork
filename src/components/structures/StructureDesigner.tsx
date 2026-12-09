@@ -25,12 +25,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { AlertTriangle, Bird, BrickWall, CheckCircle2, DoorOpen, House, Loader2, MapPin, Maximize, Redo2, Ruler, Undo2, X, XCircle, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Bird, BrickWall, CheckCircle2, DoorOpen, Expand, House, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, XCircle, type LucideIcon } from "lucide-react";
 import StructureInspector, { inspectorTabs, type InspectorTab } from "@/components/structures/StructureInspector";
 import StructureMaterials, { formatMoney, usePricedMaterials } from "@/components/structures/StructureMaterials";
 import type { StructureViewportProps } from "@/components/structures/StructureViewport3D";
 import StructurePlan2D, { PlanEditor, type PlanSelection } from "@/components/structures/StructurePlan2D";
 import { useStructureDesigner, type DesignerView } from "@/components/structures/useStructureDesigner";
+import { hashFor } from "@/lib/structures/designer/storage";
 import { formatFeetInches, formatInches } from "@/lib/builder/units";
 import { getStructureStock } from "@/lib/structures/catalog";
 
@@ -69,6 +70,60 @@ export default function StructureDesigner() {
   const [planDims, setPlanDims] = useState(true);
   const [planStuds, setPlanStuds] = useState(false);
   const plan = view === "plan";
+
+  // Full screen: the browser's own where it has one for an element, else
+  // the view stretched over the page (iPhone Safari has no element full screen)
+  const [full, setFull] = useState(false);
+  const toggleFull = useCallback(() => {
+    if (full) {
+      setFull(false);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+      return;
+    }
+    setFull(true);
+    if (document.fullscreenEnabled && viewBox.current?.requestFullscreen) void viewBox.current.requestFullscreen().catch(() => {});
+  }, [full]);
+  useEffect(() => {
+    if (!full) return;
+    // Leaving the browser's full screen (Esc there) leaves ours too
+    const onChange = () => !document.fullscreenElement && setFull(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !document.fullscreenElement && setFull(false);
+    document.addEventListener("fullscreenchange", onChange);
+    window.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("fullscreenchange", onChange);
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [full]);
+
+  // Share: the design is in the link. A phone's share sheet where there is one, else copied
+  const [shareNote, setShareNote] = useState<{ text: string; url?: string } | null>(null);
+  useEffect(() => {
+    if (!shareNote) return;
+    const id = window.setTimeout(() => setShareNote(null), shareNote.url ? 12000 : 2500);
+    return () => window.clearTimeout(id);
+  }, [shareNote]);
+  const share = useCallback(async () => {
+    const url = `${window.location.origin}${window.location.pathname}${window.location.search}${hashFor(spec)}`;
+    const touch = window.matchMedia("(pointer: coarse)").matches;
+    if (touch && navigator.share) {
+      try {
+        await navigator.share({ title: spec.name, text: `${spec.name}: a ${spec.kind === "coop" ? "coop" : "shed"} design`, url });
+        return;
+      } catch (e) {
+        if ((e as Error).name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareNote({ text: "Link copied. Anyone with it opens this design." });
+    } catch {
+      setShareNote({ text: "Copy this link to share the design:", url });
+    }
+  }, [spec]);
 
   // Phone: which tab's sheet is open, if any
   const [sheet, setSheet] = useState<InspectorTab | null>(null);
@@ -127,6 +182,10 @@ export default function StructureDesigner() {
             {ft(spec.width)} × {ft(spec.depth)} {spec.kind === "coop" ? "coop" : "shed"}
             <span className="font-normal text-stone-500"> · {spec.roof.style} roof</span>
           </p>
+          <div className="flex flex-none items-center gap-1">
+          <button type="button" onClick={() => void share()} aria-label="Share this design" className="flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-stone-700 hover:bg-stone-100">
+            <Share2 className="h-5 w-5" /> <span className="hidden sm:inline">Share</span>
+          </button>
           <a
             href="#materials"
             className="flex min-h-12 flex-none items-center gap-2 rounded-xl px-2 text-right hover:bg-stone-100"
@@ -136,18 +195,31 @@ export default function StructureDesigner() {
               <b className="block text-lg font-extrabold tabular-nums">
                 {formatMoney(pricing.priced.total)}
               </b>
-              <span className="block text-[11px] text-stone-500">materials, before tax{pricing.priced.unpriced.length ? " · some items unpriced" : ""}</span>
+              <span className="block text-[11px] text-stone-500 max-sm:hidden">materials, before tax{pricing.priced.unpriced.length ? " · some items unpriced" : ""}</span>
+              {/* Phones: short, so the size still shows beside it */}
+              <span className="block text-[11px] text-stone-500 sm:hidden">before tax{pricing.priced.unpriced.length ? " · not all priced" : ""}</span>
             </span>
             <span className="text-sm font-semibold text-blue-700 underline underline-offset-2">List</span>
           </a>
+          </div>
         </div>
+      </div>
+
+      {/* What sharing did */}
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex justify-center px-4 lg:bottom-6">
+        {shareNote && (
+          <div className="pointer-events-auto max-w-md rounded-xl bg-stone-900 px-4 py-3 text-sm text-white shadow-xl">
+            {shareNote.text}
+            {shareNote.url && <input readOnly value={shareNote.url} onFocus={(e) => e.currentTarget.select()} aria-label="Link to this design" className="mt-2 block w-full rounded-lg bg-white px-2 py-1.5 text-[13px] text-stone-900" />}
+          </div>
+        )}
       </div>
 
       <main className="mx-auto grid max-w-[1400px] grid-cols-[minmax(0,1fr)] gap-4 px-4 py-4 sm:px-[5vw] lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0">
           <div
             ref={viewBox}
-            className={`relative scroll-mt-[4.5rem] overflow-hidden rounded-2xl ${openTab ? "h-[38dvh] lg:h-[clamp(380px,62vh,680px)]" : "h-[clamp(380px,62vh,680px)]"} bg-gradient-to-b from-[#d9e6ee] to-[#f4efe6] shadow-[0_1px_0_#ddd2c0]`}
+            className={`${full ? "fixed inset-0 z-50 h-[100dvh] w-screen" : `relative scroll-mt-[4.5rem] rounded-2xl ${openTab ? "h-[38dvh] lg:h-[clamp(380px,62vh,680px)]" : "h-[clamp(380px,62vh,680px)]"}`} overflow-hidden bg-gradient-to-b from-[#d9e6ee] to-[#f4efe6] shadow-[0_1px_0_#ddd2c0]`}
           >
             <StructureViewport3D
               spec={spec}
@@ -189,7 +261,7 @@ export default function StructureDesigner() {
               <div className={`pointer-events-auto ${plan ? "max-w-[min(100%,34rem)]" : "max-w-[min(100%,22rem)]"}`}>
                 {plan ? (
                   // Phones edit a selection below the view instead, so the card never covers the plan
-                  <div className={planSel ? "max-sm:hidden" : undefined}>
+                  <div className={planSel && !full ? "max-sm:hidden" : undefined}>
                     <PlanEditor d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} setShowDims={setPlanDims} showStuds={planStuds} setShowStuds={setPlanStuds} />
                   </div>
                 ) : selected ? (
@@ -218,11 +290,14 @@ export default function StructureDesigner() {
                 <button type="button" onClick={d.frame} aria-label="Recenter" className="flex h-11 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-sm font-medium shadow">
                   <Maximize className="h-4 w-4" /> <span className="hidden sm:inline">Recenter</span>
                 </button>
+                <button type="button" onClick={toggleFull} aria-label={full ? "Exit full screen" : "Full screen"} aria-pressed={full} className="flex h-11 w-11 items-center justify-center rounded-xl border border-stone-200 bg-white shadow">
+                  {full ? <Shrink className="h-5 w-5" /> : <Expand className="h-5 w-5" />}
+                </button>
               </div>
             </div>
           </div>
 
-          {plan && planSel && (
+          {plan && planSel && !full && (
             <div className="mt-2 sm:hidden">
               <PlanEditor d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} setShowDims={setPlanDims} showStuds={planStuds} setShowStuds={setPlanStuds} />
             </div>
