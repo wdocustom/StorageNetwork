@@ -115,7 +115,7 @@ function unsourced(spec: StructureSpec, framing: FramingResult): FramingIssue[] 
 
   const out: FramingIssue[] = [...new Set(used)]
     .filter((r) => r.status === "placeholder")
-    .map((r) => ({ level: "error", code: "unsourced-rule", ref: r.id, message: `Not yet sourced: ${r.source.replace(/^TODO\(source\):\s*/, "")}.` }));
+    .map((r) => ({ level: "error", code: "unsourced-rule", ref: r.id, message: `Not yet sourced: ${sentence(r.source.replace(/^TODO\(source\):\s*/, ""))}` }));
   if (!DESIGN_BASIS.confirmed) {
     out.push({
       level: "error",
@@ -232,4 +232,10 @@ export function validateStructure(spec: StructureSpec, framing: FramingResult = 
   const errors = issues.filter((i) => i.level === "error");
   const warnings = issues.filter((i) => i.level === "warning");
   return { errors, warnings, ok: errors.length === 0 };
+}
+
+/** A rule's note as a sentence: capital first letter, one closing period */
+function sentence(text: string): string {
+  const t = text.trim().replace(/\.+$/, "");
+  return `${t.charAt(0).toUpperCase()}${t.slice(1)}.`;
 }
