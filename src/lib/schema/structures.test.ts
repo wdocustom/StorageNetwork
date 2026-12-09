@@ -15,3 +15,19 @@ describe("sheds and coops JSON-LD", () => {
     expect(text).toContain("50% off their first 3 months, $39.50/month");
   });
 });
+
+describe("the coop and shed pages", async () => {
+  const { KIND_PAGES, kindJsonLd } = await import("./structure-kinds");
+  const { PRESETS } = await import("@/lib/structures/presets");
+  it("start from real presets of their own kind", () => {
+    for (const page of Object.values(KIND_PAGES)) for (const s of page.sizes) expect(PRESETS[s.preset].kind).toBe(page.kind);
+  });
+  it("say in JSON-LD what the page says", () => {
+    const page = KIND_PAGES["chicken-coops"];
+    const [web, crumbs, faq] = kindJsonLd(page);
+    expect(web).toMatchObject({ "@type": "WebPage", url: "https://storage-network.app/sheds-and-coops/chicken-coops" });
+    expect(crumbs).toMatchObject({ "@type": "BreadcrumbList" });
+    expect(faq.mainEntity).toHaveLength(page.faq.length);
+    expect(page.keywords).toContain("DIY chicken coop plans");
+  });
+});

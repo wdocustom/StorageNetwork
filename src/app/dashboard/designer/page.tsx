@@ -4,6 +4,7 @@ import { CheckCircle2, ExternalLink } from "lucide-react";
 import PageHeader from "@/components/dashboard/PageHeader";
 import { getServiceClient } from "@/lib/supabase-server";
 import { designerStanding } from "@/lib/server/designer-access";
+import { designsSentTo } from "@/lib/server/build-requests";
 import { ACCOUNT_ROLE_COLUMNS, isInstaller } from "@/lib/account-home";
 import DesignerOffer from "./DesignerOffer";
 import { ManageBillingButton } from "./DesignerOfferActions";
@@ -25,7 +26,7 @@ export const dynamic = "force-dynamic";
 export default async function DesignerAddonPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const standing = await designerStanding();
   if (!standing) redirect("/login?redirect=/dashboard/designer");
-  const { billing } = await searchParams;
+  const { billing, sent } = await searchParams;
   const db = getServiceClient();
   const { data: p } = await db.from("profiles").select(ACCOUNT_ROLE_COLUMNS).eq("id", standing.userId).maybeSingle();
   const member = !!p && isInstaller(p);
@@ -45,6 +46,11 @@ export default async function DesignerAddonPage({ searchParams }: { searchParams
         <PageHeader title="Shed and coop designer" back="/dashboard" />
         <main className="px-4 py-5 sm:px-6">
           <div className="mx-auto max-w-3xl space-y-4">
+            {sent === "1" && (
+              <p className="flex items-start gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> The homeowner&apos;s design is in your projects. Open the designer to price it and send it.
+              </p>
+            )}
             {billing === "success" && (
               <p className="flex items-start gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> You&apos;re in. The designer is on for your account.
@@ -72,5 +78,5 @@ export default async function DesignerAddonPage({ searchParams }: { searchParams
     );
   }
 
-  return <DesignerOffer introEligible={standing.introEligible} member={member} />;
+  return <DesignerOffer introEligible={standing.introEligible} member={member} waiting={member ? await designsSentTo(standing.userId, db).catch(() => 0) : 0} />;
 }

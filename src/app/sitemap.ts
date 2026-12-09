@@ -111,6 +111,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${BASE}/blueprint`, changeFrequency: "monthly", priority: 0.7 },
     // The shed and coop designer (the designer itself is noindex)
     { url: `${BASE}/sheds-and-coops`, lastModified: updated("/sheds-and-coops"), changeFrequency: "monthly", priority: 0.8 },
+    { url: `${BASE}/sheds-and-coops/chicken-coops`, lastModified: updated("/sheds-and-coops/chicken-coops"), changeFrequency: "monthly", priority: 0.8 },
+    { url: `${BASE}/sheds-and-coops/sheds`, lastModified: updated("/sheds-and-coops/sheds"), changeFrequency: "monthly", priority: 0.8 },
     { url: `${BASE}/plans/jig`, lastModified: updated("/plans/jig"), changeFrequency: "monthly", priority: 0.6 },
     ...planPageSlugs().map((slug) => ({
       url: `${BASE}/plans/${slug}`,

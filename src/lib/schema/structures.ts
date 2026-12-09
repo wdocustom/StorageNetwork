@@ -38,7 +38,7 @@ export const HOMEOWNER_FAQ: Faq[] = [
   },
   {
     q: "Can I have it built instead?",
-    a: "Yes. Storage Network installers use the same designer. When one sends you a design with their price, you can book them and pay the deposit from the link.",
+    a: "Yes. Press Get it built in the designer to find a Storage Network builder near you by ZIP and send them your design, before or after you unlock it. No builder near you? Send it to someone you know who builds; we invite them to join so they can price it. You book from the link they send and pay the deposit.",
   },
 ];
 

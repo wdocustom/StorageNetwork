@@ -33,24 +33,40 @@ export async function fulfilDesignCheckout(sessionId: string, forToken?: string)
   const designId = session.metadata?.designId;
   if (session.metadata?.type !== DESIGN_CHECKOUT_TYPE || !designId || session.payment_status !== "paid") return false;
   const db = getServiceClient();
-  const { data: row } = await db.from("structure_designs").select("id, token, status").eq("id", designId).maybeSingle();
+  const { data: row } = await db.from("structure_designs").select("id, token, status, name, spec, email").eq("id", designId).maybeSingle();
   if (!row || (forToken && row.token !== forToken)) return false;
   if (row.status === "paid") return true;
   // Keep the email given before checkout when Stripe has none
-  const email = session.customer_details?.email ?? session.customer_email ?? null;
-  const { error } = await db
+  const email = (session.customer_details?.email ?? session.customer_email ?? (row.email as string | null) ?? null)?.toLowerCase() ?? null;
+  const paidAt = new Date().toISOString();
+  const amountCents = session.amount_total ?? DESIGN_UNLOCK_CENTS;
+  // Only the call that turns it paid (webhook or the return, whichever is first) sends the receipt
+  const { data: turned, error } = await db
     .from("structure_designs")
-    .update({
-      status: "paid",
-      paid_at: new Date().toISOString(),
-      amount_cents: session.amount_total ?? DESIGN_UNLOCK_CENTS,
-      stripe_session_id: session.id,
-      ...(email ? { email: email.toLowerCase() } : {}),
-    })
-    .eq("id", row.id);
+    .update({ status: "paid", paid_at: paidAt, amount_cents: amountCents, stripe_session_id: session.id, ...(email ? { email } : {}) })
+    .eq("id", row.id)
+    .eq("status", "pending")
+    .select("id");
   if (error) {
     console.error("[DesignUnlock] mark paid failed:", row.id, error.message);
     return false;
+  }
+  if (turned?.length && email) {
+    const spec = parseSpec(row.spec);
+    try {
+      const { sendDesignUnlockedEmail } = await import("@/lib/emails/structureTemplates");
+      const { projectHeadline } = await import("@/lib/structures/projects");
+      await sendDesignUnlockedEmail(email, {
+        name: row.name as string,
+        kind: spec?.kind === "coop" ? "coop" : "shed",
+        headline: spec ? projectHeadline(spec) : "",
+        token: row.token as string,
+        amountCents,
+        paidAt,
+      });
+    } catch (err) {
+      console.error("[DesignUnlock] receipt email failed:", row.id, err);
+    }
   }
   return true;
 }

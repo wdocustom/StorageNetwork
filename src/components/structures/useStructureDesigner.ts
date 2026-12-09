@@ -54,10 +54,33 @@ export function useStructureDesigner(initial?: StructureSpec | null, { inAddress
 
   // Open the design in the address, else the one kept on this device; with
   // neither, a first visit: ask what they're building
+  // Links from the coop and shed pages: ?start=<preset> opens that size,
+  // ?kind=coop|shed the last design of that kind here, or the chooser on it.
+  // Both are read once and dropped from the address.
   useEffect(() => {
     if (!initial) {
+      const q = new URLSearchParams(window.location.search);
+      const start = q.get("start");
+      const kind = q.get("kind");
+      if (q.has("start") || q.has("kind")) {
+        q.delete("start");
+        q.delete("kind");
+        const rest = q.toString();
+        window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+      }
       const saved = specFromHash(window.location.hash) ?? loadLocal();
-      if (saved) setHistory(startHistory(resolveRunConflicts(saved).spec));
+      const preset = start && Object.hasOwn(PRESETS, start) ? PRESETS[start as keyof typeof PRESETS] : null;
+      if (preset) {
+        if (saved) saveKind(saved);
+        setHistory(startHistory(resolveRunConflicts(preset).spec));
+      } else if (kind === "coop" || kind === "shed") {
+        const mine = saved?.kind === kind ? saved : loadKind(kind);
+        if (saved && saved !== mine) saveKind(saved);
+        // With none of that kind, the chooser opens over the design they had
+        const shown = mine ?? saved;
+        if (shown) setHistory(startHistory(resolveRunConflicts(shown).spec));
+        if (!mine) setStarter(kind);
+      } else if (saved) setHistory(startHistory(resolveRunConflicts(saved).spec));
       else setStarter("shed");
     }
     loaded.current = true;

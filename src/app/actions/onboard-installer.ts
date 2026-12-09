@@ -27,6 +27,8 @@ export interface OnboardInput {
   password: string;
   zipCode: string;
   withStandardTrial?: boolean; // Activate trial on signup
+  /** Joined from a homeowner's invitation to build their shed or coop (/build/<token>) */
+  buildInvite?: string | null;
 }
 
 export interface OnboardResult {
@@ -504,6 +506,17 @@ export async function onboardInstaller(
       console.log(`[Onboard] Onboarding step set to 1 for ${userId}`);
     } catch (stepErr) {
       console.error("[Onboard] Failed to set onboarding step:", stepErr);
+    }
+
+    // 3b. Joined from a homeowner's invitation: their design goes into this
+    //     installer's projects and the homeowner hears they joined
+    if (input.buildInvite) {
+      try {
+        const { claimBuildInvite } = await import("@/lib/server/build-requests");
+        await claimBuildInvite(input.buildInvite, userId);
+      } catch (err) {
+        console.error("[Onboard] Build invite claim failed (non-fatal):", err);
+      }
     }
 
     // 4. Redirect to dashboard (no Stripe step)
