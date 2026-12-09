@@ -70,10 +70,10 @@ export default function StructureStart({ d }: { d: Designer }) {
       const spec = startCoop(d.spec, { hens, style: s, birdSize });
       return { spec, roomy: coopRoomy(spec) };
     };
-    return { raised: make("raised"), "walk-in": make("walk-in") };
+    return { raised: make("raised"), "walk-in": make("walk-in"), tractor: make("tractor") };
   }, [d.spec, hens, birdSize]);
-  // A flock too big for a raised coop goes walk-in
-  const coopStyle: CoopStartStyle = style === "raised" && !coops.raised.roomy ? "walk-in" : style;
+  // A flock too big for a raised coop (or a tractor) goes walk-in
+  const coopStyle: CoopStartStyle = style !== "walk-in" && !coops[style].roomy ? "walk-in" : style;
   const coop = coops[coopStyle];
 
   if (!open) return null;
@@ -163,6 +163,15 @@ export default function StructureStart({ d }: { d: Designer }) {
                 </StyleCard>
                 <StyleCard checked={coopStyle === "walk-in"} onSelect={() => setStyle("walk-in")} title="Walk-in" note={`Stand inside to clean · ${sizeText(coops["walk-in"].spec)}`}>
                   <WalkInPicture />
+                </StyleCard>
+                <StyleCard
+                  checked={coopStyle === "tractor"}
+                  disabled={!coops.tractor.roomy}
+                  onSelect={() => setStyle("tractor")}
+                  title="Tractor"
+                  note={coops.tractor.roomy ? `On wheels, onto fresh grass · ${sizeText(coops.tractor.spec)}` : "Too small for this flock"}
+                >
+                  <TractorPicture />
                 </StyleCard>
               </div>
             </fieldset>
@@ -265,6 +274,21 @@ function CoopPicture({ small }: { small?: boolean }) {
       <path d="M86 32 H98 V46 H86" {...line} />
       <path d="M50 50 V40 H60 V50" {...line} />
       {!small && <path d="M52 50 L36 76" {...line} />}
+    </svg>
+  );
+}
+
+function TractorPicture() {
+  return (
+    <svg viewBox="0 0 120 80" className="h-full w-full" aria-hidden="true">
+      <path d="M8 76 H112" {...line} />
+      {/* Coop on short legs at one end, the run beside it, runners and a handle, a wheel */}
+      <path d="M16 46 V28 L32 18 L48 28 V46 Z" {...line} />
+      <path d="M20 46 V70 M44 46 V70" {...line} />
+      <path d="M48 70 V34 H96 V70" {...line} />
+      <path d="M60 34 V70 M72 34 V70 M84 34 V70" {...line} strokeOpacity={0.45} />
+      <path d="M12 70 H110 L116 64" {...line} />
+      <circle cx="16" cy="70" r="6" {...line} />
     </svg>
   );
 }

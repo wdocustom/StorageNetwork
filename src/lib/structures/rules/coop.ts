@@ -334,6 +334,21 @@ export const CLEAR_PANEL: Rule<{ coverWidth: number; lengths: number[]; endLap: 
   source: "TODO(source): clear corrugated roof panels (polycarbonate or PVC): covering width with side laps, lengths sold, end lap where two courses meet, lowest slope, purlin or joist spacing under them, and their fastening",
 };
 
+/**
+ * A chicken tractor: the coop on legs and its run, moved across the grass
+ * together. Two treated runners lie on the ground along the run's ends,
+ * under the coop's legs, bolted to the legs and the run's corner posts;
+ * they run `handle` past the far side of the run to lift by. At the coop
+ * end a wheel on each runner, its bottom `wheelClear` off the ground, takes
+ * the weight once the handles are lifted.
+ */
+export const TRACTOR: Rule<{ runner: "4x4"; handle: number; wheelDiameter: number; wheelWidth: number; wheelClear: number }> = {
+  id: "tractor",
+  value: { runner: "4x4", handle: 24, wheelDiameter: 10, wheelWidth: 3, wheelClear: 0.5 },
+  status: "placeholder",
+  source: "TODO(source): chicken tractor frame: runner size and bolting to the legs and posts, handle length, wheel size and mounting (a flat-free wheel on a bolt through the runner), and the most weight a person should lift at the handles",
+};
+
 export const COOP_RULES: Rule<unknown>[] = [
   ...Object.values(COOP_SPACE),
   ...Object.values(RUN_SPACE),
@@ -360,6 +375,7 @@ export const COOP_RULES: Rule<unknown>[] = [
   COOP_LEGS,
   RUN_MESH,
   RUN_FRAME,
+  TRACTOR,
   MESH,
   CLEAR_PANEL,
 ];

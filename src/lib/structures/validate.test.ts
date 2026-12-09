@@ -23,11 +23,14 @@ describe("validateStructure", () => {
     expect(errors.map((e) => e.code)).toContain("coop-missing");
   });
 
-  it("coops: tractors aren't framed yet, runs are; legs only under a raised coop", () => {
+  it("coops: tractors and runs are framed; legs only under a raised coop or a tractor", () => {
     const coop = PRESETS["coop-8x8"];
     const unsupported = (spec: StructureSpec) => validateStructure(spec).errors.filter((e) => e.code === "unsupported").map((e) => e.message);
     expect(unsupported(coop)).toEqual([]);
-    expect(unsupported({ ...coop, coop: { ...coop.coop!, style: "tractor" } })[0]).toMatch(/tractor/);
+    // A tractor is framed, but needs its run and legs
+    const tractor = { ...coop, coop: { ...coop.coop!, style: "tractor" as const, run: undefined } };
+    expect(unsupported(tractor)).toEqual([]);
+    expect(validateStructure(tractor).errors.map((e) => e.code)).toEqual(expect.arrayContaining(["tractor-run", "tractor-legs"]));
     expect(unsupported({ ...coop, coop: { ...coop.coop!, run: { length: 120, height: 72, side: "front", roof: "cloth", apron: "buried", door: true } } })).toEqual([]);
     expect(unsupported({ ...base, foundation: { ...base.foundation, type: "legs" } })[0]).toMatch(/Legs/);
     // A raised coop must stand on legs

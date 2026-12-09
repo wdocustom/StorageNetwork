@@ -90,7 +90,8 @@ export type MemberRole =
   | "run-post"
   | "run-rail"
   | "run-joist"
-  | "run-door";
+  | "run-door"
+  | "tractor-runner";
 
 /** How the ends are cut, beyond square */
 export type MemberCut =

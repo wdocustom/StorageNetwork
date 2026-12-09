@@ -40,7 +40,7 @@ import { NEST_BANK_ID } from "@/lib/structures/framing/coop";
 import { LOFT_DECK } from "@/lib/structures/framing/loft";
 import { GAMBREL_TRUSS, LOFT_LEDGER, RAMP, RAMP_FASTENING, RIDGE_STRAP, SHINGLE_MIN_SLOPE, SITE_DOOR } from "@/lib/structures/rules/framing";
 import { CRITTER_SKIRT, GRAVEL_PAD } from "@/lib/structures/rules/site";
-import { CLEAR_PANEL, MESH, RUN_FRAME, RUN_MESH, meshOf } from "@/lib/structures/rules/coop";
+import { CLEAR_PANEL, MESH, RUN_FRAME, RUN_MESH, TRACTOR, meshOf } from "@/lib/structures/rules/coop";
 import { critterSkirt, gravelPad } from "@/lib/structures/site";
 import { SIDING_LABELS, wallSiding, type Siding } from "@/lib/structures/render/finishes";
 import { BASELINE_PRICES } from "@/lib/structures/pricing/home-depot-baseline";
@@ -368,6 +368,7 @@ const ROLE_NAMES: Partial<Record<MemberRole, string>> = {
   "run-rail": "run rails",
   "run-joist": "run roof joists",
   "run-door": "run door",
+  "tractor-runner": "tractor runner",
 };
 
 function rolesText(members: Member[]): string {
@@ -653,7 +654,7 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
     const r = spec.coop.run;
     const ft = (n: number) => Math.round((n / 12) * 10) / 10;
     add({ key: "run-cloth", group: "run", label: meshLabel, qty: Math.ceil(run.clothSqFt), unit: "sq ft", detail: `the run's sides${r.roof === "cloth" ? " and top" : ""}, lapped ${RUN_MESH.value.lap}" onto the framing; buy it by the roll in the width the mid rail is set for (${RUN_FRAME.value.rollWidth}"); not on the price list`, priceable: false });
-    add({ key: "run-apron", group: "run", label: '1/2" hardware cloth, 19 gauge (apron)', qty: Math.ceil(run.apronSqFt), unit: "sq ft", detail: r.apron === "buried" ? `buried ${RUN_MESH.value.apron}" deep along the open sides` : `laid ${RUN_MESH.value.apron}" out along the ground on the open sides and pinned`, priceable: false });
+    if (run.apronSqFt > 0) add({ key: "run-apron", group: "run", label: '1/2" hardware cloth, 19 gauge (apron)', qty: Math.ceil(run.apronSqFt), unit: "sq ft", detail: r.apron === "buried" ? `buried ${RUN_MESH.value.apron}" deep along the open sides` : `laid ${RUN_MESH.value.apron}" out along the ground on the open sides and pinned`, priceable: false });
     add({ key: "run-staples", group: "run", label: "Galvanized staples or washer-head screws", qty: 1, unit: "box", detail: `to fasten the ${mesh === "chicken-wire" ? "wire" : "cloth"} to the run's frame; not on the price list`, priceable: false });
     if (run.door) {
       add({ key: "run-door-hinge", group: "run", label: "Door hinge", qty: 2, unit: "hinge", detail: "the run door; not on the price list", priceable: false });
@@ -680,7 +681,15 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
       add({ key: `clear-panel-${length / 12}`, group: "run", label: `Clear corrugated roof panel × ${length / 12} ft`, qty: across * courses, unit: "panel", detail: `${coverWidth}" covering width, ${across} across the run's roof (${ft(run.width)} ft)${courses > 1 ? ` in ${courses} courses lapped ${endLap}"` : ""}; not on the price list`, priceable: false });
       add({ key: "clear-panel-screws", group: "run", label: "Screws with sealing washers, for the clear panels", qty: 1, unit: "box", detail: "follow the panel maker's pattern; not on the price list", priceable: false });
     }
-    assumptions.push(`The run's ${run.posts} posts are set ${run.embed}" into the ground; gravel or concrete for the holes isn't counted, and where the ground freezes, set them below your frost line.`);
+    if (run.tractor) {
+      const t = TRACTOR.value;
+      add({ key: "tractor-wheel", group: "run", label: `Wheel, ${t.wheelDiameter}" flat-free`, qty: run.tractor.wheels.length, unit: "each", detail: "one on each runner at the coop end, on a bolt through the runner; not on the price list", priceable: false });
+      add({ key: "tractor-wheel-bolt", group: "run", label: "Axle bolt, washers and lock nut", qty: run.tractor.wheels.length, unit: "set", detail: `through the ${t.runner.replace("x", "×")} runner, sized to the wheel's hub; not on the price list`, priceable: false });
+      add({ key: "tractor-carriage-bolt", group: "run", label: "Carriage bolts, 1/2\", with washers and nuts", qty: run.tractor.bolted * 2, unit: "each", detail: `the runners to the ${run.tractor.bolted} legs and run posts against them, two at each; long enough to pass through both 4×4s; not on the price list`, priceable: false });
+      assumptions.push("A tractor has no apron or posts in the ground: it sits on its runners and moves to fresh grass. Shut the flock in the coop at night; the run alone won't stop a digger.");
+    } else {
+      assumptions.push(`The run's ${run.posts} posts are set ${run.embed}" into the ground; gravel or concrete for the holes isn't counted, and where the ground freezes, set them below your frost line.`);
+    }
   }
 
   // ── Fasteners ────────────────────────────────────────────────────────
