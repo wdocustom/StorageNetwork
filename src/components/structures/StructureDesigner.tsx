@@ -33,7 +33,6 @@ import StructureItemCard from "@/components/structures/StructureItemCard";
 import type { PickedItem } from "@/lib/structures/render/plan";
 import StructureInspector, { inspectorTabs, type InspectorTab } from "@/components/structures/StructureInspector";
 import StructureMaterials, { formatMoney, usePricedMaterials } from "@/components/structures/StructureMaterials";
-import type { StructureViewportProps } from "@/components/structures/StructureViewport3D";
 import StructurePlan2D, { PlanEditor, type PlanSelection } from "@/components/structures/StructurePlan2D";
 import StructureStart from "@/components/structures/StructureStart";
 import StructureChecks, { useChecks } from "@/components/structures/StructureChecks";
@@ -102,8 +101,6 @@ export default function StructureDesigner({ account = null, project: initialProj
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on load
   }, []);
   const { spec, framing, validation, view, selected } = d;
-  const [stats, setStats] = useState<Parameters<NonNullable<StructureViewportProps["onStats"]>>[0] | null>(null);
-  const onStats = useCallback((s: NonNullable<typeof stats>) => setStats(s), []);
   // The plan: what's selected on it, and what it shows
   const [planSel, setPlanSel] = useState<PlanSelection>(null);
   // What was tapped in the finished 3D view: a wall, a door, window or vent in it, or the run
@@ -371,7 +368,6 @@ export default function StructureDesigner({ account = null, project: initialProj
               onPick={!plan && view === "finished" ? setPicked : null}
               frameRequest={d.frameRequest}
               fitKey={fitKey}
-              onStats={onStats}
             />
             {plan && <StructurePlan2D d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} showStuds={planStuds} />}
 
@@ -453,16 +449,7 @@ export default function StructureDesigner({ account = null, project: initialProj
           )}
 
           <StructureChecks d={d} onChange={changeFromCheck} />
-          <div>
-            {/* Browser-only numbers: shown once the 3D view reports, so the server's render matches */}
-            {stats && (
-              <p className="mt-2 break-words font-mono text-[11px] text-slate-500">
-                framed in {d.ms.toFixed(1)} ms · {stats.groups} member shapes · {stats.calls} draw calls · {Math.round(stats.triangles / 1000)}k triangles
-              </p>
-            )}
-          </div>
-
-          <StructureMaterials d={d} pricing={pricing} />
+          <StructureMaterials d={d} pricing={pricing} fixCount={checks.counts.fix} />
           <StructureSummary d={d} onChange={changeFromCheck} />
         </div>
 

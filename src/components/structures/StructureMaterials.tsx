@@ -4,12 +4,13 @@
 // near the buyer when they give a ZIP.
 
 import { useDeferredValue, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, ExternalLink, Loader2, MapPin } from "lucide-react";
+import { ChevronDown, ExternalLink, Loader2, MapPin } from "lucide-react";
 import type { Designer } from "@/components/structures/useStructureDesigner";
 import { useZipPrices } from "@/components/structures/useZipPrices";
 import { budgetBuild } from "@/lib/structures/budget";
 import { priceTakeoff, type PriceBook, type PricedLine } from "@/lib/structures/pricing/pricing";
 import type { StructureSpec } from "@/lib/structures/spec";
+import type { ReactNode } from "react";
 import type { TakeoffGroup } from "@/lib/structures/pricing/types";
 
 export const GROUPS: { id: TakeoffGroup; label: string }[] = [
@@ -140,83 +141,74 @@ function BudgetChoice({ d, book }: { d: Designer; book: PriceBook }) {
   );
 }
 
-/**
- * Where the money goes, folded: a row per group with its subtotal and its
- * share of the total. A row opens that group's items; "Show every item"
- * opens them all. Folded by default so the list doesn't take over the page.
- */
-function Breakdown({ lines, total }: { lines: PricedLine[]; total: number }) {
-  const groups = GROUPS.map((g) => {
-    const items = lines.filter((l) => l.group === g.id);
-    return { ...g, items, subtotal: items.reduce((s, l) => s + (l.total ?? 0), 0) };
-  }).filter((g) => g.items.length > 0);
-  const [open, setOpen] = useState<ReadonlySet<TakeoffGroup>>(() => new Set());
-  const allOpen = groups.every((g) => open.has(g.id));
-  const toggle = (id: TakeoffGroup) =>
-    setOpen((o) => {
-      const n = new Set(o);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
-    });
+/** The length in a line's label, in feet ("2×4 × 8 ft", "1×4 trim, 16 ft"), for boards and panels */
+const feetIn = (l: PricedLine) => (l.unit === "board" || l.unit === "panel" ? Number(/(\d+(?:\.\d+)?) ft\b/.exec(l.label)?.[1] ?? 0) : 0);
 
+/**
+ * What the money buys, for planning the trip: the cost per square foot of
+ * floor, how many boards and sheets, and the longest piece (a truck, a
+ * trailer, or delivery).
+ */
+function Facts({ lines, total, area }: { lines: PricedLine[]; total: number; area: number }) {
+  const count = (unit: string) => lines.filter((l) => l.unit === unit).reduce((n, l) => n + l.qty, 0);
+  const boards = count("board");
+  const sheets = count("sheet");
+  const longest = Math.max(0, ...lines.filter((l) => l.qty > 0).map(feetIn));
+  const facts = [
+    area > 0 && total > 0 ? { value: money(total / area), label: "a square foot of floor" } : null,
+    boards > 0 ? { value: boards.toLocaleString("en-US"), label: boards === 1 ? "board" : "boards" } : null,
+    sheets > 0 ? { value: sheets.toLocaleString("en-US"), label: sheets === 1 ? "sheet" : "sheets" } : null,
+    longest > 0 ? { value: `${longest} ft`, label: "longest piece to haul" } : null,
+  ].filter((f): f is { value: string; label: string } => f !== null);
+  if (facts.length === 0) return null;
   return (
-    <div className="mt-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <h3 className="text-[15px] font-bold text-white">Where the money goes</h3>
-        <button
-          type="button"
-          aria-expanded={allOpen}
-          onClick={() => setOpen(allOpen ? new Set() : new Set(groups.map((g) => g.id)))}
-          className="-mr-3 min-h-11 whitespace-nowrap rounded-lg px-3 text-sm font-semibold text-yellow-300 hover:bg-yellow-400/10"
-        >
-          {allOpen ? "Hide the items" : `Show every item (${lines.length})`}
-        </button>
-      </div>
-      <ul className="mt-1 grid items-start gap-x-8 md:grid-cols-2">
-        {groups.map((g) => {
-          const isOpen = open.has(g.id);
-          const panel = `materials-${g.id}`;
-          return (
-            <li key={g.id} className="border-b border-slate-800">
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                aria-controls={panel}
-                onClick={() => toggle(g.id)}
-                className="flex min-h-12 w-full items-center gap-2.5 py-1.5 text-left text-sm hover:bg-slate-800"
-              >
-                <ChevronRight aria-hidden className={`h-4 w-4 shrink-0 text-slate-500 transition-transform motion-reduce:transition-none ${isOpen ? "rotate-90" : ""}`} />
-                <span className="min-w-0 flex-1">
-                  <span className="font-semibold text-white">{g.label}</span>
-                  <span className="ml-2 text-slate-400">
-                    {g.items.length} {g.items.length === 1 ? "item" : "items"}
-                  </span>
-                  {total > 0 && (
-                    <span aria-hidden className="mt-1 block h-1 overflow-hidden rounded-full bg-slate-800">
-                      <span className="block h-full rounded-full bg-yellow-400" style={{ width: `${(g.subtotal / total) * 100}%` }} />
-                    </span>
-                  )}
-                </span>
-                <span className="w-24 shrink-0 text-right tabular-nums text-white">{g.subtotal > 0 ? money(g.subtotal) : "—"}</span>
-              </button>
-              {isOpen && (
-                <ul id={panel} className="mb-2 divide-y divide-slate-800 pl-[1.625rem]">
-                  {g.items.map((l) => (
-                    <Line key={`${l.group}:${l.key}`} line={l} />
-                  ))}
-                </ul>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+    <dl className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {facts.map((f) => (
+        <div key={f.label} className="rounded-xl border border-slate-800 px-3 py-2">
+          <dt className="sr-only">{f.label}</dt>
+          <dd className="text-lg font-extrabold tabular-nums text-white">{f.value}</dd>
+          <dd className="text-xs text-slate-400">{f.label}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
-export default function StructureMaterials({ d, pricing }: { d: Designer; pricing: PricedMaterials }) {
-  const { materials, validation } = d;
+/** Every item, folded into one list so it doesn't take over the page; grouped the way the build goes */
+function ShoppingList({ lines, children }: { lines: PricedLine[]; children?: ReactNode }) {
+  const groups = GROUPS.map((g) => ({ ...g, items: lines.filter((l) => l.group === g.id) })).filter((g) => g.items.length > 0);
+  return (
+    <details className="group mt-4 rounded-xl border border-slate-800">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-3 text-[15px] font-bold text-white hover:bg-slate-800/60 [&::-webkit-details-marker]:hidden">
+        <span>Shopping list</span>
+        <span className="flex items-center gap-1 text-sm font-semibold text-yellow-300">
+          {lines.length} items
+          <ChevronDown aria-hidden className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+        </span>
+      </summary>
+      <div className="border-t border-slate-800 px-3 pb-3">
+        <div className="grid items-start gap-x-8 md:grid-cols-2">
+          {groups.map((g) => (
+            <section key={g.id} aria-labelledby={`materials-${g.id}`} className="mt-3">
+              <h3 id={`materials-${g.id}`} className="text-[13px] font-semibold text-slate-400">
+                {g.label}
+              </h3>
+              <ul className="divide-y divide-slate-800">
+                {g.items.map((l) => (
+                  <Line key={`${l.group}:${l.key}`} line={l} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+        {children}
+      </div>
+    </details>
+  );
+}
+
+export default function StructureMaterials({ d, pricing, fixCount }: { d: Designer; pricing: PricedMaterials; fixCount: number }) {
+  const { materials } = d;
   const { zip, setZip, book, status, priced } = pricing;
 
   const pricedCount = priced.lines.filter((l) => l.total !== undefined).length;
@@ -264,31 +256,33 @@ export default function StructureMaterials({ d, pricing }: { d: Designer; pricin
 
       <BudgetChoice d={d} book={book} />
 
-      {!validation.ok && <p className="mt-1 text-sm text-red-300">The framing has problems to fix (listed above), so this list may change.</p>}
+      {fixCount > 0 && <p className="mt-2 text-sm text-red-300">The design has {fixCount === 1 ? "a problem" : `${fixCount} problems`} to fix (see Checks), so this list may change.</p>}
 
-      <Breakdown lines={priced.lines} total={priced.total} />
+      <Facts lines={priced.lines} total={priced.total} area={(d.spec.width * d.spec.depth) / 144} />
 
-      <div className="mt-4 space-y-1 text-xs text-slate-400">
-        {priced.unpriced.length > 0 && (
-          <p>
-            Not in the total: {[...new Set(priced.unpriced.map((l) => l.label))].join(", ")}. Doors and windows come from MIDCO; hinges and latches for site-built doors are your pick.
-          </p>
-        )}
-        {materials.tooLong.length > 0 && <p className="text-red-300">Longer than any board sold (needs a splice): {materials.tooLong.join("; ")}</p>}
-        {materials.assumptions.length > 0 && (
-          <details className="group">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm font-semibold text-yellow-300 [&::-webkit-details-marker]:hidden">
-              <ChevronDown aria-hidden className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
-              How these counts were made ({materials.assumptions.length})
-            </summary>
-            <div className="space-y-1">
-              {materials.assumptions.map((a) => (
-                <p key={a}>{a}</p>
-              ))}
-            </div>
-          </details>
-        )}
-      </div>
+      <ShoppingList lines={priced.lines}>
+        <div className="mt-3 space-y-1 text-xs text-slate-400">
+          {priced.unpriced.length > 0 && (
+            <p>
+              Not in the total: {[...new Set(priced.unpriced.map((l) => l.label))].join(", ")}. Doors and windows come from MIDCO; hinges and latches for site-built doors are your pick.
+            </p>
+          )}
+          {materials.assumptions.length > 0 && (
+            <details className="group/how">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm font-semibold text-yellow-300 [&::-webkit-details-marker]:hidden">
+                <ChevronDown aria-hidden className="h-4 w-4 transition-transform group-open/how:rotate-180 motion-reduce:transition-none" />
+                How these counts were made ({materials.assumptions.length})
+              </summary>
+              <div className="space-y-1">
+                {materials.assumptions.map((a) => (
+                  <p key={a}>{a}</p>
+                ))}
+              </div>
+            </details>
+          )}
+        </div>
+      </ShoppingList>
+      {materials.tooLong.length > 0 && <p className="mt-2 text-xs text-red-300">Longer than any board sold (needs a splice): {materials.tooLong.join("; ")}</p>}
     </section>
   );
 }

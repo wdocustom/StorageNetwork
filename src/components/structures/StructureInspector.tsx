@@ -19,9 +19,11 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from "react";
-import { Plus, X } from "lucide-react";
+import { ChevronDown, Plus, X } from "lucide-react";
 import { newGesture, type Designer } from "@/components/structures/useStructureDesigner";
 import { formatFeetInches, formatInches } from "@/lib/builder/units";
+import CornerPosition from "@/components/structures/CornerPosition";
+import { planOpenings } from "@/lib/structures/render/plan";
 import {
   COOP_OPENING_SIZES,
   OPENING_NAMES,
@@ -90,6 +92,22 @@ function Row({ label, htmlFor, children }: { label: string; htmlFor?: string; ch
       </label>
       <div className="flex min-w-0 flex-1 items-center gap-2">{children}</div>
     </div>
+  );
+}
+
+/** Framing a builder may want to set, folded under a one-line readback so the tab leads with the main choices */
+function More({ title, summary, children }: { title: string; summary: string; children: ReactNode }) {
+  return (
+    <details className="group mt-3 rounded-xl border border-slate-800">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-3 py-1.5 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold text-slate-200">{title}</span>
+          <span className="block text-[12px] text-slate-400">{summary}</span>
+        </span>
+        <ChevronDown aria-hidden className="h-4 w-4 flex-none text-slate-400 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+      </summary>
+      <div className="border-t border-slate-800 px-3 pb-1">{children}</div>
+    </details>
   );
 }
 
@@ -247,6 +265,8 @@ export function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
   const door = o.type !== "window" && !coopOpening;
   const siteBuilt = o.type === "door-barn-sitebuilt";
   const errors = d.validation.errors.filter((e) => e.ref === o.id);
+  const wallLen = o.wall === "front" || o.wall === "back" ? d.spec.width : d.spec.depth;
+  const at = planOpenings(d.spec, d.framing).find((p) => p.id === o.id);
   return (
     <div className="mb-2 rounded-xl border border-slate-800 p-3">
       <div className="flex items-center gap-2">
@@ -315,8 +335,12 @@ export function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
           onKeyDown={() => (gesture.current = null)}
           onChange={(e) => d.change((s) => updateOpening(s, o.id, { offset: Number(e.target.value) }), gesture.current ?? undefined)}
         />
-        <span className="w-16 text-right font-mono text-xs text-slate-400">{formatInches(o.offset)}</span>
       </div>
+      {at && min !== max && (
+        <div className="mb-2">
+          <CornerPosition length={wallLen} at={at} range={[min, max]} onOffset={(v) => d.change((s) => updateOpening(s, o.id, { offset: v }))} />
+        </div>
+      )}
       <div className="mt-1 flex items-center gap-2 text-sm">
         {siteBuilt ? (
           <span className="text-slate-400">Opening size; you build the doors to fit (Z-brace on the back)</span>
@@ -1364,6 +1388,17 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
           </Row>
         )}
         {spec.roof.style === "lean-to" && <LeanToDiagram d={d} />}
+        <Row label="Roofing" htmlFor="covering">
+          <select id="covering" className={selectClass} value={spec.roof.covering} onChange={(e) => set((s) => void (s.roof.covering = e.target.value as StructureSpec["roof"]["covering"]))}>
+            <option value="asphalt">Asphalt shingles</option>
+            <option value="metal">Metal panels</option>
+            <option value="none">Sheathing only</option>
+          </select>
+        </Row>
+        <More
+          title="Overhangs and rafters"
+          summary={`${spec.roof.style === "gambrel" ? "" : `${spec.roof.eaveOverhang ? formatInches(spec.roof.eaveOverhang) : "No"} eaves, `}${spec.roof.rakeOverhang ? formatInches(spec.roof.rakeOverhang) : "no"} rakes, ${spec.roof.style === "gambrel" ? "trusses" : (d.framing.roof?.rafter ?? spec.roof.rafter).replace("x", "×") + " rafters"} at ${spec.roof.spacing}″`}
+        >
         {spec.roof.style !== "gambrel" && (
           <Row label="Eave overhang" htmlFor="eave">
             <select id="eave" className={selectClass} value={spec.roof.eaveOverhang} onChange={(e) => set((s) => void (s.roof.eaveOverhang = Number(e.target.value)))}>
@@ -1407,13 +1442,7 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
             <option value={24}>24″ o.c.</option>
           </select>
         </Row>
-        <Row label="Roofing" htmlFor="covering">
-          <select id="covering" className={selectClass} value={spec.roof.covering} onChange={(e) => set((s) => void (s.roof.covering = e.target.value as StructureSpec["roof"]["covering"]))}>
-            <option value="asphalt">Asphalt shingles</option>
-            <option value="metal">Metal panels</option>
-            <option value="none">Sheathing only</option>
-          </select>
-        </Row>
+        </More>
       </Section>
       )}
 
@@ -1510,6 +1539,7 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
             ))}
           </select>
         </Row>
+        <More title="Studs and floor joists" summary={`${spec.walls.stud.replace("x", "×")} studs at ${spec.walls.spacing}″, ${d.framing.floor.joist.replace("x", "×")} joists at ${spec.floor.spacing}″`}>
         <Row label="Studs">
           <Segmented
             label="Stud size"
@@ -1554,6 +1584,7 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
             ))}
           </select>
         </Row>
+        </More>
       </Section>
       )}
 

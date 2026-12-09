@@ -84,14 +84,40 @@ export function planOpenings(spec: StructureSpec, framing: FramingResult): PlanO
 }
 
 /**
- * The chain of dimensions along one wall: corner, each opening's center in
- * order, corner. Each segment names the opening at its right end (none for
- * the last).
+ * The chain of dimensions along one wall, the way a builder lays it out:
+ * corner to the first opening's edge, across it, to the next one's edge,
+ * and on to the far corner. Edges are the rough openings. Each segment
+ * names the opening it measures to or across.
  */
-export function dimensionChain(length: number, openings: PlanOpening[]): { s0: number; s1: number; to: string | null }[] {
-  const centers = [...openings].sort((a, b) => a.offset - b.offset);
-  const marks = [0, ...centers.map((o) => o.offset), length];
-  return marks.slice(1).map((s1, i) => ({ s0: marks[i], s1, to: centers[i]?.id ?? null }));
+export function dimensionChain(length: number, openings: { id: string; s0: number; s1: number }[]): { s0: number; s1: number; to: string }[] {
+  const sorted = [...openings].sort((a, b) => a.s0 - b.s0);
+  const out: { s0: number; s1: number; to: string }[] = [];
+  let at = 0;
+  for (const o of sorted) {
+    if (o.s0 > at + 1e-6) out.push({ s0: at, s1: o.s0, to: o.id });
+    out.push({ s0: Math.max(at, o.s0), s1: o.s1, to: o.id });
+    at = Math.max(at, o.s1);
+  }
+  const last = sorted[sorted.length - 1];
+  if (last && length > at + 1e-6) out.push({ s0: at, s1: length, to: last.id });
+  return out;
+}
+
+export type Corner = "left" | "right";
+
+/** How far an opening's edge is from a corner, left and right as seen from outside its wall */
+export function fromCorner(length: number, edges: { s0: number; s1: number }, corner: Corner): number {
+  return corner === "left" ? edges.s0 : length - edges.s1;
+}
+
+/** The corner an opening is nearer to: the one it's measured from */
+export function nearestCorner(length: number, edges: { s0: number; s1: number }): Corner {
+  return edges.s0 <= length - edges.s1 ? "left" : "right";
+}
+
+/** The center offset that puts an opening's edge `distance` from `corner` */
+export function offsetFromCorner(length: number, o: { offset: number; s0: number; s1: number }, corner: Corner, distance: number): number {
+  return corner === "left" ? o.offset + (distance - o.s0) : o.offset - (distance - (length - o.s1));
 }
 
 /** Snap a dragged position to the nearest half inch */
