@@ -4,7 +4,7 @@
 // near the buyer when they give a ZIP.
 
 import { useDeferredValue, useMemo, useState } from "react";
-import { ExternalLink, Loader2, MapPin } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink, Loader2, MapPin } from "lucide-react";
 import type { Designer } from "@/components/structures/useStructureDesigner";
 import { useZipPrices } from "@/components/structures/useZipPrices";
 import { budgetBuild } from "@/lib/structures/budget";
@@ -117,18 +117,99 @@ function BudgetChoice({ d, book }: { d: Designer; book: PriceBook }) {
   };
 
   return (
-    <div className="mt-3 rounded-xl bg-stone-50 p-3">
+    <div className="mt-4 rounded-xl bg-stone-50 p-3">
       <div role="radiogroup" aria-label="Materials" className="grid grid-cols-2 gap-2">
         {card("standard", "Standard", standard.total, "as you designed it")}
         {card("budget", "Budget", standard.budgetTotal, `saves ${money(saves)}`)}
       </div>
-      <p className="mt-2 text-sm text-stone-700">Same size and look, and it passes every check this design passes. The budget build changes:</p>
-      <ul className="mt-1 list-disc pl-5 text-sm text-stone-700">
-        {standard.changes.map((c) => (
-          <li key={c.id}>
-            {c.label}: {c.from} → {c.to}
-          </li>
-        ))}
+      <details className="group mt-2 text-sm text-stone-700">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 font-semibold text-blue-700 [&::-webkit-details-marker]:hidden">
+          <ChevronDown aria-hidden className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+          What the budget build changes ({standard.changes.length})
+        </summary>
+        <p className="mt-1">Same size and look, and it passes every check this design passes.</p>
+        <ul className="mt-1 list-disc pl-5">
+          {standard.changes.map((c) => (
+            <li key={c.id}>
+              {c.label}: {c.from} → {c.to}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </div>
+  );
+}
+
+/**
+ * Where the money goes, folded: a row per group with its subtotal and its
+ * share of the total. A row opens that group's items; "Show every item"
+ * opens them all. Folded by default so the list doesn't take over the page.
+ */
+function Breakdown({ lines, total }: { lines: PricedLine[]; total: number }) {
+  const groups = GROUPS.map((g) => {
+    const items = lines.filter((l) => l.group === g.id);
+    return { ...g, items, subtotal: items.reduce((s, l) => s + (l.total ?? 0), 0) };
+  }).filter((g) => g.items.length > 0);
+  const [open, setOpen] = useState<ReadonlySet<TakeoffGroup>>(() => new Set());
+  const allOpen = groups.every((g) => open.has(g.id));
+  const toggle = (id: TakeoffGroup) =>
+    setOpen((o) => {
+      const n = new Set(o);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  return (
+    <div className="mt-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <h3 className="text-[15px] font-bold text-stone-900">Where the money goes</h3>
+        <button
+          type="button"
+          aria-expanded={allOpen}
+          onClick={() => setOpen(allOpen ? new Set() : new Set(groups.map((g) => g.id)))}
+          className="-mr-3 min-h-11 whitespace-nowrap rounded-lg px-3 text-sm font-semibold text-blue-700 hover:bg-blue-50"
+        >
+          {allOpen ? "Hide the items" : `Show every item (${lines.length})`}
+        </button>
+      </div>
+      <ul className="mt-1 grid items-start gap-x-8 md:grid-cols-2">
+        {groups.map((g) => {
+          const isOpen = open.has(g.id);
+          const panel = `materials-${g.id}`;
+          return (
+            <li key={g.id} className="border-b border-stone-100">
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                aria-controls={panel}
+                onClick={() => toggle(g.id)}
+                className="flex min-h-12 w-full items-center gap-2.5 py-1.5 text-left text-sm hover:bg-stone-50"
+              >
+                <ChevronRight aria-hidden className={`h-4 w-4 shrink-0 text-stone-400 transition-transform motion-reduce:transition-none ${isOpen ? "rotate-90" : ""}`} />
+                <span className="min-w-0 flex-1">
+                  <span className="font-semibold text-stone-900">{g.label}</span>
+                  <span className="ml-2 text-stone-500">
+                    {g.items.length} {g.items.length === 1 ? "item" : "items"}
+                  </span>
+                  {total > 0 && (
+                    <span aria-hidden className="mt-1 block h-1 overflow-hidden rounded-full bg-stone-100">
+                      <span className="block h-full rounded-full bg-blue-600" style={{ width: `${(g.subtotal / total) * 100}%` }} />
+                    </span>
+                  )}
+                </span>
+                <span className="w-24 shrink-0 text-right tabular-nums text-stone-900">{g.subtotal > 0 ? money(g.subtotal) : "—"}</span>
+              </button>
+              {isOpen && (
+                <ul id={panel} className="mb-2 divide-y divide-stone-100 pl-[1.625rem]">
+                  {g.items.map((l) => (
+                    <Line key={`${l.group}:${l.key}`} line={l} />
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -185,32 +266,28 @@ export default function StructureMaterials({ d, pricing }: { d: Designer; pricin
 
       {!validation.ok && <p className="mt-1 text-sm text-red-700">The framing has problems to fix (listed above), so this list may change.</p>}
 
-      <div className="mt-3 grid gap-x-8 md:grid-cols-2">
-        {GROUPS.map((g) => {
-          const lines = priced.lines.filter((l) => l.group === g.id);
-          if (!lines.length) return null;
-          const subtotal = lines.reduce((s, l) => s + (l.total ?? 0), 0);
-          return (
-            <div key={g.id} className="mt-3 break-inside-avoid">
-              <h3 className="flex justify-between border-b border-stone-200 pb-1 text-sm font-bold uppercase tracking-wide text-stone-600">
-                {g.label} <span className="tabular-nums">{subtotal > 0 ? money(subtotal) : ""}</span>
-              </h3>
-              <ul className="divide-y divide-stone-100">
-                {lines.map((l) => (
-                  <Line key={`${l.group}:${l.key}`} line={l} />
-                ))}
-              </ul>
-            </div>
-          );
-        })}
-      </div>
+      <Breakdown lines={priced.lines} total={priced.total} />
 
       <div className="mt-4 space-y-1 text-xs text-stone-500">
-        {priced.unpriced.length > 0 && <p>Not in the total: {priced.unpriced.map((l) => l.label).join(", ")}. Doors and windows come from MIDCO; hinges and latches for site-built doors are your pick.</p>}
+        {priced.unpriced.length > 0 && (
+          <p>
+            Not in the total: {[...new Set(priced.unpriced.map((l) => l.label))].join(", ")}. Doors and windows come from MIDCO; hinges and latches for site-built doors are your pick.
+          </p>
+        )}
         {materials.tooLong.length > 0 && <p className="text-red-700">Longer than any board sold (needs a splice): {materials.tooLong.join("; ")}</p>}
-        {materials.assumptions.map((a) => (
-          <p key={a}>{a}</p>
-        ))}
+        {materials.assumptions.length > 0 && (
+          <details className="group">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm font-semibold text-blue-700 [&::-webkit-details-marker]:hidden">
+              <ChevronDown aria-hidden className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+              How these counts were made ({materials.assumptions.length})
+            </summary>
+            <div className="space-y-1">
+              {materials.assumptions.map((a) => (
+                <p key={a}>{a}</p>
+              ))}
+            </div>
+          </details>
+        )}
       </div>
     </section>
   );
