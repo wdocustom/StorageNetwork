@@ -29,6 +29,17 @@ import type { StructureSpec, WallId } from "@/lib/structures/spec";
 
 export type BuildPhase = "site" | "floor" | "walls" | "roof" | "skin" | "openings" | "extras";
 
+/** What each phase is called, in the guide and on the customer's progress */
+export const PHASE_NAMES: Record<BuildPhase, string> = {
+  site: "Site and foundation",
+  floor: "Floor",
+  walls: "Walls",
+  roof: "Roof framing",
+  skin: "Roofing and siding",
+  openings: "Doors and windows",
+  extras: "Finishing",
+};
+
 export interface BuildStep {
   id: string;
   phase: BuildPhase;

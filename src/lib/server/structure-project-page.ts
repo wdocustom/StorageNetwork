@@ -5,6 +5,7 @@ import { getServiceClient } from "@/lib/supabase-server";
 import { getDepositAmount } from "@/app/actions/fee-engine";
 import { parseSpec, type StructureSpec } from "@/lib/structures/spec";
 import { settledSpec } from "@/lib/structures/settle";
+import { buildProgress, progressSteps, readBuildDone, type BuildProgress } from "@/lib/structures/build-progress";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // The customer's project page (/projects/<token>): what it may show.
@@ -22,6 +23,8 @@ export interface CustomerProject {
   deposit: number | null;
   note: string | null;
   booked: boolean;
+  /** How far the build is, once the builder has marked a step done in the guide */
+  progress: BuildProgress | null;
   /** Prefilled on the booking form. Only the name: the link can be forwarded */
   customerName: string;
   installer: {
@@ -42,7 +45,7 @@ export const loadCustomerProject = cache(async (token: string): Promise<Customer
   const db = getServiceClient();
   const { data: p } = await db
     .from("structure_projects")
-    .select("name, spec, price, customer_note, customer_name, installer_id, leads(deposit_paid)")
+    .select("name, spec, price, customer_note, customer_name, installer_id, build_done, leads(deposit_paid)")
     .eq("share_token", token)
     .is("archived_at", null)
     .maybeSingle();
@@ -61,6 +64,9 @@ export const loadCustomerProject = cache(async (token: string): Promise<Customer
   const price = p.price === null ? null : Number(p.price);
   const leads = p.leads as { deposit_paid: boolean | null } | { deposit_paid: boolean | null }[] | null;
   const booked = (Array.isArray(leads) ? leads[0]?.deposit_paid : leads?.deposit_paid) === true;
+  // Against the steps the builder's guide shows (the spec as saved)
+  const done = readBuildDone(p.build_done);
+  const progress = Object.keys(done).length > 0 && read ? buildProgress(progressSteps(read), done) : null;
   return {
     token,
     name: p.name as string,
@@ -69,6 +75,7 @@ export const loadCustomerProject = cache(async (token: string): Promise<Customer
     deposit: price ? await getDepositAmount(price, i.id as string) : null,
     note: (p.customer_note as string | null) ?? null,
     booked,
+    progress: progress && progress.done > 0 ? progress : null,
     customerName: (p.customer_name as string | null) ?? "",
     installer: {
       id: i.id as string,

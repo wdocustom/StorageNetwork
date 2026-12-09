@@ -34,5 +34,5 @@ export default async function ProjectBuildGuidePage({ params }: Props) {
     );
   }
   const p = res.project;
-  return <StructureGuide source={{ project: p.id }} name={p.name} spec={p.spec} backHref={`/plans/structures?project=${p.id}`} backLabel="Back to the project" />;
+  return <StructureGuide source={{ project: p.id }} name={p.name} spec={p.spec} backHref={`/plans/structures?project=${p.id}`} backLabel="Back to the project" sharedDone={Object.keys(p.buildDone)} />;
 }

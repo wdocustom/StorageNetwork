@@ -16,9 +16,9 @@
 // services takes the address, the date and the deposit.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { CheckCircle2, Loader2, Phone } from "lucide-react";
+import { Check, CheckCircle2, Loader2, Phone } from "lucide-react";
 import StructurePreview3D from "@/components/structures/StructurePreview3D";
 import BookingModal from "@/components/booking/BookingModal";
 import { useCurrency } from "@/components/currency/CurrencyContext";
@@ -26,6 +26,7 @@ import { startStructureBooking } from "@/app/actions/structure-projects";
 import { frameStructure } from "@/lib/structures/framing";
 import { customerBasics, projectHeadline } from "@/lib/structures/projects";
 import type { CustomerProject } from "@/lib/server/structure-project-page";
+import type { BuildProgress } from "@/lib/structures/build-progress";
 import { formatCurrency } from "@/utils/paymentHelpers";
 
 
@@ -70,6 +71,8 @@ export default function ProjectCustomerView({ project, sample = false }: { proje
             <PriceCard project={project} money={money} kind={kind} sample={sample} />
           </div>
         </aside>
+
+        {project.progress && <ProgressCard progress={project.progress} installer={installer.name} kind={kind} />}
 
         <section aria-labelledby="basics-heading" className="min-w-0">
           <h2 id="basics-heading" className="text-lg font-extrabold">
@@ -219,3 +222,70 @@ function PriceCard({ project, money, kind, sample }: { project: CustomerProject;
     </div>
   );
 }
+
+/** A date in the reader's own time zone: the server's page says it in UTC, then the browser puts it right */
+function Day({ iso }: { iso: string }) {
+  const [local, setLocal] = useState(false);
+  useEffect(() => setLocal(true), []);
+  return <time dateTime={iso}>{new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(local ? {} : { timeZone: "UTC" }) })}</time>;
+}
+
+/** How far along the build is: the steps the builder has marked done in their guide */
+function ProgressCard({ progress, installer, kind }: { progress: BuildProgress; installer: string; kind: string }) {
+  const { done, total, phases, steps, lastAt } = progress;
+  const finished = done === total;
+  return (
+    <section aria-labelledby="progress-heading" className="min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-4">
+      <h2 id="progress-heading" className="text-lg font-extrabold">
+        {finished ? `Your ${kind} is built` : `Your ${kind} is being built`}
+      </h2>
+      <p className="mt-1 text-sm text-slate-300">
+        {installer} has done {done} of {total} steps
+        {lastAt && (
+          <>
+            , most recently on <Day iso={lastAt} />
+          </>
+        )}
+        .
+      </p>
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-800" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label="Steps done">
+        <div className="h-full rounded-full bg-emerald-400" style={{ width: `${(done / total) * 100}%` }} />
+      </div>
+      <ul className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+        {phases.map((p) => (
+          <li key={p.phase} className="flex items-center gap-2">
+            <span
+              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${p.done === p.total ? "bg-emerald-400 text-slate-950" : p.done > 0 ? "border-2 border-emerald-400" : "border-2 border-slate-600"}`}
+              aria-hidden
+            >
+              {p.done === p.total && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+            </span>
+            <span className="min-w-0 flex-1">{p.name}</span>
+            <span className="tabular-nums text-slate-400">
+              {p.done} of {p.total}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <details className="mt-4 text-sm">
+        <summary className="cursor-pointer font-semibold text-yellow-300 hover:text-yellow-200">See every step</summary>
+        <ol className="mt-2 space-y-1.5">
+          {steps.map((s, i) => (
+            <li key={s.id} className={`flex gap-2 ${s.doneAt ? "" : "text-slate-400"}`}>
+              <span className="w-6 shrink-0 text-right tabular-nums text-slate-500">{i + 1}.</span>
+              <span className="min-w-0 flex-1">{s.title}</span>
+              {s.doneAt ? (
+                <span className="flex items-center gap-1 text-emerald-300">
+                  <Check className="h-3.5 w-3.5" aria-hidden /> <Day iso={s.doneAt} />
+                </span>
+              ) : (
+                <span className="sr-only">not done yet</span>
+              )}
+            </li>
+          ))}
+        </ol>
+      </details>
+    </section>
+  );
+}
+
