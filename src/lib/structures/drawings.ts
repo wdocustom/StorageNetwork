@@ -268,3 +268,28 @@ export function threeQuarter(members: Member[]): Drawing {
   const v = unit(crossV(toward, u));
   return project(members, [0, 0, 0], u, v, toward);
 }
+
+// ── Sheet numbers ────────────────────────────────────────────────────────
+
+/** The order the plans draw the walls in, one a sheet from S2 */
+export const WALL_SHEET_ORDER: WallId[] = ["front", "back", "left", "right"];
+
+/**
+ * The plans' sheet code for each wall and for the roof, as the plans PDF
+ * numbers them: S1 the floor framing, then a sheet per wall the frame has,
+ * then the roof. The build guide names the same sheets.
+ */
+export function sheetCodes(framing: FramingResult): { walls: Map<WallId, string>; roof?: string } {
+  let n = 2;
+  const walls = new Map<WallId, string>();
+  for (const w of WALL_SHEET_ORDER) if (framing.walls.some((f) => f.id === w)) walls.set(w, `S${n++}`);
+  return { walls, roof: framing.roof && (framing.roof.rafterZ?.length ?? 0) > 0 ? `S${n}` : undefined };
+}
+
+/** The sheet a build step points to ("S1", a wall's or the roof's), resolved */
+export function stepSheet(sheet: string | undefined, codes: ReturnType<typeof sheetCodes>): string | undefined {
+  if (!sheet) return undefined;
+  if (sheet.startsWith("wall:")) return codes.walls.get(sheet.slice(5) as WallId);
+  if (sheet === "roof") return codes.roof;
+  return sheet;
+}
