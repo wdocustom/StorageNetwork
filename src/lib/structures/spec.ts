@@ -71,6 +71,10 @@ export const OpeningSchema = z.object({
 });
 export type Opening = z.infer<typeof OpeningSchema>;
 
+const SidingSchema = z.enum(["t1-11", "lp-lap", "board-batten"]);
+/** One wall's own siding or colour, over the building's (an accent wall) */
+const WallFinishSchema = z.object({ siding: SidingSchema.optional(), color: z.string().max(32).optional() });
+
 const JoistSizeSchema = z.enum(["auto", "2x6", "2x8", "2x10", "2x12"]);
 const RafterSizeSchema = z.enum(["auto", "2x4", "2x6", "2x8", "2x10", "2x12"]);
 
@@ -131,7 +135,7 @@ export const StructureSpecSchema = z.object({
     stud: z.enum(["2x4", "2x6"]),
     spacing: oneOf(16, 24),
     corners: z.enum(["three-stud", "california"]).default("three-stud"),
-    siding: z.enum(["t1-11", "lp-lap", "board-batten"]),
+    siding: SidingSchema,
     housewrap: z.boolean(),
   }),
   roof: z.object({
@@ -159,7 +163,20 @@ export const StructureSpecSchema = z.object({
   openings: z.array(OpeningSchema).max(24),
   loft: z.object({ depth: num(24, 240), side: z.enum(["front", "back", "both"]) }).optional(),
   ramp: z.object({ wall: WallIdSchema, width: num(24, 120) }).optional(),
-  finishes: z.object({ sidingColor: z.string().max(32), roofColor: z.string().max(32), trimColor: z.string().max(32) }),
+  finishes: z.object({
+    sidingColor: z.string().max(32),
+    roofColor: z.string().max(32),
+    trimColor: z.string().max(32),
+    // Added within version 1, all optional: unset follows the trim (colours) or 1×4 (corner boards)
+    cornerColor: z.string().max(32).optional(),
+    doorColor: z.string().max(32).optional(),
+    windowColor: z.string().max(32).optional(),
+    cornerBoard: z.enum(["1x4", "1x6"]).optional(),
+    /** Accent walls: a wall's own siding and/or colour */
+    perWall: z
+      .object({ front: WallFinishSchema.optional(), back: WallFinishSchema.optional(), left: WallFinishSchema.optional(), right: WallFinishSchema.optional() })
+      .optional(),
+  }),
   coop: CoopSchema.optional(),
   site: z.object({
     /** Design roof snow load (psf), as the rafter tables use it: not the ground snow load */

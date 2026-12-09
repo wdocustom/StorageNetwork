@@ -48,7 +48,7 @@ import { nestsFor } from "@/lib/structures/framing/coop";
 import { isCoopOpening } from "@/lib/structures/framing/openings";
 import { HAUL_VEHICLES, LOAD_GAP, installedEnvelope, loadPlan, palletCheck, travelEnvelope, type HaulVehicle } from "@/lib/structures/haul";
 import { COOP_LEGS, COOP_SPACE, HENS_PER_NEST, ROOST_HEIGHT } from "@/lib/structures/rules/coop";
-import { ROOF_COLORS, SIDING_COLORS, TRIM_COLORS, type Swatch } from "@/lib/structures/render/finishes";
+import { DOOR_COLORS, ROOF_COLORS, SIDING_COLORS, SIDING_LABELS, TRIM_COLORS, WINDOW_COLORS, swatchHex, wallColor, wallSiding, type Siding, type Swatch } from "@/lib/structures/render/finishes";
 import { GAMBREL_DEFAULT } from "@/lib/structures/framing/roof-gambrel";
 import { CRITTER_SKIRT, GRAVEL_PAD } from "@/lib/structures/rules/site";
 import { FACINGS, critterSkirt, gravelPad, wallFacings, type Facing } from "@/lib/structures/site";
@@ -170,11 +170,35 @@ function Slider({
   );
 }
 
-function Swatches({ label, list, value, onChange }: { label: string; list: Swatch[]; value: string; onChange: (id: string) => void }) {
+/** Colour swatches; with `same`, a first choice that follows another colour (value undefined) */
+function Swatches({
+  label,
+  list,
+  value,
+  onChange,
+  same,
+}: {
+  label: string;
+  list: Swatch[];
+  value: string | undefined;
+  onChange: (id: string | undefined) => void;
+  same?: { label: string; hex: string };
+}) {
   return (
     <div className="mb-3">
       <div className="mb-1 text-[13px] text-stone-500">{label}</div>
-      <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+      <div role="group" aria-label={label} className="flex flex-wrap items-center gap-2">
+        {same && (
+          <button
+            type="button"
+            aria-pressed={value === undefined}
+            onClick={() => onChange(undefined)}
+            className="flex h-9 items-center gap-1.5 rounded-full border border-stone-200 bg-white pl-1 pr-3 text-[13px] font-medium text-stone-700 aria-pressed:outline aria-pressed:outline-[3px] aria-pressed:outline-offset-2 aria-pressed:outline-blue-700"
+          >
+            <span aria-hidden className="h-7 w-7 rounded-full border-2 border-black/10" style={{ background: same.hex }} />
+            {same.label}
+          </button>
+        )}
         {list.map((s) => (
           <button
             key={s.id}
@@ -602,6 +626,94 @@ export function inspectorTabs(spec: StructureSpec): { id: InspectorTab; label: s
     { id: "walls", label: "Walls" },
     { id: "site", label: "Site" },
   ];
+}
+
+// ── Finish: colours, corner boards, accent walls ─────────────────────────
+
+function FinishSection({ d }: { d: Designer }) {
+  const { spec } = d;
+  const set = (fn: (draft: StructureSpec) => void) => d.change((s) => edit(s, fn));
+  const trim = { label: "Same as trim", hex: swatchHex(TRIM_COLORS, spec.finishes.trimColor) };
+  const doors = spec.openings.some((o) => o.type === "door-prehung" || o.type === "door-double");
+  const windows = spec.openings.some((o) => o.type === "window");
+  return (
+    <Section title="Finish">
+      <Swatches label="Siding" list={SIDING_COLORS} value={spec.finishes.sidingColor} onChange={(id) => id && set((s) => void (s.finishes.sidingColor = id))} />
+      <Swatches label="Roofing" list={ROOF_COLORS} value={spec.finishes.roofColor} onChange={(id) => id && set((s) => void (s.finishes.roofColor = id))} />
+      <Swatches label="Trim (fascia, rake and casings)" list={TRIM_COLORS} value={spec.finishes.trimColor} onChange={(id) => id && set((s) => void (s.finishes.trimColor = id))} />
+      <Swatches label="Corner boards" list={DOOR_COLORS} same={trim} value={spec.finishes.cornerColor} onChange={(id) => set((s) => void (s.finishes.cornerColor = id))} />
+      <Row label="Corner size">
+        <Segmented
+          label="Corner board size"
+          value={spec.finishes.cornerBoard ?? "1x4"}
+          options={[
+            { value: "1x4", label: "1×4" },
+            { value: "1x6", label: "1×6" },
+          ]}
+          onChange={(v) => set((s) => void (s.finishes.cornerBoard = v === "1x4" ? undefined : v))}
+        />
+      </Row>
+      {doors && <Swatches label="Doors" list={DOOR_COLORS} same={trim} value={spec.finishes.doorColor} onChange={(id) => set((s) => void (s.finishes.doorColor = id))} />}
+      {windows && <Swatches label="Window frames" list={WINDOW_COLORS} same={trim} value={spec.finishes.windowColor} onChange={(id) => set((s) => void (s.finishes.windowColor = id))} />}
+      {spec.openings.some((o) => o.type === "door-barn-sitebuilt") && <p className="text-[13px] text-stone-500">Site-built doors are skinned in their wall&apos;s siding, so they take its color.</p>}
+    </Section>
+  );
+}
+
+function AccentWallSection({ d }: { d: Designer }) {
+  const { spec } = d;
+  const [wall, setWall] = useState<WallId>("front");
+  const own = spec.finishes.perWall?.[wall];
+  const facing = spec.site.facing ? wallFacings(spec.site.facing) : null;
+  /** Change one wall's own finish; a wall with nothing of its own is dropped */
+  const put = (patch: { siding?: Siding; color?: string }) =>
+    d.change((s0) =>
+      edit(s0, (s) => {
+        const next = { ...s.finishes.perWall?.[wall], ...patch };
+        if (next.siding === s.walls.siding) delete next.siding;
+        if (next.color === s.finishes.sidingColor) delete next.color;
+        for (const k of Object.keys(next) as (keyof typeof next)[]) if (next[k] === undefined) delete next[k];
+        const all = { ...s.finishes.perWall, [wall]: Object.keys(next).length ? next : undefined };
+        for (const w of WALL_IDS) if (!all[w]) delete all[w];
+        s.finishes.perWall = Object.keys(all).length ? all : undefined;
+      }),
+    );
+  const accents = WALL_IDS.filter((w) => spec.finishes.perWall?.[w]);
+  return (
+    <Section title="Accent walls" aside={accents.length ? `${accents.length} set` : undefined}>
+      <p className="mb-2 text-[13px] text-stone-500">Give one wall its own siding or color, such as lap siding on the front of a T1-11 shed.</p>
+      <Segmented
+        label="Wall"
+        value={wall}
+        options={WALL_IDS.map((w) => ({ value: w, label: `${WALL_NAMES[w]}${facing ? ` (${facing[w]})` : ""}${spec.finishes.perWall?.[w] ? " •" : ""}` }))}
+        onChange={setWall}
+      />
+      <Row label="Siding" htmlFor="accent-siding">
+        <select id="accent-siding" className={selectClass} value={own?.siding ?? ""} onChange={(e) => put({ siding: e.target.value === "" ? undefined : (e.target.value as Siding) })}>
+          <option value="">Same as the rest ({SIDING_LABELS[spec.walls.siding]})</option>
+          {(Object.keys(SIDING_LABELS) as Siding[])
+            .filter((t) => t !== spec.walls.siding)
+            .map((t) => (
+              <option key={t} value={t}>
+                {SIDING_LABELS[t]}
+              </option>
+            ))}
+        </select>
+      </Row>
+      <Swatches
+        label={`${WALL_NAMES[wall]} wall color`}
+        list={SIDING_COLORS.filter((c) => c.id !== spec.finishes.sidingColor)}
+        same={{ label: "Same as the rest", hex: swatchHex(SIDING_COLORS, spec.finishes.sidingColor) }}
+        value={own?.color}
+        onChange={(id) => put({ color: id })}
+      />
+      {own && (
+        <p className="text-[13px] text-stone-500">
+          {WALL_NAMES[wall]} wall: {SIDING_LABELS[wallSiding(spec, wall)]} in {SIDING_COLORS.find((c) => c.id === wallColor(spec, wall))?.label.toLowerCase()}.
+        </p>
+      )}
+    </Section>
+  );
 }
 
 // ── Site: foundation and facing ─────────────────────────────────────────
@@ -1144,10 +1256,12 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
       {show("walls") && (
       <Section title="Walls & floor">
         <Row label="Siding" htmlFor="siding">
-          <select id="siding" className={selectClass} value={spec.walls.siding} onChange={(e) => set((s) => void (s.walls.siding = e.target.value as StructureSpec["walls"]["siding"]))}>
-            <option value="t1-11">T1-11 panel</option>
-            <option value="lp-lap">LP lap</option>
-            <option value="board-batten">Board and batten</option>
+          <select id="siding" className={selectClass} value={spec.walls.siding} onChange={(e) => set((s) => void (s.walls.siding = e.target.value as Siding))}>
+            {(Object.keys(SIDING_LABELS) as Siding[]).map((t) => (
+              <option key={t} value={t}>
+                {SIDING_LABELS[t]}
+              </option>
+            ))}
           </select>
         </Row>
         <Row label="Studs">
@@ -1186,13 +1300,8 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
       </Section>
       )}
 
-      {show("walls") && (
-      <Section title="Finish">
-        <Swatches label="Siding" list={SIDING_COLORS} value={spec.finishes.sidingColor} onChange={(id) => set((s) => void (s.finishes.sidingColor = id))} />
-        <Swatches label="Roofing" list={ROOF_COLORS} value={spec.finishes.roofColor} onChange={(id) => set((s) => void (s.finishes.roofColor = id))} />
-        <Swatches label="Trim" list={TRIM_COLORS} value={spec.finishes.trimColor} onChange={(id) => set((s) => void (s.finishes.trimColor = id))} />
-      </Section>
-      )}
+      {show("walls") && <FinishSection d={d} />}
+      {show("walls") && <AccentWallSection d={d} />}
 
       {show("site") && (
       <Section title="Your site">

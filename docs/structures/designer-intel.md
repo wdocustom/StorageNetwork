@@ -64,10 +64,10 @@ Each feature is mapped against our designer (`src/lib/structures`,
 
 | Feature seen | Ours | Notes |
 |---|---|---|
-| Corner board width (1×4) and thickness (4/4) | gap | |
+| Corner board width (1×4) and thickness (4/4) | have | 1×4 or 1×6 corner boards, drawn and listed. Thickness stays 4/4 (the price list has no 5/4) |
 | Exterior foam | gap | Needs a source |
-| Siding color, accent cladding, and cladding chosen per wall (N/S/E/W) | part | One siding and color for the whole building |
-| Separate colors: trim, corner trim, all doors, all windows, soffit | part | Siding, roof and trim today |
+| Siding color, accent cladding, and cladding chosen per wall (N/S/E/W) | have | Accent walls: each wall can take its own siding and color; the materials list counts each wall in its own siding |
+| Separate colors: trim, corner trim, all doors, all windows, soffit | part | Trim, corner boards, doors and window frames. No soffit: the designer has no closed soffit to draw or list yet |
 | Roof material and roof color | have | |
 
 ## Interior
