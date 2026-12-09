@@ -28,8 +28,9 @@ import dynamic from "next/dynamic";
 import { AlertTriangle, Bird, BrickWall, CheckCircle2, DoorOpen, House, Loader2, MapPin, Maximize, Redo2, Ruler, Undo2, X, XCircle, type LucideIcon } from "lucide-react";
 import StructureInspector, { inspectorTabs, type InspectorTab } from "@/components/structures/StructureInspector";
 import StructureMaterials, { formatMoney, usePricedMaterials } from "@/components/structures/StructureMaterials";
-import type { StructureView, StructureViewportProps } from "@/components/structures/StructureViewport3D";
-import { useStructureDesigner } from "@/components/structures/useStructureDesigner";
+import type { StructureViewportProps } from "@/components/structures/StructureViewport3D";
+import StructurePlan2D, { PlanEditor, type PlanSelection } from "@/components/structures/StructurePlan2D";
+import { useStructureDesigner, type DesignerView } from "@/components/structures/useStructureDesigner";
 import { formatFeetInches, formatInches } from "@/lib/builder/units";
 import { getStructureStock } from "@/lib/structures/catalog";
 
@@ -42,11 +43,12 @@ const StructureViewport3D = dynamic(() => import("@/components/structures/Struct
   ),
 });
 
-const VIEWS: { id: StructureView; label: string }[] = [
+const VIEWS: { id: DesignerView; label: string }[] = [
   { id: "finished", label: "Finished" },
   { id: "xray", label: "X-ray" },
   { id: "framing", label: "Framing" },
   { id: "inside", label: "Inside" },
+  { id: "plan", label: "Plan" },
 ];
 
 const TAB_ICONS: Record<InspectorTab, LucideIcon> = { size: Ruler, flock: Bird, roof: House, openings: DoorOpen, walls: BrickWall, site: MapPin };
@@ -62,6 +64,11 @@ export default function StructureDesigner() {
   const { spec, framing, validation, view, selected } = d;
   const [stats, setStats] = useState<Parameters<NonNullable<StructureViewportProps["onStats"]>>[0] | null>(null);
   const onStats = useCallback((s: NonNullable<typeof stats>) => setStats(s), []);
+  // The plan: what's selected on it, and what it shows
+  const [planSel, setPlanSel] = useState<PlanSelection>(null);
+  const [planDims, setPlanDims] = useState(true);
+  const [planStuds, setPlanStuds] = useState(false);
+  const plan = view === "plan";
 
   // Phone: which tab's sheet is open, if any
   const [sheet, setSheet] = useState<InspectorTab | null>(null);
@@ -146,7 +153,7 @@ export default function StructureDesigner() {
               spec={spec}
               members={framing.members}
               slabs={d.slabs}
-              view={view}
+              view={plan ? "finished" : view}
               floorTop={framing.floor.floorTop}
               selectedId={selected?.id ?? null}
               onSelect={d.select}
@@ -154,9 +161,10 @@ export default function StructureDesigner() {
               fitKey={fitKey}
               onStats={onStats}
             />
+            {plan && <StructurePlan2D d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} showStuds={planStuds} />}
 
             <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2">
-              <div className={`pointer-events-auto rounded-xl bg-white/95 px-3 py-2 text-sm shadow-lg ${openTab ? "max-lg:hidden" : ""}`}>
+              <div className={`pointer-events-auto rounded-xl bg-white/95 px-3 py-2 text-sm shadow-lg ${openTab ? "max-lg:hidden" : ""} ${plan ? "max-sm:hidden" : ""}`}>
                 <b className="block font-extrabold">{label}</b>
                 <span className="text-stone-500">
                   {framing.stats.memberCount} framing members · {Math.round(framing.stats.area)} sq ft
@@ -169,7 +177,7 @@ export default function StructureDesigner() {
                     type="button"
                     aria-pressed={view === v.id}
                     onClick={() => d.setView(v.id)}
-                    className="min-h-[40px] rounded-lg px-3 text-sm font-medium aria-pressed:bg-blue-700 aria-pressed:text-white"
+                    className="min-h-[40px] whitespace-nowrap rounded-lg px-2 text-sm font-medium aria-pressed:bg-blue-700 aria-pressed:text-white sm:px-3"
                   >
                     {v.label}
                   </button>
@@ -178,8 +186,13 @@ export default function StructureDesigner() {
             </div>
 
             <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-end justify-between gap-2">
-              <div className="pointer-events-auto max-w-[min(100%,22rem)]">
-                {selected ? (
+              <div className={`pointer-events-auto ${plan ? "max-w-[min(100%,34rem)]" : "max-w-[min(100%,22rem)]"}`}>
+                {plan ? (
+                  // Phones edit a selection below the view instead, so the card never covers the plan
+                  <div className={planSel ? "max-sm:hidden" : undefined}>
+                    <PlanEditor d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} setShowDims={setPlanDims} showStuds={planStuds} setShowStuds={setPlanStuds} />
+                  </div>
+                ) : selected ? (
                   <div className="rounded-xl bg-white/95 px-3 py-2 text-sm shadow-lg">
                     <b className="block">{selected.label}</b>
                     <span className="text-stone-600">
@@ -208,6 +221,12 @@ export default function StructureDesigner() {
               </div>
             </div>
           </div>
+
+          {plan && planSel && (
+            <div className="mt-2 sm:hidden">
+              <PlanEditor d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} setShowDims={setPlanDims} showStuds={planStuds} setShowStuds={setPlanStuds} />
+            </div>
+          )}
 
           <div className="mt-3" aria-live="polite">
             {validation.ok ? (
