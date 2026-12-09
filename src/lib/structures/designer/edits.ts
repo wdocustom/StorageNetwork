@@ -262,14 +262,14 @@ export function setCoop(spec: StructureSpec, patch: Partial<Coop>): StructureSpe
     Object.assign(d.coop, patch);
     if (d.coop.style !== was) {
       if (d.coop.style === "raised") {
-        d.foundation = { type: "legs", skid: "4x4", skidCount: "auto" };
+        d.foundation = { ...d.foundation, type: "legs", skid: "4x4", skidCount: "auto", critterSkirt: undefined };
         if (d.coop.legHeight === 0) d.coop.legHeight = 24;
       } else if (d.coop.style === "walk-in") {
-        d.foundation = { type: "gravel-skids", skid: "4x6", skidCount: "auto" };
+        d.foundation = { ...d.foundation, type: "gravel-skids", skid: "4x6", skidCount: "auto" };
         d.coop.legHeight = 0;
       } else if (d.coop.style === "portable") {
         // Two runners, so a pallet jack's forks fit between them
-        d.foundation = { type: "skids", skid: "4x4", skidCount: 2 };
+        d.foundation = { ...d.foundation, type: "skids", skid: "4x4", skidCount: 2 };
         d.coop.legHeight = 0;
       }
     }

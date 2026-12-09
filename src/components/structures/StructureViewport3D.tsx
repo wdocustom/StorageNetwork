@@ -33,6 +33,9 @@ import {
   Color,
   EdgesGeometry,
   Euler,
+  CanvasTexture,
+  DoubleSide,
+  SRGBColorSpace,
   Float32BufferAttribute,
   InstancedMesh,
   LineBasicMaterial,
@@ -51,6 +54,8 @@ import { groupMembers, type MemberGroup } from "@/lib/structures/render/instance
 import type { Slab, SurfaceMaterial } from "@/lib/structures/render/surfaces";
 import type { StructureSpec } from "@/lib/structures/spec";
 import { insideCamera } from "@/lib/structures/render/inside";
+import { bearingDirection, critterSkirt, gravelPad } from "@/lib/structures/site";
+import { GRAVEL_PAD } from "@/lib/structures/rules/site";
 
 /** Inches → scene units */
 const S = 1 / 48;
@@ -280,6 +285,129 @@ function Skin({ spec, slabs, view }: { spec: StructureSpec; slabs: Slab[]; view:
 
 const VIEW_DIRECTION = new Vector3(0.78, 0.5, 1).normalize();
 
+// ── The site: gravel pad, critter skirt, compass ────────────────────────
+
+const noRaycast = () => null;
+
+/** A compass letter in a disc, painted on the ground so the building hides it */
+function letterTexture(letter: string): CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d")!;
+  g.fillStyle = letter === "N" ? "#ffc42e" : "rgba(14,26,43,0.8)";
+  g.beginPath();
+  g.arc(64, 64, 60, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = letter === "N" ? "#0e1a2b" : "#ffffff";
+  g.font = "800 76px system-ui, sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(letter, 64, 68);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+const COMPASS = [
+  ["N", 0],
+  ["E", 90],
+  ["S", 180],
+  ["W", 270],
+] as const;
+
+function CompassLetters({ facing, radius }: { facing: NonNullable<StructureSpec["site"]["facing"]>; radius: number }) {
+  const textures = useMemo(() => COMPASS.map(([l]) => letterTexture(l)), []);
+  useEffect(() => () => textures.forEach((t) => t.dispose()), [textures]);
+  return (
+    <>
+      {COMPASS.map(([letter, bearing], i) => {
+        const [x, z] = bearingDirection(facing, bearing);
+        // Upright as seen from the front, where the camera starts
+        return (
+          <mesh key={letter} position={[x * radius, 0.1, z * radius]} rotation-x={-Math.PI / 2} raycast={noRaycast}>
+            <planeGeometry args={[30, 30]} />
+            <meshBasicMaterial map={textures[i]} transparent depthWrite={false} />
+          </mesh>
+        );
+      })}
+    </>
+  );
+}
+
+function Site({ spec, view }: { spec: StructureSpec; view: StructureView }) {
+  const pad = gravelPad(spec);
+  const skirt = critterSkirt(spec);
+  const facing = spec.site.facing;
+  const W = spec.width;
+  const D = spec.depth;
+  const t = 3.5; // treated 4×4, laid flat
+  const frameTop = 0.25;
+  const skirtUp = skirt ? skirt.drop + 1 : 0;
+  const a = skirt?.apron ?? 0;
+  const R = Math.hypot(W / 2, D / 2) + Math.max(pad ? GRAVEL_PAD.value.past : 0, a) + 20;
+  return (
+    <group>
+      {pad && (
+        <group>
+          <mesh position={[0, -pad.depth / 2, 0]} receiveShadow raycast={noRaycast}>
+            <boxGeometry args={[pad.x, pad.depth, pad.z]} />
+            <meshStandardMaterial color="#a8a29e" roughness={1} />
+          </mesh>
+          {[
+            [0, -(pad.z - t) / 2, pad.x, t],
+            [0, (pad.z - t) / 2, pad.x, t],
+            [-(pad.x - t) / 2, 0, t, pad.z - 2 * t],
+            [(pad.x - t) / 2, 0, t, pad.z - 2 * t],
+          ].map(([x, z, sx, sz], i) => (
+            <mesh key={i} position={[x, frameTop - t / 2, z]} castShadow receiveShadow raycast={noRaycast}>
+              <boxGeometry args={[sx, t, sz]} />
+              <meshStandardMaterial color="#8a6f4e" roughness={0.9} />
+            </mesh>
+          ))}
+        </group>
+      )}
+      {skirt && (
+        <group>
+          {/* Down the frame to grade */}
+          {[
+            [0, D / 2 + 0.3, W + 0.6, 0],
+            [0, -D / 2 - 0.3, W + 0.6, 0],
+            [W / 2 + 0.3, 0, D + 0.6, Math.PI / 2],
+            [-W / 2 - 0.3, 0, D + 0.6, Math.PI / 2],
+          ].map(([x, z, len, rot], i) => (
+            <mesh key={`v${i}`} position={[x, skirtUp / 2, z]} rotation-y={rot} raycast={noRaycast}>
+              <planeGeometry args={[len, skirtUp]} />
+              <meshStandardMaterial color="#5b6470" transparent opacity={0.65} side={DoubleSide} />
+            </mesh>
+          ))}
+          {/* Out along the ground */}
+          {[
+            [0, D / 2 + a / 2, W + 2 * a, a],
+            [0, -D / 2 - a / 2, W + 2 * a, a],
+            [W / 2 + a / 2, 0, a, D],
+            [-W / 2 - a / 2, 0, a, D],
+          ].map(([x, z, sx, sz], i) => (
+            <mesh key={`h${i}`} position={[x, frameTop + 0.2, z]} rotation-x={-Math.PI / 2} raycast={noRaycast}>
+              <planeGeometry args={[sx, sz]} />
+              <meshStandardMaterial color="#5b6470" transparent opacity={0.5} side={DoubleSide} />
+            </mesh>
+          ))}
+        </group>
+      )}
+      {facing && view !== "inside" && (
+        <group position={[0, frameTop + 0.4, 0]}>
+          <mesh rotation-x={-Math.PI / 2} raycast={noRaycast}>
+            <ringGeometry args={[R, R + 1.5, 128]} />
+            <meshBasicMaterial color="#0e1a2b" transparent opacity={0.55} />
+          </mesh>
+          <CompassLetters facing={facing} radius={R + 14} />
+        </group>
+      )}
+    </group>
+  );
+}
+
 function bounds(members: Member[], slabs: Slab[]) {
   const min = new Vector3(Infinity, Infinity, Infinity);
   const max = new Vector3(-Infinity, -Infinity, -Infinity);
@@ -448,6 +576,7 @@ export default function StructureViewport3D(props: StructureViewportProps) {
       <group scale={S}>
         <Frame members={members} selectedId={selectedId} pickable={view !== "finished"} onSelect={onSelect} />
         <Skin spec={spec} slabs={slabs} view={view} />
+        <Site spec={spec} view={view} />
       </group>
       <Stats onStats={onStats} groups={groupCount} members={members.length} />
     </Canvas>
