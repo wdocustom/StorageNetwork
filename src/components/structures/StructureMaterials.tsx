@@ -251,7 +251,11 @@ export default function StructureMaterials({ d, pricing, fixCount }: { d: Design
           </span>
         )}
         {status.state === "error" && <span className="text-red-300">{status.message} Showing the {book.baseline.zip} prices.</span>}
-        {status.state === "done" && priced.localCount === 0 && <span className="text-slate-300">No listings found for {status.zip}; showing the {book.baseline.zip} prices.</span>}
+        {status.state === "done" && priced.localCount === 0 && (
+          <span className="text-slate-300">
+            {status.paused ? "Prices near you aren't available right now" : `No listings found for ${status.zip}`}; showing the {book.baseline.zip} prices.
+          </span>
+        )}
       </p>
 
       <BudgetChoice d={d} book={book} />
