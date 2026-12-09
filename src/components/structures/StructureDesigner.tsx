@@ -25,12 +25,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { AlertTriangle, Bird, BrickWall, CheckCircle2, DoorOpen, Expand, Fence, FilePlus2, House, Warehouse, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, XCircle, type LucideIcon } from "lucide-react";
+import { Bird, BrickWall, DoorOpen, Expand, Fence, FilePlus2, House, Warehouse, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, type LucideIcon } from "lucide-react";
 import StructureInspector, { inspectorTabs, type InspectorTab } from "@/components/structures/StructureInspector";
 import StructureMaterials, { formatMoney, usePricedMaterials } from "@/components/structures/StructureMaterials";
 import type { StructureViewportProps } from "@/components/structures/StructureViewport3D";
 import StructurePlan2D, { PlanEditor, type PlanSelection } from "@/components/structures/StructurePlan2D";
 import StructureStart from "@/components/structures/StructureStart";
+import StructureChecks, { useChecks } from "@/components/structures/StructureChecks";
+import type { CheckTab } from "@/lib/structures/checks";
 import { useStructureDesigner, type DesignerView } from "@/components/structures/useStructureDesigner";
 import { hashFor } from "@/lib/structures/designer/storage";
 import { formatFeetInches, formatInches } from "@/lib/builder/units";
@@ -134,6 +136,16 @@ export default function StructureDesigner() {
   // A shed has no Flock tab: close it if the buyer switches away from a coop
   const openTab = sheet && tabs.some((t) => t.id === sheet) ? sheet : null;
   const toggleTab = (id: InspectorTab) => setSheet((cur) => (cur === id ? null : id));
+  const checks = useChecks(d);
+  // A check's "Change": the tab's controls (the phone sheet, or the side panel's section)
+  const changeFromCheck = (tab: CheckTab) => {
+    if (window.matchMedia("(min-width: 1024px)").matches) document.getElementById(`inspect-${tab}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    else setSheet(tab);
+  };
+  const toChecks = () => {
+    setSheet(null);
+    window.setTimeout(() => document.getElementById("checks")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
   // The sheet is for phones: close it when the screen grows to the side-panel layout
   useEffect(() => {
     const wide = window.matchMedia("(min-width: 1024px)");
@@ -335,29 +347,8 @@ export default function StructureDesigner() {
             </div>
           )}
 
-          <div className="mt-3" aria-live="polite">
-            {validation.ok ? (
-              <p className="flex items-center gap-2 text-sm font-medium text-emerald-700">
-                <CheckCircle2 className="h-4 w-4" /> The framing checks out for this design.
-              </p>
-            ) : (
-              <p className="flex items-center gap-2 text-sm font-medium text-red-700">
-                <XCircle className="h-4 w-4" /> {validation.errors.length} {validation.errors.length === 1 ? "thing needs" : "things need"} fixing before this can become a
-                plan:
-              </p>
-            )}
-            <ul className="mt-1 space-y-1 break-words text-sm">
-              {validation.errors.map((e, i) => (
-                <li key={`e${i}`} className="text-red-700">
-                  {e.message}
-                </li>
-              ))}
-              {validation.warnings.map((w, i) => (
-                <li key={`w${i}`} className="flex gap-1.5 text-amber-800">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" /> {w.message}
-                </li>
-              ))}
-            </ul>
+          <StructureChecks d={d} onChange={changeFromCheck} />
+          <div>
             {/* Browser-only numbers: shown once the 3D view reports, so the server's render matches */}
             {stats && (
               <p className="mt-2 break-words font-mono text-[11px] text-stone-400">
@@ -386,13 +377,13 @@ export default function StructureDesigner() {
               {tabs.find((t) => t.id === openTab)?.label}
             </h2>
             <div className="flex items-center gap-2">
-              {validation.errors.length > 0 ? (
-                <span className="rounded-full bg-red-50 px-2.5 py-1 text-[13px] font-semibold text-red-700">
-                  {validation.errors.length} to fix
-                </span>
-              ) : (
-                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[13px] font-semibold text-emerald-700">Checks out</span>
-              )}
+              <button
+                type="button"
+                onClick={toChecks}
+                className={`min-h-9 rounded-full px-2.5 py-1 text-[13px] font-semibold ${checks.counts.fix ? "bg-red-50 text-red-700" : checks.counts.read ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}
+              >
+                {checks.counts.fix ? `${checks.counts.fix} to fix` : checks.counts.read ? `${checks.counts.read} to read` : "Checks out"}
+              </button>
               <button type="button" onClick={() => setSheet(null)} aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-xl hover:bg-stone-100">
                 <X className="h-5 w-5" />
               </button>
