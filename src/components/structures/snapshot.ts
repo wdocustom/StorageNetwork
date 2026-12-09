@@ -76,7 +76,12 @@ const toBlob = (c: HTMLCanvasElement) => new Promise<Blob | null>((resolve) => c
 export async function saveSnapshot(picture: HTMLCanvasElement, filename: string): Promise<"shared" | "downloaded" | "failed"> {
   const blob = await toBlob(picture);
   if (!blob) return "failed";
-  const file = new File([blob], filename, { type: "image/png" });
+  return saveFile(blob, filename);
+}
+
+/** A picture to the phone's share sheet (save to Photos, send), or a download elsewhere */
+export async function saveFile(blob: Blob, filename: string): Promise<"shared" | "downloaded" | "failed"> {
+  const file = new File([blob], filename, { type: blob.type || "image/png" });
   const coarse = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
   if (coarse && navigator.canShare?.({ files: [file] })) {
     try {

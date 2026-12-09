@@ -64,6 +64,8 @@ export interface PlansPdfInput {
   /** Rules the design leans on that aren't sourced yet: said plainly on the cover */
   unverified: string[];
   link: string;
+  /** The 3D build guide; the design's link plus /build when not given */
+  guideLink?: string;
   /** "Dec 9, 2026" */
   date: string;
   /** Checked rewordings of the build steps (step-writer.ts); the engine's words otherwise */
@@ -191,7 +193,7 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
   };
 
   // The 3D build guide: /designs/<token>/build
-  const guide = `${input.link.replace(/\/$/, "")}/build`;
+  const guide = input.guideLink ?? `${input.link.replace(/\/$/, "")}/build`;
 
   // ── Cover ──────────────────────────────────────────────────────────────
   start("G1", "Cover and notes");

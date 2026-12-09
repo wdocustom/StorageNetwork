@@ -22,9 +22,7 @@ import { projectHeadline } from "@/lib/structures/projects";
 import { buildSurfaces } from "@/lib/structures/render/surfaces";
 import type { StructureSpec } from "@/lib/structures/spec";
 import { designSummary } from "@/lib/structures/summary";
-import { validateStructure } from "@/lib/structures/validate";
-import { writePlanSteps } from "@/app/actions/structure-plans";
-import type { StepWritings } from "@/lib/structures/step-writer";
+import { downloadPlans, viewImage } from "@/components/structures/plans-download";
 
 const prettyDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
@@ -32,7 +30,7 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
   const view = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<"pdf" | "plans" | null>(null);
-  const { framing, lines, sections, priced, groups, notes, source, clashes } = useMemo(() => {
+  const { sections, priced, groups, notes, source, clashes } = useMemo(() => {
     const framing = frameStructure(spec);
     const slabs = buildSurfaces(spec, framing);
     const t = takeoff(spec, framing, slabs);
@@ -44,7 +42,7 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
     }).filter((g) => g.lines.length > 0);
     const unpriced = [...new Set(priced.unpriced.map((l) => l.label))];
     const notes = [...(unpriced.length ? [`Not in the total: ${unpriced.join(", ")}.`] : []), ...t.assumptions];
-    return { framing, lines: t.lines, clashes: framing.run?.conflicts.length ?? 0, sections: designSummary(spec, framing), priced, groups, notes, source: `Home Depot, ZIP ${book.baseline.zip}, checked ${prettyDate(book.baseline.date)}` };
+    return { clashes: framing.run?.conflicts.length ?? 0, sections: designSummary(spec, framing), priced, groups, notes, source: `Home Depot, ZIP ${book.baseline.zip}, checked ${prettyDate(book.baseline.date)}` };
   }, [spec]);
   const headline = projectHeadline(spec);
   const link = typeof window === "undefined" ? `/designs/${token}` : `${window.location.origin}/designs/${token}`;
@@ -63,11 +61,6 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
   };
 
   const fileName = name.replace(/[^\w -]+/g, "").trim() || "design";
-  const viewImage = () => {
-    const canvas = view.current?.querySelector("canvas");
-    if (!canvas || canvas.width === 0) return { image: null, imageRatio: undefined };
-    return { image: canvas.toDataURL("image/jpeg", 0.88), imageRatio: canvas.height / canvas.width };
-  };
 
   const pdf = async () => {
     // Never a PDF of a run built over a door (the page settles the design first; this is the backstop)
@@ -77,7 +70,7 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
     }
     setBusy("pdf");
     try {
-      const { image, imageRatio } = viewImage();
+      const { image, imageRatio } = viewImage(view.current);
       const { generateDesignPdf } = await import("@/lib/structures/design-pdf");
       const doc = generateDesignPdf({
         name,
@@ -106,31 +99,7 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
     }
     setBusy("plans");
     try {
-      const { image, imageRatio } = viewImage();
-      // The steps' wording, checked on the server; the engine's own words if it's slow or fails
-      const writing = await Promise.race<StepWritings>([
-        writePlanSteps(token).catch(() => ({})),
-        new Promise((done) => setTimeout(() => done({}), 30_000)),
-      ]);
-      const { generatePlansPdf } = await import("@/lib/structures/plans-pdf");
-      const unverified = validateStructure(spec, framing)
-        .errors.filter((e) => e.code === "unsourced-rule")
-        .map((e) => e.message.replace(/^Not yet sourced: /, ""));
-      const doc = generatePlansPdf({
-        name,
-        headline,
-        spec,
-        framing,
-        image,
-        imageRatio,
-        materials: lines,
-        groupLabels: Object.fromEntries(GROUPS.map((g) => [g.id, g.label])),
-        unverified,
-        link,
-        writing,
-        date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
-      });
-      doc.save(`${fileName} plans.pdf`);
+      await downloadPlans({ name, spec, source: { design: token }, link, guideLink: `${link}/build`, ...viewImage(view.current) });
     } finally {
       setBusy(null);
     }

@@ -10,8 +10,9 @@
 // times out or isn't configured falls back to the engine's own words: the
 // plans never wait on, or depend on, the model.
 //
-// Only for a paid design, loaded here by its token: the client can't send a
-// prompt of its own.
+// Only for a paid design (loaded here by its token) or an installer's own
+// project (checked against the signed-in account): the client can't send a
+// design or a prompt of its own.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { createHash } from "node:crypto";
@@ -19,6 +20,9 @@ import { generateObject, generateText } from "ai";
 import { z } from "zod";
 import { getChatModel, getFallbackModel, hasChatProvider } from "@/lib/ai-provider";
 import { loadDesign } from "@/lib/server/design-unlock";
+import { designerAccount } from "@/lib/server/designer-access";
+import { getServiceClient } from "@/lib/supabase-server";
+import { parseSpec, type StructureSpec } from "@/lib/structures/spec";
 import { buildSteps } from "@/lib/structures/build-steps";
 import { frameStructure } from "@/lib/structures/framing";
 import { takeoff } from "@/lib/structures/pricing/takeoff";
@@ -40,12 +44,32 @@ const AnswerSchema = z.object({
 const CACHE = new Map<string, StepWritings>();
 const CACHE_MAX = 200;
 
+/** Whose build the guide is following: a homeowner's paid design (its link token) or an installer's own project */
+export type GuideSource = { design: string } | { project: string };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The design behind a source, only if the caller may build from it: a paid design, or the signed-in installer's own project */
+async function specFor(source: GuideSource): Promise<StructureSpec | null> {
+  if ("design" in source) {
+    const d = await loadDesign(source.design);
+    return d?.paid ? d.spec : null;
+  }
+  if (!UUID_RE.test(source.project)) return null;
+  const me = await designerAccount();
+  if (!me) return null;
+  const { data } = await getServiceClient().from("structure_projects").select("spec").eq("id", source.project).eq("installer_id", me.id).is("archived_at", null).maybeSingle();
+  return data ? parseSpec(data.spec) : null;
+}
+
+const sourceKey = (source: GuideSource) => ("design" in source ? `d:${source.design}` : `p:${source.project}`);
+
 /** Reworded build steps for a paid design, by step id. Empty when there's nothing better than the engine's text. */
-export async function writePlanSteps(token: string): Promise<StepWritings> {
+export async function writePlanSteps(source: GuideSource): Promise<StepWritings> {
   try {
-    const design = await loadDesign(token);
-    if (!design?.paid || !hasChatProvider()) return {};
-    const spec = design.spec;
+    if (!hasChatProvider()) return {};
+    const spec = await specFor(source);
+    if (!spec) return {};
     const key = createHash("sha256").update(JSON.stringify(spec)).digest("hex");
     const hit = CACHE.get(key);
     if (hit) return hit;
@@ -92,20 +116,19 @@ export type AskResult = { ok: true; answer: string } | { ok: false; error: strin
  * step's own facts. An answer carrying a number the plans don't is never
  * shown: the builder is sent to the plans instead.
  */
-export async function askAboutStep(token: string, stepId: string, question: string): Promise<AskResult> {
+export async function askAboutStep(source: GuideSource, stepId: string, question: string): Promise<AskResult> {
   const q = typeof question === "string" ? question.replace(/\s+/g, " ").trim().slice(0, 400) : "";
   if (q.length < 3) return { ok: false, error: "Type a question first." };
-  const design = await loadDesign(token).catch(() => null);
-  if (!design?.paid) return { ok: false, error: "This design isn't unlocked." };
+  const spec = await specFor(source).catch(() => null);
+  if (!spec) return { ok: false, error: "This design isn't open to questions." };
   if (!hasChatProvider()) return { ok: false, error: "Questions aren't available right now. Everything you need is in the step and the plans." };
 
   const now = Date.now();
-  const recent = (asked.get(token) ?? []).filter((t) => now - t < 3_600_000);
+  const key = sourceKey(source);
+  const recent = (asked.get(key) ?? []).filter((t) => now - t < 3_600_000);
   if (recent.length >= ASK_PER_HOUR) return { ok: false, error: "That's a lot of questions for one hour. Try again a little later." };
   recent.push(now);
-  asked.set(token, recent);
-
-  const spec = design.spec;
+  asked.set(key, recent);
   const framing = frameStructure(spec);
   const steps = buildSteps(spec, framing, takeoff(spec, framing, buildSurfaces(spec, framing)).lines);
   const step = steps.find((s) => s.id === stepId);

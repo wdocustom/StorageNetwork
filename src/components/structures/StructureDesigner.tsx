@@ -337,7 +337,7 @@ export default function StructureDesigner({ account = null, project: initialProj
       </div>
 
       {account && panel && (
-        <StructureProjectPanel d={d} state={projectState} installerId={account.id} materialsTotal={pricing.priced.total} onClose={() => setPanel(false)} />
+        <StructureProjectPanel d={d} state={projectState} installerId={account.id} materialsTotal={pricing.priced.total} onClose={() => setPanel(false)} picture={() => snapshot.current?.() ?? null} />
       )}
 
       {unlock && <DesignUnlockDialog spec={spec} reason={unlock} onClose={() => setUnlock(null)} />}
