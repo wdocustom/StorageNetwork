@@ -36,7 +36,7 @@ vi.mock("@/lib/supabase-server", () => ({
   }),
 }));
 
-const { saveStructureProject, setDesignerAccess, startStructureBooking } = await import("@/app/actions/structure-projects");
+const { saveStructureProject, setDesignerAccess, setProjectStepDone, startStructureBooking } = await import("@/app/actions/structure-projects");
 
 const TOKEN = "22222222-2222-4222-8222-222222222222";
 const projectRow = (over: Record<string, unknown> = {}) => ({
@@ -120,5 +120,44 @@ describe("booking from the customer's link", () => {
     tables.structure_projects = projectRow();
     expect(await startStructureBooking(TOKEN, { ...customer, phone: " " })).toMatchObject({ ok: false });
     expect(await startStructureBooking(TOKEN, { ...customer, email: "nope" })).toMatchObject({ ok: false });
+  });
+});
+
+describe("setProjectStepDone", () => {
+  const ID = "33333333-3333-4333-8333-333333333333";
+  const me = { id: "44444444-4444-4444-8444-444444444444", admin: false, name: "Sam" };
+
+  it("needs designer access", async () => {
+    expect(await setProjectStepDone(ID, "skids", true)).toMatchObject({ ok: false });
+    expect(writes).toHaveLength(0);
+  });
+
+  it("marks a step of the installer's own project, keeping the first time", async () => {
+    account = me;
+    tables.structure_projects = projectRow({ build_done: { skids: "2026-12-01T10:00:00.000Z" } });
+    const r = await setProjectStepDone(ID, "floor-frame", true);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.buildDone.skids).toBe("2026-12-01T10:00:00.000Z");
+    expect(typeof r.buildDone["floor-frame"]).toBe("string");
+    const w = writes.find((x) => x.table === "structure_projects" && x.op === "update")!;
+    expect(w.filters).toEqual(expect.arrayContaining([["id", ID], ["installer_id", me.id]]));
+    expect(w.row?.build_done).toEqual(r.buildDone);
+  });
+
+  it("unmarks, and refuses a step the design doesn't have", async () => {
+    account = me;
+    tables.structure_projects = projectRow({ build_done: { skids: "2026-12-01T10:00:00.000Z" } });
+    const r = await setProjectStepDone(ID, "skids", false);
+    expect(r.ok && r.buildDone).toEqual({});
+    writes = [];
+    expect(await setProjectStepDone(ID, "fly-to-the-moon", true)).toMatchObject({ ok: false });
+    expect(writes).toHaveLength(0);
+  });
+
+  it("doesn't find another installer's project", async () => {
+    account = me;
+    tables.structure_projects = null;
+    expect(await setProjectStepDone(ID, "skids", true)).toMatchObject({ ok: false });
   });
 });

@@ -7,6 +7,7 @@ import { getDepositAmount } from "@/app/actions/fee-engine";
 import { calculateBalanceDue } from "@/utils/mathHelpers";
 import { designerAccount } from "@/lib/server/designer-access";
 import { parseSpec, type StructureSpec } from "@/lib/structures/spec";
+import { markStep, progressSteps, readBuildDone, type BuildDone } from "@/lib/structures/build-progress";
 import { ProjectFieldsSchema, canBook, projectHeadline, projectStatus, type ProjectFields, type ProjectStatus } from "@/lib/structures/projects";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -14,6 +15,8 @@ import { ProjectFieldsSchema, canBook, projectHeadline, projectStatus, type Proj
 //
 //   • installers with designer access: list, open, save, duplicate and
 //     archive their own projects (every call checks the owner)
+//   • installers: mark build steps done from the 3D guide, which the
+//     customer follows on their project page
 //   • admins: turn designer access on or off for an installer
 //   • customers, holding a project's link: start a booking, which makes a
 //     lead from the project's own price, never one sent from the browser
@@ -51,10 +54,12 @@ export interface Project {
   notes: string | null;
   status: ProjectStatus;
   updatedAt: string;
+  /** Steps marked done in the 3D guide: step id → when */
+  buildDone: BuildDone;
 }
 
 const PROJECT_COLUMNS =
-  "id, share_token, name, spec, customer_name, customer_email, customer_phone, site_address, site_zip, price, customer_note, notes, lead_id, shared_at, updated_at, leads(deposit_paid)";
+  "id, share_token, name, spec, customer_name, customer_email, customer_phone, site_address, site_zip, price, customer_note, notes, lead_id, shared_at, updated_at, build_done, leads(deposit_paid)";
 
 type Row = {
   id: string;
@@ -72,6 +77,7 @@ type Row = {
   lead_id: string | null;
   shared_at: string | null;
   updated_at: string;
+  build_done?: unknown;
   leads: { deposit_paid: boolean | null } | { deposit_paid: boolean | null }[] | null;
 };
 
@@ -97,6 +103,7 @@ function toProject(r: Row): Project | null {
     notes: r.notes,
     status: statusOf(r),
     updatedAt: r.updated_at,
+    buildDone: readBuildDone(r.build_done),
   };
 }
 
@@ -128,6 +135,30 @@ export async function getStructureProject(id: string): Promise<{ ok: true; proje
   const { data } = await db().from("structure_projects").select(PROJECT_COLUMNS).eq("id", id).eq("installer_id", me.id).is("archived_at", null).maybeSingle();
   const project = data ? toProject(data as unknown as Row) : null;
   return project ? { ok: true, project } : fail("That project wasn't found.");
+}
+
+/**
+ * Mark a step of one of the installer's own projects done, or not done.
+ * The step has to be one of the design's own; the time it was first marked
+ * is kept. Returns every step marked, for the guide to show.
+ */
+export async function setProjectStepDone(id: string, stepId: string, done: boolean): Promise<{ ok: true; buildDone: BuildDone } | Fail> {
+  const me = await designerAccount();
+  if (!me) return fail(NO_ACCESS);
+  if (!UUID_RE.test(id) || typeof stepId !== "string") return fail("That project wasn't found.");
+  const { data } = await db().from("structure_projects").select("spec, build_done").eq("id", id).eq("installer_id", me.id).is("archived_at", null).maybeSingle();
+  const spec = data ? parseSpec(data.spec) : null;
+  if (!data || !spec) return fail("That project wasn't found.");
+  if (!progressSteps(spec).some((s) => s.id === stepId)) return fail("That step isn't part of this design any more. Reload the guide.");
+  const now = new Date();
+  const buildDone = markStep(readBuildDone(data.build_done), stepId, done === true, now);
+  const { error } = await db()
+    .from("structure_projects")
+    .update({ build_done: buildDone, build_updated_at: now.toISOString() })
+    .eq("id", id)
+    .eq("installer_id", me.id);
+  if (error) return fail("Couldn't save that. Check your connection and try again.");
+  return { ok: true, buildDone };
 }
 
 /** Save a new project (no id) or one of the installer's own */

@@ -15,6 +15,7 @@ export const SAMPLE_PROJECT = {
   deposit: 630,
   note: "Includes delivery, a gravel pad, and hauling away the old coop. We can start the week after you book.",
   booked: false,
+  progress: null,
   customerName: "",
   installer: {
     id: "sample",

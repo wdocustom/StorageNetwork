@@ -22,11 +22,12 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpFromLine, Camera, Check, ChevronLeft, ChevronRight, Expand, Lightbulb, ListChecks, Loader2, Maximize, MessageCircleQuestion, Shrink, X } from "lucide-react";
 import { askAboutStep, writePlanSteps, type GuideSource } from "@/app/actions/structure-plans";
+import { setProjectStepDone } from "@/app/actions/structure-projects";
 import type { GuideMotion } from "@/components/structures/StructureViewport3D";
 import { preloadSnapshotLogo, takeSnapshot } from "@/components/structures/snapshot";
 import { PhotoViewer, StepPhotosSection, useStepPhotos } from "@/components/guide/StepPhotos";
 import { formatFeetInches } from "@/lib/builder/units";
-import { buildSteps, materialText, type BuildPhase } from "@/lib/structures/build-steps";
+import { buildSteps, materialText, PHASE_NAMES } from "@/lib/structures/build-steps";
 import { cutList, sheetCodes, stepSheet } from "@/lib/structures/drawings";
 import { frameStructure } from "@/lib/structures/framing";
 import { explode, FLAT, guideFrame, membersOfMark, progressKey, readProgress, stepFromParam, stepWall, wallHinge, type Vec3 } from "@/lib/structures/guide";
@@ -45,16 +46,6 @@ const StructureViewport3D = dynamic(() => import("@/components/structures/Struct
   ),
 });
 
-const PHASE_NAMES: Record<BuildPhase, string> = {
-  site: "Site and foundation",
-  floor: "Floor",
-  walls: "Walls",
-  roof: "Roof framing",
-  skin: "Roofing and siding",
-  openings: "Doors and windows",
-  extras: "Finishing",
-};
-
 const ft = (n: number) => formatFeetInches(Math.round(n * 16) / 16);
 const nominal = (s: string) => s.replace("x", "×");
 const EMPTY = new Set<string>();
@@ -67,9 +58,14 @@ export interface StructureGuideProps {
   /** Where the back arrow and the last step go */
   backHref: string;
   backLabel: string;
+  /**
+   * A project's steps marked done, from the server: the customer follows
+   * them on their project page, so for a project these win over the device's
+   */
+  sharedDone?: string[];
 }
 
-export default function StructureGuide({ source, name, spec, backHref, backLabel }: StructureGuideProps) {
+export default function StructureGuide({ source, name, spec, backHref, backLabel, sharedDone }: StructureGuideProps) {
   /** Progress and photos are kept per build on the device */
   const token = "design" in source ? source.design : `project:${source.project}`;
   const { framing, slabs, steps, rows, markOf, codes } = useMemo(() => {
@@ -91,7 +87,7 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
     const saved = readProgress(window.localStorage.getItem(progressKey(token)), steps);
     const linked = stepFromParam(new URLSearchParams(window.location.search).get("step"), steps);
     setStep(linked ?? saved.step);
-    setDone(saved.done);
+    setDone(sharedDone ? sharedDone.filter((id) => steps.some((s) => s.id === id)) : saved.done);
     setReady(true);
     preloadSnapshotLogo();
   }, [token, steps]);
@@ -196,7 +192,24 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
     return () => window.removeEventListener("keydown", onKey);
   }, [next, back]);
 
-  const toggleDone = () => setDone((d) => (d.includes(current.id) ? d.filter((x) => x !== current.id) : [...d, current.id]));
+  // A project's marks are saved for the customer to see; put back if that fails
+  const [doneError, setDoneError] = useState<string | null>(null);
+  const shared = "project" in source;
+  const toggleDone = () => {
+    const id = current.id;
+    const on = !done.includes(id);
+    const flip = (want: boolean) => setDone((d) => (want ? (d.includes(id) ? d : [...d, id]) : d.filter((x) => x !== id)));
+    flip(on);
+    setDoneError(null);
+    if (!("project" in source)) return;
+    setProjectStepDone(source.project, id, on)
+      .catch(() => ({ ok: false as const, error: "Couldn't save that. Check your connection and try again." }))
+      .then((r) => {
+        if (r.ok) return;
+        flip(!on);
+        setDoneError(r.error);
+      });
+  };
 
   const snapshot = useRef<(() => HTMLCanvasElement) | null>(null);
   const [snap, setSnap] = useState<"idle" | "busy" | "saved">("idle");
@@ -353,6 +366,13 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
             >
               <Check className="h-4 w-4" /> {isDone ? "Done" : "Mark this step done"}
             </button>
+            {doneError ? (
+              <p role="alert" className="mt-1.5 text-sm text-amber-200">
+                {doneError}
+              </p>
+            ) : (
+              shared && <p className="mt-1.5 text-xs text-slate-400">Your customer sees the steps you mark done on their project page.</p>
+            )}
 
             {current.parts.length > 0 && (
               <div className="mt-5">

@@ -148,7 +148,7 @@ The rule from the tote-rack engine holds: **the engine owns every number; the mo
    - tap-for-cut detail
    - progress photos
    - "Ask about this step"
-4. **For builders** (designer access or subscription; shipped: the guide at `/plans/structures/build/<project id>` and the plans from the project panel; still to do: a crew view the homeowner can follow):
+4. **For builders** (designer access or subscription; shipped: the guide at `/plans/structures/build/<project id>`, the plans from the project panel, and the crew view: steps the builder marks done show on the customer's project page, `structure_projects.build_done`, `lib/structures/build-progress.ts`):
    - the same guide and plans for their customers' designs from the project panel
    - a crew view with checkboxes per step that the homeowner can follow
 5. **The custom builder's guide, brought level (shipped):**
