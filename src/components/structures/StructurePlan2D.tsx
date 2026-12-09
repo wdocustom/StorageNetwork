@@ -6,11 +6,13 @@
 // The building seen from above, front at the bottom, drawn from the same
 // spec and framing as the 3D view. Doors and windows can be dragged along
 // the walls (and onto another wall), moved with the arrow keys, or placed by
-// typing where their center goes. Tapping the overall dimensions types a new
+// typing how far their edge is from a corner. Tapping the overall dimensions types a new
 // size. Wheel or pinch to zoom, drag the background to pan, Recenter to fit.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import StructureWallCard from "@/components/structures/StructureWallCard";
+import CornerPosition from "@/components/structures/CornerPosition";
+import { OpeningCard } from "@/components/structures/StructureInspector";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { newGesture, type Designer } from "@/components/structures/useStructureDesigner";
@@ -20,7 +22,7 @@ import { NEST_BANK_ID, nestBankWidth, nestCenter, nestsMovable } from "@/lib/str
 import { RUN_GAP, type RunInfo } from "@/lib/structures/framing/run";
 import { NEST_PLACEMENT, NEST_SIZE } from "@/lib/structures/rules/coop";
 import { membersBounds, type Member, type MemberRole } from "@/lib/structures/members";
-import { dimensionChain, nearestWall, planOpenings, planWalls, snapHalf, wallPoint, type P2, type PlanOpening, type PlanWall } from "@/lib/structures/render/plan";
+import { dimensionChain, fromCorner, nearestCorner, nearestWall, planOpenings, planWalls, snapHalf, wallPoint, type P2, type PlanOpening, type PlanWall } from "@/lib/structures/render/plan";
 import { bearingDirection } from "@/lib/structures/site";
 import { WALL_IDS, type WallId } from "@/lib/structures/spec";
 
@@ -176,7 +178,7 @@ export default function StructurePlan2D({
     const zs = corners.map((c) => c[1]);
     const where = { min: [Math.min(...xs), 0, Math.min(...zs)], max: [Math.max(...xs), 0, Math.max(...zs)] } as { min: [number, number, number]; max: [number, number, number] };
     const framed = framing.members.some((m) => m.assembly === "coop" && m.role.startsWith("nest"));
-    return { wall: n.side, offset: center, movable: nestsMovable(spec), count: n.count, ro, where, framed };
+    return { wall: n.side, offset: center, half, movable: nestsMovable(spec), count: n.count, ro, where, framed };
   }, [spec, framing]);
   const ramp = useMemo(() => membersBounds(framing.members.filter((m) => m.assembly === "ramp")), [framing]);
 
@@ -403,8 +405,8 @@ export default function StructurePlan2D({
         {showDims &&
           walls.map((w) => {
             const on = openings.filter((o) => o.wall === w.id);
-            // The nests' center joins the chain where they can be placed
-            const marks = nest?.movable && nest.wall === w.id ? [...on, { ...on[0], id: PLAN_NESTS, offset: nest.offset }] : on;
+            // The nests join the chain where they can be placed
+            const marks: { id: string; s0: number; s1: number }[] = nest?.movable && nest.wall === w.id ? [...on, { id: PLAN_NESTS, s0: nest.offset - nest.half, s1: nest.offset + nest.half }] : on;
             if (marks.length === 0) return null;
             const nameOf = (id: string) => (id === PLAN_NESTS ? "Nest boxes" : openingName(on.find((o) => o.id === id)!.type));
             return dimensionChain(w.length, marks).map((seg, i) => (
@@ -415,9 +417,9 @@ export default function StructurePlan2D({
                 ext={[wallPoint(w, seg.s0, 0), wallPoint(w, seg.s1, 0)]}
                 text={formatFeetInches(seg.s1 - seg.s0)}
                 font={font}
-                active={seg.to !== null && selection === seg.to}
-                onClick={seg.to ? () => onSelect(seg.to) : undefined}
-                label={seg.to ? `${nameOf(seg.to)}: ${formatFeetInches(seg.s1 - seg.s0)} to the center. Type a new position.` : undefined}
+                active={selection === seg.to}
+                onClick={() => onSelect(seg.to)}
+                label={`${nameOf(seg.to)}: ${formatFeetInches(seg.s1 - seg.s0)}. Type a new position.`}
               />
             ));
           })}
@@ -629,7 +631,7 @@ function OpeningMark({
     <g
       role="button"
       tabIndex={0}
-      aria-label={`${name} on the ${w.id} wall, center ${formatFeetInches(o.offset)} from the left corner${o.unframed ? ", doesn't fit here" : ""}. Arrow keys move it.`}
+      aria-label={`${name} on the ${w.id} wall, ${formatFeetInches(fromCorner(w.length, o, nearestCorner(w.length, o)))} from the ${nearestCorner(w.length, o)} corner to its edge${o.unframed ? ", doesn't fit here" : ""}. Arrow keys move it.`}
       aria-pressed={selected}
       className="cursor-grab outline-none focus-visible:[&>polygon:last-child]:stroke-blue-600"
       onPointerDown={onPointerDown}
@@ -735,7 +737,7 @@ function LengthField({ label, value, onCommit, hint }: { label: string; value: n
   };
   return (
     <div>
-      <label htmlFor={id} className="block text-[13px] font-medium text-stone-700">
+      <label htmlFor={id} className="block text-[13px] font-medium text-slate-300">
         {label}
       </label>
       <input
@@ -748,10 +750,10 @@ function LengthField({ label, value, onCommit, hint }: { label: string; value: n
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => e.key === "Enter" && commit()}
-        className="mt-1 block h-11 w-full rounded-lg border border-stone-300 bg-white px-2.5 text-base tabular-nums aria-[invalid=true]:border-red-600"
+        className="mt-1 block h-11 w-full rounded-lg border border-slate-700 bg-slate-800/60 px-2.5 text-base tabular-nums text-white aria-[invalid=true]:border-red-500"
       />
       {(bad || hint) && (
-        <span id={`${id}-hint`} className={`mt-0.5 block text-[12px] ${bad ? "text-red-700" : "text-stone-500"}`}>
+        <span id={`${id}-hint`} className={`mt-0.5 block text-[12px] ${bad ? "text-red-300" : "text-slate-400"}`}>
           {bad ? `Type a length, like 4' 6" or 54` : hint}
         </span>
       )}
@@ -777,11 +779,10 @@ export function PlanEditor({
   setShowStuds: (v: boolean) => void;
 }) {
   const { spec } = d;
-  const uid = useId();
   const opening = selection && selection !== PLAN_SIZE ? spec.openings.find((o) => o.id === selection) : undefined;
-  const card = "rounded-xl bg-white/95 p-2.5 text-sm shadow-lg sm:p-3";
+  const card = "rounded-xl bg-slate-950/95 p-2.5 text-sm text-white shadow-lg sm:p-3";
   const close = (
-    <button type="button" onClick={() => onSelect(null)} aria-label="Done" className="-m-1.5 flex h-10 w-10 flex-none items-center justify-center rounded-lg hover:bg-stone-100">
+    <button type="button" onClick={() => onSelect(null)} aria-label="Done" className="-m-1.5 flex h-10 w-10 flex-none items-center justify-center rounded-lg hover:bg-slate-800">
       <X className="h-4 w-4" />
     </button>
   );
@@ -811,6 +812,8 @@ export function PlanEditor({
     const center = nestCenter(spec);
     const [lo, hi] = nestRange(spec);
     const ft = NEST_PLACEMENT.value.minFootprint / 12;
+    const half = nestBankWidth(spec.coop!) / 2;
+    const nestWall = nests.side === "front" || nests.side === "back" ? spec.width : spec.depth;
     return (
       <div className={`${card} w-full sm:w-[min(100%,34rem)]`}>
         <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -818,14 +821,14 @@ export function PlanEditor({
             <b>
               {nests.count} nest box{nests.count === 1 ? "" : "es"}
             </b>
-            <span className="text-stone-500"> · eggs from {nests.access === "exterior-lid" ? "a lid outside" : "inside"}</span>
+            <span className="text-slate-400">, eggs from {nests.access === "exterior-lid" ? "a lid outside" : "inside"}</span>
           </p>
           {close}
         </div>
         <div className="flex flex-wrap items-start gap-2">
-          <label className="block w-[5.5rem] text-[13px] font-medium text-stone-700 sm:w-28">
+          <label className="block w-[5.5rem] text-[13px] font-medium text-slate-300 sm:w-28">
             Wall
-            <select value={nests.side} onChange={(e) => d.change((s) => placeNests(s, { side: e.target.value as WallId }))} className="mt-1 block h-11 w-full rounded-lg border border-stone-300 bg-white px-2 text-base">
+            <select value={nests.side} onChange={(e) => d.change((s) => placeNests(s, { side: e.target.value as WallId }))} className="mt-1 block h-11 w-full rounded-lg border border-slate-700 bg-slate-800/60 px-2 text-base text-white">
               {WALL_IDS.map((w) => (
                 <option key={w} value={w}>
                   {WALL_NAMES[w]}
@@ -835,21 +838,23 @@ export function PlanEditor({
           </label>
           {movable && (
             <>
-              <div className="w-28 sm:w-36">
-                <LengthField label="Center from left" value={center} hint={`${formatFeetInches(lo)} to ${formatFeetInches(hi)}`} onCommit={(v) => d.change((s) => placeNests(s, { offset: snapHalf(v) }))} />
-              </div>
-              <div className="text-[13px] font-medium text-stone-700">
+              <div className="text-[13px] font-medium text-slate-300">
                 <span aria-hidden className="block">&nbsp;</span>
-                <button type="button" disabled={nests.offset === undefined} onClick={() => d.change((s) => placeNests(s, { offset: null }))} className="mt-1 h-11 rounded-lg border border-stone-300 bg-white px-3 text-[13px] font-medium disabled:opacity-40">
+                <button type="button" disabled={nests.offset === undefined} onClick={() => d.change((s) => placeNests(s, { offset: null }))} className="mt-1 h-11 rounded-lg border border-slate-700 bg-slate-800/60 px-3 text-[13px] font-medium disabled:opacity-40">
                   Center them
                 </button>
               </div>
             </>
           )}
         </div>
-        <p className="mt-1 text-[12px] text-stone-500">
+        {movable && (
+          <div className="mt-2">
+            <CornerPosition length={nestWall} at={{ offset: center, s0: center - half, s1: center + half }} range={[lo, hi]} onOffset={(v) => d.change((s) => placeNests(s, { offset: v }))} />
+          </div>
+        )}
+        <p className="mt-1 text-[12px] text-slate-400">
           {movable
-            ? `Drag them along a wall, or onto another. Left as seen from outside the ${nests.side} wall.`
+            ? "Drag them along a wall, or onto another."
             : `On a coop under ${ft} × ${ft} ft the nests stay centered on their wall: a tight bank, with the wall framed the same either side. From ${ft} × ${ft} they can go anywhere along a wall.`}
         </p>
       </div>
@@ -857,56 +862,16 @@ export function PlanEditor({
   }
 
   if (opening) {
-    const [lo, hi] = offsetRange(spec, opening);
-    const length = opening.wall === "front" || opening.wall === "back" ? spec.width : spec.depth;
-    const isDoor = DOORS.has(opening.type) && opening.type !== "door-barn-sitebuilt";
     return (
-      <div className={`${card} w-full sm:w-[min(100%,34rem)]`}>
+      <section aria-label={openingName(opening.type)} className={`${card} w-full overflow-y-auto sm:w-[min(100%,26rem)] sm:max-h-[calc(clamp(380px,62vh,680px)-6rem)]`}>
         <div className="mb-1.5 flex items-center justify-between gap-2">
-          <p className="min-w-0 truncate">
-            <b>{openingName(opening.type)}</b>
-            <span className="text-stone-500 max-sm:hidden"> · {formatFeetInches(length - opening.offset)} from the right corner</span>
-          </p>
+          <b className="min-w-0 truncate text-[15px]">
+            {openingName(opening.type)}, {opening.wall} wall
+          </b>
           {close}
         </div>
-        <div className="flex flex-wrap items-start gap-2">
-          <label className="block w-[5.5rem] text-[13px] font-medium text-stone-700 sm:w-28">
-            Wall
-            <select
-              value={opening.wall}
-              onChange={(e) => d.change((s) => updateOpening(s, opening.id, { wall: e.target.value as WallId }))}
-              className="mt-1 block h-11 w-full rounded-lg border border-stone-300 bg-white px-2 text-base"
-            >
-              {WALL_IDS.map((w) => (
-                <option key={w} value={w}>
-                  {WALL_NAMES[w]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="w-28 sm:w-36">
-            <LengthField
-              label="Center from left"
-              value={opening.offset}
-              hint={`${formatFeetInches(lo)} to ${formatFeetInches(hi)}`}
-              onCommit={(v) => d.change((s) => updateOpening(s, opening.id, { offset: snapHalf(v) }))}
-            />
-          </div>
-          {isDoor && (
-            <div className="text-[13px] font-medium text-stone-700">
-              <span id={`${uid}-swing`}>Swings</span>
-              <div role="group" aria-labelledby={`${uid}-swing`} className="mt-1 inline-flex h-11 gap-0.5 rounded-lg border border-stone-200 p-0.5">
-                {(["out", "in"] as const).map((s) => (
-                  <button key={s} type="button" aria-pressed={opening.swing === s} onClick={() => d.change((c) => updateOpening(c, opening.id, { swing: s }))} className="rounded-md px-3 text-[13px] font-medium aria-pressed:bg-blue-700 aria-pressed:text-white">
-                    {s === "out" ? "Out" : "In"}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-        <p className="mt-1 text-[12px] text-stone-500">Left and right as seen from outside the {opening.wall} wall.</p>
-      </div>
+        <OpeningCard d={d} o={opening} />
+      </section>
     );
   }
 

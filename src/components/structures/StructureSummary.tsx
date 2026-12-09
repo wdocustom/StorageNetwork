@@ -9,6 +9,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useMemo } from "react";
+import { ChevronDown } from "lucide-react";
 import type { Designer } from "@/components/structures/useStructureDesigner";
 import type { CheckTab } from "@/lib/structures/checks";
 import { designSummary } from "@/lib/structures/summary";
@@ -16,12 +17,15 @@ import { designSummary } from "@/lib/structures/summary";
 export default function StructureSummary({ d, onChange }: { d: Designer; onChange: (tab: CheckTab) => void }) {
   const sections = useMemo(() => designSummary(d.spec, d.framing), [d.spec, d.framing]);
   return (
-    <section id="design-detail" aria-labelledby="design-detail-heading" className="mt-6 scroll-mt-20">
-      <h2 id="design-detail-heading" className="text-lg font-extrabold">
-        Your design in detail
-      </h2>
-      <p className="mt-0.5 text-sm text-slate-300">Everything you chose, in one place. Change any of it before you get the plan.</p>
-      <div className="mt-3 grid items-start gap-3 sm:grid-cols-2">
+    <details id="design-detail" className="group mt-6 scroll-mt-20 rounded-2xl border border-slate-800 bg-slate-900">
+      <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 hover:bg-slate-800/60 [&::-webkit-details-marker]:hidden sm:px-5">
+        <span>
+          <span className="block text-lg font-extrabold text-white">Your design in detail</span>
+          <span className="block text-sm text-slate-400">Every choice you made, read back in one place</span>
+        </span>
+        <ChevronDown aria-hidden className="h-5 w-5 flex-none text-yellow-300 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+      </summary>
+      <div className="grid items-start gap-3 border-t border-slate-800 p-3 sm:grid-cols-2 sm:p-4">
         {sections.map((s) => (
           <section key={s.id} aria-labelledby={`detail-${s.id}`} className="rounded-xl border border-slate-800 bg-slate-900">
             <div className="flex items-center justify-between gap-2 border-b border-slate-800 py-1 pl-3 pr-1">
@@ -48,6 +52,6 @@ export default function StructureSummary({ d, onChange }: { d: Designer; onChang
           </section>
         ))}
       </div>
-    </section>
+    </details>
   );
 }

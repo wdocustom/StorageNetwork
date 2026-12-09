@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { frameStructure } from "@/lib/structures/framing";
 import { updateOpening } from "@/lib/structures/designer/edits";
 import { PRESETS } from "@/lib/structures/presets";
-import { dimensionChain, nearestWall, planOpenings, planWalls, wallPoint } from "@/lib/structures/render/plan";
+import { dimensionChain, fromCorner, nearestCorner, nearestWall, offsetFromCorner, planOpenings, planWalls, wallPoint } from "@/lib/structures/render/plan";
 
 const spec = PRESETS["shed-10x12"]; // 120 wide (x), 144 deep (z)
 
@@ -54,13 +54,34 @@ describe("plan openings", () => {
     expect(o.offset).toBe(62);
   });
 
-  it("chain dimensions corner to centers to corner", () => {
+  it("chain dimensions corner to edges to corner", () => {
     const a = { id: "a", type: "window", wall: "front", offset: 30, s0: 17, s1: 43, swing: "out" } as const;
     const b = { id: "b", type: "window", wall: "front", offset: 90, s0: 77, s1: 103, swing: "out" } as const;
     expect(dimensionChain(120, [b, a])).toEqual([
-      { s0: 0, s1: 30, to: "a" },
-      { s0: 30, s1: 90, to: "b" },
-      { s0: 90, s1: 120, to: null },
+      { s0: 0, s1: 17, to: "a" },
+      { s0: 17, s1: 43, to: "a" },
+      { s0: 43, s1: 77, to: "b" },
+      { s0: 77, s1: 103, to: "b" },
+      { s0: 103, s1: 120, to: "b" },
     ]);
+    // Tight to a corner: no zero-length segment
+    expect(dimensionChain(120, [{ id: "c", s0: 0, s1: 30 }])).toEqual([
+      { s0: 0, s1: 30, to: "c" },
+      { s0: 30, s1: 120, to: "c" },
+    ]);
+  });
+
+  it("places an opening from its nearer corner to its nearer edge", () => {
+    const o = { offset: 30, s0: 17, s1: 43 };
+    expect(nearestCorner(120, o)).toBe("left");
+    expect(fromCorner(120, o, "left")).toBe(17);
+    expect(fromCorner(120, o, "right")).toBe(77);
+    expect(nearestCorner(120, { offset: 90, s0: 77, s1: 103 })).toBe("right");
+    // 10' from the right corner to the edge, on a 16' wall
+    const w = { offset: 96, s0: 77, s1: 115 };
+    const at = offsetFromCorner(192, w, "right", 120);
+    expect(at).toBe(96 - (120 - 77));
+    expect(192 - (w.s1 + (at - w.offset))).toBe(120);
+    expect(offsetFromCorner(192, w, "left", 24)).toBe(96 + (24 - 77));
   });
 });
