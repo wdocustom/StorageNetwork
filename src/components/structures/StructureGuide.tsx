@@ -20,11 +20,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowLeft, ArrowUpFromLine, Camera, Check, ChevronLeft, ChevronRight, Expand, Lightbulb, ListChecks, Loader2, Maximize, ImagePlus, MessageCircleQuestion, Shrink, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowUpFromLine, Camera, Check, ChevronLeft, ChevronRight, Expand, Lightbulb, ListChecks, Loader2, Maximize, MessageCircleQuestion, Shrink, X } from "lucide-react";
 import { askAboutStep, writePlanSteps, type GuideSource } from "@/app/actions/structure-plans";
 import type { GuideMotion } from "@/components/structures/StructureViewport3D";
-import { preloadSnapshotLogo, saveFile, takeSnapshot } from "@/components/structures/snapshot";
-import { addStepPhoto, canKeepPhotos, deleteStepPhoto, listBuildPhotos, type StepPhoto } from "@/components/structures/step-photos";
+import { preloadSnapshotLogo, takeSnapshot } from "@/components/structures/snapshot";
+import { PhotoViewer, StepPhotosSection, useStepPhotos } from "@/components/guide/StepPhotos";
 import { formatFeetInches } from "@/lib/builder/units";
 import { buildSteps, materialText, type BuildPhase } from "@/lib/structures/build-steps";
 import { cutList, sheetCodes, stepSheet } from "@/lib/structures/drawings";
@@ -157,46 +157,8 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
   }, [frame.direction, hinge]);
 
   // ── Progress photos, kept on this device ──────────────────────────────
-  const [photos, setPhotos] = useState<StepPhoto[]>([]);
-  const [photoError, setPhotoError] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [viewing, setViewing] = useState<string | null>(null);
-  // Known only in the browser: decided after the page has loaded, so the server's page matches
-  const [photosOk, setPhotosOk] = useState(false);
-  useEffect(() => {
-    if (!canKeepPhotos()) return;
-    setPhotosOk(true);
-    listBuildPhotos(token)
-      .then(setPhotos)
-      .catch(() => {});
-  }, [token]);
-  const urls = useMemo(() => new Map(photos.map((p) => [p.id, URL.createObjectURL(p.blob)])), [photos]);
-  useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
-  const stepPhotos = photos.filter((p) => p.step === current.id);
-  const addPhotos = async (files: FileList | null) => {
-    if (!files?.length) return;
-    setAdding(true);
-    setPhotoError(null);
-    try {
-      const added: StepPhoto[] = [];
-      for (const f of Array.from(files).slice(0, 12)) added.push(await addStepPhoto(token, current.id, f));
-      setPhotos((ps) => [...ps, ...added]);
-    } catch {
-      setPhotoError("Couldn't keep that photo on this device. A private window may not allow it.");
-    } finally {
-      setAdding(false);
-    }
-  };
-  const removePhoto = async (id: string) => {
-    await deleteStepPhoto(id).catch(() => {});
-    setPhotos((ps) => ps.filter((p) => p.id !== id));
-    setViewing(null);
-  };
-  const sharePhoto = async (p: StepPhoto) => {
-    const n = steps.findIndex((s) => s.id === p.step) + 1;
-    await saveFile(p.blob, `${name.replace(/[^\w -]+/g, "").trim() || "build"} step ${n}.jpg`);
-  };
-  const viewed = viewing ? photos.find((p) => p.id === viewing) ?? null : null;
+  const stepNumber = (id: string) => steps.findIndex((s) => s.id === id) + 1;
+  const photos = useStepPhotos(token, name, stepNumber);
 
   // ── Questions ──────────────────────────────────────────────────────────
   const [question, setQuestion] = useState("");
@@ -438,41 +400,7 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
 
             {sheet && <p className="mt-5 text-sm text-slate-400">Drawing: sheet {sheet} in your building plans.</p>}
 
-            {/* ── Photos ── */}
-            {photosOk && (
-              <div className="mt-5">
-                <h3 className="text-sm font-bold">Photos of this step</h3>
-                <p className="text-xs text-slate-400">A record of the work as you go. Kept on this device only.</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {stepPhotos.map((p) => (
-                    <button key={p.id} type="button" onClick={() => setViewing(p.id)} aria-label="Open this photo" className="h-20 w-20 overflow-hidden rounded-lg border border-slate-800">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={urls.get(p.id)} alt="" className="h-full w-full object-cover" />
-                    </button>
-                  ))}
-                  <label className="flex h-20 w-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-slate-600 text-xs font-semibold text-slate-200 hover:bg-slate-900 focus-within:ring-2 focus-within:ring-yellow-400">
-                    {adding ? <Loader2 className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5" />}
-                    Add a photo
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      multiple
-                      className="sr-only"
-                      onChange={(e) => {
-                        void addPhotos(e.currentTarget.files);
-                        e.currentTarget.value = "";
-                      }}
-                    />
-                  </label>
-                </div>
-                {photoError && (
-                  <p role="alert" className="mt-1.5 text-sm text-amber-200">
-                    {photoError}
-                  </p>
-                )}
-              </div>
-            )}
+            <StepPhotosSection photos={photos} step={current.id} />
 
             {/* ── Ask about this step ── */}
             <div className="mt-5 rounded-xl border border-slate-800 p-3">
@@ -529,24 +457,7 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
         </section>
       </div>
 
-      {/* ── A photo, large ── */}
-      {viewed && (
-        <div role="dialog" aria-modal="true" aria-label="Photo" className="fixed inset-0 z-50 flex flex-col bg-black/90" onClick={() => setViewing(null)}>
-          <div className="flex items-center justify-end gap-2 p-3" onClick={(e) => e.stopPropagation()}>
-            <button type="button" onClick={() => void sharePhoto(viewed)} className="flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-700 px-3 text-sm font-semibold text-white hover:bg-slate-800">
-              Save or share
-            </button>
-            <button type="button" onClick={() => void removePhoto(viewed.id)} className="flex min-h-11 items-center gap-1.5 rounded-xl border border-red-400/40 px-3 text-sm font-semibold text-red-200 hover:bg-red-500/10">
-              <Trash2 className="h-4 w-4" /> Delete
-            </button>
-            <button type="button" onClick={() => setViewing(null)} aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-xl text-white hover:bg-slate-800">
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={urls.get(viewed.id)} alt={`Photo of step ${steps.findIndex((s) => s.id === viewed.step) + 1}`} className="min-h-0 flex-1 object-contain p-3" />
-        </div>
-      )}
+      <PhotoViewer photos={photos} stepNumber={stepNumber} />
 
       {/* ── All steps ── */}
       {list && (
@@ -579,9 +490,9 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
                     >
                       <span className={`flex h-6 w-6 flex-none items-center justify-center rounded-full text-xs font-bold ${fin ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-200"}`}>{fin ? <Check className="h-3.5 w-3.5" /> : i + 1}</span>
                       <span className="min-w-0 flex-1">{s.title}</span>
-                      {photos.some((p) => p.step === s.id) && (
+                      {photos.countFor(s.id) > 0 && (
                         <span className="flex flex-none items-center gap-1 text-xs text-slate-400">
-                          <Camera className="h-3.5 w-3.5" aria-hidden /> {photos.filter((p) => p.step === s.id).length}
+                          <Camera className="h-3.5 w-3.5" aria-hidden /> {photos.countFor(s.id)}
                           <span className="sr-only"> photos</span>
                         </span>
                       )}

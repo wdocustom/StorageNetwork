@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// STRUCTURES — progress photos for the build guide (browser only)
+// BUILD GUIDES — progress photos per step (browser only)
 //
 // A builder can add photos to each step as they go: proof for the
 // customer, a record of what's behind the siding. They're kept on this
@@ -9,7 +9,7 @@
 
 export interface StepPhoto {
   id: string;
-  /** The build: a design's token, or "project:<id>" */
+  /** The build: a design's token, "project:<id>", or "custom:<plan key>" */
   build: string;
   step: string;
   created: number;
