@@ -12,9 +12,13 @@
 // disabled, so the buyer sees it's coming without being able to pick it.
 // A coop adds the Flock section (birds, nests, roosts) and pop doors,
 // clean-out doors and vents to the openings.
+//
+// The sections fall into tabs (INSPECTOR_TABS). On a desktop every
+// section shows in one scrolling panel; on a phone the designer shows one
+// tab at a time in a sheet over the page (StructureDesigner).
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { Plus, X } from "lucide-react";
 import { newGesture, type Designer } from "@/components/structures/useStructureDesigner";
 import { formatFeetInches, formatInches } from "@/lib/builder/units";
@@ -55,11 +59,15 @@ const WALL_NAMES: Record<WallId, string> = { front: "Front", back: "Back", left:
 
 // ── Small controls ───────────────────────────────────────────────────────
 
+/** The open tab's label, when the inspector shows one tab (the phone sheet already says it) */
+const TabLabel = createContext<string | null>(null);
+
 function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+  const said = useContext(TabLabel) === title;
   return (
     <section className="border-b border-stone-200 px-4 py-4 last:border-0">
-      <h3 className="mb-3 flex items-baseline justify-between gap-2 text-[15px] font-bold text-stone-900">
-        {title}
+      <h3 className={`mb-3 flex items-baseline gap-2 text-[15px] font-bold text-stone-900 ${said ? "justify-end" : "justify-between"}`}>
+        <span className={said ? "sr-only" : undefined}>{title}</span>
         {aside && <small className="text-[13px] font-normal text-stone-500">{aside}</small>}
       </h3>
       {children}
@@ -580,8 +588,24 @@ function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
 
 // ── Inspector ────────────────────────────────────────────────────────────
 
-export default function StructureInspector({ d }: { d: Designer }) {
+export type InspectorTab = "size" | "flock" | "roof" | "openings" | "walls" | "site";
+
+/** The tabs, in order; Flock only for a coop */
+export function inspectorTabs(spec: StructureSpec): { id: InspectorTab; label: string }[] {
+  return [
+    { id: "size", label: "Size" },
+    ...(spec.kind === "coop" ? [{ id: "flock" as const, label: "Flock" }] : []),
+    { id: "roof", label: "Roof" },
+    { id: "openings", label: "Openings" },
+    { id: "walls", label: "Walls" },
+    { id: "site", label: "Site" },
+  ];
+}
+
+/** Every section, or only one tab's when `tab` is given */
+export default function StructureInspector({ d, tab }: { d: Designer; tab?: InspectorTab }) {
   const { spec } = d;
+  const show = (t: InspectorTab) => !tab || tab === t;
   const gambrel = spec.roof.gambrel ?? GAMBREL_DEFAULT;
   const loftOk = spec.roof.style === "gable" || spec.roof.style === "saltbox";
   const set = (fn: (draft: StructureSpec) => void) => d.change((s) => edit(s, fn));
@@ -593,7 +617,9 @@ export default function StructureInspector({ d }: { d: Designer }) {
   const numberOrUndefined = (text: string) => (text.trim() === "" || !Number.isFinite(Number(text)) ? undefined : Number(text));
 
   return (
+    <TabLabel.Provider value={tab ? (inspectorTabs(spec).find((t) => t.id === tab)?.label ?? null) : null}>
     <div>
+      {show("size") && (
       <Section title="Size" aside={`${Math.round((spec.width * spec.depth) / 144)} sq ft`}>
         <div className="mb-3">
           <Segmented
@@ -700,10 +726,12 @@ export default function StructureInspector({ d }: { d: Designer }) {
           </Row>
         )}
       </Section>
+      )}
 
-      {spec.kind === "coop" && spec.coop && <FlockSection d={d} coop={spec.coop} />}
-      {spec.kind === "coop" && spec.coop && <HaulSection d={d} />}
+      {show("flock") && spec.kind === "coop" && spec.coop && <FlockSection d={d} coop={spec.coop} />}
+      {show("site") && spec.kind === "coop" && spec.coop && <HaulSection d={d} />}
 
+      {show("roof") && (
       <Section title="Roof">
         <Segmented
           label="Roof style"
@@ -849,7 +877,9 @@ export default function StructureInspector({ d }: { d: Designer }) {
           </select>
         </Row>
       </Section>
+      )}
 
+      {show("openings") && (
       <Section title={spec.kind === "coop" ? "Doors, vents & windows" : "Doors & windows"} aside={spec.openings.length ? `${spec.openings.length} placed` : undefined}>
         {spec.openings.length === 0 && <p className="mb-2 text-sm text-stone-500">No doors or windows yet.</p>}
         {spec.openings.map((o) => (
@@ -862,8 +892,9 @@ export default function StructureInspector({ d }: { d: Designer }) {
           the wall, seen from outside.
         </p>
       </Section>
+      )}
 
-      {spec.kind !== "coop" && (
+      {show("openings") && spec.kind !== "coop" && (
       <Section title="Loft & ramp">
         <Row label="Loft">
           <Segmented
@@ -928,6 +959,7 @@ export default function StructureInspector({ d }: { d: Designer }) {
       </Section>
       )}
 
+      {show("walls") && (
       <Section title="Walls & floor">
         <Row label="Siding" htmlFor="siding">
           <select id="siding" className={selectClass} value={spec.walls.siding} onChange={(e) => set((s) => void (s.walls.siding = e.target.value as StructureSpec["walls"]["siding"]))}>
@@ -994,13 +1026,17 @@ export default function StructureInspector({ d }: { d: Designer }) {
           </select>
         </Row>
       </Section>
+      )}
 
+      {show("walls") && (
       <Section title="Finish">
         <Swatches label="Siding" list={SIDING_COLORS} value={spec.finishes.sidingColor} onChange={(id) => set((s) => void (s.finishes.sidingColor = id))} />
         <Swatches label="Roofing" list={ROOF_COLORS} value={spec.finishes.roofColor} onChange={(id) => set((s) => void (s.finishes.roofColor = id))} />
         <Swatches label="Trim" list={TRIM_COLORS} value={spec.finishes.trimColor} onChange={(id) => set((s) => void (s.finishes.trimColor = id))} />
       </Section>
+      )}
 
+      {show("site") && (
       <Section title="Your site">
         <p className="mb-2 text-[13px] text-stone-500">Loads for where it will stand. Your local building department can tell you these.</p>
         <Row label="Ground snow" htmlFor="ground-snow">
@@ -1055,6 +1091,8 @@ export default function StructureInspector({ d }: { d: Designer }) {
           </select>
         </Row>
       </Section>
+      )}
     </div>
+    </TabLabel.Provider>
   );
 }

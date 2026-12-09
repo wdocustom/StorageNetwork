@@ -10,17 +10,21 @@
 //   ├──────────────────────────────────────────┤              │
 //   │ issues: errors block the plan, warnings don't            │
 //   └──────────────────────────────────────────┴──────────────┘
-// On a phone the controls drop below the view.
+// On a phone the controls live behind a tab bar fixed to the bottom of
+// the screen (Size, Flock, Roof, Openings, Walls, Site). A tab opens its
+// sections in a sheet over the lower half; the view shrinks and scrolls to
+// the top so the model stays in sight while it changes. Tap the open tab,
+// the close button or Escape to put the sheet away.
 //
 // Below the view: the materials list, priced at Home Depot (near the buyer
 // once they give a ZIP). The cut list, drawings and the build guide are
 // later phases; the frame shown here is the real one the plans are built from.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { AlertTriangle, CheckCircle2, Loader2, Maximize, Redo2, Undo2, XCircle } from "lucide-react";
-import StructureInspector from "@/components/structures/StructureInspector";
+import { AlertTriangle, Bird, BrickWall, CheckCircle2, DoorOpen, House, Loader2, MapPin, Maximize, Redo2, Ruler, Undo2, X, XCircle, type LucideIcon } from "lucide-react";
+import StructureInspector, { inspectorTabs, type InspectorTab } from "@/components/structures/StructureInspector";
 import StructureMaterials from "@/components/structures/StructureMaterials";
 import type { StructureView, StructureViewportProps } from "@/components/structures/StructureViewport3D";
 import { useStructureDesigner } from "@/components/structures/useStructureDesigner";
@@ -43,6 +47,8 @@ const VIEWS: { id: StructureView; label: string }[] = [
   { id: "inside", label: "Inside" },
 ];
 
+const TAB_ICONS: Record<InspectorTab, LucideIcon> = { size: Ruler, flock: Bird, roof: House, openings: DoorOpen, walls: BrickWall, site: MapPin };
+
 const ft = (inches: number) => {
   const f = inches / 12;
   return Number.isInteger(f) ? `${f}′` : formatFeetInches(inches);
@@ -54,13 +60,30 @@ export default function StructureDesigner() {
   const [stats, setStats] = useState<Parameters<NonNullable<StructureViewportProps["onStats"]>>[0] | null>(null);
   const onStats = useCallback((s: NonNullable<typeof stats>) => setStats(s), []);
 
+  // Phone: which tab's sheet is open, if any
+  const [sheet, setSheet] = useState<InspectorTab | null>(null);
+  const tabs = inspectorTabs(spec);
+  const viewBox = useRef<HTMLDivElement>(null);
+  const sheetTitle = useRef<HTMLHeadingElement>(null);
+  // A shed has no Flock tab: close it if the buyer switches away from a coop
+  const openTab = sheet && tabs.some((t) => t.id === sheet) ? sheet : null;
+  const toggleTab = (id: InspectorTab) => setSheet((cur) => (cur === id ? null : id));
+  useEffect(() => {
+    if (!openTab) return;
+    viewBox.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    sheetTitle.current?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSheet(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openTab]);
+
   const fitKey = [spec.width, spec.depth, spec.wallHeight, spec.roof.style, spec.roof.pitch, spec.roof.eaveOverhang].join("|");
   const pitches =
     spec.roof.style === "saltbox" && spec.roof.saltbox ? `${spec.roof.pitch}/12 and ${spec.roof.saltbox.steepPitch}/12` : spec.roof.style === "gambrel" && spec.roof.gambrel ? `${spec.roof.gambrel.lowerPitch}/12 and ${spec.roof.gambrel.upperPitch}/12` : `${spec.roof.pitch}/12`;
   const label = `${ft(spec.width)} × ${ft(spec.depth)} ${spec.roof.style} · ${pitches} · ${formatInches(spec.wallHeight)} walls`;
 
   return (
-    <div className="min-h-screen bg-[#fbfaf7] text-stone-900">
+    <div className="min-h-screen bg-[#fbfaf7] pb-20 text-stone-900 lg:pb-0">
       <header className="bg-[#e6cfa6] px-4 pb-5 pt-4 sm:px-[5vw]">
         <div className="mx-auto max-w-[1400px]">
           <p className="text-sm font-semibold uppercase tracking-wide text-stone-700">Storage Network Plans · Preview</p>
@@ -81,7 +104,10 @@ export default function StructureDesigner() {
 
       <main className="mx-auto grid max-w-[1400px] grid-cols-[minmax(0,1fr)] gap-4 px-4 py-4 sm:px-[5vw] lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0">
-          <div className="relative h-[clamp(380px,62vh,680px)] overflow-hidden rounded-2xl bg-gradient-to-b from-[#d9e6ee] to-[#f4efe6] shadow-[0_1px_0_#ddd2c0]">
+          <div
+            ref={viewBox}
+            className={`relative scroll-mt-2 overflow-hidden rounded-2xl ${openTab ? "h-[38dvh] lg:h-[clamp(380px,62vh,680px)]" : "h-[clamp(380px,62vh,680px)]"} bg-gradient-to-b from-[#d9e6ee] to-[#f4efe6] shadow-[0_1px_0_#ddd2c0]`}
+          >
             <StructureViewport3D
               spec={spec}
               members={framing.members}
@@ -96,7 +122,7 @@ export default function StructureDesigner() {
             />
 
             <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2">
-              <div className="pointer-events-auto rounded-xl bg-white/95 px-3 py-2 text-sm shadow-lg">
+              <div className={`pointer-events-auto rounded-xl bg-white/95 px-3 py-2 text-sm shadow-lg ${openTab ? "max-lg:hidden" : ""}`}>
                 <b className="block font-extrabold">{label}</b>
                 <span className="text-stone-500">
                   {framing.stats.memberCount} framing members · {Math.round(framing.stats.area)} sq ft
@@ -183,10 +209,63 @@ export default function StructureDesigner() {
           <StructureMaterials d={d} />
         </div>
 
-        <aside aria-label="Design controls" className="rounded-2xl border border-stone-200 bg-white lg:max-h-[calc(100vh-2rem)] lg:overflow-auto lg:sticky lg:top-4 lg:self-start">
+        <aside aria-label="Design controls" className="hidden rounded-2xl border border-stone-200 bg-white lg:max-h-[calc(100vh-2rem)] lg:overflow-auto lg:sticky lg:top-4 lg:block lg:self-start">
           <StructureInspector d={d} />
         </aside>
       </main>
+
+      {/* ── Phone: one tab at a time, in a sheet over the page ───────────── */}
+      {openTab && (
+        <section
+          aria-labelledby="sheet-title"
+          className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 flex max-h-[calc(58dvh-4rem)] flex-col rounded-t-2xl border-t border-stone-200 bg-white shadow-[0_-12px_32px_rgba(0,0,0,0.14)] lg:hidden"
+        >
+          <div className="flex items-center justify-between gap-3 border-b border-stone-200 px-4 py-2">
+            <h2 id="sheet-title" ref={sheetTitle} tabIndex={-1} className="text-base font-bold outline-none">
+              {tabs.find((t) => t.id === openTab)?.label}
+            </h2>
+            <div className="flex items-center gap-2">
+              {validation.errors.length > 0 ? (
+                <span className="rounded-full bg-red-50 px-2.5 py-1 text-[13px] font-semibold text-red-700">
+                  {validation.errors.length} to fix
+                </span>
+              ) : (
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[13px] font-semibold text-emerald-700">Checks out</span>
+              )}
+              <button type="button" onClick={() => setSheet(null)} aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-xl hover:bg-stone-100">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+          </div>
+          <div className="min-h-0 overflow-y-auto overscroll-contain">
+            <StructureInspector d={d} tab={openTab} />
+          </div>
+        </section>
+      )}
+      <nav
+        aria-label="Design controls"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
+      >
+        <ul className="mx-auto flex max-w-xl">
+          {tabs.map((t) => {
+            const Icon = TAB_ICONS[t.id];
+            const on = openTab === t.id;
+            return (
+              <li key={t.id} className="flex-1">
+                <button
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => toggleTab(t.id)}
+                  className={`flex h-16 w-full flex-col items-center justify-center gap-0.5 text-[12px] font-semibold ${on ? "text-blue-700" : "text-stone-600"}`}
+                >
+                  <Icon className="h-5 w-5" aria-hidden />
+                  {t.label}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
     </div>
   );
 }
