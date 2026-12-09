@@ -15,6 +15,8 @@
 import type { BuildStep } from "@/lib/structures/build-steps";
 import type { Member } from "@/lib/structures/members";
 import type { Slab } from "@/lib/structures/render/surfaces";
+import { wallFrame } from "@/lib/structures/framing/wall-frame";
+import type { StructureSpec, WallId } from "@/lib/structures/spec";
 
 export type Vec3 = [number, number, number];
 
@@ -141,4 +143,61 @@ export function stepFromParam(param: string | null, steps: BuildStep[]): number 
   if (byId >= 0) return byId;
   const n = Number(param);
   return Number.isInteger(n) && n >= 1 && n <= steps.length ? n - 1 : null;
+}
+
+// ── Walls framed flat, then stood up ─────────────────────────────────────
+
+const WALLS: WallId[] = ["front", "back", "left", "right"];
+
+/** The wall a step frames and raises, or null */
+export function stepWall(step: BuildStep): WallId | null {
+  const w = step.id.startsWith("wall-") ? (step.id.slice(5) as WallId) : null;
+  return w && WALLS.includes(w) ? w : null;
+}
+
+/**
+ * The hinge a wall turns about to stand up: the inside edge of its bottom
+ * plate on the deck. Turned by `FLAT` it lies on the deck, outside face up,
+ * as it's framed; turned back to 0 it stands where the frame puts it.
+ */
+export function wallHinge(spec: StructureSpec, floorTop: number, wall: WallId): { pivot: Vec3; axis: Vec3 } {
+  const f = wallFrame(spec, wall);
+  const depth = spec.walls.stud === "2x6" ? 5.5 : 3.5;
+  // Outward is u × up; the inside edge is a stud's depth in from the outside face
+  const out: Vec3 = [-f.u[2], 0, f.u[0]];
+  return {
+    pivot: [f.origin[0] - out[0] * depth, floorTop, f.origin[2] - out[2] * depth],
+    axis: [f.u[0], f.u[1], f.u[2]],
+  };
+}
+
+/** The hinge angle that lays a wall flat on the deck (inward), radians */
+export const FLAT = -Math.PI / 2;
+
+// ── Exploded ─────────────────────────────────────────────────────────────
+
+/**
+ * Members pushed out from the middle of the building, so each layer shows
+ * how it goes together: positions scaled about the frame's center, the
+ * vertical spread a little less than the horizontal.
+ */
+export function explode(members: Member[], factor = 1.45): Member[] {
+  if (members.length === 0) return members;
+  let x = 0;
+  let z = 0;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const m of members) {
+    x += m.position[0];
+    z += m.position[2];
+    lo = Math.min(lo, m.position[1]);
+    hi = Math.max(hi, m.position[1]);
+  }
+  x /= members.length;
+  z /= members.length;
+  const vy = 1 + (factor - 1) * 0.6;
+  return members.map((m) => ({
+    ...m,
+    position: [x + (m.position[0] - x) * factor, lo + (m.position[1] - lo) * vy, z + (m.position[2] - z) * factor] as Vec3,
+  }));
 }

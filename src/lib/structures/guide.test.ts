@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { buildSteps } from "@/lib/structures/build-steps";
 import { startCoop } from "@/lib/structures/designer/edits";
 import { frameStructure } from "@/lib/structures/framing";
-import { guideFrame, readProgress, slabSteps, stepDirection, stepFromParam } from "@/lib/structures/guide";
+import { explode, FLAT, guideFrame, readProgress, slabSteps, stepDirection, stepFromParam, stepWall, wallHinge } from "@/lib/structures/guide";
+import { memberSolids } from "@/lib/structures/members";
 import { PRESETS } from "@/lib/structures/presets";
 import { takeoff } from "@/lib/structures/pricing/takeoff";
 import { buildSurfaces } from "@/lib/structures/render/surfaces";
@@ -82,5 +83,53 @@ describe("build guide, inside work", () => {
     expect(guideFrame(steps, f.members, slabs, at("coop")).seeThrough).toBe(true);
     expect(guideFrame(steps, f.members, slabs, at("roofing")).seeThrough).toBe(false);
     expect(guideFrame(steps, f.members, slabs, at("wall-front")).seeThrough).toBe(false);
+  });
+});
+
+describe("build guide, walls and exploded view", () => {
+  // Rodrigues: turn p about the line through `o` along unit `a` by `t`
+  const turn = (p: number[], o: number[], a: number[], t: number) => {
+    const v = [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
+    const c = Math.cos(t);
+    const sn = Math.sin(t);
+    const d = a[0] * v[0] + a[1] * v[1] + a[2] * v[2];
+    const x = [a[1] * v[2] - a[2] * v[1], a[2] * v[0] - a[0] * v[2], a[0] * v[1] - a[1] * v[0]];
+    return [0, 1, 2].map((i) => o[i] + v[i] * c + x[i] * sn + a[i] * d * (1 - c));
+  };
+
+  it.each(["front", "back", "left", "right"] as const)("lays the %s wall flat on the deck, inside the building", (wall) => {
+    const spec = PRESETS["shed-10x12"];
+    const { f, steps } = setup(spec);
+    const step = steps.find((s) => s.id === `wall-${wall}`)!;
+    expect(stepWall(step)).toBe(wall);
+    const { pivot, axis } = wallHinge(spec, f.floor.floorTop, wall);
+    const ids = new Set(step.adds);
+    let low = Infinity;
+    let high = -Infinity;
+    let inside = 0;
+    let all = 0;
+    for (const m of f.members.filter((x) => ids.has(x.id))) {
+      for (const sol of memberSolids(m)) for (const p of sol.vertices) {
+        const q = turn(p, pivot, axis, FLAT);
+        low = Math.min(low, q[1]);
+        high = Math.max(high, q[1]);
+        all++;
+        if (Math.abs(q[0]) <= spec.width / 2 + 0.5 && Math.abs(q[2]) <= spec.depth / 2 + 0.5) inside++;
+      }
+    }
+    // On the deck, not through it, and no thicker than a stud is deep
+    expect(low).toBeGreaterThan(f.floor.floorTop - 0.5);
+    expect(high - f.floor.floorTop).toBeLessThan(3.5 + 1.6);
+    expect(inside / all).toBeGreaterThan(0.95);
+  });
+
+  it("pushes pieces out from the middle, the bottom staying put", () => {
+    const { f } = setup(PRESETS["shed-10x12"]);
+    const out = explode(f.members);
+    expect(out).toHaveLength(f.members.length);
+    const lowest = Math.min(...f.members.map((m) => m.position[1]));
+    expect(Math.min(...out.map((m) => m.position[1]))).toBeCloseTo(lowest, 6);
+    const spread = (ms: typeof out) => Math.max(...ms.map((m) => Math.abs(m.position[0])));
+    expect(spread(out)).toBeGreaterThan(spread(f.members));
   });
 });

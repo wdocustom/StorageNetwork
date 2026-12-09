@@ -20,14 +20,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowLeft, Camera, Check, ChevronLeft, ChevronRight, Lightbulb, ListChecks, Loader2, Maximize, X } from "lucide-react";
-import { writePlanSteps } from "@/app/actions/structure-plans";
+import { ArrowLeft, ArrowUpFromLine, Camera, Check, ChevronLeft, ChevronRight, Expand, Lightbulb, ListChecks, Loader2, Maximize, MessageCircleQuestion, Shrink, X } from "lucide-react";
+import { askAboutStep, writePlanSteps } from "@/app/actions/structure-plans";
+import type { GuideMotion } from "@/components/structures/StructureViewport3D";
 import { preloadSnapshotLogo, takeSnapshot } from "@/components/structures/snapshot";
 import { formatFeetInches } from "@/lib/builder/units";
 import { buildSteps, type BuildPhase } from "@/lib/structures/build-steps";
 import { cutList, sheetCodes, stepSheet } from "@/lib/structures/drawings";
 import { frameStructure } from "@/lib/structures/framing";
-import { guideFrame, membersOfMark, progressKey, readProgress, stepFromParam } from "@/lib/structures/guide";
+import { explode, FLAT, guideFrame, membersOfMark, progressKey, readProgress, stepFromParam, stepWall, wallHinge, type Vec3 } from "@/lib/structures/guide";
 import { takeoff } from "@/lib/structures/pricing/takeoff";
 import { projectHeadline } from "@/lib/structures/projects";
 import { buildSurfaces } from "@/lib/structures/render/surfaces";
@@ -115,10 +116,51 @@ export default function StructureGuide({ token, name, spec }: { token: string; n
   const [selected, setSelected] = useState<string | null>(null);
   const [mark, setMark] = useState<string | null>(null);
   const [recenter, setRecenter] = useState(0);
+  // A wall step opens with the wall flat on the deck, as it's framed; "Stand it up" raises it
+  const [standing, setStanding] = useState(false);
+  const [exploded, setExploded] = useState(false);
   useEffect(() => {
     setSelected(null);
     setMark(null);
+    setStanding(false);
   }, [step]);
+  const wall = stepWall(current);
+  const hinge = useMemo(() => (wall ? wallHinge(spec, framing.floor.floorTop, wall) : null), [wall, spec, framing]);
+  const motion = useMemo<GuideMotion | null>(() => {
+    if (exploded || frame.fresh.size === 0) return null;
+    const key = `${current.id}`;
+    if (hinge) return { key, ids: frame.fresh, hinge: { ...hinge, angle: standing ? 0 : FLAT } };
+    return { key, ids: frame.fresh, drop: 14 };
+  }, [exploded, frame.fresh, current.id, hinge, standing]);
+  const shownMembers = useMemo(() => (exploded ? explode(frame.members) : frame.members), [exploded, frame.members]);
+  // Looking down a little more at a wall lying on the deck
+  const direction = useMemo<Vec3>(() => {
+    const d = frame.direction;
+    if (!hinge) return d;
+    const v: Vec3 = [d[0], d[1] + 0.6, d[2]];
+    const l = Math.hypot(...v);
+    return [v[0] / l, v[1] / l, v[2] / l];
+  }, [frame.direction, hinge]);
+
+  // ── Questions ──────────────────────────────────────────────────────────
+  const [question, setQuestion] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [answers, setAnswers] = useState<{ step: string; q: string; a: string; error?: boolean }[]>([]);
+  const ask = async () => {
+    const q = question.trim();
+    if (q.length < 3 || asking) return;
+    setAsking(true);
+    try {
+      const r = await askAboutStep(token, current.id, q);
+      setAnswers((list) => [...list, { step: current.id, q, a: r.ok ? r.answer : r.error, error: !r.ok }]);
+      if (r.ok) setQuestion("");
+    } catch {
+      setAnswers((list) => [...list, { step: current.id, q, a: "Couldn't answer just now. Everything you need is in the step and the plans.", error: true }]);
+    } finally {
+      setAsking(false);
+    }
+  };
+  const stepAnswers = answers.filter((x) => x.step === current.id);
   const marked = useMemo(() => (mark ? new Set(membersOfMark(current, mark, markOf)) : EMPTY), [mark, current, markOf]);
   const selectedMark = selected ? markOf.get(selected) ?? null : null;
   const picked = selectedMark ? rowOf.get(selectedMark) : null;
@@ -184,7 +226,7 @@ export default function StructureGuide({ token, name, spec }: { token: string; n
         <div className="relative h-[46dvh] flex-none bg-slate-900 lg:h-auto lg:flex-1">
           <StructureViewport3D
             spec={spec}
-            members={frame.members}
+            members={shownMembers}
             slabs={frame.slabs}
             run={frame.run ? framing.run : null}
             view={frame.seeThrough ? "xray" : "finished"}
@@ -199,7 +241,8 @@ export default function StructureGuide({ token, name, spec }: { token: string; n
             marked={marked}
             frameRequest={step * 1000 + recenter}
             fitKey={`${spec.width}|${spec.depth}`}
-            direction={frame.direction}
+            direction={direction}
+            motion={motion}
             snapshot={snapshot}
           />
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -224,12 +267,25 @@ export default function StructureGuide({ token, name, spec }: { token: string; n
               </button>
             </div>
           )}
+          <div className="absolute bottom-3 left-3 flex gap-2">
+            {hinge && !exploded && (
+              <button type="button" onClick={() => setStanding((v) => !v)} aria-pressed={standing} className="flex h-11 items-center gap-1.5 rounded-xl bg-yellow-400 px-3 text-sm font-semibold text-slate-950 shadow hover:bg-yellow-300">
+                <ArrowUpFromLine className={`h-4 w-4 transition-transform ${standing ? "rotate-180" : ""}`} /> {standing ? "Lay it flat" : "Stand it up"}
+              </button>
+            )}
+            <button type="button" onClick={() => {
+                setExploded((v) => !v);
+                setRecenter((r) => r + 1);
+              }} aria-pressed={exploded} aria-label={exploded ? "Put it back together" : "Pull it apart"} className={`${iconBtn} w-auto gap-1.5 px-3 text-sm font-medium`}>
+              {exploded ? <Shrink className="h-4 w-4" /> : <Expand className="h-4 w-4" />} <span className="hidden sm:inline">{exploded ? "Put together" : "Pull apart"}</span>
+            </button>
+          </div>
           <div className="absolute bottom-3 right-3 flex gap-2">
             <button type="button" onClick={() => void takePicture()} disabled={snap === "busy"} aria-label={snap === "saved" ? "Picture saved" : "Save a picture of this step"} className={iconBtn}>
               {snap === "busy" ? <Loader2 className="h-5 w-5 animate-spin" /> : snap === "saved" ? <Check className="h-5 w-5 text-emerald-400" /> : <Camera className="h-5 w-5" />}
             </button>
             <button type="button" onClick={() => setRecenter((r) => r + 1)} className={`${iconBtn} w-auto gap-1.5 px-3 text-sm font-medium`}>
-              <Maximize className="h-4 w-4" /> Recenter
+              <Maximize className="h-4 w-4" /> <span className="hidden sm:inline">Recenter</span>
             </button>
           </div>
         </div>
@@ -325,6 +381,42 @@ export default function StructureGuide({ token, name, spec }: { token: string; n
             )}
 
             {sheet && <p className="mt-5 text-sm text-slate-400">Drawing: sheet {sheet} in your building plans.</p>}
+
+            {/* ── Ask about this step ── */}
+            <div className="mt-5 rounded-xl border border-slate-800 p-3">
+              <h3 className="flex items-center gap-1.5 text-sm font-bold">
+                <MessageCircleQuestion className="h-4 w-4 text-yellow-300" /> Stuck? Ask about this step
+              </h3>
+              {stepAnswers.map((x, i) => (
+                <div key={i} className="mt-2.5 text-sm">
+                  <p className="font-semibold text-slate-100">{x.q}</p>
+                  <p className={`mt-0.5 ${x.error ? "text-amber-200" : "text-slate-200"}`}>{x.a}</p>
+                </div>
+              ))}
+              <form
+                className="mt-2.5 flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void ask();
+                }}
+              >
+                <label className="sr-only" htmlFor="step-question">
+                  Your question about this step
+                </label>
+                <input
+                  id="step-question"
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  maxLength={400}
+                  placeholder="Which way do the studs face?"
+                  className="min-h-11 min-w-0 flex-1 rounded-lg bg-slate-800 px-3 text-[15px] text-white placeholder:text-slate-400"
+                />
+                <button type="submit" disabled={asking || question.trim().length < 3} className="flex min-h-11 flex-none items-center gap-1.5 rounded-lg bg-yellow-400 px-3 text-sm font-semibold text-slate-950 disabled:opacity-50">
+                  {asking && <Loader2 className="h-4 w-4 animate-spin" />} Ask
+                </button>
+              </form>
+              <p className="mt-1.5 text-xs text-slate-400">Answers come from this step. Measurements only ever come from your plans.</p>
+            </div>
           </div>
 
           {/* ── Back / next ── */}
