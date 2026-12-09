@@ -18,7 +18,7 @@ describe("validateStructure", () => {
       openings: [{ id: "pop", type: "pop-door", wall: "left", offset: 40, width: 12, height: 14, sill: 4, header: "auto", swing: "out" }],
     };
     const errors = validateStructure(spec).errors;
-    expect(errors.filter((e) => e.code === "unsupported").map((e) => e.ref)).toEqual(["roof", "walls", "walls", "foundation", "loft"]);
+    expect(errors.filter((e) => e.code === "unsupported").map((e) => e.ref)).toEqual(["roof", "walls", "foundation", "loft"]);
     // A coop with no flock set
     expect(errors.map((e) => e.code)).toContain("coop-missing");
   });

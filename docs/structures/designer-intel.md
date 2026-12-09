@@ -42,9 +42,9 @@ Each feature is mapped against our designer (`src/lib/structures`,
 | Building type with a one-line description, and "Change" | have | Shed / Chicken coop switch |
 | Width and length steppers | have | |
 | Finish package: Shell (framed and sided, open studs inside) and others | gap | Finish level as one choice that sets interior layers |
-| 2×4 standard or 2×6 insulated walls | part | Spec has `walls.stud`; not offered in the inspector |
-| End walls: platform (separate infill above the wall) or balloon (full-height studs following the roof) | gap | Real framing choice for lean-to and gable end walls |
-| Stud spacing (16" OC) | gap | Engine has spacing; not offered |
+| 2×4 standard or 2×6 insulated walls | have | 2×4 or 2×6 studs. 2×6 studs are cut from boards (no 2×6 precut on the price list); headers stay two plies per IRC R602.7(1), flush outside. No insulation layer yet |
+| End walls: platform (separate infill above the wall) or balloon (full-height studs following the roof) | gap | Platform only. Balloon is new framing, not a setting: studs cut to the roof line on a raked top plate, openings that cross the plate line, and the gable end's lateral support and nailing, which need sources. Its own item |
+| Stud spacing (16" OC) | have | 16" or 24" on center |
 | Advanced: rake blocking, lean-to high wall continuous or stacked, wall blocking | gap | |
 | Additions: carport as a roof extension on one wall, entry porch | gap | Checklist "covered entry" |
 
@@ -165,7 +165,7 @@ These are the gaps with the most value for the least risk:
    - siding chosen per wall, with accent cladding
    - colors for doors, windows, corner trim and soffit
    - corner board size
-5. **Structure choices already in the engine:** stud size, stud spacing, platform or balloon end walls.
+5. **Structure choices:** stud size and stud spacing (done). Balloon-framed end walls were not in the engine after all: their own item, after sources for the raked top plate and gable-end bracing.
 6. **Lean-to diagram and a running total** in the header.
 7. **Editable 2D plan,** the largest piece: drag openings and fittings, type dimensions.
 8. **Share link and fullscreen.**

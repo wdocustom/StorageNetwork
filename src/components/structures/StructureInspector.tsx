@@ -1266,6 +1266,17 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
         </Row>
         <Row label="Studs">
           <Segmented
+            label="Stud size"
+            value={spec.walls.stud}
+            options={[
+              { value: "2x4", label: "2×4" },
+              { value: "2x6", label: "2×6" },
+            ]}
+            onChange={(v) => set((s) => void (s.walls.stud = v))}
+          />
+        </Row>
+        <Row label="Spacing">
+          <Segmented
             label="Stud spacing"
             value={spec.walls.spacing}
             options={[

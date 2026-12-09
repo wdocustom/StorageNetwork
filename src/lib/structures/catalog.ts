@@ -134,10 +134,10 @@ export function lumberStock(nominal: Nominal, treated = false): string {
   return id;
 }
 
-/** Precut stud that is exactly this long, if one is sold. */
-export function precutFor(studLength: number): string | null {
+/** Precut stud of this size that is exactly this long, if one is sold (only 2×4 precuts are on the list). */
+export function precutFor(studLength: number, nominal: Nominal): string | null {
   for (const stock of Object.values(STRUCTURE_STOCKS)) {
-    if (stock.precut && Math.abs(stock.stockLengths[0] - studLength) < 1 / 32) return stock.id;
+    if (stock.precut && stock.nominal === nominal && Math.abs(stock.stockLengths[0] - studLength) < 1 / 32) return stock.id;
   }
   return null;
 }
