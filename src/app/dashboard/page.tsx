@@ -19,6 +19,7 @@ import TodayJobs from "@/components/dashboard/TodayJobs";
 import TodayInsights, { TodayInsightsSkeleton } from "@/components/dashboard/TodayInsights";
 import PageHeader from "@/components/dashboard/PageHeader";
 import ToteRentalsTile from "@/components/dashboard/ToteRentalsTile";
+import DesignerTile from "@/components/dashboard/DesignerTile";
 import { PushPrompt } from "@/components/dashboard/PushNotifications";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -30,7 +31,8 @@ import { PushPrompt } from "@/components/dashboard/PushNotifications";
 //   → leaderboard
 //
 // Tools that used to be tiles here live in the tab bar and under More;
-// the one exception is Tote rentals, for installers who run one too.
+// the exceptions are Tote rentals, for installers who run one too, and
+// the shed and coop designer add-on (open it, or the offer to add it).
 // ═══════════════════════════════════════════════════════════════════════════
 
 interface Alert {
@@ -154,6 +156,13 @@ export default async function TodayPage() {
           <Suspense fallback={null}>
             <ToteRentalsTile userId={user.id} />
           </Suspense>
+
+          {/* ── Shed and coop designer: open it, or the offer to add it ── */}
+          {profile && (
+            <Suspense fallback={null}>
+              <DesignerTile userId={user.id} />
+            </Suspense>
+          )}
 
           {/* ── Jobs that need something ── */}
           <TodayJobs jobs={jobs} serverToday={todayInstallDateKey()} />

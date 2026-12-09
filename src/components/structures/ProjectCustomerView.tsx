@@ -17,35 +17,24 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useMemo, useState } from "react";
-import dynamic from "next/dynamic";
 import Image from "next/image";
 import { CheckCircle2, Loader2, Phone } from "lucide-react";
+import StructurePreview3D from "@/components/structures/StructurePreview3D";
 import BookingModal from "@/components/booking/BookingModal";
 import { useCurrency } from "@/components/currency/CurrencyContext";
 import { startStructureBooking } from "@/app/actions/structure-projects";
 import { frameStructure } from "@/lib/structures/framing";
 import { customerBasics, projectHeadline } from "@/lib/structures/projects";
-import { buildSurfaces } from "@/lib/structures/render/surfaces";
 import type { CustomerProject } from "@/lib/server/structure-project-page";
 import { formatCurrency } from "@/utils/paymentHelpers";
 
-const StructureViewport3D = dynamic(() => import("@/components/structures/StructureViewport3D"), {
-  ssr: false,
-  loading: () => (
-    <div className="absolute inset-0 flex items-center justify-center">
-      <Loader2 className="h-7 w-7 animate-spin text-stone-400" />
-    </div>
-  ),
-});
 
-const noop = () => {};
-
-export default function ProjectCustomerView({ project }: { project: CustomerProject }) {
+/** `sample`: the demo page installers see; booking only explains itself */
+export default function ProjectCustomerView({ project, sample = false }: { project: CustomerProject; sample?: boolean }) {
   const { spec, installer } = project;
   const cur = useCurrency().currency;
   const money = (n: number) => formatCurrency(n, cur);
   const framing = useMemo(() => frameStructure(spec), [spec]);
-  const slabs = useMemo(() => buildSurfaces(spec, framing), [spec, framing]);
   const basics = useMemo(() => customerBasics(spec, framing), [spec, framing]);
   const kind = spec.kind === "coop" ? "coop" : "shed";
 
@@ -73,25 +62,12 @@ export default function ProjectCustomerView({ project }: { project: CustomerProj
           <p className="mt-1 text-stone-700">
             {projectHeadline(spec)}, designed by {installer.name}. Drag to turn it.
           </p>
-          <div className="relative mt-4 h-[clamp(320px,55vh,560px)] overflow-hidden rounded-2xl bg-gradient-to-b from-[#d9e6ee] to-[#f4efe6]">
-            <StructureViewport3D
-              spec={spec}
-              members={framing.members}
-              slabs={slabs}
-              run={framing.run}
-              view="finished"
-              floorTop={framing.floor.floorTop}
-              selectedId={null}
-              onSelect={noop}
-              frameRequest={0}
-              fitKey={`${spec.width}|${spec.depth}`}
-            />
-          </div>
+          <StructurePreview3D spec={spec} className="mt-4 h-[clamp(320px,55vh,560px)]" />
         </div>
 
         <aside className="lg:row-span-2">
           <div className="lg:sticky lg:top-6">
-            <PriceCard project={project} money={money} kind={kind} />
+            <PriceCard project={project} money={money} kind={kind} sample={sample} />
           </div>
         </aside>
 
@@ -122,7 +98,7 @@ export default function ProjectCustomerView({ project }: { project: CustomerProj
   );
 }
 
-function PriceCard({ project, money, kind }: { project: CustomerProject; money: (n: number) => string; kind: string }) {
+function PriceCard({ project, money, kind, sample }: { project: CustomerProject; money: (n: number) => string; kind: string; sample: boolean }) {
   const { price, deposit, installer } = project;
   const [form, setForm] = useState(false);
   const [name, setName] = useState(project.customerName);
@@ -135,6 +111,7 @@ function PriceCard({ project, money, kind }: { project: CustomerProject; money: 
 
   const start = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (sample) return setError("This is a sample. On a real project, this opens booking: the address, a date, and the deposit, paid to the installer.");
     setBusy(true);
     setError(null);
     const res = await startStructureBooking(project.token, { name, email, phone });
