@@ -33,6 +33,7 @@ export type Assembly =
   | "loft"
   | "ramp"
   | "coop"
+  | "run"
   | `door:${string}`;
 
 export type MemberRole =
@@ -84,7 +85,12 @@ export type MemberRole =
   | "droppings-cleat"
   | "coop-door"
   | "pop-ramp"
-  | "pop-ramp-cleat";
+  | "pop-ramp-cleat"
+  // Runs
+  | "run-post"
+  | "run-rail"
+  | "run-joist"
+  | "run-door";
 
 /** How the ends are cut, beyond square */
 export type MemberCut =

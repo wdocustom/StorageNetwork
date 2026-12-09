@@ -57,7 +57,7 @@ export const COOP_SPACE: Record<BirdSize, Rule<{ min: number; design: number }>>
   },
 };
 
-/** Run space, square feet per bird (the run itself is a later phase). */
+/** Run space, square feet per bird, outside. */
 export const RUN_SPACE: Record<BirdSize, Rule<number>> = {
   standard: { id: "run-space-standard", value: 10, status: "sourced", source: `${VT}, Table 1: laying hens, "10" sq ft per bird outside run` },
   bantam: { id: "run-space-bantam", value: 8, status: "sourced", source: `${VT}, Table 1: bantam chickens, "5-8" sq ft per bird outside run (the high end)` },
@@ -263,6 +263,44 @@ export const COOP_LEGS: Rule<{ post: "4x4"; runner: "4x4"; maxHeight: number; ma
   source: "TODO(source): leg size, tallest leg, leg spacing along the runners, knee brace size and length, their fastening, and anchoring against wind",
 };
 
+// ── Run ────────────────────────────────────────────────────────────────
+
+/**
+ * The run's cloth: on the open sides and, with a cloth roof, the top. The
+ * apron runs `apron` inches down into a trench (buried) or out along the
+ * ground (skirt); cloth laps `lap` inches onto its framing.
+ */
+export const RUN_MESH: Rule<{ mesh: "1/2-hardware-cloth-19ga"; apron: number; lap: number }> = {
+  id: "run-mesh",
+  value: { mesh: "1/2-hardware-cloth-19ga", apron: 24, lap: 1 },
+  status: "brief",
+  source: 'HANDOFF.md §4 Coops: "½″ 19-gauge hardware cloth on sides and top (not chicken wire), buried apron or skirt (12–24″)"; the generous end of the range',
+};
+
+/**
+ * The run's frame: treated 4×4 posts set `embed` into the ground at most
+ * `maxPostSpacing` apart, treated 2×4 bottom rails, 2×4 top and mid rails
+ * (the mid rail where a `rollWidth` roll of cloth seams), 2×4 roof joists
+ * on top at most `joistSpacing` apart, a solid roof sloped `solidPitch`
+ * in 12 away from the coop, and a framed people door.
+ */
+export const RUN_FRAME: Rule<{
+  post: "4x4";
+  rail: "2x4";
+  maxPostSpacing: number;
+  embed: number;
+  rollWidth: number;
+  joistSpacing: number;
+  solidPitch: number;
+  door: { width: number; height: number };
+}> = {
+  id: "run-frame",
+  value: { post: "4x4", rail: "2x4", maxPostSpacing: 96, embed: 24, rollWidth: 36, joistSpacing: 24, solidPitch: 2, door: { width: 30, height: 72 } },
+  status: "placeholder",
+  source:
+    "TODO(source): HANDOFF.md §4 names \"4×4 PT posts at a set spacing, top and bottom rails ... a people door, optional solid roof\" but no numbers. Needed: post spacing and depth in the ground (and the frost line where it matters), rail and roof joist sizes and spacing, the solid roof's slope and covering, the door size, and the fastening of each",
+};
+
 export const COOP_RULES: Rule<unknown>[] = [
   ...Object.values(COOP_SPACE),
   ...Object.values(RUN_SPACE),
@@ -287,4 +325,6 @@ export const COOP_RULES: Rule<unknown>[] = [
   RAMP_CLEATS,
   POP_RAMP,
   COOP_LEGS,
+  RUN_MESH,
+  RUN_FRAME,
 ];

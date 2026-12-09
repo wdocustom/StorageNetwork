@@ -183,7 +183,7 @@ A second competitor recording, of a coop-only planner, phone-sized. Features onl
 | Shed / coop switch | Done: Shed / Coop toggle in the sticky bar; each kind's last design is kept on the device |
 | Raised hutch vs walk-in, as pictures | Done in the chooser; the Flock tab keeps its list |
 | Nest boxes inside or outside, count | Already (Flock tab) |
-| Run: roof (clear, steel, mesh, open), side of coop, height, depth | Missing: the run is a later phase (`RUN_SPACE` is ready) |
+| Run: roof (clear, steel, mesh, open), side of coop, height, depth | Done: Run tab, any wall, height, length out from the coop, cloth / metal / open top, apron, door. Clear panels not yet |
 | Chicken tractor build | Missing: "tractor" is in the spec, not offered |
 | Standard vs budget materials, both passing the checks | Missing |
 | Mesh choice (½″ cloth, ¼″ cloth, chicken wire) | Missing: vents use `VENT_SCREEN` only |

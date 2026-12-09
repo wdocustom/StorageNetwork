@@ -20,13 +20,13 @@ structures designer. Update this file as items land.
 |---|---|---|
 | Walk-in, raised reach-in, portable | done | Styles: walk-in, raised (on legs), portable (two runners, pallet jack) |
 | Reach-in at ground level, crate-style | next / later | Reach-in is a portable coop without a person door. Crate-style is its own construction system (below) |
-| Attached or detachable run | later | Coop part 2. The spec already reserves `coop.run` (roof cloth, solid or none; apron buried or skirt) |
+| Attached or detachable run | done | Freestanding beside the pop door's wall, so it comes apart from the coop: treated 4×4 posts, rails, cloth, metal or open top, buried apron or skirt, a people door (Run tab). Frame sizes are a placeholder rule (`RUN_FRAME`) |
 | Width, length, wall height | done | |
 | Floor height above grade, peak or high-wall height | part | Shown in the 3D view and the haul sizes, not yet as their own readouts |
 | Front orientation | next | Needs a site plan to mean anything. Today "front" is a wall label |
 | Shell sizes 2×3 through 8×16, and custom | done | "Shell" picker for coops. Coops go down to 2 ft each way; sheds stay at 4 ft minimum |
 | Flock size, coop area, nest bays, roost length | done | Flock section |
-| Run area | later | With the run |
+| Run area | done | Warned under `RUN_SPACE` (10 sq ft a standard hen); "size it for the flock" |
 | All-2×4 crate option, picket variant | later | A new construction system: skids, floor, walls, cladding, lid and run frame all from 2×4. Needs its own framing rules and sources |
 
 ### Base, framing and floor

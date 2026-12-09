@@ -41,13 +41,18 @@ import {
   setSize,
   SITE_DOOR_SIZES,
   updateOpening,
+  addRun,
+  removeRun,
+  runMaxHeight,
+  setRun,
   type DesignerOpeningType,
 } from "@/lib/structures/designer/edits";
+import { runLengthFor } from "@/lib/structures/framing/run";
 import { COOP_PRESETS, PRESETS, SHED_PRESETS, type PresetId } from "@/lib/structures/presets";
 import { nestCenter, nestsFor, nestsMovable } from "@/lib/structures/framing/coop";
 import { isCoopOpening } from "@/lib/structures/framing/openings";
 import { HAUL_VEHICLES, LOAD_GAP, installedEnvelope, loadPlan, palletCheck, travelEnvelope, type HaulVehicle } from "@/lib/structures/haul";
-import { COOP_LEGS, COOP_SPACE, HENS_PER_NEST, NEST_PLACEMENT, ROOST_HEIGHT } from "@/lib/structures/rules/coop";
+import { COOP_LEGS, COOP_SPACE, HENS_PER_NEST, NEST_PLACEMENT, ROOST_HEIGHT, RUN_FRAME, RUN_MESH, RUN_SPACE } from "@/lib/structures/rules/coop";
 import { DOOR_COLORS, ROOF_COLORS, SIDING_COLORS, SIDING_LABELS, TRIM_COLORS, WINDOW_COLORS, swatchHex, wallColor, wallSiding, type Siding, type Swatch } from "@/lib/structures/render/finishes";
 import { GAMBREL_DEFAULT } from "@/lib/structures/framing/roof-gambrel";
 import { CRITTER_SKIRT, GRAVEL_PAD } from "@/lib/structures/rules/site";
@@ -494,6 +499,113 @@ const LOAD_GAP_TEXT = `${LOAD_GAP}"`;
 
 type CoopSpec = NonNullable<StructureSpec["coop"]>;
 
+// ── Run ─────────────────────────────────────────────────────────────────
+
+function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
+  const { spec } = d;
+  const run = coop.run;
+  const info = d.framing.run;
+  const put = (patch: Partial<NonNullable<CoopSpec["run"]>>, gesture?: string) => d.change((s) => setRun(s, patch), gesture);
+  const perBird = RUN_SPACE[coop.birdSize].value;
+  const need = coop.birds * perBird;
+  const popWalls = new Set(spec.openings.filter((o) => o.type === "pop-door").map((o) => o.wall));
+  const ft = (n: number) => formatFeetInches(n);
+  if (!run) {
+    return (
+      <Section title="Run">
+        <p className="text-sm text-stone-600">
+          A hardware-cloth run beside the coop, on the pop door&apos;s wall: {coop.birds} birds need about {need} sq ft ({perBird} each).
+        </p>
+        <button type="button" onClick={() => d.change(addRun)} className="mt-3 flex min-h-11 items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 text-sm font-semibold text-blue-700 hover:bg-stone-50">
+          <Plus className="h-4 w-4" /> Add a run
+        </button>
+      </Section>
+    );
+  }
+  const max = Math.max(24, Math.min(120, runMaxHeight(spec, run)));
+  const issues = [...d.validation.errors, ...d.validation.warnings].filter((i) => i.ref === "run");
+  const short = info && info.area < need - 1e-6;
+  return (
+    <Section title="Run" aside={info ? `${Math.round(info.area)} of ${need} sq ft` : undefined}>
+      <div className="mb-3">
+        <div className="mb-1 text-[13px] text-stone-500">Beside the coop&apos;s</div>
+        <Segmented
+          label="Run side"
+          value={run.side}
+          options={WALL_IDS.map((w) => ({ value: w, label: `${WALL_NAMES[w]}${popWalls.has(w) ? " · pop door" : ""}` }))}
+          onChange={(v) => put({ side: v })}
+        />
+      </div>
+      <Row label="Out from coop" htmlFor="run-length">
+        <Slider id="run-length" value={run.length} min={24} max={480} step={6} unit="in" onChange={(v, g) => put({ length: v }, g)} />
+      </Row>
+      <p className="-mt-1 mb-2 text-[13px] text-stone-500">
+        {ft(info?.width ?? 0)} along the coop × {ft(run.length)}.{" "}
+        {short && (
+          <button type="button" onClick={() => put({ length: runLengthFor(spec, run.side) })} className="font-semibold text-blue-700 underline underline-offset-2">
+            Size it for {coop.birds} birds
+          </button>
+        )}
+      </p>
+      <Row label="Height" htmlFor="run-height">
+        <Slider id="run-height" value={run.height} min={24} max={max} step={1} unit="in" onChange={(v, g) => put({ height: v }, g)} />
+      </Row>
+      <p className="-mt-1 mb-3 text-[13px] text-stone-500">
+        {run.roof === "solid" && info ? `At the far side; ${ft(run.height + info.drop)} at the coop. ` : ""}Up to {ft(max)} under the coop&apos;s eaves.
+      </p>
+      <div className="mb-3">
+        <div className="mb-1 text-[13px] text-stone-500">Top</div>
+        <Segmented
+          label="Run top"
+          value={run.roof}
+          options={[
+            { value: "cloth", label: "Cloth" },
+            { value: "solid", label: "Metal roof" },
+            { value: "none", label: "Open" },
+          ]}
+          onChange={(v) => put({ roof: v })}
+        />
+      </div>
+      <div className="mb-3">
+        <div className="mb-1 text-[13px] text-stone-500">Against digging</div>
+        <Segmented
+          label="Run apron"
+          value={run.apron}
+          options={[
+            { value: "buried", label: `Buried ${RUN_MESH.value.apron}"` },
+            { value: "skirt", label: `Skirt ${RUN_MESH.value.apron}" out` },
+          ]}
+          onChange={(v) => put({ apron: v })}
+        />
+      </div>
+      <label className="my-3 flex items-start gap-3 text-sm">
+        <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-blue-700" checked={run.door} onChange={(e) => put({ door: e.target.checked })} />
+        <span>
+          <b className="block font-semibold">People door</b>
+          <span className="text-stone-600">
+            {RUN_FRAME.value.door.width}&Prime; wide, in the middle of the far side{info?.door ? `, ${ft(info.door.height)} tall` : ""}
+          </span>
+        </span>
+      </label>
+      <p className="text-[13px] text-stone-500">
+        ½″ 19-gauge hardware cloth on the sides{run.roof === "cloth" ? " and top" : ""}, on treated 4×4 posts{info ? ` (${info.posts})` : ""} set {RUN_FRAME.value.embed}″ into the ground.
+      </p>
+      {issues.length > 0 && (
+        <ul className="mt-3 space-y-1.5">
+          {issues.map((i) => (
+            <li key={i.code} className={`rounded-lg px-3 py-2 text-[13px] ${i.level === "error" ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`}>
+              {i.message}
+            </li>
+          ))}
+        </ul>
+      )}
+      <button type="button" onClick={() => d.change(removeRun)} className="mt-3 text-sm font-semibold text-stone-600 underline underline-offset-2">
+        Remove the run
+      </button>
+    </Section>
+  );
+}
+
 function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
   const info = d.framing.coop;
   const put = (patch: Partial<CoopSpec>, gesture?: string) => d.change((s) => setCoop(s, patch), gesture);
@@ -635,13 +747,13 @@ function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
 
 // ── Inspector ────────────────────────────────────────────────────────────
 
-export type InspectorTab = "size" | "flock" | "roof" | "openings" | "walls" | "site";
+export type InspectorTab = "size" | "flock" | "run" | "roof" | "openings" | "walls" | "site";
 
 /** The tabs, in order; Flock only for a coop */
 export function inspectorTabs(spec: StructureSpec): { id: InspectorTab; label: string }[] {
   return [
     { id: "size", label: "Size" },
-    ...(spec.kind === "coop" ? [{ id: "flock" as const, label: "Flock" }] : []),
+    ...(spec.kind === "coop" ? [{ id: "flock" as const, label: "Flock" }, { id: "run" as const, label: "Run" }] : []),
     { id: "roof", label: "Roof" },
     { id: "openings", label: "Openings" },
     { id: "walls", label: "Walls" },
@@ -1102,6 +1214,7 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
       )}
 
       {show("flock") && spec.kind === "coop" && spec.coop && <FlockSection d={d} coop={spec.coop} />}
+      {show("run") && spec.kind === "coop" && spec.coop && <RunSection d={d} coop={spec.coop} />}
       {show("site") && <FoundationSection d={d} />}
       {show("site") && <FacingSection d={d} />}
       {show("site") && spec.kind === "coop" && spec.coop && <HaulSection d={d} />}
