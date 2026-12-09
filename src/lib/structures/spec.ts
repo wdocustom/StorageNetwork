@@ -209,6 +209,8 @@ export type StructureSpecInput = z.input<typeof StructureSpecSchema>;
 
 /** 97-1/8": a 92-5/8" precut stud on a single bottom plate under a double top plate. */
 export const PRECUT_WALL_HEIGHT = 92.625 + 4.5;
+/** 109-1/8": a 104-5/8" precut stud, the same way. */
+export const TALL_PRECUT_WALL_HEIGHT = 104.625 + 4.5;
 
 export const DEFAULT_SPEC: StructureSpec = {
   version: SPEC_VERSION,

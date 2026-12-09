@@ -54,8 +54,9 @@ import type { RunInfo, RunPanel } from "@/lib/structures/framing";
 import type { Member } from "@/lib/structures/members";
 import { groupMembers, type MemberGroup } from "@/lib/structures/render/instances";
 import type { Slab, SurfaceMaterial } from "@/lib/structures/render/surfaces";
-import type { StructureSpec } from "@/lib/structures/spec";
+import type { StructureSpec, WallId } from "@/lib/structures/spec";
 import { insideCamera } from "@/lib/structures/render/inside";
+import { wallAt } from "@/lib/structures/render/plan";
 import { bearingDirection, critterSkirt, gravelPad } from "@/lib/structures/site";
 import { GRAVEL_PAD } from "@/lib/structures/rules/site";
 import { meshOf, type Mesh } from "@/lib/structures/rules/coop";
@@ -83,6 +84,8 @@ export interface StructureViewportProps {
   view: StructureView;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  /** Finished view: a tap on a wall's siding (null: walls don't take taps) */
+  onWall?: ((wall: WallId) => void) | null;
   /** Top of the subfloor, inches: the Inside view stands on it */
   floorTop: number;
   /** Bump to frame the whole structure */
@@ -242,7 +245,7 @@ const DRAW_ORDER: SurfaceMaterial[] = ["subfloor", "sheathing", "roof", "siding"
 /** Draw order of a material key ("siding:front" draws with siding) */
 const drawRank = (key: string) => DRAW_ORDER.indexOf(key.split(":")[0] as SurfaceMaterial);
 
-function Skin({ spec, slabs, view }: { spec: StructureSpec; slabs: Slab[]; view: StructureView }) {
+function Skin({ spec, slabs, view, onWall }: { spec: StructureSpec; slabs: Slab[]; view: StructureView; onWall?: ((wall: WallId) => void) | null }) {
   const geometries = useMemo(() => slabGeometries(slabs), [slabs]);
   useEffect(() => () => geometries.forEach((g) => g.dispose()), [geometries]);
 
@@ -282,6 +285,17 @@ function Skin({ spec, slabs, view }: { spec: StructureSpec; slabs: Slab[]; view:
           // Outside, the finished skin takes the tap; otherwise members do
           raycast={view === "finished" ? undefined : () => null}
           renderOrder={view === "xray" ? 2 : 0}
+          // A tap on siding (not a drag to turn the view) picks its wall
+          onClick={
+            onWall && view === "finished" && m.startsWith("siding")
+              ? (e: ThreeEvent<MouseEvent>) => {
+                  if (e.delta > 6) return;
+                  e.stopPropagation();
+                  const p = e.object.worldToLocal(e.point.clone());
+                  onWall(wallAt(spec, p.x, p.z));
+                }
+              : undefined
+          }
         />
       ))}
     </>
@@ -705,7 +719,7 @@ export default function StructureViewport3D(props: StructureViewportProps) {
       <CameraRig spec={spec} members={members} slabs={slabs} view={view} floorTop={floorTop} frameRequest={frameRequest} fitKey={fitKey} />
       <group scale={S}>
         <Frame members={members} selectedId={selectedId} pickable={view !== "finished"} onSelect={onSelect} />
-        <Skin spec={spec} slabs={slabs} view={view} />
+        <Skin spec={spec} slabs={slabs} view={view} onWall={props.onWall} />
         <Site spec={spec} view={view} />
         {props.run && <RunSkin run={props.run} mesh={meshOf(spec.coop)} view={view} />}
       </group>

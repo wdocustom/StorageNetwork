@@ -45,6 +45,7 @@ import {
   removeRun,
   runMaxHeight,
   setRun,
+  setWallFinish,
   type DesignerOpeningType,
 } from "@/lib/structures/designer/edits";
 import { runLengthFor } from "@/lib/structures/framing/run";
@@ -59,9 +60,8 @@ import { CRITTER_SKIRT, GRAVEL_PAD } from "@/lib/structures/rules/site";
 import { FACINGS, critterSkirt, gravelPad, wallFacings, type Facing } from "@/lib/structures/site";
 import { GAMBREL_TRUSS } from "@/lib/structures/rules/framing";
 import { MIDCO_DOOR_SIZES, MIDCO_WINDOW_SIZES } from "@/lib/structures/rules/products";
-import { PRECUT_WALL_HEIGHT, WALL_IDS, type Opening, type StructureSpec, type WallId } from "@/lib/structures/spec";
+import { PRECUT_WALL_HEIGHT, TALL_PRECUT_WALL_HEIGHT, WALL_IDS, type Opening, type StructureSpec, type WallId } from "@/lib/structures/spec";
 
-const TALL_PRECUT_WALL_HEIGHT = 104.625 + 4.5;
 const WALL_NAMES: Record<WallId, string> = { front: "Front", back: "Back", left: "Left", right: "Right" };
 
 // ── Small controls ───────────────────────────────────────────────────────
@@ -906,18 +906,7 @@ function AccentWallSection({ d }: { d: Designer }) {
   const own = spec.finishes.perWall?.[wall];
   const facing = spec.site.facing ? wallFacings(spec.site.facing) : null;
   /** Change one wall's own finish; a wall with nothing of its own is dropped */
-  const put = (patch: { siding?: Siding; color?: string }) =>
-    d.change((s0) =>
-      edit(s0, (s) => {
-        const next = { ...s.finishes.perWall?.[wall], ...patch };
-        if (next.siding === s.walls.siding) delete next.siding;
-        if (next.color === s.finishes.sidingColor) delete next.color;
-        for (const k of Object.keys(next) as (keyof typeof next)[]) if (next[k] === undefined) delete next[k];
-        const all = { ...s.finishes.perWall, [wall]: Object.keys(next).length ? next : undefined };
-        for (const w of WALL_IDS) if (!all[w]) delete all[w];
-        s.finishes.perWall = Object.keys(all).length ? all : undefined;
-      }),
-    );
+  const put = (patch: { siding?: Siding; color?: string }) => d.change((s) => setWallFinish(s, wall, patch));
   const accents = WALL_IDS.filter((w) => spec.finishes.perWall?.[w]);
   return (
     <Section title="Accent walls" aside={accents.length ? `${accents.length} set` : undefined}>

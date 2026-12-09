@@ -21,7 +21,7 @@ import { PRESETS, type PresetId } from "@/lib/structures/presets";
 import { runLengthFor, tractorMaxRunLength } from "@/lib/structures/framing/run";
 import { COOP_SPACE, NEST_BANK, POP_DOOR, ROOST_HEIGHT, VENT_PER_BIRD } from "@/lib/structures/rules/coop";
 import { MIDCO_DOOR_SIZES } from "@/lib/structures/rules/products";
-import { StructureSpecSchema, type Opening, type StructureSpec, type WallId } from "@/lib/structures/spec";
+import { StructureSpecSchema, WALL_IDS, type Opening, type StructureSpec, type WallId } from "@/lib/structures/spec";
 
 /** The opening types the designer offers (the ones the engine frames; the coop ones on coops) */
 export const DESIGNER_OPENING_TYPES = ["door-prehung", "door-double", "door-barn-sitebuilt", "window", "pop-door", "cleanout", "vent"] as const;
@@ -562,5 +562,21 @@ export function sizeForFlock(spec: StructureSpec): StructureSpec {
     }
     keepOpeningsOnWalls(d);
     spreadClashing(d);
+  });
+}
+
+/**
+ * Change one wall's own siding or color (an accent wall). A value the same
+ * as the building's is no accent; a wall with nothing of its own is dropped.
+ */
+export function setWallFinish(spec: StructureSpec, wall: WallId, patch: { siding?: StructureSpec["walls"]["siding"]; color?: string }): StructureSpec {
+  return edit(spec, (s) => {
+    const next = { ...s.finishes.perWall?.[wall], ...patch };
+    if (next.siding === s.walls.siding) delete next.siding;
+    if (next.color === s.finishes.sidingColor) delete next.color;
+    for (const k of Object.keys(next) as (keyof typeof next)[]) if (next[k] === undefined) delete next[k];
+    const all = { ...s.finishes.perWall, [wall]: Object.keys(next).length ? next : undefined };
+    for (const w of WALL_IDS) if (!all[w]) delete all[w];
+    s.finishes.perWall = Object.keys(all).length ? all : undefined;
   });
 }

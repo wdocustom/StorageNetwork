@@ -96,3 +96,16 @@ export function dimensionChain(length: number, openings: PlanOpening[]): { s0: n
 
 /** Snap a dragged position to the nearest half inch */
 export const snapHalf = (v: number) => Math.round(v * 2) / 2;
+
+/** The wall whose outside face is nearest a point on the skin (3D, local inches, centered on the footprint; +z is the front) */
+export function wallAt(spec: StructureSpec, x: number, z: number): WallId {
+  const W = spec.width / 2;
+  const D = spec.depth / 2;
+  const d: [WallId, number][] = [
+    ["front", Math.abs(z - D)],
+    ["back", Math.abs(z + D)],
+    ["left", Math.abs(x + W)],
+    ["right", Math.abs(x - W)],
+  ];
+  return d.reduce((a, b) => (b[1] < a[1] ? b : a))[0];
+}
