@@ -3,14 +3,14 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // STRUCTURES — an unlocked design (/designs/<token>): what the $29 buys
 //
-//   name · 3D (turn it) · Share the link · Download the PDF · Open in designer
+//   name · 3D (turn it) · Share · Download the PDF · Building plans · Designer
 //   every choice, section by section · the materials list, priced
 //
 // Anyone with the link sees this page; that's the share.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useMemo, useRef, useState } from "react";
-import { Check, Copy, Download, Loader2, Pencil, Share2 } from "lucide-react";
+import { Check, Copy, Download, FileText, Loader2, Pencil, Share2 } from "lucide-react";
 import StructurePreview3D from "@/components/structures/StructurePreview3D";
 import BuilderFinder from "@/components/structures/BuilderFinder";
 import { GROUPS, formatMoney } from "@/components/structures/StructureMaterials";
@@ -22,14 +22,17 @@ import { projectHeadline } from "@/lib/structures/projects";
 import { buildSurfaces } from "@/lib/structures/render/surfaces";
 import type { StructureSpec } from "@/lib/structures/spec";
 import { designSummary } from "@/lib/structures/summary";
+import { validateStructure } from "@/lib/structures/validate";
+import { writePlanSteps } from "@/app/actions/structure-plans";
+import type { StepWritings } from "@/lib/structures/step-writer";
 
 const prettyDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 export default function DesignView({ token, name, spec, justPaid }: { token: string; name: string; spec: StructureSpec; justPaid: boolean }) {
   const view = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const { sections, priced, groups, notes, source, clashes } = useMemo(() => {
+  const [busy, setBusy] = useState<"pdf" | "plans" | null>(null);
+  const { framing, lines, sections, priced, groups, notes, source, clashes } = useMemo(() => {
     const framing = frameStructure(spec);
     const slabs = buildSurfaces(spec, framing);
     const t = takeoff(spec, framing, slabs);
@@ -41,7 +44,7 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
     }).filter((g) => g.lines.length > 0);
     const unpriced = [...new Set(priced.unpriced.map((l) => l.label))];
     const notes = [...(unpriced.length ? [`Not in the total: ${unpriced.join(", ")}.`] : []), ...t.assumptions];
-    return { clashes: framing.run?.conflicts.length ?? 0, sections: designSummary(spec, framing), priced, groups, notes, source: `Home Depot, ZIP ${book.baseline.zip}, checked ${prettyDate(book.baseline.date)}` };
+    return { framing, lines: t.lines, clashes: framing.run?.conflicts.length ?? 0, sections: designSummary(spec, framing), priced, groups, notes, source: `Home Depot, ZIP ${book.baseline.zip}, checked ${prettyDate(book.baseline.date)}` };
   }, [spec]);
   const headline = projectHeadline(spec);
   const link = typeof window === "undefined" ? `/designs/${token}` : `${window.location.origin}/designs/${token}`;
@@ -59,21 +62,22 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
     }
   };
 
+  const fileName = name.replace(/[^\w -]+/g, "").trim() || "design";
+  const viewImage = () => {
+    const canvas = view.current?.querySelector("canvas");
+    if (!canvas || canvas.width === 0) return { image: null, imageRatio: undefined };
+    return { image: canvas.toDataURL("image/jpeg", 0.88), imageRatio: canvas.height / canvas.width };
+  };
+
   const pdf = async () => {
     // Never a PDF of a run built over a door (the page settles the design first; this is the backstop)
     if (clashes) {
       setNote("This design's run clashes with a door on its wall. Open it in the designer to put it right.");
       return;
     }
-    setBusy(true);
+    setBusy("pdf");
     try {
-      const canvas = view.current?.querySelector("canvas");
-      let image: string | null = null;
-      let imageRatio: number | undefined;
-      if (canvas && canvas.width > 0) {
-        image = canvas.toDataURL("image/jpeg", 0.88);
-        imageRatio = canvas.height / canvas.width;
-      }
+      const { image, imageRatio } = viewImage();
       const { generateDesignPdf } = await import("@/lib/structures/design-pdf");
       const doc = generateDesignPdf({
         name,
@@ -87,9 +91,48 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
         notes,
         link,
       });
-      doc.save(`${name.replace(/[^\w -]+/g, "").trim() || "design"}.pdf`);
+      doc.save(`${fileName}.pdf`);
     } finally {
-      setBusy(false);
+      setBusy(null);
+    }
+  };
+
+  // The building plans: drawings, every step, the cut list. Built here from
+  // the same frame the 3D shows, so they can't disagree.
+  const plans = async () => {
+    if (clashes) {
+      setNote("This design's run clashes with a door on its wall. Open it in the designer to put it right.");
+      return;
+    }
+    setBusy("plans");
+    try {
+      const { image, imageRatio } = viewImage();
+      // The steps' wording, checked on the server; the engine's own words if it's slow or fails
+      const writing = await Promise.race<StepWritings>([
+        writePlanSteps(token).catch(() => ({})),
+        new Promise((done) => setTimeout(() => done({}), 30_000)),
+      ]);
+      const { generatePlansPdf } = await import("@/lib/structures/plans-pdf");
+      const unverified = validateStructure(spec, framing)
+        .errors.filter((e) => e.code === "unsourced-rule")
+        .map((e) => e.message.replace(/^Not yet sourced: /, ""));
+      const doc = generatePlansPdf({
+        name,
+        headline,
+        spec,
+        framing,
+        image,
+        imageRatio,
+        materials: lines,
+        groupLabels: Object.fromEntries(GROUPS.map((g) => [g.id, g.label])),
+        unverified,
+        link,
+        writing,
+        date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
+      });
+      doc.save(`${fileName} plans.pdf`);
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -99,7 +142,7 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
       <main className="mx-auto max-w-[1100px] px-4 py-6 sm:px-[5vw]">
         {justPaid && (
           <p className="mb-4 flex items-center gap-2 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-emerald-100">
-            <Check className="h-4 w-4 flex-none" /> Paid. This page is yours: share the link or download the PDF anytime.
+            <Check className="h-4 w-4 flex-none" /> Paid. This page is yours: share the link or download the plans anytime.
           </p>
         )}
         <p className="text-sm font-semibold text-yellow-300">Storage Network</p>
@@ -116,8 +159,11 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
           <button type="button" onClick={() => void share()} className={`${btn} bg-yellow-400 text-slate-950 hover:bg-yellow-300`}>
             {note ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />} {note ?? "Share the link"}
           </button>
-          <button type="button" onClick={() => void pdf()} disabled={busy} className={`${btn} border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-60`}>
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Download the PDF
+          <button type="button" onClick={() => void plans()} disabled={busy !== null} className={`${btn} border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-60`}>
+            {busy === "plans" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />} {busy === "plans" ? "Drawing your plans" : "Download the building plans"}
+          </button>
+          <button type="button" onClick={() => void pdf()} disabled={busy !== null} className={`${btn} border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-60`}>
+            {busy === "pdf" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Download the summary
           </button>
           <a href={`/plans/structures#d=${encodeSpec(spec)}`} className={`${btn} text-yellow-300 hover:bg-yellow-400/10`}>
             <Pencil className="h-4 w-4" /> Open in the designer
