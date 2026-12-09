@@ -142,13 +142,13 @@ The rule from the tote-rack engine holds: **the engine owns every number; the mo
      - the walls go see-through for inside work (nests, roosts, a loft)
      - "See this step in 3D" on every step page of the plans
    - code: `lib/structures/guide.ts` (tested), `components/structures/StructureGuide.tsx`
-3. **Guide v2 (shipped: drop-in, walls framed flat then stood up, pull apart, "Ask about this step"; still to do: progress photos):**
+3. **Guide v2 (shipped: drop-in, walls framed flat then stood up, pull apart, "Ask about this step"; progress photos per step, kept on the device):**
    - wall layout mode
    - exploded view
    - tap-for-cut detail
    - progress photos
    - "Ask about this step"
-4. **For builders** (designer access or subscription):
+4. **For builders** (designer access or subscription; shipped: the guide at `/plans/structures/build/<project id>` and the plans from the project panel; still to do: a crew view the homeowner can follow):
    - the same guide and plans for their customers' designs from the project panel
    - a crew view with checkboxes per step that the homeowner can follow
 

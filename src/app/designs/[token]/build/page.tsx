@@ -37,5 +37,5 @@ export default async function BuildGuidePage({ params }: Props) {
       </main>
     );
   }
-  return <StructureGuide token={design.token} name={design.name} spec={design.spec} />;
+  return <StructureGuide source={{ design: design.token }} name={design.name} spec={design.spec} backHref={`/designs/${design.token}`} backLabel="Back to the design" />;
 }

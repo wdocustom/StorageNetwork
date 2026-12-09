@@ -16,7 +16,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, FolderOpen, Loader2, Mail, MessageSquare, Plus, X } from "lucide-react";
+import { Box, Check, Copy, ExternalLink, FileText, FolderOpen, Loader2, Mail, MessageSquare, Plus, X } from "lucide-react";
+import { downloadPlans } from "@/components/structures/plans-download";
 import type { Designer } from "@/components/structures/useStructureDesigner";
 import { formatMoney } from "@/components/structures/StructureMaterials";
 import { getDepositAmount } from "@/app/actions/fee-engine";
@@ -95,12 +96,15 @@ export default function StructureProjectPanel({
   installerId,
   materialsTotal,
   onClose,
+  picture,
 }: {
   d: Designer;
   state: ProjectState;
   installerId: string;
   materialsTotal: number;
   onClose: () => void;
+  /** Draws the 3D view and hands back its canvas, for the plans' cover */
+  picture?: () => HTMLCanvasElement | null;
 }) {
   const { project, setProject, setSaved, fields, setFields, setSavedFields, dirty } = state;
   const [tab, setTab] = useState<"project" | "all">("project");
@@ -179,6 +183,39 @@ export default function StructureProjectPanel({
       sent();
     } catch {
       setError("Couldn't copy. Select the link and copy it.");
+    }
+  };
+  // The build: the 3D guide and the plans, from the saved project
+  const [plansBusy, setPlansBusy] = useState(false);
+  const plans = async () => {
+    if (!project || plansBusy) return;
+    setPlansBusy(true);
+    setError(null);
+    try {
+      let image: string | null = null;
+      let imageRatio: number | undefined;
+      try {
+        const c = picture?.();
+        if (c && c.width > 0) {
+          image = c.toDataURL("image/jpeg", 0.88);
+          imageRatio = c.height / c.width;
+        }
+      } catch {
+        // No picture on the cover, then
+      }
+      await downloadPlans({
+        name: project.name,
+        spec: project.spec,
+        source: { project: project.id },
+        link: `${window.location.origin}/projects/${project.shareToken}`,
+        guideLink: `${window.location.origin}/plans/structures/build/${project.id}`,
+        image,
+        imageRatio,
+      });
+    } catch {
+      setError("Couldn't make the plans. Try again.");
+    } finally {
+      setPlansBusy(false);
     }
   };
   const message = link ? `Here's the ${d.spec.kind === "coop" ? "coop" : "shed"} we talked about, with the price and a button to book: ${link}` : "";
@@ -290,6 +327,24 @@ export default function StructureProjectPanel({
                 Private notes
                 <textarea value={fields.notes} onChange={set("notes")} rows={2} maxLength={4000} placeholder="Only you see these." className={`${input} py-2`} />
               </label>
+
+              {project && (
+                <div className="rounded-xl border border-slate-800 bg-slate-900 p-3">
+                  <p className="text-[15px] font-bold text-white">For the build</p>
+                  <p className="mt-0.5 text-sm text-slate-300">
+                    The building plans (drawings, every step, the cut list) and the step-by-step 3D guide for you and your crew, from the saved project.
+                    {dirty ? " Save first so they show your latest changes." : ""}
+                  </p>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <a href={`/plans/structures/build/${project.id}`} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-yellow-400 px-3 text-sm font-semibold text-slate-950 hover:bg-yellow-300">
+                      <Box className="h-4 w-4" /> 3D build guide
+                    </a>
+                    <button type="button" onClick={() => void plans()} disabled={plansBusy} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-700 px-3 text-sm font-semibold text-slate-100 hover:bg-slate-800 disabled:opacity-60">
+                      {plansBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />} Building plans
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {link && (
                 <div className="rounded-xl border border-slate-800 bg-slate-900 p-3">
