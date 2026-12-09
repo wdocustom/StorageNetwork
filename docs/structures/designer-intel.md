@@ -183,11 +183,11 @@ A second competitor recording, of a coop-only planner, phone-sized. Features onl
 | Shed / coop switch | Done: Shed / Coop toggle in the sticky bar; each kind's last design is kept on the device |
 | Raised hutch vs walk-in, as pictures | Done in the chooser; the Flock tab keeps its list |
 | Nest boxes inside or outside, count | Already (Flock tab) |
-| Run: roof (clear, steel, mesh, open), side of coop, height, depth | Done: Run tab, any wall, height, length out from the coop, cloth / metal / open top, apron, door. Clear panels not yet |
+| Run: roof (clear, steel, mesh, open), side of coop, height, depth | Done: Run tab, any wall, height, length out from the coop, cloth / metal / clear / open top, apron, door |
 | Chicken tractor build | Missing: "tractor" is in the spec, not offered |
 | Standard vs budget materials, both passing the checks | Missing |
-| Mesh choice (½″ cloth, ¼″ cloth, chicken wire) | Missing: vents use `VENT_SCREEN` only |
-| Pop door opener (cord or automatic) | Missing |
+| Mesh choice (½″ cloth, ¼″ cloth, chicken wire) | Done: Flock tab, on vents and run; chicken wire is a warning (USU Extension). The apron stays ½″ cloth |
+| Pop door opener (cord or automatic) | Done: by hand, pull cord (slide track, cord and pulleys), automatic (opener and a power note) |
 | Walk-in door width chips (24–36″) | Partly: doors take any width on the Openings tab |
 | Snow load and frost line, "confirm yours" | Partly: snow load on the Site tab; no frost line (no posts until the run) |
 | Checks tab with counts (OK / worth a read / to fix) | Partly: the checks line under the view; no counts |

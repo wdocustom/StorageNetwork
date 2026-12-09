@@ -58,6 +58,7 @@ import type { StructureSpec } from "@/lib/structures/spec";
 import { insideCamera } from "@/lib/structures/render/inside";
 import { bearingDirection, critterSkirt, gravelPad } from "@/lib/structures/site";
 import { GRAVEL_PAD } from "@/lib/structures/rules/site";
+import { meshOf, type Mesh } from "@/lib/structures/rules/coop";
 
 /** Inches → scene units */
 const S = 1 / 48;
@@ -293,15 +294,36 @@ const VIEW_DIRECTION = new Vector3(0.78, 0.5, 1).normalize();
 
 // ── The run's cloth, apron and roof ─────────────────────────────────────
 
-/** Hardware cloth: a square grid, drawn coarser than ½" so it reads at a distance */
-function clothTexture(): CanvasTexture {
+/** Hardware cloth: a square grid; chicken wire: hexagons. Drawn coarser than life so it reads at a distance */
+function clothTexture(mesh: Mesh): CanvasTexture {
   const c = document.createElement("canvas");
   c.width = c.height = 64;
   const g = c.getContext("2d")!;
   g.clearRect(0, 0, 64, 64);
   g.strokeStyle = "rgba(55,62,72,0.9)";
-  g.lineWidth = 3;
-  g.strokeRect(0, 0, 64, 64);
+  g.lineWidth = mesh === "chicken-wire" ? 2 : 3;
+  if (mesh === "chicken-wire") {
+    // One tile of a hexagon net: a hexagon and the half-hexagons around it
+    const r = 16;
+    const h = (r * Math.sqrt(3)) / 2;
+    for (const [cx, cy] of [
+      [32, 32],
+      [32 - 1.5 * r, 32 - h],
+      [32 + 1.5 * r, 32 - h],
+      [32 - 1.5 * r, 32 + h],
+      [32 + 1.5 * r, 32 + h],
+    ]) {
+      g.beginPath();
+      for (let i = 0; i <= 6; i++) {
+        const a = (Math.PI / 3) * i;
+        const x = cx + r * Math.cos(a);
+        const y = cy + r * Math.sin(a);
+        if (i === 0) g.moveTo(x, y);
+        else g.lineTo(x, y);
+      }
+      g.stroke();
+    }
+  } else g.strokeRect(0, 0, 64, 64);
   const t = new CanvasTexture(c);
   t.wrapS = t.wrapT = RepeatWrapping;
   t.anisotropy = 4;
@@ -330,9 +352,11 @@ function panelGeometry(p: RunPanel, cell: number): BufferGeometry {
   return geo;
 }
 
-function RunSkin({ run, view }: { run: RunInfo; view: StructureView }) {
-  const texture = useMemo(() => (typeof document === "undefined" ? null : clothTexture()), []);
-  const geos = useMemo(() => run.panels.map((p) => ({ kind: p.kind, geo: panelGeometry(p, p.kind === "cloth" ? 2 : 4) })), [run]);
+function RunSkin({ run, mesh, view }: { run: RunInfo; mesh: Mesh; view: StructureView }) {
+  const texture = useMemo(() => (typeof document === "undefined" ? null : clothTexture(mesh)), [mesh]);
+  // The apron is always 1/2" cloth; the rest follows the mesh chosen (1/4" drawn finer, chicken wire coarser)
+  const cell = mesh === "1/4-hardware-cloth" ? 1.2 : mesh === "chicken-wire" ? 3 : 2;
+  const geos = useMemo(() => run.panels.map((p) => ({ kind: p.kind, geo: panelGeometry(p, p.kind === "cloth" ? cell : 4) })), [run, cell]);
   useEffect(() => () => geos.forEach((g) => g.geo.dispose()), [geos]);
   useEffect(() => () => texture?.dispose(), [texture]);
   // The frame view shows wood only; cloth is a light film in x-ray
@@ -343,6 +367,10 @@ function RunSkin({ run, view }: { run: RunInfo; view: StructureView }) {
         kind === "roof" ? (
           <mesh key={i} geometry={geo} castShadow receiveShadow raycast={noRaycast}>
             <meshStandardMaterial color="#8b9299" metalness={0.4} roughness={0.5} side={DoubleSide} transparent={view === "xray"} opacity={view === "xray" ? 0.2 : 1} />
+          </mesh>
+        ) : kind === "clear" ? (
+          <mesh key={i} geometry={geo} raycast={noRaycast} renderOrder={3}>
+            <meshStandardMaterial color="#dbeafe" roughness={0.15} metalness={0} side={DoubleSide} transparent opacity={view === "xray" ? 0.15 : 0.35} depthWrite={false} />
           </mesh>
         ) : (
           <mesh key={i} geometry={geo} raycast={noRaycast} renderOrder={3}>
@@ -654,7 +682,7 @@ export default function StructureViewport3D(props: StructureViewportProps) {
         <Frame members={members} selectedId={selectedId} pickable={view !== "finished"} onSelect={onSelect} />
         <Skin spec={spec} slabs={slabs} view={view} />
         <Site spec={spec} view={view} />
-        {props.run && <RunSkin run={props.run} view={view} />}
+        {props.run && <RunSkin run={props.run} mesh={meshOf(spec.coop)} view={view} />}
       </group>
       <Stats onStats={onStats} groups={groupCount} members={members.length} />
     </Canvas>

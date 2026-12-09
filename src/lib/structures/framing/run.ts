@@ -41,7 +41,7 @@ export const RUN_GAP = 2;
 const SKIN = 0.15;
 const pad = (n: number) => String(n).padStart(2, "0");
 
-export type RunPanelKind = "cloth" | "apron" | "roof";
+export type RunPanelKind = "cloth" | "apron" | "roof" | "clear";
 
 export interface RunPanel {
   kind: RunPanelKind;
@@ -133,7 +133,9 @@ export function frameRun(
   const g1 = RUN_GAP + R;
   const grade = ctx.grade;
   const roofed = run.roof !== "none";
-  const drop = run.roof === "solid" ? (R * rule.solidPitch) / 12 : 0;
+  // Panels (metal or clear) shed water: sloped away from the coop
+  const paneled = run.roof === "solid" || run.roof === "clear";
+  const drop = paneled ? (R * rule.solidPitch) / 12 : 0;
   const theta = Math.atan2(drop, R);
   const plumb = railD / Math.cos(theta);
   /** Top of the run at n: `height` at the far side, rising `drop` to the coop under a solid roof */
@@ -308,7 +310,7 @@ export function frameRun(
   if (ctx.coopBottom - grade > 4) panels.push({ kind: "cloth", points: [p(0, g0 - SKIN, grade), p(L, g0 - SKIN, grade), p(L, g0 - SKIN, ctx.coopBottom), p(0, g0 - SKIN, ctx.coopBottom)] });
   if (top(g0) > ctx.plateTop + 1) panels.push({ kind: "cloth", points: [p(0, g0 - SKIN, ctx.plateTop), p(L, g0 - SKIN, ctx.plateTop), p(L, g0 - SKIN, top(g0)), p(0, g0 - SKIN, top(g0))] });
   // Top
-  if (run.roof !== "none") panels.push({ kind: run.roof === "solid" ? "roof" : "cloth", points: [p(0, g0, top(g0) + SKIN), p(L, g0, top(g0) + SKIN), p(L, g1, top(g1) + SKIN), p(0, g1, top(g1) + SKIN)] });
+  if (run.roof !== "none") panels.push({ kind: run.roof === "solid" ? "roof" : run.roof === "clear" ? "clear" : "cloth", points: [p(0, g0, top(g0) + SKIN), p(L, g0, top(g0) + SKIN), p(L, g1, top(g1) + SKIN), p(0, g1, top(g1) + SKIN)] });
   // Apron on the open sides: down into a trench, or out along the ground
   const A = RUN_MESH.value.apron;
   const ay = grade + 0.2;
@@ -355,7 +357,7 @@ export function frameRun(
       panels,
       clothSqFt: sq("cloth"),
       apronSqFt: sq("apron"),
-      roofSqFt: run.roof === "solid" ? panels.filter((x) => x.kind === "roof").reduce((a, x) => a + polygonArea(x.points) / 144, 0) : 0,
+      roofSqFt: paneled ? panels.filter((x) => x.kind === "roof" || x.kind === "clear").reduce((a, x) => a + polygonArea(x.points) / 144, 0) : 0,
     },
   };
 }
