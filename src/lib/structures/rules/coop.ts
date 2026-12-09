@@ -27,6 +27,7 @@ export type BirdSize = "standard" | "bantam" | "large";
 const VT = 'Virginia Cooperative Extension pub. 2902-1092, "Small-scale Poultry Housing" (2023)';
 const USU = 'Utah State University Extension, "Housing Backyard Chickens" (June 2008)';
 const PSU = 'Penn State Extension, "Small Scale Poultry Housing" (updated 2026)';
+const USU_RODENTS = 'Utah State University Extension, "Is There a Correlation Between Rodents and Backyard Chickens?" (Reese, August 24, 2018)';
 
 // ── Space ──────────────────────────────────────────────────────────────
 
@@ -229,6 +230,26 @@ export const VENT_SCREEN: Rule<"1/2-hardware-cloth"> = {
   source: `HANDOFF.md §4 Coops (1/2" hardware cloth); ${PSU}: "Windows and doors must be securely covered with heavy-gauge mesh wire"`,
 };
 
+/** What goes over the vents and the run. Absent from a spec: 1/2" hardware cloth. */
+export type Mesh = "1/2-hardware-cloth" | "1/4-hardware-cloth" | "chicken-wire";
+
+/**
+ * The mesh choices, and whether each keeps predators out. Hardware cloth
+ * from 1/4" to 1/2" does; chicken wire only keeps the birds in (a warning).
+ */
+export const MESH: Rule<Record<Mesh, { label: string; keepsPredatorsOut: boolean }>> = {
+  id: "mesh",
+  value: {
+    "1/2-hardware-cloth": { label: '1/2" hardware cloth', keepsPredatorsOut: true },
+    "1/4-hardware-cloth": { label: '1/4" hardware cloth', keepsPredatorsOut: true },
+    "chicken-wire": { label: "Chicken wire", keepsPredatorsOut: false },
+  },
+  status: "sourced",
+  source: `${USU_RODENTS}: "Chicken wire should only be used to keep chickens in, not to keep predators out." and "use tightly woven mesh hardware cloth that is one-fourth to one-half inch for the best protection"`,
+};
+
+export const meshOf = (coop: { mesh?: Mesh } | undefined): Mesh => coop?.mesh ?? "1/2-hardware-cloth";
+
 /** Pop door, inches. */
 export const POP_DOOR: Rule<{ width: number; height: number }> = {
   id: "pop-door",
@@ -301,6 +322,18 @@ export const RUN_FRAME: Rule<{
     "TODO(source): HANDOFF.md §4 names \"4×4 PT posts at a set spacing, top and bottom rails ... a people door, optional solid roof\" but no numbers. Needed: post spacing and depth in the ground (and the frost line where it matters), rail and roof joist sizes and spacing, the solid roof's slope and covering, the door size, and the fastening of each",
 };
 
+/**
+ * Clear corrugated panels over the run: how wide each covers, the lengths
+ * sold, and the end lap where a roof longer than one panel takes two
+ * courses. Laid like the metal roof, at RUN_FRAME.solidPitch.
+ */
+export const CLEAR_PANEL: Rule<{ coverWidth: number; lengths: number[]; endLap: number }> = {
+  id: "clear-panel",
+  value: { coverWidth: 24, lengths: [96, 120, 144], endLap: 6 },
+  status: "placeholder",
+  source: "TODO(source): clear corrugated roof panels (polycarbonate or PVC): covering width with side laps, lengths sold, end lap where two courses meet, lowest slope, purlin or joist spacing under them, and their fastening",
+};
+
 export const COOP_RULES: Rule<unknown>[] = [
   ...Object.values(COOP_SPACE),
   ...Object.values(RUN_SPACE),
@@ -327,4 +360,6 @@ export const COOP_RULES: Rule<unknown>[] = [
   COOP_LEGS,
   RUN_MESH,
   RUN_FRAME,
+  MESH,
+  CLEAR_PANEL,
 ];

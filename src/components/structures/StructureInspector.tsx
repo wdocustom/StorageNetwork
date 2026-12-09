@@ -52,7 +52,7 @@ import { COOP_PRESETS, PRESETS, SHED_PRESETS, type PresetId } from "@/lib/struct
 import { nestCenter, nestsFor, nestsMovable } from "@/lib/structures/framing/coop";
 import { isCoopOpening } from "@/lib/structures/framing/openings";
 import { HAUL_VEHICLES, LOAD_GAP, installedEnvelope, loadPlan, palletCheck, travelEnvelope, type HaulVehicle } from "@/lib/structures/haul";
-import { COOP_LEGS, COOP_SPACE, HENS_PER_NEST, NEST_PLACEMENT, ROOST_HEIGHT, RUN_FRAME, RUN_MESH, RUN_SPACE } from "@/lib/structures/rules/coop";
+import { COOP_LEGS, COOP_SPACE, HENS_PER_NEST, MESH, NEST_PLACEMENT, ROOST_HEIGHT, RUN_FRAME, RUN_MESH, RUN_SPACE, meshOf } from "@/lib/structures/rules/coop";
 import { DOOR_COLORS, ROOF_COLORS, SIDING_COLORS, SIDING_LABELS, TRIM_COLORS, WINDOW_COLORS, swatchHex, wallColor, wallSiding, type Siding, type Swatch } from "@/lib/structures/render/finishes";
 import { GAMBREL_DEFAULT } from "@/lib/structures/framing/roof-gambrel";
 import { CRITTER_SKIRT, GRAVEL_PAD } from "@/lib/structures/rules/site";
@@ -551,7 +551,7 @@ function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
         <Slider id="run-height" value={run.height} min={24} max={max} step={1} unit="in" onChange={(v, g) => put({ height: v }, g)} />
       </Row>
       <p className="-mt-1 mb-3 text-[13px] text-stone-500">
-        {run.roof === "solid" && info ? `At the far side; ${ft(run.height + info.drop)} at the coop. ` : ""}Up to {ft(max)} under the coop&apos;s eaves.
+        {(run.roof === "solid" || run.roof === "clear") && info ? `At the far side; ${ft(run.height + info.drop)} at the coop. ` : ""}Up to {ft(max)} under the coop&apos;s eaves.
       </p>
       <div className="mb-3">
         <div className="mb-1 text-[13px] text-stone-500">Top</div>
@@ -561,6 +561,7 @@ function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
           options={[
             { value: "cloth", label: "Cloth" },
             { value: "solid", label: "Metal roof" },
+            { value: "clear", label: "Clear roof" },
             { value: "none", label: "Open" },
           ]}
           onChange={(v) => put({ roof: v })}
@@ -588,7 +589,7 @@ function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
         </span>
       </label>
       <p className="text-[13px] text-stone-500">
-        ½″ 19-gauge hardware cloth on the sides{run.roof === "cloth" ? " and top" : ""}, on treated 4×4 posts{info ? ` (${info.posts})` : ""} set {RUN_FRAME.value.embed}″ into the ground.
+        {MESH.value[meshOf(coop)].label} on the sides{run.roof === "cloth" ? " and top" : ""} (Flock tab), on treated 4×4 posts{info ? ` (${info.posts})` : ""} set {RUN_FRAME.value.embed}″ into the ground.
       </p>
       {issues.length > 0 && (
         <ul className="mt-3 space-y-1.5">
@@ -734,6 +735,42 @@ function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
         <input type="checkbox" className="h-5 w-5 accent-blue-700" checked={coop.droppingsBoard} onChange={(e) => put({ droppingsBoard: e.target.checked })} />
         Droppings board under the roosts
       </label>
+      <div className="my-3">
+        <div className="mb-1 text-[13px] text-stone-500">Mesh on the vents{coop.run ? " and run" : ""}</div>
+        <Segmented
+          label="Mesh"
+          value={meshOf(coop)}
+          options={[
+            { value: "1/2-hardware-cloth", label: '½" cloth' },
+            { value: "1/4-hardware-cloth", label: '¼" cloth' },
+            { value: "chicken-wire", label: "Chicken wire" },
+          ]}
+          onChange={(v) => put({ mesh: v === "1/2-hardware-cloth" ? undefined : v })}
+        />
+        {!MESH.value[meshOf(coop)].keepsPredatorsOut && <p className="mt-1 text-[13px] text-amber-800">Keeps the hens in, not predators out.</p>}
+      </div>
+      {d.spec.openings.some((o) => o.type === "pop-door") && (
+        <div className="my-3">
+          <div className="mb-1 text-[13px] text-stone-500">Pop door opens</div>
+          <Segmented
+            label="Pop door opener"
+            value={coop.popDoorOpener ?? "manual"}
+            options={[
+              { value: "manual", label: "By hand" },
+              { value: "cord", label: "Pull cord" },
+              { value: "automatic", label: "Automatic" },
+            ]}
+            onChange={(v) => put({ popDoorOpener: v === "manual" ? undefined : v })}
+          />
+          <p className="mt-1 text-[13px] text-stone-500">
+            {coop.popDoorOpener === "cord"
+              ? `A slide door on a cord and pulleys, opened from ${coop.run ? "outside the run" : "where you stand"}.`
+              : coop.popDoorOpener === "automatic"
+                ? "On a timer or light sensor. Needs batteries, a small solar panel or an outlet nearby."
+                : "Slide it up or swing it open at the door."}
+          </p>
+        </div>
+      )}
       {info && (
         <p className="text-[13px] text-stone-500">
           {info.roosts.rows} {info.roosts.rows === 1 ? "row" : "rows"} of 2×4 roost bar on the {info.roosts.wall} wall, {formatInches(Math.round(info.roosts.total))} of bar ({formatInches(info.roosts.needed)} needed),{" "}

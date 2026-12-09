@@ -76,7 +76,7 @@ structures designer. Update this file as items land.
 | Interior egg access, exterior lift-up nest lid | done | |
 | Exterior front egg hatch | next | |
 | Pop door, manual | done | Drawn open. Hinged versus sliding is not chosen yet |
-| Automatic pop door, power | next | Hardware line plus a power location |
+| Automatic pop door, power | done | Flock tab: by hand, pull cord or automatic. Hardware lines on the materials list; power is a note (batteries, solar or an outlet) |
 | Pop-door ramp, straight and cleated | done | Removable for the trip. Ramp slope is a placeholder rule |
 | Fold-up ramp, ramp landing inside the run | later | With the run |
 | Windows (MIDCO sizes) | done | Hardware-cloth guard on coops |

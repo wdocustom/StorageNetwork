@@ -97,12 +97,17 @@ export const CoopSchema = z.object({
   }),
   roosts: z.union([z.literal("auto"), z.object({ rows: z.number().int().min(1).max(6) })]),
   droppingsBoard: z.boolean(),
+  /** Over the vents and the run (added within version 1); absent: 1/2" hardware cloth */
+  mesh: z.enum(["1/2-hardware-cloth", "1/4-hardware-cloth", "chicken-wire"]).optional(),
+  /** How the pop door opens (added within version 1); absent: by hand */
+  popDoorOpener: z.enum(["manual", "cord", "automatic"]).optional(),
   run: z
     .object({
       length: num(24, 480),
       height: num(24, 120),
       side: WallIdSchema,
-      roof: z.enum(["cloth", "solid", "none"]),
+      /** solid: metal panels; clear: clear corrugated panels (added within version 1) */
+      roof: z.enum(["cloth", "solid", "clear", "none"]),
       apron: z.enum(["buried", "skirt"]),
       door: z.boolean(),
     })

@@ -54,6 +54,8 @@ import {
   ROOST_PER_BIRD,
   ROOST_SPACING,
   VENT_PER_BIRD,
+  MESH,
+  meshOf,
 } from "@/lib/structures/rules/coop";
 import type { Opening, StructureSpec, WallId } from "@/lib/structures/spec";
 import type { FloorInfo, FramingIssue, WallFrame } from "@/lib/structures/framing/types";
@@ -502,6 +504,11 @@ export function frameCoop(spec: StructureSpec, floorTop: number, grade: number, 
   const ventNeeded = coop.birds * VENT_PER_BIRD.value;
   if (ventArea < ventNeeded - EPS) {
     issues.push({ level: "warning", code: "coop-vents", ref: "coop", message: `${coop.birds} birds need about ${ventNeeded} sq ft of screened vents (${VENT_PER_BIRD.value} each); ${vents.length ? `the vents give ${r1(ventArea)}` : "there are none"}.` });
+  }
+  // Chicken wire keeps the birds in, not predators out (MESH)
+  const mesh = meshOf(coop);
+  if (!MESH.value[mesh].keepsPredatorsOut && (vents.length > 0 || coop.run)) {
+    issues.push({ level: "warning", code: "mesh-predators", ref: "coop", message: `${MESH.value[mesh].label} keeps the hens in but not predators out. Use 1/4" to 1/2" hardware cloth on the vents and run (Utah State University Extension).` });
   }
   for (const v of vents) {
     if (v.sill < ROOST_HEIGHT.value - EPS) issues.push({ level: "warning", code: "vent-low", ref: v.id, message: `"${v.id}" starts ${v.sill}" up, below the roosts (${ROOST_HEIGHT.value}"): set vents above roost height so the birds aren't in a draft.` });

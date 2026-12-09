@@ -40,7 +40,7 @@ import { NEST_BANK_ID } from "@/lib/structures/framing/coop";
 import { LOFT_DECK } from "@/lib/structures/framing/loft";
 import { GAMBREL_TRUSS, LOFT_LEDGER, RAMP, RAMP_FASTENING, RIDGE_STRAP, SHINGLE_MIN_SLOPE, SITE_DOOR } from "@/lib/structures/rules/framing";
 import { CRITTER_SKIRT, GRAVEL_PAD } from "@/lib/structures/rules/site";
-import { RUN_FRAME, RUN_MESH } from "@/lib/structures/rules/coop";
+import { CLEAR_PANEL, MESH, RUN_FRAME, RUN_MESH, meshOf } from "@/lib/structures/rules/coop";
 import { critterSkirt, gravelPad } from "@/lib/structures/site";
 import { SIDING_LABELS, wallSiding, type Siding } from "@/lib/structures/render/finishes";
 import { BASELINE_PRICES } from "@/lib/structures/pricing/home-depot-baseline";
@@ -620,12 +620,14 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
   }
 
   // ── Coop hardware ────────────────────────────────────────────────────
+  const mesh = meshOf(spec.coop);
+  const meshLabel = mesh === "1/2-hardware-cloth" ? '1/2" hardware cloth, 19 gauge' : MESH.value[mesh].label;
   if (spec.kind === "coop" && framing.coop) {
     // 1/2" hardware cloth over each vent, lapped 1" onto the framing all round
     const vents = spec.openings.filter((o) => o.type === "vent");
     const cloth = vents.reduce((a, o) => a + ((o.width + 2) * (o.height + 2)) / 144, 0);
-    if (cloth > 0) add({ key: "hardware-cloth", group: "coop", label: '1/2" hardware cloth, 19 gauge', qty: Math.ceil(cloth), unit: "sq ft", detail: `over ${vents.length} ${vents.length === 1 ? "vent" : "vents"}, lapped 1" all round; not on the price list`, priceable: false });
-    if (vents.length) add({ key: "staples-cloth", group: "coop", label: "Galvanized staples or washer-head screws", qty: 1, unit: "box", detail: "to fasten the hardware cloth; not on the price list", priceable: false });
+    if (cloth > 0) add({ key: "hardware-cloth", group: "coop", label: meshLabel, qty: Math.ceil(cloth), unit: "sq ft", detail: `over ${vents.length} ${vents.length === 1 ? "vent" : "vents"}, lapped 1" all round; not on the price list`, priceable: false });
+    if (vents.length) add({ key: "staples-cloth", group: "coop", label: "Galvanized staples or washer-head screws", qty: 1, unit: "box", detail: `to fasten the ${mesh === "chicken-wire" ? "wire" : "hardware cloth"}; not on the price list`, priceable: false });
     const nest = framing.coop.nests;
     if (nest?.access === "exterior-lid") add({ key: "nest-lid-hinge", group: "coop", label: "Lid hinge", qty: 2, unit: "hinge", detail: `the nest bank lid (${NEST_BANK_ID}); not on the price list`, priceable: false });
     const latched = spec.openings.filter((o) => o.type === "cleanout").length + (nest?.access === "exterior-lid" ? 1 : 0);
@@ -633,7 +635,16 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
     if (cleanouts) add({ key: "coop-door-hinge", group: "coop", label: "Door hinge", qty: 2 * cleanouts, unit: "hinge", detail: "two a clean-out door; not on the price list", priceable: false });
     if (latched) add({ key: "latch-two-step", group: "coop", label: "Two-step latch", qty: latched, unit: "each", detail: "on every clean-out door and the nest lid (predator-proofing); not on the price list", priceable: false });
     const pops = spec.openings.filter((o) => o.type === "pop-door").length;
-    if (pops) add({ key: "pop-door-track", group: "coop", label: "Pop-door slide track or hinges", qty: pops, unit: "set", detail: "your pick: a vertical slide or a hinged door; not on the price list", priceable: false });
+    const opener = spec.coop?.popDoorOpener ?? "manual";
+    if (pops && opener === "manual") add({ key: "pop-door-track", group: "coop", label: "Pop-door slide track or hinges", qty: pops, unit: "set", detail: "your pick: a vertical slide or a hinged door; not on the price list", priceable: false });
+    if (pops && opener === "cord") {
+      add({ key: "pop-door-track", group: "coop", label: "Pop-door slide track", qty: pops, unit: "set", detail: "a vertical slide, lifted by the cord; not on the price list", priceable: false });
+      add({ key: "pop-door-cord", group: "coop", label: "Cord, two pulleys and a cleat", qty: pops, unit: "set", detail: `runs from the pop door to where you stand${spec.coop?.run ? ", outside the run" : ""}, so it opens without going in; not on the price list`, priceable: false });
+    }
+    if (pops && opener === "automatic") {
+      add({ key: "pop-door-auto", group: "coop", label: "Automatic pop-door opener", qty: pops, unit: "each", detail: "on a timer or light sensor, with its own door or a slide track; follow its maker's fitting; not on the price list", priceable: false });
+      assumptions.push("The automatic pop-door opener needs power: batteries, a small solar panel, or an outdoor outlet within reach. Wiring isn't counted.");
+    }
   }
 
   // ── The run ──────────────────────────────────────────────────────────
@@ -641,9 +652,9 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
   if (run && spec.coop?.run) {
     const r = spec.coop.run;
     const ft = (n: number) => Math.round((n / 12) * 10) / 10;
-    add({ key: "run-cloth", group: "run", label: '1/2" hardware cloth, 19 gauge', qty: Math.ceil(run.clothSqFt), unit: "sq ft", detail: `the run's sides${r.roof === "cloth" ? " and top" : ""}, lapped ${RUN_MESH.value.lap}" onto the framing; buy it by the roll in the width the mid rail is set for (${RUN_FRAME.value.rollWidth}"); not on the price list`, priceable: false });
+    add({ key: "run-cloth", group: "run", label: meshLabel, qty: Math.ceil(run.clothSqFt), unit: "sq ft", detail: `the run's sides${r.roof === "cloth" ? " and top" : ""}, lapped ${RUN_MESH.value.lap}" onto the framing; buy it by the roll in the width the mid rail is set for (${RUN_FRAME.value.rollWidth}"); not on the price list`, priceable: false });
     add({ key: "run-apron", group: "run", label: '1/2" hardware cloth, 19 gauge (apron)', qty: Math.ceil(run.apronSqFt), unit: "sq ft", detail: r.apron === "buried" ? `buried ${RUN_MESH.value.apron}" deep along the open sides` : `laid ${RUN_MESH.value.apron}" out along the ground on the open sides and pinned`, priceable: false });
-    add({ key: "run-staples", group: "run", label: "Galvanized staples or washer-head screws", qty: 1, unit: "box", detail: "to fasten the cloth to the run's frame; not on the price list", priceable: false });
+    add({ key: "run-staples", group: "run", label: "Galvanized staples or washer-head screws", qty: 1, unit: "box", detail: `to fasten the ${mesh === "chicken-wire" ? "wire" : "cloth"} to the run's frame; not on the price list`, priceable: false });
     if (run.door) {
       add({ key: "run-door-hinge", group: "run", label: "Door hinge", qty: 2, unit: "hinge", detail: "the run door; not on the price list", priceable: false });
       add({ key: "run-door-latch", group: "run", label: "Two-step latch", qty: 1, unit: "each", detail: "the run door (predator-proofing); not on the price list", priceable: false });
@@ -656,6 +667,18 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
       if (length) add({ key: `metal-panel-${length / 12}`, group: "run", label: `Metal roof panel × ${length / 12} ft`, qty: Math.ceil(run.width / 36), unit: "panel", detail: `3 ft wide, down the run's roof (${ft(run.width)} ft across)` });
       else tooLong.push(`metal roof panel: the run's ${ft(slope)} ft roof is longer than any panel listed`);
       assumptions.push("The run's metal roof screws aren't counted: the number depends on the panel maker's pattern.");
+    }
+    if (r.roof === "clear") {
+      const slope = Math.hypot(run.length, run.drop) + 2;
+      // Courses down the slope, lapped where they meet, each from the shortest length that reaches
+      const { lengths, endLap, coverWidth } = CLEAR_PANEL.value;
+      const longest = lengths[lengths.length - 1];
+      const courses = Math.max(1, Math.ceil((slope - endLap) / (longest - endLap) - 1e-6));
+      const each = (slope + (courses - 1) * endLap) / courses;
+      const length = lengths.find((l) => l >= each - 1e-6)!;
+      const across = Math.ceil(run.width / coverWidth);
+      add({ key: `clear-panel-${length / 12}`, group: "run", label: `Clear corrugated roof panel × ${length / 12} ft`, qty: across * courses, unit: "panel", detail: `${coverWidth}" covering width, ${across} across the run's roof (${ft(run.width)} ft)${courses > 1 ? ` in ${courses} courses lapped ${endLap}"` : ""}; not on the price list`, priceable: false });
+      add({ key: "clear-panel-screws", group: "run", label: "Screws with sealing washers, for the clear panels", qty: 1, unit: "box", detail: "follow the panel maker's pattern; not on the price list", priceable: false });
     }
     assumptions.push(`The run's ${run.posts} posts are set ${run.embed}" into the ground; gravel or concrete for the holes isn't counted, and where the ground freezes, set them below your frost line.`);
   }
