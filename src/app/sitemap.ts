@@ -165,6 +165,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     url: `${BASE}/installers/${slug}`,
     changeFrequency: "weekly" as const,
     priority: 0.8,
+    // The tote rack render each city page shows (image search)
+    images: [`${BASE}/images/tote-rack-3d-design-12-totes.webp`],
   }));
 
   // Become-installer landing pages stay scoped to the curated 58 — those
