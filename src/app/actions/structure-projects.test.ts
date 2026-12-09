@@ -36,7 +36,7 @@ vi.mock("@/lib/supabase-server", () => ({
   }),
 }));
 
-const { saveStructureProject, setDesignerAccess, setProjectStepDone, startStructureBooking } = await import("@/app/actions/structure-projects");
+const { listStructureProjects, saveStructureProject, setDesignerAccess, setProjectStepDone, startStructureBooking } = await import("@/app/actions/structure-projects");
 
 const TOKEN = "22222222-2222-4222-8222-222222222222";
 const projectRow = (over: Record<string, unknown> = {}) => ({
@@ -161,3 +161,20 @@ describe("setProjectStepDone", () => {
     expect(await setProjectStepDone(ID, "skids", true)).toMatchObject({ ok: false });
   });
 });
+
+describe("listStructureProjects", () => {
+  it("says how far each started build is, and nothing for the rest", async () => {
+    account = { id: "44444444-4444-4444-8444-444444444444", admin: false, name: "Sam" };
+    tables.structure_projects = [
+      projectRow({ build_done: { skids: "2026-12-01T10:00:00.000Z", "floor-frame": "2026-12-02T10:00:00.000Z", gone: "2026-12-03T10:00:00.000Z" } }),
+      projectRow({ id: "55555555-5555-4555-8555-555555555555" }),
+    ] as unknown as Record<string, unknown>;
+    const r = await listStructureProjects();
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.projects[0].progress).toMatchObject({ done: 2 });
+    expect(r.projects[0].progress!.total).toBeGreaterThan(5);
+    expect(r.projects[1].progress).toBeNull();
+  });
+});
+
