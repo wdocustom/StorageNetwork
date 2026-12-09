@@ -12,6 +12,11 @@ import type { PriceItem, PriceSource } from "@/lib/structures/pricing/types";
 // Gemini + Google Search (lookup.server.ts), which takes several seconds
 // and is rate limited per IP. The client keeps the baseline price for
 // anything in `missing`.
+//
+// The live lookup is off unless STRUCTURES_ZIP_PRICES=on: each one runs
+// several Google searches through Gemini, billed per search. While it's
+// off, prices already cached are still served and everything else stays
+// at the baseline.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export const maxDuration = 60;
@@ -20,6 +25,8 @@ export interface ZipPricesResponse {
   source: PriceSource;
   items: PriceItem[];
   missing: string[];
+  /** Live lookups are switched off: only prices already cached came back */
+  paused?: boolean;
 }
 
 export async function GET(req: NextRequest) {
@@ -30,7 +37,8 @@ export async function GET(req: NextRequest) {
 
   try {
     let result = await pricesForZip(zip, keys, { allowLookup: false });
-    if (result.needsLookup) {
+    const paused = result.needsLookup && process.env.STRUCTURES_ZIP_PRICES !== "on";
+    if (result.needsLookup && !paused) {
       if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) return NextResponse.json({ error: "Price lookup isn't set up." }, { status: 503 });
       await enforceActionRateLimit({ action: "api.structures.prices", limit: 12, window: "1 h", identify: "ip" });
       result = await pricesForZip(zip, keys, { allowLookup: true });
@@ -39,6 +47,7 @@ export async function GET(req: NextRequest) {
       source: { store: "Home Depot", zip, date: result.date || new Date().toISOString().slice(0, 10), how: "search" },
       items: result.items,
       missing: result.missing,
+      ...(paused ? { paused: true } : {}),
     };
     return NextResponse.json(body, { headers: { "Cache-Control": result.needsLookup ? "no-store" : "public, max-age=3600" } });
   } catch (err) {
