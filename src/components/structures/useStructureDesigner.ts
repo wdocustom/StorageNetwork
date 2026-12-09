@@ -10,11 +10,14 @@
 //
 // Keyboard (when not typing in a field):
 //   Ctrl/⌘ Z    undo      Ctrl/⌘ Shift Z, Ctrl/⌘ Y    redo
-//   1 / 2 / 3   finished / x-ray / framing view        F    frame the shed
+//   1 – 5       finished / x-ray / framing / inside / plan       F    frame the shed
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { StructureView } from "@/components/structures/StructureViewport3D";
+
+/** The 3D views, and the plan from above */
+export type DesignerView = StructureView | "plan";
 import { commit as commitHistory, redo as redoHistory, startHistory, undo as undoHistory, type History } from "@/lib/structures/designer/history";
 import { hashFor, loadLocal, saveLocal, specFromHash } from "@/lib/structures/designer/storage";
 import { frameStructure } from "@/lib/structures/framing";
@@ -35,7 +38,7 @@ export const newGesture = () => `g${++gestures}`;
 
 export function useStructureDesigner() {
   const [history, setHistory] = useState<History<StructureSpec>>(() => startHistory(START_SPEC));
-  const [view, setView] = useState<StructureView>("finished");
+  const [view, setView] = useState<DesignerView>("finished");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [frameRequest, setFrameRequest] = useState(0);
   const loaded = useRef(false);
@@ -103,6 +106,7 @@ export function useStructureDesigner() {
         else if (key === "2") setView("xray");
         else if (key === "3") setView("framing");
         else if (key === "4") setView("inside");
+        else if (key === "5") setView("plan");
         else if (key === "f") frame();
         else if (key === "escape") setSelectedId(null);
       }

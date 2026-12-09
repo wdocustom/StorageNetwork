@@ -70,11 +70,20 @@ describe("presets and size", () => {
 });
 
 describe("openings", () => {
-  it("offset range: rough opening half width plus the edge allowance", () => {
+  it("offset range: the opening's own framing stays clear of the corners", () => {
     const s = shed10x12();
     const door = s.openings.find((o) => o.id === "door")!;
-    // 5/0 French outswing: frame 62 → rough 63; half 31.5
-    expect(offsetRange(s, door)).toEqual([31.5 + OPENING_EDGE, 120 - 31.5 - OPENING_EDGE]);
+    // 5/0 French outswing: frame 62 → rough 63; half 31.5. Its 63" span
+    // takes two king studs a side (R602.7.5) and one jack: 4.5" past the
+    // rough opening. The corner framing leaves the wall clear from 5 to
+    // 115 (3.5" wall + an end stud). So 5 + 4.5 + 31.5 = 41 to 79, not
+    // the rough estimate's 39.5 to 80.5, which the framing turned down.
+    expect(offsetRange(s, door)).toEqual([41, 79]);
+    for (const offset of [41, 79]) {
+      const moved = updateOpening(s, "door", { offset });
+      expect(validateStructure(moved).errors.filter((e) => e.ref === "door")).toEqual([]);
+    }
+    expect(validateStructure({ ...s, openings: s.openings.map((o) => (o.id === "door" ? { ...o, offset: 80.5 } : o)) }).errors.map((e) => e.code)).toContain("opening-outside");
   });
 
   it("adds a door in the middle of an empty wall with a fresh id", () => {

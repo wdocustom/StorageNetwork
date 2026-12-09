@@ -7,12 +7,13 @@
 // a spec that wouldn't save (an edit the schema refuses changes nothing).
 //
 // Openings stay on their wall: a size change or a move keeps each one's
-// rough opening inside the wall's ends (OPENING_EDGE), and a new opening
-// goes where it has the most room.
+// framing (its kings and jacks, as the framing engine sizes them) inside
+// the corner framing, and a new opening goes where it has the most room.
 //
 // Client-safe.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { frameStructure } from "@/lib/structures/framing";
 import { nestsFor } from "@/lib/structures/framing/coop";
 import { roughOpening } from "@/lib/structures/framing/openings";
 import { PRESETS, type PresetId } from "@/lib/structures/presets";
@@ -110,13 +111,33 @@ function roughHalfWidth(opening: Opening): number {
   return ro ? (ro.s1 - ro.s0) / 2 : opening.width / 2;
 }
 
-/** Where an opening's center may go on its wall: [min, max] inches from the left end */
-export function offsetRange(spec: StructureSpec, opening: Opening): [number, number] {
+/** The estimate from the rough opening alone: OPENING_EDGE past each side */
+function roughRange(spec: StructureSpec, opening: Opening): [number, number] {
   const length = wallLength(spec, opening.wall);
   const half = roughHalfWidth(opening);
   const min = half + OPENING_EDGE;
   const max = length - half - OPENING_EDGE;
   return min <= max ? [min, max] : [length / 2, length / 2];
+}
+
+/**
+ * Where an opening's center may go on its wall: [min, max] inches from the
+ * left end. The framing engine sizes the opening's jacks and
+ * kings (a wide door's header can take two jacks and two kings a side) and
+ * the corner framing it must clear, so the opening is framed alone at the
+ * middle of the wall and the range read from that. Where it can't be
+ * framed there, the rough-opening estimate stands.
+ */
+export function offsetRange(spec: StructureSpec, opening: Opening): [number, number] {
+  const rough = roughRange(spec, opening);
+  const mid = wallLength(spec, opening.wall) / 2;
+  const alone: StructureSpec = { ...spec, openings: [{ ...opening, offset: mid }], loft: undefined, ramp: undefined };
+  const wall = frameStructure(alone).walls.find((w) => w.id === opening.wall);
+  const f = wall?.openings.find((o) => o.id === opening.id);
+  if (!wall || !f) return rough;
+  const min = wall.clear[0] + (mid - f.extent[0]);
+  const max = wall.clear[1] - (f.extent[1] - mid);
+  return min <= max ? [min, max] : [mid, mid];
 }
 
 const clamp = (v: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, v));

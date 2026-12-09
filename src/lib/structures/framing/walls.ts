@@ -433,6 +433,7 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
       bearing: g.bearing,
       length: g.length,
       framed: g.framed,
+      clear: [clear0, clear1],
       height,
       studLength,
       studStock,

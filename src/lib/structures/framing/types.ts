@@ -59,6 +59,8 @@ export interface WallFrame {
   length: number;
   /** Where this wall's own framing starts and ends (gable walls fit between the eave walls) */
   framed: [number, number];
+  /** Where openings' framing (king stud to king stud) may go: inside the corner framing */
+  clear: [number, number];
   height: number;
   studLength: number;
   studStock: string;
