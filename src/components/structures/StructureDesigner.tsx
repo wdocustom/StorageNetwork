@@ -68,6 +68,14 @@ export default function StructureDesigner() {
   // A shed has no Flock tab: close it if the buyer switches away from a coop
   const openTab = sheet && tabs.some((t) => t.id === sheet) ? sheet : null;
   const toggleTab = (id: InspectorTab) => setSheet((cur) => (cur === id ? null : id));
+  // The sheet is for phones: close it when the screen grows to the side-panel layout
+  useEffect(() => {
+    const wide = window.matchMedia("(min-width: 1024px)");
+    const onChange = () => wide.matches && setSheet(null);
+    onChange();
+    wide.addEventListener("change", onChange);
+    return () => wide.removeEventListener("change", onChange);
+  }, []);
   useEffect(() => {
     if (!openTab) return;
     viewBox.current?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -210,7 +218,8 @@ export default function StructureDesigner() {
         </div>
 
         <aside aria-label="Design controls" className="hidden rounded-2xl border border-stone-200 bg-white lg:max-h-[calc(100vh-2rem)] lg:overflow-auto lg:sticky lg:top-4 lg:block lg:self-start">
-          <StructureInspector d={d} />
+          {/* Not while the phone sheet shows the same controls: one copy of each field and id */}
+          {!openTab && <StructureInspector d={d} />}
         </aside>
       </main>
 

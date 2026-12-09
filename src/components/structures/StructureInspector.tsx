@@ -50,6 +50,8 @@ import { HAUL_VEHICLES, LOAD_GAP, installedEnvelope, loadPlan, palletCheck, trav
 import { COOP_LEGS, COOP_SPACE, HENS_PER_NEST, ROOST_HEIGHT } from "@/lib/structures/rules/coop";
 import { ROOF_COLORS, SIDING_COLORS, TRIM_COLORS, type Swatch } from "@/lib/structures/render/finishes";
 import { GAMBREL_DEFAULT } from "@/lib/structures/framing/roof-gambrel";
+import { CRITTER_SKIRT, GRAVEL_PAD } from "@/lib/structures/rules/site";
+import { FACINGS, critterSkirt, gravelPad, wallFacings, type Facing } from "@/lib/structures/site";
 import { GAMBREL_TRUSS } from "@/lib/structures/rules/framing";
 import { MIDCO_DOOR_SIZES, MIDCO_WINDOW_SIZES } from "@/lib/structures/rules/products";
 import { PRECUT_WALL_HEIGHT, WALL_IDS, type Opening, type StructureSpec, type WallId } from "@/lib/structures/spec";
@@ -602,6 +604,184 @@ export function inspectorTabs(spec: StructureSpec): { id: InspectorTab; label: s
   ];
 }
 
+// ── Site: foundation and facing ─────────────────────────────────────────
+
+type FoundationChoice = "skids" | "gravel-skids" | "legs";
+
+/** A small section through each foundation: ground, what stands on it, the floor */
+function FoundationDrawing({ type }: { type: FoundationChoice }) {
+  const ground = 50;
+  const legs = type === "legs";
+  const floorY = legs ? 26 : 40;
+  return (
+    <svg viewBox="0 0 96 60" aria-hidden className="h-12 w-20 flex-none">
+      {/* Ground */}
+      <line x1="2" y1={ground} x2="94" y2={ground} stroke="#56657B" strokeWidth="1.5" />
+      {[8, 20, 32, 44, 56, 68, 80].map((x) => (
+        <line key={x} x1={x} y1={ground + 1} x2={x - 5} y2={ground + 7} stroke="#C3CEDD" strokeWidth="1" />
+      ))}
+      {type === "gravel-skids" && (
+        <g>
+          <rect x="6" y={ground - 5} width="84" height="5" fill="#C9C3BB" />
+          <rect x="6" y={ground - 5} width="4" height="5" fill="#8A6F4E" />
+          <rect x="86" y={ground - 5} width="4" height="5" fill="#8A6F4E" />
+          {[14, 22, 30, 38, 46, 54, 62, 70, 78].map((x) => (
+            <circle key={x} cx={x} cy={ground - 2.5} r="1" fill="#8D867E" />
+          ))}
+        </g>
+      )}
+      {/* Skids, or legs with knee braces */}
+      {legs ? (
+        <g fill="#C08A4E" stroke="#8A6F4E" strokeWidth="0.75">
+          <rect x="20" y={floorY + 4} width="4" height={ground - floorY - 4} />
+          <rect x="72" y={floorY + 4} width="4" height={ground - floorY - 4} />
+          <line x1="24" y1={floorY + 12} x2="32" y2={floorY + 4} strokeWidth="2" stroke="#C08A4E" />
+          <line x1="72" y1={floorY + 12} x2="64" y2={floorY + 4} strokeWidth="2" stroke="#C08A4E" />
+        </g>
+      ) : (
+        <g fill="#C08A4E" stroke="#8A6F4E" strokeWidth="0.75">
+          <rect x="20" y={floorY + 4} width="6" height={(type === "gravel-skids" ? ground - 5 : ground) - floorY - 4} />
+          <rect x="70" y={floorY + 4} width="6" height={(type === "gravel-skids" ? ground - 5 : ground) - floorY - 4} />
+        </g>
+      )}
+      {/* Floor frame and the building above it */}
+      <rect x="16" y={floorY} width="64" height="4" fill="#E2C08F" stroke="#8A6F4E" strokeWidth="0.75" />
+      <path d={`M18 ${floorY} V${floorY - 16} L48 ${floorY - 24} L78 ${floorY - 16} V${floorY}`} fill="none" stroke="#3F5068" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function FoundationSection({ d }: { d: Designer }) {
+  const { spec } = d;
+  const set = (fn: (draft: StructureSpec) => void) => d.change((s) => edit(s, fn));
+  const raised = spec.kind === "coop" && spec.coop?.style === "raised";
+  const type = spec.foundation.type;
+  const onSkids = type === "skids" || type === "gravel-skids";
+  const { past, depth } = GRAVEL_PAD.value;
+  const options: { id: FoundationChoice; label: string; note: string }[] = raised
+    ? [{ id: "legs", label: "Legs", note: `Treated 4×4 legs, ${formatInches(spec.coop?.legHeight ?? 0)} tall, with knee braces` }]
+    : [
+        { id: "skids", label: "Skids on the ground", note: "Treated skids on firm, level ground" },
+        { id: "gravel-skids", label: "Skids on a gravel pad", note: `${depth}″ of crushed stone, ${past}″ past the building all round` },
+      ];
+  const pad = gravelPad({ ...spec, foundation: { ...spec.foundation, existing: false } });
+  const skirt = critterSkirt({ ...spec, foundation: { ...spec.foundation, critterSkirt: true } });
+  return (
+    <Section title="Foundation">
+      <div role="radiogroup" aria-label="Foundation" className="grid gap-2">
+        {options.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            role="radio"
+            aria-checked={type === o.id}
+            onClick={() => set((s) => void (s.foundation.type = o.id))}
+            className="flex min-h-14 items-center gap-3 rounded-xl border border-stone-200 bg-white p-2 text-left hover:border-stone-400 aria-checked:border-blue-700 aria-checked:bg-blue-50 aria-checked:ring-1 aria-checked:ring-blue-700"
+          >
+            <FoundationDrawing type={o.id} />
+            <span className="min-w-0">
+              <b className="block text-[15px] font-semibold text-stone-900">{o.label}</b>
+              <span className="block text-[13px] text-stone-500">{o.note}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      {raised && <p className="mt-2 text-[13px] text-stone-500">A raised coop stands on legs. To set it on skids, pick another style under Flock.</p>}
+      {onSkids && (
+        <Row label="Skids" htmlFor="skids">
+          <select
+            id="skids"
+            className={selectClass}
+            value={String(spec.foundation.skidCount)}
+            onChange={(e) => set((s) => void (s.foundation.skidCount = e.target.value === "auto" ? "auto" : Number(e.target.value)))}
+          >
+            <option value="auto">As many as the joists need ({d.framing.floor.skidCount})</option>
+            {[2, 3, 4, 5, 6].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Skid size"
+            className={`${selectClass} max-w-[6.5rem]`}
+            value={spec.foundation.skid}
+            onChange={(e) => set((s) => void (s.foundation.skid = e.target.value as "4x4" | "4x6"))}
+          >
+            <option value="4x4">4×4</option>
+            <option value="4x6">4×6</option>
+          </select>
+        </Row>
+      )}
+      {type === "gravel-skids" && (
+        <label className="my-2 flex min-h-12 items-start gap-3 text-sm text-stone-700">
+          <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-blue-700" checked={Boolean(spec.foundation.existing)} onChange={(e) => set((s) => void (s.foundation.existing = e.target.checked || undefined))} />
+          <span>
+            <b className="block font-semibold text-stone-900">The pad is already built</b>
+            Takes the gravel pad off the materials list{pad ? ` (${Math.ceil(pad.cubicYards * 10) / 10} cu yd of stone, ${formatFeetInches(pad.x)} × ${formatFeetInches(pad.z)})` : ""}.
+          </span>
+        </label>
+      )}
+      {onSkids && (
+        <label className="my-2 flex min-h-12 items-start gap-3 text-sm text-stone-700">
+          <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-blue-700" checked={Boolean(spec.foundation.critterSkirt)} onChange={(e) => set((s) => void (s.foundation.critterSkirt = e.target.checked || undefined))} />
+          <span>
+            <b className="block font-semibold text-stone-900">Critter skirt</b>
+            ½″ hardware cloth from the floor frame down to the ground and {formatInches(CRITTER_SKIRT.value.apron)} out, so animals can&apos;t dig or nest underneath
+            {skirt ? ` (${Math.ceil(skirt.sqFt)} sq ft)` : ""}.
+          </span>
+        </label>
+      )}
+    </Section>
+  );
+}
+
+function FacingSection({ d }: { d: Designer }) {
+  const { spec } = d;
+  const set = (fn: (draft: StructureSpec) => void) => d.change((s) => edit(s, fn));
+  const facing = spec.site.facing;
+  const walls = facing ? wallFacings(facing) : null;
+  const name = (f: Facing) => FACINGS.find((x) => x.id === f)!.label.toLowerCase();
+  // 3 × 3, as on a map: north at the top
+  const grid: (Facing | null)[] = ["NW", "N", "NE", "W", null, "E", "SW", "S", "SE"];
+  return (
+    <Section title="Facing">
+      <div className="flex items-center gap-4">
+        <div role="radiogroup" aria-label="The front faces" className="grid flex-none grid-cols-3 gap-1">
+          {grid.map((f, i) =>
+            f ? (
+              <button
+                key={f}
+                type="button"
+                role="radio"
+                aria-checked={facing === f}
+                aria-label={FACINGS.find((x) => x.id === f)!.label}
+                onClick={() => set((s) => void (s.site.facing = s.site.facing === f ? undefined : f))}
+                className="grid h-12 w-12 place-items-center rounded-lg border border-stone-200 bg-white text-sm font-bold text-stone-700 hover:bg-stone-100 aria-checked:border-blue-700 aria-checked:bg-blue-700 aria-checked:text-white"
+              >
+                {f}
+              </button>
+            ) : (
+              <span key={i} aria-hidden className="grid h-12 w-12 place-items-center text-[11px] font-semibold uppercase tracking-wide text-stone-400">
+                Front
+              </span>
+            ),
+          )}
+        </div>
+        <p className="text-[13px] text-stone-500">
+          {walls ? (
+            <>
+              The front faces <b className="text-stone-800">{name(walls.front)}</b>, the back {name(walls.back)}, the left side {name(walls.left)} and the right side {name(walls.right)}. The compass on the ground follows it.
+            </>
+          ) : (
+            "Pick the way the front (door side) will face. The 3D view shows a compass so you can place windows and doors for sun and wind."
+          )}
+        </p>
+      </div>
+    </Section>
+  );
+}
+
 /** Every section, or only one tab's when `tab` is given */
 export default function StructureInspector({ d, tab }: { d: Designer; tab?: InspectorTab }) {
   const { spec } = d;
@@ -729,6 +909,8 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
       )}
 
       {show("flock") && spec.kind === "coop" && spec.coop && <FlockSection d={d} coop={spec.coop} />}
+      {show("site") && <FoundationSection d={d} />}
+      {show("site") && <FacingSection d={d} />}
       {show("site") && spec.kind === "coop" && spec.coop && <HaulSection d={d} />}
 
       {show("roof") && (
@@ -999,30 +1181,6 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
                 {v}″ o.c.
               </option>
             ))}
-          </select>
-        </Row>
-        <Row label="Skids" htmlFor="skids">
-          <select
-            id="skids"
-            className={selectClass}
-            value={String(spec.foundation.skidCount)}
-            onChange={(e) => set((s) => void (s.foundation.skidCount = e.target.value === "auto" ? "auto" : Number(e.target.value)))}
-          >
-            <option value="auto">As many as the joists need ({d.framing.floor.skidCount})</option>
-            {[2, 3, 4, 5, 6].map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Skid size"
-            className={`${selectClass} max-w-[6.5rem]`}
-            value={spec.foundation.skid}
-            onChange={(e) => set((s) => void (s.foundation.skid = e.target.value as "4x4" | "4x6"))}
-          >
-            <option value="4x4">4×4</option>
-            <option value="4x6">4×6</option>
           </select>
         </Row>
       </Section>

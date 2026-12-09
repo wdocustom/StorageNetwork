@@ -29,7 +29,7 @@
 import { SAW_KERF } from "@/lib/builder/scene";
 import { packLumber, packSheets, type OpenBoard } from "@/lib/builder/plan";
 import type { StockDef } from "@/lib/builder/catalog";
-import { getStructureStock } from "@/lib/structures/catalog";
+import { getStructureStock, lumberStock } from "@/lib/structures/catalog";
 import type { FramingResult } from "@/lib/structures/framing";
 import type { Member, MemberRole } from "@/lib/structures/members";
 import type { Slab } from "@/lib/structures/render/surfaces";
@@ -39,6 +39,8 @@ import { isCoopOpening, isDoor } from "@/lib/structures/framing/openings";
 import { NEST_BANK_ID } from "@/lib/structures/framing/coop";
 import { LOFT_DECK } from "@/lib/structures/framing/loft";
 import { GAMBREL_TRUSS, LOFT_LEDGER, RAMP, RAMP_FASTENING, RIDGE_STRAP, SHINGLE_MIN_SLOPE, SITE_DOOR } from "@/lib/structures/rules/framing";
+import { CRITTER_SKIRT, GRAVEL_PAD } from "@/lib/structures/rules/site";
+import { critterSkirt, gravelPad } from "@/lib/structures/site";
 import { BASELINE_PRICES } from "@/lib/structures/pricing/home-depot-baseline";
 import type { TakeoffGroup, TakeoffLine } from "@/lib/structures/pricing/types";
 
@@ -597,6 +599,31 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
   }
 
   // ── Fasteners ────────────────────────────────────────────────────────
+  // ── Site work: the gravel pad and the critter skirt ──────────────────
+  const pad = gravelPad(spec);
+  if (pad) {
+    const ft = (n: number) => `${Math.round((n / 12) * 10) / 10}′`;
+    add({ key: "gravel-crushed", group: "site", label: '3/4" crushed stone', qty: Math.ceil(pad.cubicYards * 10) / 10, unit: "cu yd", detail: `a ${ft(pad.x)} × ${ft(pad.z)} pad, ${pad.depth}" deep once compacted (${GRAVEL_PAD.value.past}" past the building all round); order a little extra for compacting; not on the price list`, priceable: false });
+    add({ key: "landscape-fabric", group: "site", label: "Landscape fabric", qty: Math.ceil(pad.fabricSqFt), unit: "sq ft", detail: "under the stone; not on the price list", priceable: false });
+    const frame = lumberStock(GRAVEL_PAD.value.frame, true);
+    const stock = pricedStock(frame)!;
+    const longest = Math.max(...stock.stockLengths);
+    // A side longer than the longest timber sold is cut into equal pieces that butt end to end
+    const cuts = pad.frameCuts.flatMap((c) => {
+      const n = Math.ceil(c / longest - 1e-9);
+      return Array.from({ length: n }, () => c / n);
+    });
+    const { boards } = packLumber(cuts.map((length, i) => ({ letter: `pad-${i}`, stock: frame, length, width: stock.width, qty: 1 })), pricedStock);
+    for (const b of boards) add({ key: boardKey(frame, b.length), group: "site", label: boardLabel(frame, b.length), qty: 1, unit: "board", detail: "the frame that holds the gravel in, laid flat" });
+  }
+  const skirt = critterSkirt(spec);
+  if (skirt) {
+    const { apron, lap } = CRITTER_SKIRT.value;
+    add({ key: "hardware-cloth-skirt", group: "site", label: '1/2" hardware cloth, 19 gauge', qty: Math.ceil(skirt.sqFt), unit: "sq ft", detail: `critter skirt: ${Math.round(skirt.perimeter / 12)} ft around, ${Math.round(skirt.width)}" wide (${lap}" up the floor frame, ${skirt.drop}" down to grade, ${apron}" out along the ground), plus the corners${spec.coop?.style === "portable" ? "; lay it after delivery and lift it before a move" : ""}; not on the price list`, priceable: false });
+    add({ key: "landscape-staples", group: "site", label: "Landscape staples", qty: 1, unit: "box", detail: "to pin the skirt's apron flat; not on the price list", priceable: false });
+    add({ key: "staples-cloth", group: "site", label: "Galvanized staples or washer-head screws", qty: 1, unit: "box", detail: "to fasten the skirt to the floor frame; not on the price list", priceable: false });
+  }
+
   const nails: Required<Nails> = { "16d": 0, "10d": 0, "8d": 0 };
   for (const m of framing.members) {
     const n = memberNails(m, framing);

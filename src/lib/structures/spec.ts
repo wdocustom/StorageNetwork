@@ -117,6 +117,10 @@ export const StructureSpecSchema = z.object({
     skid: z.enum(["4x4", "4x6"]).default("4x6"),
     /** Number of skids, or 'auto' (from the joist span table) */
     skidCount: z.union([z.literal("auto"), z.number().int().min(2).max(8)]).default("auto"),
+    /** The pad is already on site: the gravel pad comes off the materials list (added within version 1) */
+    existing: z.boolean().optional(),
+    /** Hardware-cloth skirt from the floor frame down to grade and out along the ground, against digging animals (added within version 1) */
+    critterSkirt: z.boolean().optional(),
   }),
   floor: z.object({
     joist: JoistSizeSchema,
@@ -167,6 +171,8 @@ export const StructureSpecSchema = z.object({
     /** Wind exposure category; unknown reads the column that needs more studs */
     exposure: z.enum(["B", "C"]).optional(),
     region: z.string().max(40),
+    /** The compass direction the front wall faces (added within version 1) */
+    facing: z.enum(["N", "NE", "E", "SE", "S", "SW", "W", "NW"]).optional(),
   }),
 });
 

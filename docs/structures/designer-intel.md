@@ -20,7 +20,7 @@ Each feature is mapped against our designer (`src/lib/structures`,
 | Feature seen | Ours | Notes |
 |---|---|---|
 | Framing, Finished and Inside views | part | We have Finished, X-ray and Framing. **Inside is a gap**: a camera standing in the building, looking at walls, door and windows from within |
-| Compass rose with N/E/S/W, tied to the building's orientation | gap | Pairs with an orientation setting (Site) |
+| Compass rose with N/E/S/W, tied to the building's orientation | have | A ring on the ground with N, E, S and W painted on it, turned by Site → Facing |
 | Reset view button | have | "Recenter" |
 | Live price in the header, always visible | part | Materials list is priced; no running total in the header |
 | Type a request to change the design ("describe your shed…") | gap | A text box that edits the spec. Needs care: every change still goes through the same edits and checks |
@@ -96,11 +96,11 @@ Each feature is mapped against our designer (`src/lib/structures`,
 
 | Feature seen | Ours | Notes |
 |---|---|---|
-| Orientation (which way the front faces) | gap | Feeds the compass and the plan |
-| Foundation picker with a small drawing per option: skids, skids on gravel pad, deck blocks, composite deck blocks, CMU piers, concrete piers, concrete slab, legs | part | We have skids, gravel-skids, blocks, piers, slab, legs; no drawings, and coops only get three |
-| "Already built" foundation toggle | gap | Leaves the foundation off the materials list |
+| Orientation (which way the front faces) | have | Eight compass points; names the direction of each wall. Not on the plan sheets yet |
+| Foundation picker with a small drawing per option: skids, skids on gravel pad, deck blocks, composite deck blocks, CMU piers, concrete piers, concrete slab, legs | part | Picker with a section drawing for each foundation we frame: skids on the ground, skids on a gravel pad (sheds, walk-in and portable coops), legs (raised coops). Blocks, piers and slab wait for sourced spacing and beam tables |
+| "Already built" foundation toggle | have | "The pad is already built" takes the gravel pad off the materials list |
 | Joists span the short side; joist tape; floor joist size with a check mark | part | Joists sized by span tables; no direction or tape option |
-| Site prep and critter skirt toggles | gap | Critter skirt matches the checklist's predator skirt |
+| Site prep and critter skirt toggles | have | Gravel pad (stone, fabric, treated 4×4 frame) listed as site work; critter skirt of ½″ hardware cloth, 24″ apron, drawn in 3D and listed |
 | Design conditions: snow load (psf), wind zone | part | Wind in the spec, snow not |
 | Site location (address) | gap | Would set design conditions automatically |
 
