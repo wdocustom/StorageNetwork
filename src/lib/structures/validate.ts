@@ -27,6 +27,7 @@ import {
   HEADER_SPANS,
   JACKS_PER_SIDE,
   LADDER_SPACING,
+  PANEL_SPAN,
   NONBEARING_HEADER,
   PLATE_SPLICE_OFFSET,
   RAFTER_TIE,
@@ -91,6 +92,8 @@ function unsourced(spec: StructureSpec, framing: FramingResult): FramingIssue[] 
   if (framing.ramp) used.push(RAMP, RAMP_FASTENING);
   if (framing.loft?.decks.length) used.push(LOFT_LEDGER);
   if (framing.roof && spec.roof.rakeOverhang > 0) used.push(LADDER_SPACING);
+  // Every sheet we list spans 16" as subfloor and 24" as roof sheathing; the table is leaned on only past that
+  if ((spec.floor.subfloor !== "none" && framing.floor.spacing > 16) || (framing.roof && framing.roof.spacing > 24)) used.push(PANEL_SPAN);
   const coop = spec.kind === "coop" ? spec.coop : undefined;
   if (coop && framing.coop) {
     used.push(COOP_SPACE[coop.birdSize], HENS_PER_NEST, ROOST_PER_BIRD, ROOST_BAR, ROOST_SPACING, ROOST_FROM_WALL, ROOST_HEIGHT, ROOST_SUPPORT, VENT_PER_BIRD);
@@ -152,6 +155,24 @@ export function validateStructure(spec: StructureSpec, framing: FramingResult = 
     }
     if (spec.walls.spacing > limit.spacing) {
       issues.push({ level: "error", code: "stud-spacing", ref: "walls", message: `${spec.walls.spacing}" stud spacing is over IRC Table R602.3(5)'s ${limit.spacing}" for ${what}.` });
+    }
+  }
+  // Sheet spans: the subfloor over the joists, the roof sheathing over the rafters (IRC Table R503.2.1.1(1))
+  if (spec.floor.subfloor !== "none") {
+    const p = PANEL_SPAN.value[spec.floor.subfloor];
+    if (framing.floor.spacing > p.floor) {
+      issues.push({
+        level: "error",
+        code: "subfloor-span",
+        ref: "floor",
+        message: `${framing.floor.spacing}" joist spacing is wider than a ${p.rating} subfloor sheet spans (${p.floor}"): use 3/4" tongue-and-groove or close up the joists.`,
+      });
+    }
+  }
+  if (framing.roof) {
+    const p = PANEL_SPAN.value[spec.roof.sheathing];
+    if (framing.roof.spacing > p.roof) {
+      issues.push({ level: "error", code: "sheathing-span", ref: "roof", message: `${framing.roof.spacing}" rafter spacing is wider than a ${p.rating} roof sheet spans (${p.roof}").` });
     }
   }
   for (const o of spec.openings) {

@@ -185,7 +185,7 @@ A second competitor recording, of a coop-only planner, phone-sized. Features onl
 | Nest boxes inside or outside, count | Already (Flock tab) |
 | Run: roof (clear, steel, mesh, open), side of coop, height, depth | Done: Run tab, any wall, height, length out from the coop, cloth / metal / clear / open top, apron, door |
 | Chicken tractor build | Missing: "tractor" is in the spec, not offered |
-| Standard vs budget materials, both passing the checks | Missing |
+| Standard vs budget materials, both passing the checks | Done: Standard / Budget at the top of the materials, each priced. Budget keeps the size and look and tries the cheaper framing and sheets the engine checks (members sized to the span, 24″ rafters and joists, 5/8″ subfloor, OSB roof sheathing, no house wrap), keeping a change only where the total drops and no check or unsourced rule is added. 24″ studs wait for a siding span check. Building it showed the engine never checked sheet spans: a subfloor-span and sheathing-span check now runs, on a placeholder panel table (PANEL_SPAN) used only past 16″ joists or 24″ rafters |
 | Mesh choice (½″ cloth, ¼″ cloth, chicken wire) | Done: Flock tab, on vents and run; chicken wire is a warning (USU Extension). The apron stays ½″ cloth |
 | Pop door opener (cord or automatic) | Done: by hand, pull cord (slide track, cord and pulleys), automatic (opener and a power note) |
 | Walk-in door width chips (24–36″) | Partly: doors take any width on the Openings tab |
