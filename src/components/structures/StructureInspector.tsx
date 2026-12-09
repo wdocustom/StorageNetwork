@@ -27,7 +27,6 @@ import {
   OPENING_NAMES,
   openingTypesFor,
   setCoop,
-  setKind,
   sizeForFlock,
   COOP_SHELL_SIZES,
   sizeLimits,
@@ -1000,17 +999,12 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
     <div>
       {show("size") && (
       <Section title="Size" aside={`${Math.round((spec.width * spec.depth) / 144)} sq ft`}>
-        <div className="mb-3">
-          <Segmented
-            label="Structure"
-            value={spec.kind}
-            options={[
-              { value: "shed", label: "Shed" },
-              { value: "coop", label: "Chicken coop" },
-            ]}
-            onChange={(v) => d.change((s) => setKind(s, v))}
-          />
-        </div>
+        <p className="mb-2 text-sm text-stone-600">
+          Starting over?{" "}
+          <button type="button" onClick={() => d.openStarter(spec.kind)} className="font-semibold text-blue-700 underline underline-offset-2">
+            New {spec.kind === "coop" ? "coop or shed" : "shed or coop"}
+          </button>
+        </p>
         <div className="mb-2 flex flex-wrap gap-2">
           {presets.map((id) => (
             <button

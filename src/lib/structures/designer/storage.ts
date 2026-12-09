@@ -82,3 +82,25 @@ export function saveLocal(spec: StructureSpec): void {
     // Private mode or full storage: the design still lives in the address
   }
 }
+
+/** Where the last design of each kind is kept, so switching shed ↔ coop and back returns to it */
+export const kindKey = (kind: StructureSpec["kind"]) => `${AUTOSAVE_KEY}:${kind}`;
+
+export function saveKind(spec: StructureSpec): void {
+  try {
+    globalThis.localStorage?.setItem(kindKey(spec.kind), JSON.stringify(spec));
+  } catch {
+    // Private mode or full storage: switching back starts fresh
+  }
+}
+
+/** The last design of this kind kept on the device, if any */
+export function loadKind(kind: StructureSpec["kind"]): StructureSpec | null {
+  try {
+    const raw = globalThis.localStorage?.getItem(kindKey(kind));
+    const spec = raw ? parseSpec(raw) : null;
+    return spec?.kind === kind ? spec : null;
+  } catch {
+    return null;
+  }
+}

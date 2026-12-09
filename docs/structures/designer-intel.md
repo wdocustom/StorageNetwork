@@ -172,3 +172,31 @@ These are the gaps with the most value for the least risk:
 
 The coop checklist (`coop-checklist.md`) lists the same gaps from the
 owner's side. Items 3–5 close several of its "next" rows.
+
+## Coop planner recording (December 2026)
+
+A second competitor recording, of a coop-only planner, phone-sized. Features only:
+
+| Feature | Here |
+| --- | --- |
+| Start by flock size (hens in bands), then a starting coop | Done: "What are you building?" chooser, flock bands, breed size, raised or walk-in |
+| Shed / coop switch | Done: Shed / Coop toggle in the sticky bar; each kind's last design is kept on the device |
+| Raised hutch vs walk-in, as pictures | Done in the chooser; the Flock tab keeps its list |
+| Nest boxes inside or outside, count | Already (Flock tab) |
+| Run: roof (clear, steel, mesh, open), side of coop, height, depth | Missing: the run is a later phase (`RUN_SPACE` is ready) |
+| Chicken tractor build | Missing: "tractor" is in the spec, not offered |
+| Standard vs budget materials, both passing the checks | Missing |
+| Mesh choice (½″ cloth, ¼″ cloth, chicken wire) | Missing: vents use `VENT_SCREEN` only |
+| Pop door opener (cord or automatic) | Missing |
+| Walk-in door width chips (24–36″) | Partly: doors take any width on the Openings tab |
+| Snow load and frost line, "confirm yours" | Partly: snow load on the Site tab; no frost line (no posts until the run) |
+| Checks tab with counts (OK / worth a read / to fix) | Partly: the checks line under the view; no counts |
+| "Your design in detail" summary with Change links | Missing |
+| Tap a wall to edit it | Partly: the plan view selects openings and nests, not walls |
+
+While building the chooser, "size for my flock" turned out to slide
+openings into each other when it shrank a coop (a 4×8's pop door onto its
+vent at 4×6: each opening was clamped onto the shorter wall on its own).
+It now keeps them in proportion along the wall, cuts vents to the flock's
+need, and spaces them evenly where they still clash. A bank of more nests
+than a header can span (8, for 21–30 hens) starts inside.

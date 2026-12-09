@@ -25,11 +25,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { AlertTriangle, Bird, BrickWall, CheckCircle2, DoorOpen, Expand, House, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, XCircle, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Bird, BrickWall, CheckCircle2, DoorOpen, Expand, FilePlus2, House, Warehouse, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, XCircle, type LucideIcon } from "lucide-react";
 import StructureInspector, { inspectorTabs, type InspectorTab } from "@/components/structures/StructureInspector";
 import StructureMaterials, { formatMoney, usePricedMaterials } from "@/components/structures/StructureMaterials";
 import type { StructureViewportProps } from "@/components/structures/StructureViewport3D";
 import StructurePlan2D, { PlanEditor, type PlanSelection } from "@/components/structures/StructurePlan2D";
+import StructureStart from "@/components/structures/StructureStart";
 import { useStructureDesigner, type DesignerView } from "@/components/structures/useStructureDesigner";
 import { hashFor } from "@/lib/structures/designer/storage";
 import { formatFeetInches, formatInches } from "@/lib/builder/units";
@@ -178,10 +179,40 @@ export default function StructureDesigner() {
       {/* Always in sight: what this is and what its materials cost so far */}
       <div className="sticky top-0 z-20 border-b border-stone-200 bg-white/95 px-4 backdrop-blur sm:px-[5vw]">
         <div className="mx-auto flex min-h-14 max-w-[1400px] items-center justify-between gap-3 py-2">
-          <p className="min-w-0 truncate text-sm font-semibold text-stone-700">
-            {ft(spec.width)} × {ft(spec.depth)} {spec.kind === "coop" ? "coop" : "shed"}
-            <span className="font-normal text-stone-500"> · {spec.roof.style} roof</span>
-          </p>
+          <div className="flex min-w-0 items-center gap-2">
+            {/* Shed or coop: back to the last of that kind, or the chooser */}
+            <div role="radiogroup" aria-label="Structure" className="flex flex-none rounded-xl bg-stone-100 p-1">
+              {(
+                [
+                  ["shed", "Shed", Warehouse],
+                  ["coop", "Coop", Bird],
+                ] as const
+              ).map(([kind, text, Icon]) => (
+                <button
+                  key={kind}
+                  type="button"
+                  role="radio"
+                  aria-checked={spec.kind === kind}
+                  onClick={() => d.switchKind(kind)}
+                  className="flex h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-stone-600 aria-checked:bg-white aria-checked:text-stone-900 aria-checked:shadow sm:px-3"
+                >
+                  <Icon className="hidden h-4 w-4 sm:block" /> {text}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => d.openStarter(spec.kind)}
+              aria-label="Start a new design"
+              className="hidden h-11 min-w-11 flex-none sm:flex items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-stone-700 hover:bg-stone-100"
+            >
+              <FilePlus2 className="h-5 w-5" /> <span className="hidden xl:inline">New</span>
+            </button>
+            <p className="hidden min-w-0 truncate text-sm font-semibold text-stone-700 md:block">
+              {ft(spec.width)} × {ft(spec.depth)}
+              <span className="font-normal text-stone-500"> · {spec.roof.style} roof</span>
+            </p>
+          </div>
           <div className="flex flex-none items-center gap-1">
           <button type="button" onClick={() => void share()} aria-label="Share this design" className="flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-stone-700 hover:bg-stone-100">
             <Share2 className="h-5 w-5" /> <span className="hidden sm:inline">Share</span>
@@ -395,6 +426,7 @@ export default function StructureDesigner() {
           })}
         </ul>
       </nav>
+      <StructureStart d={d} />
     </div>
   );
 }
