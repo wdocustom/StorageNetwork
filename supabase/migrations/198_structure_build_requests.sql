@@ -42,7 +42,8 @@ CREATE TABLE IF NOT EXISTS public.structure_build_requests (
   reminded_at timestamptz,
   joined_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
-  CHECK (kind <> 'network' OR installer_id IS NOT NULL),
+  -- (A network request always names its builder when made; no CHECK on it,
+  -- so deleting that builder's profile can still clear installer_id.)
   CHECK (kind <> 'invite' OR builder_email IS NOT NULL)
 );
 
@@ -52,5 +53,11 @@ CREATE INDEX IF NOT EXISTS structure_build_requests_homeowner_idx
 CREATE INDEX IF NOT EXISTS structure_build_requests_builder_idx
   ON public.structure_build_requests (lower(builder_email), created_at DESC)
   WHERE builder_email IS NOT NULL;
+
+-- Designs sent to an installer (their designer page and welcome email)
+CREATE INDEX IF NOT EXISTS structure_build_requests_installer_idx
+  ON public.structure_build_requests (installer_id) WHERE installer_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS structure_build_requests_joined_idx
+  ON public.structure_build_requests (joined_installer_id) WHERE joined_installer_id IS NOT NULL;
 
 ALTER TABLE public.structure_build_requests ENABLE ROW LEVEL SECURITY;
