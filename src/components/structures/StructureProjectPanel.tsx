@@ -15,7 +15,7 @@
 // the basics, the price and the deposit, and lets them book.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Box, Check, Copy, ExternalLink, FileText, FolderOpen, Loader2, Mail, MessageSquare, Plus, X } from "lucide-react";
 import { downloadPlans } from "@/components/structures/plans-download";
 import type { Designer } from "@/components/structures/useStructureDesigner";
@@ -31,6 +31,7 @@ import {
   type ProjectListItem,
 } from "@/app/actions/structure-projects";
 import { PROJECT_STATUS_LABEL, projectHeadline, type ProjectStatus } from "@/lib/structures/projects";
+import { buildProgress, progressSteps } from "@/lib/structures/build-progress";
 
 interface Fields {
   name: string;
@@ -107,6 +108,12 @@ export default function StructureProjectPanel({
   picture?: () => HTMLCanvasElement | null;
 }) {
   const { project, setProject, setSaved, fields, setFields, setSavedFields, dirty } = state;
+  // The saved design's steps against the marks from the guide
+  const built = useMemo(() => {
+    if (!project || Object.keys(project.buildDone).length === 0) return null;
+    const p = buildProgress(progressSteps(project.spec), project.buildDone);
+    return p.done > 0 ? { done: p.done, total: p.total } : null;
+  }, [project]);
   const [tab, setTab] = useState<"project" | "all">("project");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -335,6 +342,12 @@ export default function StructureProjectPanel({
                     The building plans (drawings, every step, the cut list) and the step-by-step 3D guide for you and your crew, from the saved project.
                     {dirty ? " Save first so they show your latest changes." : ""}
                   </p>
+                  {built && (
+                    <p className="mt-2 text-sm font-semibold text-emerald-300">
+                      {built.done === built.total ? "Every step is done." : `${built.done} of ${built.total} steps done.`}{" "}
+                      <span className="font-normal text-slate-300">Your customer sees this on their page.</span>
+                    </p>
+                  )}
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     <a href={`/plans/structures/build/${project.id}`} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-yellow-400 px-3 text-sm font-semibold text-slate-950 hover:bg-yellow-300">
                       <Box className="h-4 w-4" /> 3D build guide
@@ -350,7 +363,7 @@ export default function StructureProjectPanel({
                 <div className="rounded-xl border border-slate-800 bg-slate-900 p-3">
                   <p className="text-[15px] font-bold text-white">Customer link</p>
                   <p className="mt-0.5 text-sm text-slate-300">
-                    Shows the design, its basics, your price and the deposit, with a button to book.{dirty ? " Save first so it shows your latest changes." : ""}
+                    Shows the design, its basics, your price and the deposit, with a button to book, and how far the build is once you mark steps done in the 3D guide.{dirty ? " Save first so it shows your latest changes." : ""}
                   </p>
                   <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Customer link" className="mt-2 block min-h-11 w-full rounded-lg bg-slate-800 px-2 text-[13px] text-slate-100" />
                   <div className="mt-2 grid grid-cols-2 gap-2">
@@ -486,6 +499,11 @@ function AllProjects({ current, dirty, onClose }: { current: string | null; dirt
               <span className="mt-0.5 block text-sm text-slate-400">
                 {p.price ? formatMoney(p.price) : "No price yet"}, saved {fmtDate(p.updatedAt)}
               </span>
+              {p.progress && (
+                <span className="mt-0.5 block text-sm font-semibold text-emerald-300">
+                  {p.progress.done === p.progress.total ? "Built" : `${p.progress.done} of ${p.progress.total} steps built`}
+                </span>
+              )}
             </button>
             <div className="flex justify-end gap-1 px-1 pb-1">
               {p.id === current && <span className="mr-auto self-center pl-2 text-xs font-semibold text-yellow-300">Open now</span>}

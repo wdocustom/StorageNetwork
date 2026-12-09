@@ -7,7 +7,7 @@ import { getDepositAmount } from "@/app/actions/fee-engine";
 import { calculateBalanceDue } from "@/utils/mathHelpers";
 import { designerAccount } from "@/lib/server/designer-access";
 import { parseSpec, type StructureSpec } from "@/lib/structures/spec";
-import { markStep, progressSteps, readBuildDone, type BuildDone } from "@/lib/structures/build-progress";
+import { buildProgress, markStep, progressSteps, readBuildDone, type BuildDone } from "@/lib/structures/build-progress";
 import { ProjectFieldsSchema, canBook, projectHeadline, projectStatus, type ProjectFields, type ProjectStatus } from "@/lib/structures/projects";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -37,6 +37,8 @@ export interface ProjectListItem {
   price: number | null;
   status: ProjectStatus;
   updatedAt: string;
+  /** Steps marked done in the guide, once the build has started */
+  progress: { done: number; total: number } | null;
 }
 
 export interface Project {
@@ -107,6 +109,14 @@ function toProject(r: Row): Project | null {
   };
 }
 
+/** How far a started build is; the steps are only worked out for projects with a mark */
+function progressOf(spec: StructureSpec, raw: unknown): { done: number; total: number } | null {
+  const done = readBuildDone(raw);
+  if (Object.keys(done).length === 0) return null;
+  const p = buildProgress(progressSteps(spec), done);
+  return p.done > 0 ? { done: p.done, total: p.total } : null;
+}
+
 /** The signed-in installer's projects, newest first */
 export async function listStructureProjects(): Promise<{ ok: true; projects: ProjectListItem[] } | Fail> {
   const me = await designerAccount();
@@ -122,7 +132,7 @@ export async function listStructureProjects(): Promise<{ ok: true; projects: Pro
   const projects = (data as unknown as Row[]).flatMap((r) => {
     const spec = parseSpec(r.spec);
     if (!spec) return [];
-    return [{ id: r.id, name: r.name, headline: projectHeadline(spec), customerName: r.customer_name, price: num(r.price), status: statusOf(r), updatedAt: r.updated_at }];
+    return [{ id: r.id, name: r.name, headline: projectHeadline(spec), customerName: r.customer_name, price: num(r.price), status: statusOf(r), updatedAt: r.updated_at, progress: progressOf(spec, r.build_done) }];
   });
   return { ok: true, projects };
 }
