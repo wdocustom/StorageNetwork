@@ -237,7 +237,7 @@ function sizeOptions(o: Opening): { key: string; w: number; h: number }[] {
   return widths.flatMap((w) => MIDCO_DOOR_SIZES.heights.map((h) => ({ key: sizeKey(w, h), w, h })));
 }
 
-function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
+export function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
   const gesture = useRef<string | null>(null);
   const [min, max] = offsetRange(d.spec, o);
   const sizes = sizeOptions(o);
@@ -501,7 +501,7 @@ type CoopSpec = NonNullable<StructureSpec["coop"]>;
 
 // ── Run ─────────────────────────────────────────────────────────────────
 
-function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
+export function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
   const { spec } = d;
   const run = coop.run;
   const info = d.framing.run;

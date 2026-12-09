@@ -49,3 +49,23 @@ describe("tapping a wall in 3D", () => {
     expect(wallAt(s, W - 1, D + 0.2)).toBe("front");
   });
 });
+
+describe("tapping the finished 3D view", () => {
+  it("picks the door, a window, the run, or else the wall", async () => {
+    const { itemAt } = await import("@/lib/structures/render/plan");
+    const { addRun } = await import("@/lib/structures/designer/edits");
+    const s = shed();
+    const ft = 10; // a floor top
+    const door = s.openings.find((o) => o.id === "door")!;
+    // Front wall: s = x + W
+    expect(itemAt(s, ft, door.offset - s.width / 2, ft + 40, s.depth / 2)).toEqual({ kind: "opening", id: "door" });
+    // Beside the door on the same wall: the wall
+    expect(itemAt(s, ft, s.width / 2 - 4, ft + 40, s.depth / 2)).toEqual({ kind: "wall", wall: "front" });
+    // Right wall: s = D - z
+    const win = s.openings.find((o) => o.wall === "right")!;
+    expect(itemAt(s, ft, s.width / 2, ft + win.sill + win.height / 2, s.depth / 2 - win.offset)).toEqual({ kind: "opening", id: win.id });
+    // Outside the walls on a coop with a run: the run
+    const coop = addRun(PRESETS["coop-4x8"]);
+    expect(itemAt(coop, ft, -coop.width / 2 - 30, 20, 0)).toEqual({ kind: "run" });
+  });
+});

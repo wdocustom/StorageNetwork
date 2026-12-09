@@ -26,11 +26,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { ArrowLeft, Bird, BrickWall, DoorOpen, Expand, Fence, FileDown, FilePlus2, FolderOpen, House, Warehouse, Loader2, MapPin, Maximize, Redo2, Ruler, Share2, Shrink, Undo2, X, type LucideIcon } from "lucide-react";
-import type { WallId } from "@/lib/structures/spec";
 import StructureSummary from "@/components/structures/StructureSummary";
 import StructureProjectPanel, { useProject } from "@/components/structures/StructureProjectPanel";
 import type { Project } from "@/app/actions/structure-projects";
-import StructureWallCard from "@/components/structures/StructureWallCard";
+import StructureItemCard from "@/components/structures/StructureItemCard";
+import type { PickedItem } from "@/lib/structures/render/plan";
 import StructureInspector, { inspectorTabs, type InspectorTab } from "@/components/structures/StructureInspector";
 import StructureMaterials, { formatMoney, usePricedMaterials } from "@/components/structures/StructureMaterials";
 import type { StructureViewportProps } from "@/components/structures/StructureViewport3D";
@@ -100,13 +100,14 @@ export default function StructureDesigner({ account = null, project: initialProj
   const onStats = useCallback((s: NonNullable<typeof stats>) => setStats(s), []);
   // The plan: what's selected on it, and what it shows
   const [planSel, setPlanSel] = useState<PlanSelection>(null);
-  // The wall tapped in the finished 3D view
-  const [wallSel, setWallSel] = useState<WallId | null>(null);
+  // What was tapped in the finished 3D view: a wall, a door, window or vent in it, or the run
+  const [picked, setPicked] = useState<PickedItem | null>(null);
+  const closePicked = useCallback(() => setPicked(null), []);
   const [planDims, setPlanDims] = useState(true);
   const [planStuds, setPlanStuds] = useState(false);
   const plan = view === "plan";
-  // A wall card only while the finished view shows the walls
-  const wallCard = !plan && view === "finished" ? wallSel : null;
+  // Its card only while the finished view shows it
+  const itemCard = !plan && view === "finished" ? picked : null;
 
   // Full screen: the browser's own where it has one for an element, else
   // the view stretched over the page (iPhone Safari has no element full screen)
@@ -348,9 +349,9 @@ export default function StructureDesigner({ account = null, project: initialProj
               selectedId={selected?.id ?? null}
               onSelect={(id) => {
                 d.select(id);
-                if (id === null) setWallSel(null);
+                if (id === null) setPicked(null);
               }}
-              onWall={!plan && view === "finished" ? setWallSel : null}
+              onPick={!plan && view === "finished" ? setPicked : null}
               frameRequest={d.frameRequest}
               fitKey={fitKey}
               onStats={onStats}
@@ -358,7 +359,7 @@ export default function StructureDesigner({ account = null, project: initialProj
             {plan && <StructurePlan2D d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} showStuds={planStuds} />}
 
             <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2">
-              <div className={`pointer-events-auto rounded-xl bg-slate-950/95 px-3 py-2 text-sm shadow-lg ${openTab ? "max-lg:hidden" : ""} ${plan ? "max-sm:hidden" : ""} ${wallCard ? "sm:invisible" : ""}`}>
+              <div className={`pointer-events-auto rounded-xl bg-slate-950/95 px-3 py-2 text-sm shadow-lg ${openTab ? "max-lg:hidden" : ""} ${plan ? "max-sm:hidden" : ""} ${itemCard ? "sm:invisible" : ""}`}>
                 <b className="block font-extrabold">{label}</b>
                 <span className="text-slate-400">
                   {framing.stats.memberCount} framing members · {Math.round(framing.stats.area)} sq ft
@@ -386,10 +387,10 @@ export default function StructureDesigner({ account = null, project: initialProj
                   <div className={planSel && !full ? "max-sm:hidden" : undefined}>
                     <PlanEditor d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} setShowDims={setPlanDims} showStuds={planStuds} setShowStuds={setPlanStuds} />
                   </div>
-                ) : wallCard ? (
-                  // Phones show the wall below the view, so the card never covers it
+                ) : itemCard ? (
+                  // Phones show it below the view, so the card never covers what was tapped
                   <div className={full ? undefined : "max-sm:hidden"}>
-                    <StructureWallCard d={d} wall={wallCard} onClose={() => setWallSel(null)} className={`w-[min(100vw-1.5rem,24rem)] overflow-y-auto ${full ? "max-h-[calc(100dvh-6rem)]" : "max-h-[calc(clamp(380px,62vh,680px)-5.5rem)]"}`} />
+                    <StructureItemCard d={d} item={itemCard} onClose={closePicked} className={`w-[min(100vw-1.5rem,24rem)] overflow-y-auto ${full ? "max-h-[calc(100dvh-6rem)]" : "max-h-[calc(clamp(380px,62vh,680px)-5.5rem)]"}`} />
                   </div>
                 ) : selected ? (
                   <div className="rounded-xl bg-slate-950/95 px-3 py-2 text-sm shadow-lg">
@@ -401,7 +402,7 @@ export default function StructureDesigner({ account = null, project: initialProj
                   </div>
                 ) : (
                   <span className="rounded-lg bg-slate-900/90 px-2.5 py-1.5 text-[13px] text-slate-300 shadow">
-                    {view === "finished" ? "Tap a wall to change it" : view === "inside" ? "Drag to look around. Tap a stud or rafter to see its cut" : "Tap a member to see its cut"}
+                    {view === "finished" ? "Tap a wall, door, window or the run to change it" : view === "inside" ? "Drag to look around. Tap a stud or rafter to see its cut" : "Tap a member to see its cut"}
                   </span>
                 )}
               </div>
@@ -422,9 +423,9 @@ export default function StructureDesigner({ account = null, project: initialProj
             </div>
           </div>
 
-          {wallCard && !full && (
+          {itemCard && !full && (
             <div className="mt-2 sm:hidden">
-              <StructureWallCard d={d} wall={wallCard} onClose={() => setWallSel(null)} />
+              <StructureItemCard d={d} item={itemCard} onClose={closePicked} />
             </div>
           )}
 
