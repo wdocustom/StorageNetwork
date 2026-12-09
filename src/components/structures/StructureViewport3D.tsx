@@ -106,10 +106,25 @@ export interface StructureViewportProps {
   marked?: ReadonlySet<string>;
   /** Members take taps in the finished view too (the build guide) */
   pickFrame?: boolean;
+  /**
+   * Build guide: some members move as a group: they drop into place when
+   * `key` changes, and/or turn about a hinge (a wall framed flat on the
+   * deck, then stood up). Angles in radians, 0 = where the frame puts them.
+   */
+  motion?: GuideMotion | null;
   /** Look from this way when framing (unit vector, +z the front), gliding there; otherwise the current direction */
   direction?: [number, number, number];
   /** Renderer stats for the perf check: draw calls and triangles of the last frame */
   onStats?: (stats: { calls: number; triangles: number; groups: number; members: number }) => void;
+}
+
+export interface GuideMotion {
+  /** A new key restarts the drop and snaps the hinge to its angle */
+  key: string;
+  ids: ReadonlySet<string>;
+  /** Drop in from this far above, inches */
+  drop?: number;
+  hinge?: { pivot: [number, number, number]; axis: [number, number, number]; angle: number };
 }
 
 // ── Members ──────────────────────────────────────────────────────────────
@@ -260,6 +275,46 @@ function Frame({
       ))}
       <lineSegments geometry={outline} material={lineMaterial} raycast={() => null} />
     </>
+  );
+}
+
+/** Members that move together: a drop into place, a turn about a hinge (eased) */
+function Moving({ motion, children }: { motion: GuideMotion; children: React.ReactNode }) {
+  const ref = useRef<import("three").Group>(null);
+  const invalidate = useThree((s) => s.invalidate);
+  const state = useRef({ key: "", start: 0, angle: 0 });
+  const tmp = useMemo(() => ({ m: new Matrix4(), r: new Matrix4(), t: new Matrix4(), axis: new Vector3() }), []);
+  useFrame(() => {
+    const g = ref.current;
+    if (!g) return;
+    const st = state.current;
+    const target = motion.hinge?.angle ?? 0;
+    if (st.key !== motion.key) {
+      st.key = motion.key;
+      st.start = performance.now();
+      st.angle = target;
+    }
+    const t = Math.min(1, (performance.now() - st.start) / 600);
+    const ease = 1 - Math.pow(1 - t, 3);
+    const y = (motion.drop ?? 0) * (1 - ease);
+    // Ease the hinge toward its angle
+    const diff = target - st.angle;
+    st.angle = Math.abs(diff) < 0.002 ? target : st.angle + diff * 0.14;
+    const { m, r, t: tr, axis } = tmp;
+    m.makeTranslation(0, y, 0);
+    if (motion.hinge && st.angle !== 0) {
+      const [px, py, pz] = motion.hinge.pivot;
+      r.makeRotationAxis(axis.set(...motion.hinge.axis).normalize(), st.angle);
+      m.multiply(tr.makeTranslation(px, py, pz)).multiply(r).multiply(tr.makeTranslation(-px, -py, -pz));
+    }
+    g.matrix.copy(m);
+    g.matrixWorldNeedsUpdate = true;
+    if (t < 1 || st.angle !== target) invalidate();
+  });
+  return (
+    <group ref={ref} matrixAutoUpdate={false}>
+      {children}
+    </group>
   );
 }
 
@@ -772,6 +827,11 @@ function Snapshot({ target }: { target: MutableRefObject<(() => HTMLCanvasElemen
 export default function StructureViewport3D(props: StructureViewportProps) {
   const { spec, members, slabs, view, floorTop, selectedId, onSelect, frameRequest, fitKey, onStats, capture } = props;
   const groupCount = useMemo(() => groupMembers(members).length, [members]);
+  const motionIds = props.motion?.ids;
+  const [staticMembers, movingMembers] = useMemo(() => {
+    if (!motionIds || motionIds.size === 0) return [members, []];
+    return [members.filter((m) => !motionIds.has(m.id)), members.filter((m) => motionIds.has(m.id))];
+  }, [members, motionIds]);
   return (
     <Canvas
       shadows
@@ -800,7 +860,16 @@ export default function StructureViewport3D(props: StructureViewportProps) {
       <TextureGuard />
       <CameraRig spec={spec} members={members} slabs={slabs} view={view} floorTop={floorTop} frameRequest={frameRequest} fitKey={fitKey} direction={props.direction} />
       <group scale={S}>
-        <Frame members={members} selectedId={selectedId} fresh={props.fresh} marked={props.marked} pickable={view !== "finished" || props.pickFrame === true} onSelect={onSelect} />
+        {props.motion && props.motion.ids.size > 0 ? (
+          <>
+            <Frame members={staticMembers} selectedId={selectedId} fresh={props.fresh} marked={props.marked} pickable={view !== "finished" || props.pickFrame === true} onSelect={onSelect} />
+            <Moving motion={props.motion}>
+              <Frame members={movingMembers} selectedId={selectedId} fresh={props.fresh} marked={props.marked} pickable={view !== "finished" || props.pickFrame === true} onSelect={onSelect} />
+            </Moving>
+          </>
+        ) : (
+          <Frame members={members} selectedId={selectedId} fresh={props.fresh} marked={props.marked} pickable={view !== "finished" || props.pickFrame === true} onSelect={onSelect} />
+        )}
         <Skin spec={spec} slabs={slabs} view={view} floorTop={floorTop} onPick={props.onPick} />
         <Site spec={spec} view={view} />
         {props.run && <RunSkin run={props.run} mesh={meshOf(spec.coop)} view={view} onPick={props.onPick} />}

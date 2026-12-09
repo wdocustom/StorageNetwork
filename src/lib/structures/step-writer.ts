@@ -128,3 +128,48 @@ export function stepWriterPrompt(headline: string, steps: BuildStep[]): string {
     JSON.stringify(body),
   ].join("\n");
 }
+
+// ── Questions about a step ───────────────────────────────────────────────
+
+const MAX_ANSWER = 900;
+
+/** The facts a question about a step is answered from: the step itself and the design's headline */
+export function stepFacts(headline: string, step: BuildStep): string {
+  return [
+    `Design: ${headline}.`,
+    `Step: ${step.title}.`,
+    `Instructions: ${step.instructions.join(" ")}`,
+    step.checks.length ? `Checks: ${step.checks.join(" ")}` : "",
+    step.parts.length ? `Parts (mark: count × name, length in inches): ${step.parts.map((p) => `${p.mark}: ${p.qty} × ${p.label}, ${Math.round(p.length * 16) / 16}`).join("; ")}.` : "",
+    step.materials.length ? `Materials: ${step.materials.map((m) => `${m.qty} ${m.label}`).join("; ")}.` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** What a builder's question is asked as */
+export function questionPrompt(headline: string, step: BuildStep, question: string): string {
+  return [
+    "You are an experienced carpenter helping a first-time builder on site with one step of their build. Answer their question in plain American English, in at most 120 words, no markdown.",
+    "",
+    "Use only the facts below for any measurement, count, size or spacing. Never give a measurement, count, fastener size, span or spacing that isn't in the facts: if the answer needs one, say to check the building plans or the maker's instructions. For anything about load, spans, codes or permits, say to check with the local building department. If the question isn't about building this, say you can only help with this build.",
+    "",
+    "Facts:",
+    stepFacts(headline, step),
+    "",
+    `Question: ${question}`,
+  ].join("\n");
+}
+
+/**
+ * Keep an answer only if every number in it is one the step's facts carry
+ * (small counting words aside); otherwise null, and the guide says to check
+ * the plans instead of showing a number the engine didn't work out.
+ */
+export function checkAnswer(headline: string, step: BuildStep, answer: string): string | null {
+  const text = answer.replace(/\s+/g, " ").trim();
+  if (!text || text.length > MAX_ANSWER) return null;
+  const known = new Set(numbersIn(stepFacts(headline, step)));
+  for (const n of numbersIn(text)) if (!known.has(n) && !["1", "2", "3"].includes(n)) return null;
+  return text;
+}

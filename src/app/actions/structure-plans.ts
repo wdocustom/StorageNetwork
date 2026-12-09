@@ -15,7 +15,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { createHash } from "node:crypto";
-import { generateObject } from "ai";
+import { generateObject, generateText } from "ai";
 import { z } from "zod";
 import { getChatModel, getFallbackModel, hasChatProvider } from "@/lib/ai-provider";
 import { loadDesign } from "@/lib/server/design-unlock";
@@ -24,7 +24,7 @@ import { frameStructure } from "@/lib/structures/framing";
 import { takeoff } from "@/lib/structures/pricing/takeoff";
 import { projectHeadline } from "@/lib/structures/projects";
 import { buildSurfaces } from "@/lib/structures/render/surfaces";
-import { checkWritings, stepWriterPrompt, type StepWritings } from "@/lib/structures/step-writer";
+import { checkAnswer, checkWritings, questionPrompt, stepWriterPrompt, type StepWritings } from "@/lib/structures/step-writer";
 
 const AnswerSchema = z.object({
   steps: z.array(
@@ -77,4 +77,58 @@ export async function writePlanSteps(token: string): Promise<StepWritings> {
     console.warn("[Structures] step writer skipped:", err instanceof Error ? err.message : err);
   }
   return {};
+}
+
+// ── Questions about a step ───────────────────────────────────────────────
+
+/** Questions a design may ask an hour: plenty for a build, not a free chat line */
+const ASK_PER_HOUR = 30;
+const asked = new Map<string, number[]>();
+
+export type AskResult = { ok: true; answer: string } | { ok: false; error: string };
+
+/**
+ * A builder's question about one step of a paid design, answered from that
+ * step's own facts. An answer carrying a number the plans don't is never
+ * shown: the builder is sent to the plans instead.
+ */
+export async function askAboutStep(token: string, stepId: string, question: string): Promise<AskResult> {
+  const q = typeof question === "string" ? question.replace(/\s+/g, " ").trim().slice(0, 400) : "";
+  if (q.length < 3) return { ok: false, error: "Type a question first." };
+  const design = await loadDesign(token).catch(() => null);
+  if (!design?.paid) return { ok: false, error: "This design isn't unlocked." };
+  if (!hasChatProvider()) return { ok: false, error: "Questions aren't available right now. Everything you need is in the step and the plans." };
+
+  const now = Date.now();
+  const recent = (asked.get(token) ?? []).filter((t) => now - t < 3_600_000);
+  if (recent.length >= ASK_PER_HOUR) return { ok: false, error: "That's a lot of questions for one hour. Try again a little later." };
+  recent.push(now);
+  asked.set(token, recent);
+
+  const spec = design.spec;
+  const framing = frameStructure(spec);
+  const steps = buildSteps(spec, framing, takeoff(spec, framing, buildSurfaces(spec, framing)).lines);
+  const step = steps.find((s) => s.id === stepId);
+  if (!step) return { ok: false, error: "That step isn't in this design." };
+  const headline = projectHeadline(spec);
+
+  const models = [getChatModel(), getFallbackModel()].filter((m) => m !== null);
+  for (const model of models) {
+    try {
+      const { text } = await generateText({
+        model,
+        prompt: questionPrompt(headline, step, q),
+        temperature: 0.3,
+        providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } },
+        abortSignal: AbortSignal.timeout(20_000),
+      });
+      const answer = checkAnswer(headline, step, text);
+      return answer
+        ? { ok: true, answer }
+        : { ok: true, answer: "That one needs a measurement this step doesn't give, so check your building plans (the drawing sheet named on this step) or the maker's instructions rather than guess." };
+    } catch (err) {
+      console.warn("[Structures] step question failed:", err instanceof Error ? err.message : err);
+    }
+  }
+  return { ok: false, error: "Couldn't answer just now. Everything you need is in the step and the plans." };
 }
