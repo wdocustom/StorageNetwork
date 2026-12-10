@@ -388,9 +388,10 @@ export default function StructureDesigner({ account = null, project: initialProj
               snapshot={snapshot}
             />
             {!plan && (
-              // The watermark: on screen here, and stamped on every saved picture
+              // The watermark: on screen here, and stamped on every saved picture.
+              // Phones: small, in the bottom corner beside the toolbar, clear of the view and the buttons up top
               // eslint-disable-next-line @next/next/no-img-element -- a fixed small logo over the canvas
-              <img src="/landing_page_logo.png" alt="" aria-hidden width={512} height={196} className="pointer-events-none absolute right-3 top-[7.75rem] h-7 w-auto sm:top-[4.25rem] select-none opacity-75 sm:h-8" />
+              <img src="/landing_page_logo.png" alt="" aria-hidden width={512} height={196} className="pointer-events-none absolute bottom-[1.4rem] right-3 h-5 w-auto select-none opacity-60 sm:bottom-auto sm:top-[4.25rem] sm:h-8 sm:opacity-75" />
             )}
             {plan && <StructurePlan2D d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} showStuds={planStuds} />}
 
@@ -437,7 +438,7 @@ export default function StructureDesigner({ account = null, project: initialProj
                     <span className="block font-mono text-[11px] text-slate-500">{selected.id}</span>
                   </div>
                 ) : (
-                  <span className="rounded-lg bg-slate-900/90 px-2.5 py-1.5 text-[13px] text-slate-300 shadow">
+                  <span className="inline-block rounded-lg bg-slate-900/90 px-2.5 py-1.5 text-[13px] text-slate-300 shadow">
                     {view === "finished" ? "Tap a wall, door, window or the run to change it" : view === "inside" ? "Drag to look around. Tap a stud or rafter to see its cut" : "Tap a member to see its cut"}
                   </span>
                 )}
