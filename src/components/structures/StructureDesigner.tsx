@@ -34,6 +34,7 @@ import StructureItemCard from "@/components/structures/StructureItemCard";
 import type { PickedItem } from "@/lib/structures/render/plan";
 import StructureInspector, { inspectorTabs, type InspectorTab } from "@/components/structures/StructureInspector";
 import StructureMaterials, { formatMoney, usePricedMaterials } from "@/components/structures/StructureMaterials";
+import type { InstallerPrices } from "@/lib/structures/pricing/pricing";
 import StructurePlan2D, { PlanEditor, type PlanSelection } from "@/components/structures/StructurePlan2D";
 import StructureStart from "@/components/structures/StructureStart";
 import StructureChecks, { useChecks } from "@/components/structures/StructureChecks";
@@ -74,6 +75,8 @@ export interface DesignerAccountProps {
   /** The installer's id (for their deposit setting) and name */
   id: string;
   name: string;
+  /** Their own material prices, over the store prices */
+  prices?: InstallerPrices;
 }
 
 /**
@@ -89,7 +92,7 @@ export default function StructureDesigner({ account = null, project: initialProj
   useEffect(() => {
     if (!account && window.location.hash === "#build") setBuilding(true);
   }, [account]);
-  const pricing = usePricedMaterials(d);
+  const pricing = usePricedMaterials(d, account?.prices);
   const projectState = useProject(d, initialProject);
   const [panel, setPanel] = useState(false);
   // "New project" from the list: start from the chooser, not the last design

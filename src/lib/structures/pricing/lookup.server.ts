@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// STRUCTURES — Home Depot prices for a buyer's ZIP, looked up with Gemini
+// STRUCTURES — Home Depot prices near a buyer's ZIP, looked up with Gemini
 //
 // Gemini searches the web (Google Search grounding) for each item at the
 // Home Depot store nearest the ZIP and answers in JSON. What it says is
@@ -9,8 +9,17 @@
 //     outside is dropped (a wrong product, a bulk pack, a misread page)
 // Items it doesn't find keep the baseline price; pricing.ts says which.
 //
-// Results are cached per ZIP and item for CACHE_TTL_MS, so a ZIP is looked
-// up once a week however many buyers use it.
+// Every answer is kept in the database (structure_area_prices) by area: the
+// first three digits of the ZIP, since nearby ZIPs shop at the same stores.
+// So an area's item is searched once a month for every visitor, not once
+// per visit. Google bills each search, so the lookups are capped:
+//   • claim_structure_price_lookups hands out only items that are due
+//     (found: 30 days; not found: 7 days; errored: an hour; running: 5 min)
+//     and only up to the day's batch cap, site-wide
+//     (STRUCTURES_PRICE_BATCHES_PER_DAY, default DEFAULT_DAILY_BATCHES)
+//   • STRUCTURES_ZIP_PRICES=off stops new lookups; stored prices still serve
+//   • without the table (or with the database unreachable) nothing is
+//     looked up at all
 //
 // What this can and can't do: the search sees homedepot.com pages as
 // Google indexed them, priced for whatever store the page showed then. It
@@ -25,21 +34,29 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { generateText } from "ai";
 import { z } from "zod";
 import { GEMINI_MODEL, describeAIError } from "@/lib/ai-provider";
-import { TtlCache } from "@/lib/cache";
+import { getServiceClient } from "@/lib/supabase-server";
 import { BASELINE_PRICES } from "@/lib/structures/pricing/home-depot-baseline";
 import type { PriceItem } from "@/lib/structures/pricing/types";
 
-export const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-/** An item the lookup didn't find is asked again sooner: a search can miss one day and find it the next */
-const MISS_TTL_MS = 24 * 60 * 60 * 1000;
+/** A found price is searched again after this many days, and shown for up to STALE_DAYS while that waits on the cap */
+export const FRESH_DAYS = 30;
+const STALE_DAYS = 120;
 /** A ZIP price is used only between these multiples of the baseline price */
 export const PLAUSIBLE = { min: 0.4, max: 2.5 } as const;
 /** Items per Gemini call; calls run in parallel */
 const BATCH = 6;
+/** Gemini calls a day across the site: 20 × 6 items is about one new area a day */
+export const DEFAULT_DAILY_BATCHES = 20;
 
-/** One cached answer: the item, or null when the lookup didn't find it (so it isn't asked again all week) */
-type Cached = { item: PriceItem | null; date: string };
-const cache = new TtlCache<Cached>(CACHE_TTL_MS, "structures:hd-price");
+/** First three digits of a ZIP: the area prices are kept for */
+export const areaOf = (zip: string) => zip.slice(0, 3);
+
+export function dailyBatches(): number {
+  const n = Number(process.env.STRUCTURES_PRICE_BATCHES_PER_DAY);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEFAULT_DAILY_BATCHES;
+}
+
+export const lookupsOff = () => process.env.STRUCTURES_ZIP_PRICES === "off" || !process.env.GOOGLE_GENERATIVE_AI_API_KEY;
 
 const BASE = new Map(BASELINE_PRICES.map((p) => [p.key, p]));
 
@@ -57,9 +74,13 @@ export interface LookupResult {
   zip: string;
   date: string;
   items: PriceItem[];
-  /** Keys asked for that weren't found or didn't pass the checks */
+  /** Keys asked for with no area price to show (they keep the baseline) */
   missing: string[];
+  /** Some keys are due a search that didn't start: lookups are off, or today's cap is used up */
+  held: boolean;
 }
+
+type Row = { key: string; status: "found" | "missing" | "failed" | "pending"; item: (PriceItem & { date?: string }) | null; checked_at: string };
 
 /** Pull the JSON array out of a model reply (it may wrap it in a code fence or a sentence) */
 export function parseAnswer(text: string): z.infer<typeof AnswerSchema> {
@@ -106,19 +127,6 @@ function prompt(zip: string, keys: string[]): string {
   ].join("\n");
 }
 
-/** Lookups running in this worker, so two buyers asking for the same ZIP at once share one search */
-const inFlight = new Map<string, Promise<Map<string, PriceItem>>>();
-
-function lookupBatch(zip: string, keys: string[]): Promise<Map<string, PriceItem>> {
-  const id = `${zip}:${keys.join(",")}`;
-  let running = inFlight.get(id);
-  if (!running) {
-    running = searchBatch(zip, keys).finally(() => inFlight.delete(id));
-    inFlight.set(id, running);
-  }
-  return running;
-}
-
 async function searchBatch(zip: string, keys: string[]): Promise<Map<string, PriceItem>> {
   const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   if (!apiKey) throw new Error("GOOGLE_GENERATIVE_AI_API_KEY is not set");
@@ -139,43 +147,98 @@ async function searchBatch(zip: string, keys: string[]): Promise<Map<string, Pri
   return found;
 }
 
-/** Prices for these keys near this ZIP: cached ones first, the rest looked up (`allowLookup` false: cache only) */
-export async function pricesForZip(zip: string, keys: string[], opts: { allowLookup: boolean }): Promise<LookupResult & { needsLookup: boolean }> {
+const DAY = 24 * 60 * 60 * 1000;
+const DUE_AFTER: Record<Row["status"], number> = { found: FRESH_DAYS * DAY, missing: 7 * DAY, failed: 60 * 60 * 1000, pending: 5 * 60 * 1000 };
+
+/** Same rule as claim_structure_price_lookups: is this key due a search? */
+export function isDue(row: Pick<Row, "status" | "checked_at"> | undefined, now = Date.now()): boolean {
+  if (!row) return true;
+  return now - new Date(row.checked_at).getTime() > DUE_AFTER[row.status];
+}
+
+/** A stored item worth showing: a checked price no older than STALE_DAYS */
+function showable(row: Row, now = Date.now()): (PriceItem & { date: string }) | null {
+  const it = row.item;
+  if (!it || typeof it.price !== "number" || !it.date) return null;
+  if (now - new Date(it.date).getTime() > STALE_DAYS * DAY) return null;
+  return it as PriceItem & { date: string };
+}
+
+async function readArea(area: string, keys: string[]): Promise<Map<string, Row> | null> {
+  const { data, error } = await getServiceClient().from("structure_area_prices").select("key, status, item, checked_at").eq("area", area).in("key", keys);
+  if (error) {
+    console.error("[structures/prices] read failed:", error.message);
+    return null;
+  }
+  return new Map((data as Row[]).map((r) => [r.key, r]));
+}
+
+/** Search the claimed keys and store every answer: found, not found, or errored */
+async function lookUp(area: string, zip: string, keys: string[]): Promise<void> {
+  const batches: string[][] = [];
+  for (let i = 0; i < keys.length; i += BATCH) batches.push(keys.slice(i, i + BATCH));
+  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date().toISOString();
+  const db = getServiceClient();
+  await Promise.all(
+    batches.map(async (batch) => {
+      try {
+        const found = await searchBatch(zip, batch);
+        const rows = batch.map((key) => {
+          const item = found.get(key);
+          return item ? { area, key, zip, status: "found", item: { ...item, date: today }, checked_at: now } : { area, key, zip, status: "missing", item: null, checked_at: now };
+        });
+        const { error } = await db.from("structure_area_prices").upsert(rows, { onConflict: "area,key" });
+        if (error) console.error("[structures/prices] save failed:", error.message);
+      } catch (err) {
+        console.error("[structures/prices] lookup failed:", describeAIError(err));
+        // Keep any older price; try again in an hour
+        const { error } = await db.from("structure_area_prices").update({ status: "failed", checked_at: now }).eq("area", area).in("key", batch);
+        if (error) console.error("[structures/prices] save failed:", error.message);
+      }
+    }),
+  );
+}
+
+/**
+ * Prices for these keys near this ZIP. `allowLookup` false: stored prices
+ * only (with `held` saying whether a search is due). True: claim what's due
+ * within today's cap, search it, then answer.
+ */
+export async function pricesForZip(zip: string, keys: string[], opts: { allowLookup: boolean }): Promise<LookupResult> {
   const wanted = [...new Set(keys.filter((k) => BASE.has(k)))];
-  const cached = await Promise.all(wanted.map(async (k) => [k, await cache.get(`${zip}:${k}`)] as const));
-  const items: PriceItem[] = [];
-  let date = "";
-  const todo: string[] = [];
-  for (const [k, hit] of cached) {
-    if (!hit) todo.push(k);
-    else {
-      if (hit.item) items.push(hit.item);
-      date = date > hit.date ? date : hit.date;
+  const area = areaOf(zip);
+  let rows = await readArea(area, wanted);
+  if (!rows) return { zip, date: "", items: [], missing: wanted, held: false };
+
+  let due = wanted.filter((k) => isDue(rows!.get(k)));
+  if (due.length && opts.allowLookup && !lookupsOff()) {
+    const { data, error } = await getServiceClient().rpc("claim_structure_price_lookups", {
+      p_area: area,
+      p_zip: zip,
+      p_keys: due,
+      p_batch_size: BATCH,
+      p_daily_batches: dailyBatches(),
+    });
+    if (error) console.error("[structures/prices] claim failed:", error.message);
+    const claimed = ((data as string[] | null) ?? []).filter((k) => BASE.has(k));
+    if (claimed.length) {
+      await lookUp(area, zip, claimed);
+      rows = (await readArea(area, wanted)) ?? rows;
+      due = wanted.filter((k) => isDue(rows!.get(k)));
     }
   }
 
-  if (todo.length && opts.allowLookup) {
-    const today = new Date().toISOString().slice(0, 10);
-    const batches: string[][] = [];
-    for (let i = 0; i < todo.length; i += BATCH) batches.push(todo.slice(i, i + BATCH));
-    const results = await Promise.allSettled(batches.map((b) => lookupBatch(zip, b)));
-    results.forEach((r, i) => {
-      if (r.status === "rejected") {
-        // Not cached: the next buyer tries again
-        console.error("[structures/prices] lookup failed:", describeAIError(r.reason));
-        return;
-      }
-      for (const k of batches[i]) {
-        const item = r.value.get(k) ?? null;
-        if (item) items.push(item);
-        void cache.set(`${zip}:${k}`, { item, date: today }, item ? CACHE_TTL_MS : MISS_TTL_MS);
-      }
-      date = today;
-    });
-    todo.length = 0;
-    for (const [i, r] of results.entries()) if (r.status === "rejected") todo.push(...batches[i]);
+  const items: PriceItem[] = [];
+  let date = "";
+  for (const k of wanted) {
+    const row = rows.get(k);
+    const it = row && showable(row);
+    if (!it) continue;
+    const { date: d, ...item } = it;
+    items.push(item);
+    if (d > date) date = d;
   }
-
   const have = new Set(items.map((i) => i.key));
-  return { zip, date, items, missing: wanted.filter((k) => !have.has(k)), needsLookup: todo.length > 0 };
+  return { zip, date, items, missing: wanted.filter((k) => !have.has(k)), held: due.length > 0 };
 }

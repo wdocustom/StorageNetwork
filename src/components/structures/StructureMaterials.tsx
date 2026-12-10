@@ -4,11 +4,12 @@
 // near the buyer when they give a ZIP.
 
 import { useDeferredValue, useMemo, useState } from "react";
-import { ChevronDown, ExternalLink, Loader2, MapPin } from "lucide-react";
+import { ChevronDown, ExternalLink, Loader2, MapPin, Pencil } from "lucide-react";
+import { saveMyMaterialPrices } from "@/app/actions/installer-material-prices";
 import type { Designer } from "@/components/structures/useStructureDesigner";
 import { useZipPrices } from "@/components/structures/useZipPrices";
 import { budgetBuild } from "@/lib/structures/budget";
-import { priceTakeoff, type PriceBook, type PricedLine } from "@/lib/structures/pricing/pricing";
+import { priceTakeoff, withInstallerPrices, type InstallerPrices, type PriceBook, type PricedLine } from "@/lib/structures/pricing/pricing";
 import type { StructureSpec } from "@/lib/structures/spec";
 import type { ReactNode } from "react";
 import type { TakeoffGroup } from "@/lib/structures/pricing/types";
@@ -32,7 +33,16 @@ export const GROUPS: { id: TakeoffGroup; label: string }[] = [
 const money = (n: number) => formatMoney(n);
 const prettyDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
-function Line({ line }: { line: PricedLine }) {
+/** Saves an installer's price for an item (null: back to the store price); resolves to an error message or null */
+type EditPrice = (key: string, price: number | null) => Promise<string | null>;
+
+function Line({ line, edit }: { line: PricedLine; edit?: EditPrice }) {
+  const [editing, setEditing] = useState(false);
+  const unitPrice = line.item && (
+    <>
+      {money(line.item.price)} {line.item.unit === "each" ? "each" : `a ${line.item.unit}`}
+    </>
+  );
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-1.5 text-sm">
       <span className="min-w-0 break-words">
@@ -42,8 +52,22 @@ function Line({ line }: { line: PricedLine }) {
           {line.item && (
             <>
               {" · "}
-              {money(line.item.price)} {line.item.unit === "each" ? "each" : `a ${line.item.unit}`}
+              {edit ? (
+                <button
+                  type="button"
+                  onClick={() => setEditing((v) => !v)}
+                  aria-expanded={editing}
+                  aria-label={`Set your price for ${line.label}`}
+                  className="inline-flex items-center gap-1 rounded underline decoration-dotted underline-offset-2 hover:text-white"
+                >
+                  {unitPrice}
+                  <Pencil aria-hidden className="h-3 w-3" />
+                </button>
+              ) : (
+                unitPrice
+              )}
               {line.item.from === "local" && <span className="ml-1 rounded bg-emerald-500/20 px-1 text-emerald-200">your ZIP</span>}
+              {line.item.from === "installer" && <span className="ml-1 rounded bg-blue-500/20 px-1 text-blue-200">your price</span>}
               {line.item.offSpec && <span className="ml-1 rounded bg-amber-400/20 px-1 text-amber-200">nearest match</span>}
               {line.item.url && (
                 <a href={line.item.url} target="_blank" rel="noopener noreferrer" className="ml-1 inline-flex items-center gap-0.5 text-yellow-300 underline">
@@ -53,19 +77,97 @@ function Line({ line }: { line: PricedLine }) {
             </>
           )}
         </span>
+        {editing && edit && line.item && <PriceEditor line={line as PricedLine & { item: NonNullable<PricedLine["item"]> }} edit={edit} done={() => setEditing(false)} />}
       </span>
       <span className="text-right tabular-nums">{line.total !== undefined ? money(line.total) : <span className="text-slate-500">—</span>}</span>
     </li>
   );
 }
 
+/** An installer's own price for one item, saved to their account and used in every design they price */
+function PriceEditor({ line, edit, done }: { line: PricedLine & { item: NonNullable<PricedLine["item"]> }; edit: EditPrice; done: () => void }) {
+  const mine = line.item.from === "installer";
+  const [text, setText] = useState(mine ? line.item.price.toFixed(2) : "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const unit = line.item.unit === "each" ? "each" : `a ${line.item.unit}`;
+  const save = async (price: number | null) => {
+    if (price !== null && !(Number.isFinite(price) && price > 0 && price < 100000)) {
+      setError("Enter a price more than $0.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const err = await edit(line.key, price);
+    setBusy(false);
+    if (err) setError(err);
+    else done();
+  };
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save(Number(text.replace(/[$,\s]/g, "")));
+      }}
+      className="mt-1.5 rounded-lg border border-slate-700 bg-slate-800/60 p-2"
+    >
+      <label className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+        Your price {unit}
+        <span className="flex w-24 items-center rounded-md border border-slate-600 bg-slate-900 px-1.5 focus-within:ring-2 focus-within:ring-blue-600">
+          <span className="text-slate-500">$</span>
+          <input
+            autoFocus
+            inputMode="decimal"
+            value={text}
+            placeholder={line.item.price.toFixed(2)}
+            onChange={(e) => setText(e.target.value.replace(/[^\d.]/g, ""))}
+            className="h-9 w-full bg-transparent px-1 text-sm tabular-nums text-white outline-none"
+          />
+        </span>
+      </label>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button type="submit" disabled={busy || !text} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-yellow-400 px-3 text-xs font-bold text-slate-900 hover:bg-yellow-300 disabled:opacity-50">
+          {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          Save my price
+        </button>
+        {mine && (
+          <button type="button" disabled={busy} onClick={() => void save(null)} className="min-h-9 rounded-lg px-2 text-xs font-semibold text-yellow-300 hover:bg-slate-700">
+            Use the store price
+          </button>
+        )}
+        <button type="button" onClick={done} className="min-h-9 rounded-lg px-2 text-xs text-slate-400 hover:bg-slate-700">
+          Cancel
+        </button>
+      </div>
+      <p className="mt-1 text-[11px] text-slate-400">Saved to your account and used for this item in all your designs. Customers see totals, never your item prices.</p>
+      {error && <p className="mt-1 text-xs text-red-300">{error}</p>}
+    </form>
+  );
+}
+
 /** The design's materials, priced: one lookup shared by the list and the running total in the bar */
-export function usePricedMaterials(d: Designer) {
+export function usePricedMaterials(d: Designer, initialPrices?: InstallerPrices) {
   const { materials } = d;
-  const keys = useMemo(() => materials.lines.filter((l) => l.priceable).map((l) => l.key), [materials]);
+  // An installer's own prices (undefined: not an installer, nothing to edit)
+  const [installerPrices, setInstallerPrices] = useState(initialPrices);
+  const editPrice: EditPrice | undefined = useMemo(
+    () =>
+      initialPrices === undefined
+        ? undefined
+        : async (key, price) => {
+            const res = await saveMyMaterialPrices({ [key]: price });
+            if (!res.ok) return res.error;
+            setInstallerPrices(res.prices);
+            return null;
+          },
+    [initialPrices],
+  );
+  // Items the installer prices themselves aren't looked up
+  const keys = useMemo(() => materials.lines.filter((l) => l.priceable && !installerPrices?.[l.key]).map((l) => l.key), [materials, installerPrices]);
   const zipPrices = useZipPrices(keys);
-  const priced = useMemo(() => priceTakeoff(materials.lines, zipPrices.book), [materials, zipPrices.book]);
-  return { ...zipPrices, priced };
+  const book = useMemo(() => withInstallerPrices(zipPrices.book, installerPrices), [zipPrices.book, installerPrices]);
+  const priced = useMemo(() => priceTakeoff(materials.lines, book), [materials, book]);
+  return { ...zipPrices, book, priced, editPrice };
 }
 
 export type PricedMaterials = ReturnType<typeof usePricedMaterials>;
@@ -175,7 +277,7 @@ function Facts({ lines, total, area }: { lines: PricedLine[]; total: number; are
 }
 
 /** Every item, folded into one list so it doesn't take over the page; grouped the way the build goes */
-function ShoppingList({ lines, children }: { lines: PricedLine[]; children?: ReactNode }) {
+function ShoppingList({ lines, edit, children }: { lines: PricedLine[]; edit?: EditPrice; children?: ReactNode }) {
   const groups = GROUPS.map((g) => ({ ...g, items: lines.filter((l) => l.group === g.id) })).filter((g) => g.items.length > 0);
   return (
     <details className="group mt-4 rounded-xl border border-slate-800">
@@ -195,7 +297,7 @@ function ShoppingList({ lines, children }: { lines: PricedLine[]; children?: Rea
               </h3>
               <ul className="divide-y divide-slate-800">
                 {g.items.map((l) => (
-                  <Line key={`${l.group}:${l.key}`} line={l} />
+                  <Line key={`${l.group}:${l.key}`} line={l} edit={l.priceable ? edit : undefined} />
                 ))}
               </ul>
             </section>
@@ -212,10 +314,13 @@ export default function StructureMaterials({ d, pricing, fixCount }: { d: Design
   const { zip, setZip, book, status, priced } = pricing;
 
   const pricedCount = priced.lines.filter((l) => l.total !== undefined).length;
-  const source = book.local
+  const storeCount = pricedCount - priced.installerCount;
+  const mine = priced.installerCount > 0 ? `Your prices for ${priced.installerCount} of ${pricedCount} items; the rest from ` : "";
+  const store = book.local
     ? `Home Depot listings looked up for ${book.local.zip}` +
-      (priced.localCount < pricedCount ? ` (${priced.localCount} of ${pricedCount} items; the rest from the ${book.baseline.zip} store, ${prettyDate(book.baseline.date)})` : "")
+      (priced.localCount < storeCount ? ` (${priced.localCount} of ${storeCount} items; the rest from the ${book.baseline.zip} store, ${prettyDate(book.baseline.date)})` : "")
     : `Home Depot, ZIP ${book.baseline.zip}, checked ${prettyDate(book.baseline.date)}`;
+  const source = mine + store;
 
   return (
     <section id="materials" aria-labelledby="materials-heading" className="mt-6 scroll-mt-20 rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5">
@@ -247,15 +352,18 @@ export default function StructureMaterials({ d, pricing, fixCount }: { d: Design
       <p className="mt-2 min-h-[1.25rem] text-sm" aria-live="polite">
         {status.state === "loading" && (
           <span className="inline-flex items-center gap-1.5 text-slate-300">
-            <Loader2 className="h-4 w-4 animate-spin" /> Looking up Home Depot prices for {status.zip}. The first look for a ZIP can take a couple of minutes.
+            <Loader2 className="h-4 w-4 animate-spin" /> Looking up Home Depot prices for {status.zip}. The first look for an area can take a minute.
           </span>
         )}
         {status.state === "error" && <span className="text-red-300">{status.message} Showing the {book.baseline.zip} prices.</span>}
-        {status.state === "done" && priced.localCount === 0 && (
+        {status.state === "done" && status.paused && (
           <span className="text-slate-300">
-            {status.paused ? "Prices near you aren't available right now" : `No listings found for ${status.zip}`}; showing the {book.baseline.zip} prices.
+            {priced.localCount > 0
+              ? `Some prices for ${status.zip} aren't looked up yet; those items show the ${book.baseline.zip} prices for now.`
+              : `Prices for ${status.zip} aren't looked up yet; showing the ${book.baseline.zip} prices for now.`}
           </span>
         )}
+        {status.state === "done" && !status.paused && priced.localCount === 0 && storeCount > 0 && <span className="text-slate-300">No listings found for {status.zip}; showing the {book.baseline.zip} prices.</span>}
       </p>
 
       <BudgetChoice d={d} book={book} />
@@ -264,7 +372,8 @@ export default function StructureMaterials({ d, pricing, fixCount }: { d: Design
 
       <Facts lines={priced.lines} total={priced.total} area={(d.spec.width * d.spec.depth) / 144} />
 
-      <ShoppingList lines={priced.lines}>
+      <ShoppingList lines={priced.lines} edit={pricing.editPrice}>
+        {pricing.editPrice && <p className="mt-3 text-xs text-slate-400">Pay a different price? Tap an item&apos;s price to set your own; it&apos;s used in all your designs.</p>}
         <div className="mt-3 space-y-1 text-xs text-slate-400">
           {priced.unpriced.length > 0 && (
             <p>

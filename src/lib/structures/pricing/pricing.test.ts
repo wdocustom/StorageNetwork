@@ -203,3 +203,47 @@ describe("ZIP lookup answers", async () => {
     expect(checkAnswer({ key: "2x4-8", price: 0.5, product: "Stud", url }, asked)).toBeNull();
   });
 });
+
+describe("installer prices", () => {
+  it("win over the store price for that item only, without the store's link", async () => {
+    const { baselineBook, withInstallerPrices, priceTakeoff, withLocalPrices } = await import("@/lib/structures/pricing/pricing");
+    const local = withLocalPrices({ source: { store: "Home Depot", zip: "30301", date: "2026-12-09", how: "search" }, items: [{ key: "osb-7/16", name: "OSB", price: 20, unit: "sheet", checked: "listing" }] });
+    const book = withInstallerPrices(local, { "2x4-8": 3.333, "not-a-key": 5, "osb-7/16": 0 });
+    expect(book.installer).toBe(true);
+    expect(book.items["2x4-8"]).toMatchObject({ price: 3.33, from: "installer" });
+    expect(book.items["2x4-8"].url).toBeUndefined();
+    expect(book.items["not-a-key"]).toBeUndefined();
+    // A zero isn't a price: the ZIP price stays
+    expect(book.items["osb-7/16"]).toMatchObject({ price: 20, from: "local" });
+    const priced = priceTakeoff(
+      [
+        { key: "2x4-8", group: "walls", label: "2x4", qty: 10, unit: "board", detail: "", priceable: true },
+        { key: "osb-7/16", group: "walls", label: "OSB", qty: 2, unit: "sheet", detail: "", priceable: true },
+      ],
+      book,
+    );
+    expect(priced.total).toBe(73.3);
+    expect(priced.installerCount).toBe(1);
+    expect(priced.localCount).toBe(1);
+    expect(withInstallerPrices(baselineBook(), {})).toEqual(baselineBook());
+  });
+});
+
+describe("area price refresh", async () => {
+  const { isDue, areaOf } = await import("@/lib/structures/pricing/lookup.server");
+  const now = Date.parse("2026-12-10T12:00:00Z");
+  const ago = (ms: number) => new Date(now - ms).toISOString();
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it("searches an item again only when its answer is old enough", () => {
+    expect(areaOf("68137")).toBe("681");
+    expect(isDue(undefined, now)).toBe(true);
+    expect(isDue({ status: "found", checked_at: ago(29 * DAY) }, now)).toBe(false);
+    expect(isDue({ status: "found", checked_at: ago(31 * DAY) }, now)).toBe(true);
+    expect(isDue({ status: "missing", checked_at: ago(6 * DAY) }, now)).toBe(false);
+    expect(isDue({ status: "missing", checked_at: ago(8 * DAY) }, now)).toBe(true);
+    expect(isDue({ status: "failed", checked_at: ago(30 * 60 * 1000) }, now)).toBe(false);
+    expect(isDue({ status: "failed", checked_at: ago(2 * 60 * 60 * 1000) }, now)).toBe(true);
+    expect(isDue({ status: "pending", checked_at: ago(60 * 1000) }, now)).toBe(false);
+  });
+});
