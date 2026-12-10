@@ -9,7 +9,7 @@
 // marks, no more and no fewer; otherwise the engine's wording stands.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import type { BuildStep } from "@/lib/structures/build-steps";
+import { cutHow, type BuildStep } from "@/lib/structures/build-steps";
 
 export interface StepWording {
   instructions: string[];
@@ -40,6 +40,10 @@ const counts = (xs: string[]) => {
   for (const x of xs) c.set(x, (c.get(x) ?? 0) + 1);
   return c;
 };
+
+/** Kinds of fastener a sentence names: a rewrite may not swap one for another, add one or drop one */
+const FASTENER_WORDS = ["post cap", "bolt", "screw", "nail", "glue", "staple", "strap", "hanger"];
+const fastenersIn = (text: string) => new Set(FASTENER_WORDS.filter((w) => text.toLowerCase().includes(w)));
 
 /** Cut-list marks named in text: a capital letter or two standing alone */
 function marksIn(text: string, known: Set<string>): Set<string> {
@@ -80,10 +84,18 @@ export function checkWording(step: BuildStep, w: unknown): StepWording | null {
   const marksAfter = marksIn(lines.join(" "), marks);
   if (marksBefore.size !== marksAfter.size || [...marksBefore].some((m) => !marksAfter.has(m))) return null;
 
+  // The same kinds of fastener, line by line: "a post cap" mustn't become "bolts or screws"
+  for (const [i, line] of lines.entries()) {
+    const a = fastenersIn(step.instructions[i]);
+    const b = fastenersIn(line);
+    if (a.size !== b.size || [...a].some((w) => !b.has(w))) return null;
+  }
+
   let cleanTip: string | undefined;
   if (typeof tip === "string") {
     const t = tip.replace(/\s+/g, " ").trim();
-    if (t.length > 0 && t.length <= MAX_TIP && numbersIn(t).every((n) => known.has(n))) cleanTip = t;
+    const stepFasteners = fastenersIn([...step.instructions, ...step.fastenings.map((f) => `${f.joint} ${f.use}`)].join(" "));
+    if (t.length > 0 && t.length <= MAX_TIP && numbersIn(t).every((n) => known.has(n)) && [...fastenersIn(t)].every((w) => stepFasteners.has(w))) cleanTip = t;
   }
   return { instructions: lines, ...(cleanTip ? { tip: cleanTip } : {}) };
 }
@@ -120,6 +132,7 @@ export function stepWriterPrompt(headline: string, steps: BuildStep[]): string {
     "- Keep exactly the same number of instructions per step, in the same order, each covering the same action.",
     "- Keep every measurement, count, spacing and size exactly as written, character for character (for example 7' 8-5/8\", 16\" on center, 2×4). Do not convert, round or add any measurement.",
     "- Keep part marks (like AD or K) exactly where they're used. Don't add marks.",
+    "- Name the same fasteners each instruction names (nails, screws, bolts, a post cap, glue), no others, and don't replace a specific instruction with a vaguer one such as \"as the plans show\".",
     "- The tip must not contain any number that isn't already in that step.",
     "- Plain American English, second person, short sentences. No headings, no markdown, no emoji.",
     "- Don't mention codes, permits or safety gear unless the step already does.",
@@ -140,7 +153,10 @@ export function stepFacts(headline: string, step: BuildStep): string {
     `Step: ${step.title}.`,
     `Instructions: ${step.instructions.join(" ")}`,
     step.checks.length ? `Checks: ${step.checks.join(" ")}` : "",
-    step.parts.length ? `Parts (mark: count × name, length in inches): ${step.parts.map((p) => `${p.mark}: ${p.qty} × ${p.label}, ${Math.round(p.length * 16) / 16}`).join("; ")}.` : "",
+    step.parts.length
+      ? `Parts (mark: count × name, length in inches, ends): ${step.parts.map((p) => `${p.mark}: ${p.qty} × ${p.label}, ${Math.round(p.length * 16) / 16}, ${cutHow(p.cut) ?? "square ends"}`).join("; ")}.`
+      : "",
+    step.fastenings.length ? `Fasteners: ${step.fastenings.map((f) => `${f.joint}: ${f.use}, ${f.where}${f.source === "default" ? " (a common choice, not from a code table)" : ""}`).join("; ")}.` : "",
     step.materials.length ? `Materials: ${step.materials.map((m) => `${m.qty} ${m.label}`).join("; ")}.` : "",
   ]
     .filter(Boolean)

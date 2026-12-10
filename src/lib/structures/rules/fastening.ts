@@ -222,3 +222,46 @@ export const FASTENING_NOTES = {
   f: "For wood structural panel roof sheathing attached to gable end roof framing and to intermediate supports within 48 inches of roof edges and ridges, nails shall be spaced at 4 inches on center where the ultimate design wind speed is greater than 130 mph in Exposure B or greater than 110 mph in Exposure C.",
   i: "Where a rafter is fastened to an adjacent parallel ceiling joist in accordance with this schedule, provide two toe nails on one side of the rafter and toe nails from the ceiling joist to top plate in accordance with this schedule. The toe nail on the opposite side of the rafter shall not be required.",
 } as const;
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Fasteners for a build step
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** One joint in a step and what holds it */
+export interface StepFastening {
+  /** What's being joined: "Studs to plates" */
+  joint: string;
+  /** The fastener to use, with its count: "2-16d common (3 1/2" × 0.162")" */
+  use: string;
+  /** Anything else the table allows instead */
+  alternatives: string[];
+  /** How and where it goes, as printed: "End nail", '16" o.c. face nail' */
+  where: string;
+  /** "code": from the IRC table; "default": our pick where no table covers the joint */
+  source: "code" | "default";
+  /** The table item, for a code row */
+  item?: number;
+}
+
+/**
+ * A joint from the IRC table: the row's fastener that mentions `prefer`
+ * (so a build can stay on common nails), else its first, with the rest as
+ * alternatives. `where` replaces the printed spacing when it needs saying
+ * plainer.
+ */
+export function codeFastening(joint: string, key: string, opts: { row?: number; prefer?: string; where?: string } = {}): StepFastening {
+  const item = FASTENING[key];
+  if (!item) throw new Error(`No fastening item ${key}`);
+  const r = item.rows[opts.row ?? 0];
+  const use = (opts.prefer && r.fasteners.find((f) => f.includes(opts.prefer!))) || r.fasteners[0];
+  return { joint, use, alternatives: r.fasteners.filter((f) => f !== use), where: opts.where ?? r.where, source: "code", item: item.item };
+}
+
+/**
+ * Preservative-treated lumber eats plain steel: its fasteners and
+ * connectors are hot-dip galvanized or stainless.
+ */
+export const TREATED_FASTENERS = {
+  text: "Treated lumber: use hot-dip galvanized or stainless steel nails, screws, bolts and connectors.",
+  source: "2021 IRC R317.3.1 (fasteners for preservative-treated wood)",
+} as const;

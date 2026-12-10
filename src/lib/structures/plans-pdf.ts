@@ -23,6 +23,7 @@ import { drawQr } from "@/lib/pdf/qr";
 import { buildSteps, materialText } from "@/lib/structures/build-steps";
 import type { StepWritings } from "@/lib/structures/step-writer";
 import type { TakeoffLine } from "@/lib/structures/pricing/types";
+import { TREATED_FASTENERS } from "@/lib/structures/rules/fastening";
 import { CUT_GROUPS, cutList, cutText, floorFramingPlan, roofSection, sheetCodes, WALL_SHEET_ORDER, stepSheet, threeQuarter, wallElevation, type Drawing, type DrawnMember, type P2, type WallElevation } from "@/lib/structures/drawings";
 import type { FramingResult } from "@/lib/structures/framing";
 import { dimensionChain, planOpenings, planWalls, wallPoint } from "@/lib/structures/render/plan";
@@ -413,6 +414,12 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
         para("Tip", 8, INK, 0, "bold");
         para(words.tip, 7.5, BODY, 2);
       }
+      if (step.fastenings.length > 0 && ty < AREA.y1 - 12) {
+        ty += 1.5;
+        para("Fasteners", 8, INK, 0, "bold");
+        for (const f of step.fastenings) para(`${f.joint}: ${f.use}, ${f.where.charAt(0).toLowerCase()}${f.where.slice(1)}${f.source === "default" ? " (our default; no code table covers it)" : ""}`, 7.5, BODY, 2);
+        if (step.treated) para(TREATED_FASTENERS.text, 7.5, MUTED, 2);
+      }
       if (step.parts.length > 0) {
         ty += 1.5;
         para("Parts", 8, INK, 0, "bold");
@@ -426,7 +433,7 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
           font(doc, 7.5, INK, "bold");
           doc.text(p.mark, tx, ty);
           font(doc, 7.5, BODY);
-          doc.text(pdfText(`${p.qty} × ${p.label}, ${formatFeetInches(p.length)}`), tx + 8, ty);
+          doc.text(pdfText(`${p.qty} × ${p.label}, ${formatFeetInches(p.length)}${p.cut.kind === "angle" ? `, ${cutText(p.cut)}` : ""}`), tx + 8, ty);
           ty += 3.6;
         }
       }

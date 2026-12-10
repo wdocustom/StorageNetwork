@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSteps, materialText } from "@/lib/structures/build-steps";
+import { buildSteps, cutHow, materialText } from "@/lib/structures/build-steps";
 import { startCoop } from "@/lib/structures/designer/edits";
 import { frameStructure } from "@/lib/structures/framing";
 import { PRESETS } from "@/lib/structures/presets";
@@ -63,5 +63,31 @@ describe("build steps", () => {
     expect(materialText({ label: "Landscape fabric", qty: 168, unit: "sq ft" })).toBe("168 sq ft landscape fabric");
     expect(materialText({ label: '3/4" crushed stone', qty: 2.1, unit: "cu yd" })).toBe('2.1 cu yd 3/4" crushed stone');
     expect(materialText({ label: "OSB 7/16\" 4x8", qty: 6, unit: "sheet" })).toBe('6 OSB 7/16" 4x8');
+  });
+});
+
+describe("cuts and fasteners in the steps", () => {
+  it("says how a knee brace's ends are cut, with both edge lengths", () => {
+    expect(cutHow({ kind: "angle", ends: 2, degrees: 45, longPoint: 16.97, shortPoint: 9.97 })).toBe('45° on both ends, angled toward each other: 17" on the long edge, 10" on the short edge');
+    expect(cutHow({ kind: "square" })).toBeNull();
+    expect(cutHow({ kind: "angle", ends: 1, degrees: 26.565, longPoint: 8.375, shortPoint: 7.625 })).toBe('26.6° on one end: 8-3/8" on the long edge, 7-5/8" on the short edge');
+  });
+
+  it.each(designs)("%s: parts carry their cut; framing steps name their fasteners", (_, spec) => {
+    const { steps } = stepsFor(spec);
+    for (const s of steps) for (const p of s.parts) expect(p.cut).toBeDefined();
+    const byId = new Map(steps.map((s) => [s.id, s]));
+    for (const id of ["floor-frame", "cap-plates"]) if (byId.has(id)) expect(byId.get(id)!.fastenings.length).toBeGreaterThan(0);
+    for (const s of steps.filter((s) => s.id.startsWith("wall-"))) {
+      expect(s.fastenings.map((f) => f.joint)).toContain("Studs to plates");
+      expect(s.fastenings.find((f) => f.joint === "Studs to plates")!.use).toContain("16d common");
+    }
+  });
+
+  it("a coop on legs: brace cuts, leg fasteners marked as our default, treated-lumber note", () => {
+    const legs = stepsFor(startCoop(DEFAULT_SPEC, { hens: 6, style: "raised" })).steps.find((s) => s.id === "legs")!;
+    expect(legs.parts.find((p) => p.label === "Knee brace")?.cut).toMatchObject({ kind: "angle", ends: 2, degrees: 45 });
+    expect(legs.fastenings.every((f) => f.source === "default")).toBe(true);
+    expect(legs.treated).toBe(true);
   });
 });

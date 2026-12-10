@@ -23,7 +23,9 @@
 import { formatFeetInches } from "@/lib/builder/units";
 import { cutList, type CutRow } from "@/lib/structures/drawings";
 import type { FramingResult } from "@/lib/structures/framing";
-import type { Member } from "@/lib/structures/members";
+import type { Member, MemberCut } from "@/lib/structures/members";
+import { codeFastening, type StepFastening } from "@/lib/structures/rules/fastening";
+import { COOP_LEG_FASTENING } from "@/lib/structures/rules/coop";
 import type { TakeoffLine } from "@/lib/structures/pricing/types";
 import type { StructureSpec, WallId } from "@/lib/structures/spec";
 
@@ -50,8 +52,12 @@ export interface BuildStep {
   checks: string[];
   /** The framing pieces this step adds */
   adds: string[];
-  /** Those pieces by cut-list mark */
-  parts: { mark: string; label: string; qty: number; length: number }[];
+  /** Those pieces by cut-list mark, with the stock they're cut from and how their ends are cut */
+  parts: { mark: string; label: string; qty: number; length: number; stock: string; cut: MemberCut }[];
+  /** What fastens each joint the step makes: the IRC table where it covers the joint */
+  fastenings: StepFastening[];
+  /** The step's pieces include treated lumber: its fasteners must be galvanized or stainless */
+  treated: boolean;
   /** Other materials the step uses (sheets, roofing, hardware), as the materials list names them */
   materials: { label: string; qty: number; unit: string }[];
   /** The drawing sheet that shows it: "S1", or a wall ("wall:front") for the plans to resolve */
@@ -59,6 +65,21 @@ export interface BuildStep {
 }
 
 const ft = (n: number) => formatFeetInches(Math.round(n * 16) / 16);
+
+/**
+ * How a piece's ends are cut, said the way a carpenter marks it. Two angled
+ * ends with different long and short edges lean toward each other (a knee
+ * brace, a collar tie); the edges give the lengths to mark.
+ */
+export function cutHow(cut: MemberCut): string | null {
+  if (cut.kind === "square") return null;
+  if (cut.kind === "rafter") return cut.pattern === "fly" ? "Cut like the rafter pattern, without the birdsmouth" : "Cut from the rafter pattern: plumb cut and birdsmouth";
+  const deg = (d: number) => `${Math.round(d * 10) / 10}°`;
+  const edges = Math.abs(cut.longPoint - cut.shortPoint) > 1 / 32 ? `: ${ft(cut.longPoint)} on the long edge, ${ft(cut.shortPoint)} on the short edge` : "";
+  if (cut.degrees2 !== undefined && Math.abs(cut.degrees2 - cut.degrees) > 0.05) return `${deg(cut.degrees)} on one end and ${deg(cut.degrees2)} on the other${edges}`;
+  if (cut.ends === 2) return `${deg(cut.degrees)} on both ends${edges ? `, angled toward each other${edges}` : ", parallel"}`;
+  return `${deg(cut.degrees)} on one end${edges}`;
+}
 const nominal = (s: string) => s.replace("x", "×");
 const WALL_NAMES: Record<WallId, string> = { front: "front", back: "back", left: "left", right: "right" };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -87,7 +108,7 @@ export function buildSteps(spec: StructureSpec, framing: FramingResult, lines: T
   const taken = new Set<string>();
   const steps: BuildStep[] = [];
 
-  const add = (step: Omit<BuildStep, "adds" | "parts">, members: Member[]) => {
+  const add = (step: Omit<BuildStep, "adds" | "parts" | "fastenings" | "treated"> & { fastenings?: StepFastening[] }, members: Member[]) => {
     const fresh = members.filter((m) => !taken.has(m.id));
     for (const m of fresh) taken.add(m.id);
     const parts = new Map<string, BuildStep["parts"][number]>();
@@ -95,9 +116,9 @@ export function buildSteps(spec: StructureSpec, framing: FramingResult, lines: T
       const r = markOf.get(m.id)!;
       const p = parts.get(r.mark);
       if (p) p.qty += 1;
-      else parts.set(r.mark, { mark: r.mark, label: r.label, qty: 1, length: r.length });
+      else parts.set(r.mark, { mark: r.mark, label: r.label, qty: 1, length: r.length, stock: r.stock, cut: r.cut });
     }
-    steps.push({ ...step, adds: fresh.map((m) => m.id), parts: [...parts.values()].sort((a, b) => a.mark.localeCompare(b.mark, "en", { numeric: true }) || a.mark.length - b.mark.length) });
+    steps.push({ ...step, fastenings: step.fastenings ?? [], treated: fresh.some((m) => m.stock.startsWith("pt-")), adds: fresh.map((m) => m.id), parts: [...parts.values()].sort((a, b) => a.mark.localeCompare(b.mark, "en", { numeric: true }) || a.mark.length - b.mark.length) });
   };
   const of = (pred: (m: Member) => boolean) => framing.members.filter(pred);
 
@@ -134,9 +155,13 @@ export function buildSteps(spec: StructureSpec, framing: FramingResult, lines: T
         phase: "site",
         title: "Set the legs",
         instructions: [
-          `Cut the legs (${plural(foundation.filter((m) => m.role === "leg").length, "leg")}) and their knee braces from the parts list.`,
-          "Bolt or screw the legs to the floor frame's skids or rims where sheet S1 shows them, square to the frame.",
-          "Add the knee braces, then stand the frame up on its legs and level it.",
+          `Cut the legs (${plural(foundation.filter((m) => m.role === "leg").length, "leg")}) square, and the knee braces with their ends angled as the parts list shows.`,
+          "Fasten a post cap to the top of each leg and seat the runners in them, the legs at the runners' ends and between, where sheet S1 shows them.",
+          "Screw the knee braces to each end leg and its runner, on the runner's inside face, then stand the frame up on its legs and level it.",
+        ],
+        fastenings: [
+          { joint: "Legs to runners", use: COOP_LEG_FASTENING.value.legToRunner, alternatives: [], where: COOP_LEG_FASTENING.value.legToRunnerWhere, source: "default" },
+          { joint: "Knee braces", use: COOP_LEG_FASTENING.value.brace, alternatives: [], where: COOP_LEG_FASTENING.value.braceWhere, source: "default" },
         ],
         checks: ["Every leg plumb both ways, the frame level across and along."],
         materials: [],
@@ -172,10 +197,14 @@ export function buildSteps(spec: StructureSpec, framing: FramingResult, lines: T
       instructions: [
         "Nail the rims (the band joists) to the ends of the first and last joists to make a box.",
         `Mark the joist layout on both rims at ${fl.spacing}" on center and nail each ${nominal(fl.joist)} joist in, crown up.`,
-        "Set the frame on the skids and fasten it down where each joist crosses a skid.",
+        `Set the frame on the ${legs ? "runners" : "skids"} and fasten it down where each joist crosses ${legs ? "a runner" : "a skid"}.`,
       ],
       checks: [`Square: both diagonals ${ft(diag)}. Nudge the frame until they match before fastening it down.`],
       materials: [],
+      fastenings: [
+        codeFastening("Rims to joist ends", "band-to-joist", { prefer: "16d common" }),
+        codeFastening(legs ? "Joists to the runners" : "Joists to the skids", "joist-to-sill", { prefer: "8d common", where: "Toe nail where each joist crosses" }),
+      ],
       sheet: "S1",
     },
     of((m) => m.assembly === "floor"),
@@ -191,6 +220,11 @@ export function buildSteps(spec: StructureSpec, framing: FramingResult, lines: T
       ],
       checks: ["The sheets' edges flush with the rims; trim any overhang."],
       materials: materialsFor(lines, ["floor"]),
+      fastenings: [
+        spec.floor.subfloor === "ply-5/8" || spec.floor.subfloor === "ply-3/4-tg"
+          ? codeFastening("Subfloor to joists", "panel-19/32-3/4", { where: '6" apart along the sheet edges, 12" apart on the joists between' })
+          : codeFastening("Subfloor to joists", "panel-3/8-1/2", { where: '6" apart along the sheet edges and on the joists between' }),
+      ],
       sheet: "S1",
     },
     [],
@@ -218,6 +252,17 @@ export function buildSteps(spec: StructureSpec, framing: FramingResult, lines: T
         ],
         checks: [`Square before it goes up: diagonals ${ft(Math.hypot(w.length, height > 0 ? height : w.height))} both ways.`, "Plumb at both ends once it's standing."],
         materials: [],
+        fastenings: [
+          codeFastening("Studs to plates", "plate-to-stud", { row: 1, prefer: "16d common", where: "End nail through the plate into each stud" }),
+          ...(w.openings.length
+            ? [
+                codeFastening("King studs to the header ends", "king-to-header", { prefer: "16d common" }),
+                codeFastening("Jack studs to king studs", "stud-to-stud", { prefer: "16d common" }),
+                ...(w.openings.some((o) => o.header.kind !== "flat") ? [codeFastening("Header pieces together", "built-up-header", { prefer: "16d common" })] : []),
+              ]
+            : []),
+          codeFastening("Bottom plate to the floor", "bottom-plate-to-floor", { prefer: "16d common", where: '16" apart, through the subfloor into the rim and joists' }),
+        ],
         sheet: `wall:${w.id}`,
       },
       members,
@@ -233,6 +278,11 @@ export function buildSteps(spec: StructureSpec, framing: FramingResult, lines: T
         instructions: ["Nail the cap plates on top of the top plates, lapping them over the corners so each corner is locked to the next wall.", "Nail the corner studs together where the walls meet."],
         checks: ["Every wall plumb and the top of the walls square: the diagonals across the top match."],
         materials: [],
+        fastenings: [
+          codeFastening("Cap plate to top plate", "top-plate-to-top-plate", { prefer: "16d common" }),
+          codeFastening("Cap plate laps at the corners", "top-plate-laps", { prefer: "16d common" }),
+          codeFastening("Corner studs together", "corner-studs", { row: 1, prefer: "16d common" }),
+        ],
       },
       caps,
     );
@@ -263,6 +313,14 @@ export function buildSteps(spec: StructureSpec, framing: FramingResult, lines: T
               ],
         checks: ["The ridge level and straight from end to end, the rafters plumb.", ...(roof.ridge ? ["The walls haven't spread: the plates are the same distance apart at the ends and the middle."] : [])],
         materials: [],
+        fastenings:
+          roof.style === "gambrel"
+            ? [codeFastening("Trusses to the top plates", "rafter-to-plate", { prefer: "10d common" })]
+            : [
+                codeFastening("Rafters to the top plates", "rafter-to-plate", { prefer: "10d common", where: "Toe nail at the birdsmouth: 2 on one side, 1 on the other" }),
+                ...(roof.ridge ? [codeFastening("Rafters to the ridge", "rafter-to-ridge", { prefer: "10d common" })] : []),
+                ...(roof.collarTies ? [codeFastening("Collar ties to rafters", "collar-tie-to-rafter", { prefer: "10d common" })] : []),
+              ],
         sheet: "roof",
       },
       roofFrame,
@@ -288,6 +346,7 @@ export function buildSteps(spec: StructureSpec, framing: FramingResult, lines: T
             }),
         checks: ["The end rafters straight, not bowed by a stud cut long."],
         materials: [],
+        fastenings: [codeFastening("Studs to the top plate", "plate-to-stud", { prefer: "8d common", where: "Toe nail at the plate" })],
       },
       gables,
     );
@@ -301,6 +360,7 @@ export function buildSteps(spec: StructureSpec, framing: FramingResult, lines: T
         instructions: [`Nail the ladder blocks to the end rafters at the rafter spacing, then the fly rafter across their ends: a ${ft(spec.roof.rakeOverhang)} overhang at each gable end.`],
         checks: ["The fly rafters straight and in line with the roof plane."],
         materials: [],
+        fastenings: [codeFastening("Ladder blocks to the end rafter, and the fly rafter to the blocks", "blocking-between-rafters", { row: 1, prefer: "16d common" })],
       },
       overhang,
     );
@@ -323,6 +383,7 @@ export function buildSteps(spec: StructureSpec, framing: FramingResult, lines: T
         ],
         checks: ["No sheathing joint lines up with the one above it."],
         materials: roofing,
+        fastenings: [codeFastening("Roof sheathing to rafters", "panel-3/8-1/2", { row: 1, prefer: "8d common", where: '6" apart along the sheet edges and on the rafters between' })],
       },
       [],
     );

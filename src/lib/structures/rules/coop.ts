@@ -284,6 +284,23 @@ export const COOP_LEGS: Rule<{ post: "4x4"; runner: "4x4"; maxHeight: number; ma
   source: "TODO(source): leg size, tallest leg, leg spacing along the runners, knee brace size and length, their fastening, and anchoring against wind",
 };
 
+/**
+ * How the legs hold the runners (no code table covers it): a galvanized
+ * post-to-beam connector on each leg, and the knee braces screwed into the
+ * leg and the runner at each end. Our default until a source says otherwise.
+ */
+export const COOP_LEG_FASTENING: Rule<{ legToRunner: string; legToRunnerWhere: string; brace: string; braceWhere: string }> = {
+  id: "coop-leg-fastening",
+  value: {
+    legToRunner: "1 galvanized 4×4 post cap (post-to-beam connector)",
+    legToRunnerWhere: "On top of each leg, the runner seated in it; nail or screw it with the fasteners its maker lists",
+    brace: '2-3" exterior structural screws',
+    braceWhere: "Each end: into the leg at the bottom, into the runner at the top",
+  },
+  status: "placeholder",
+  source: "TODO(source): a connector or bolt schedule for coop legs to runners and knee braces; a common builder's choice until then",
+};
+
 // ── Run ────────────────────────────────────────────────────────────────
 
 /**
@@ -386,6 +403,7 @@ export const COOP_RULES: Rule<unknown>[] = [
   RAMP_CLEATS,
   POP_RAMP,
   COOP_LEGS,
+  COOP_LEG_FASTENING,
   RUN_MESH,
   RUN_FRAME,
   TRACTOR,

@@ -9,8 +9,10 @@ const step: BuildStep = {
   instructions: ["Nail the studs (7' 8-5/8\") between the plates, two 16d nails through each plate.", "Brace it plumb."],
   checks: ["Square: diagonals 12' 9-7/16\" both ways."],
   adds: [],
-  parts: [{ mark: "AD", label: "End stud", qty: 2, length: 92.625 }],
+  parts: [{ mark: "AD", label: "End stud", qty: 2, length: 92.625, stock: "2x4", cut: { kind: "square" } }],
   materials: [],
+  fastenings: [],
+  treated: false,
 };
 
 describe("step wording gate", () => {
@@ -32,6 +34,13 @@ describe("step wording gate", () => {
     expect(checkWording(step, { instructions: ["Nail the 7' 8-1/2\" studs, two 16d nails.", base] })).toBeNull();
     expect(checkWording(step, { instructions: ["Nail the studs between the plates.", base] })).toBeNull();
     expect(checkWording(step, { instructions: ["Nail the 7' 8-5/8\" studs, two 16d nails, 3 per plate.", base] })).toBeNull();
+  });
+
+  it("refuses a rewrite that swaps, adds or drops a kind of fastener", () => {
+    const base = "Brace it plumb.";
+    expect(checkWording(step, { instructions: ["Screw the 7' 8-5/8\" studs between the plates, two 16d screws through each plate.", base] })).toBeNull();
+    expect(checkWording(step, { instructions: ["Fit the 7' 8-5/8\" studs between the plates, two 16d into each.", base] })).toBeNull();
+    expect(checkWording(step, { instructions: [step.instructions[0], "Brace it plumb and bolt it down."] })).toBeNull();
   });
 
   it("refuses a different number of instructions", () => {

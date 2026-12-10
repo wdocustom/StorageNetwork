@@ -27,7 +27,9 @@ import type { GuideMotion } from "@/components/structures/StructureViewport3D";
 import { preloadSnapshotLogo, takeSnapshot } from "@/components/structures/snapshot";
 import { PhotoViewer, StepPhotosSection, useStepPhotos } from "@/components/guide/StepPhotos";
 import { formatFeetInches } from "@/lib/builder/units";
-import { buildSteps, materialText, PHASE_NAMES } from "@/lib/structures/build-steps";
+import { buildSteps, cutHow, materialText, PHASE_NAMES } from "@/lib/structures/build-steps";
+import { getStructureStock } from "@/lib/structures/catalog";
+import { TREATED_FASTENERS } from "@/lib/structures/rules/fastening";
 import { cutList, sheetCodes, stepSheet } from "@/lib/structures/drawings";
 import { frameStructure } from "@/lib/structures/framing";
 import { explode, FLAT, guideFrame, membersOfMark, progressKey, readProgress, stepFromParam, stepWall, wallHinge, type Vec3 } from "@/lib/structures/guide";
@@ -48,6 +50,8 @@ const StructureViewport3D = dynamic(() => import("@/components/structures/Struct
 
 const ft = (n: number) => formatFeetInches(Math.round(n * 16) / 16);
 const nominal = (s: string) => s.replace("x", "×");
+/** "2x4 Treated", from the catalog; the bare id if it isn't there */
+const stockName = (id: string) => (getStructureStock(id)?.label ?? nominal(id)).replace(/(\d)x(\d)/g, "$1×$2");
 const EMPTY = new Set<string>();
 
 export interface StructureGuideProps {
@@ -290,8 +294,9 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
               <span className="min-w-0 flex-1">
                 <span className="font-semibold">{picked.label}</span>
                 <span className="block text-slate-300">
-                  {nominal(picked.stock)}, cut to {ft(picked.length)}
+                  {stockName(picked.stock)}, cut to {ft(picked.length)}
                 </span>
+                {cutHow(picked.cut) && <span className="block text-yellow-200">Ends: {cutHow(picked.cut)}</span>}
               </span>
               <button type="button" onClick={() => setSelected(null)} aria-label="Close" className="-m-1 flex h-8 w-8 flex-none items-center justify-center rounded-lg hover:bg-slate-800">
                 <X className="h-4 w-4" />
@@ -395,6 +400,10 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
                           <span className={`flex h-6 min-w-6 flex-none items-center justify-center rounded-md px-1 text-xs font-extrabold ${on ? "bg-blue-400 text-slate-950" : "bg-slate-800 text-yellow-300"}`}>{p.mark}</span>
                           <span className="min-w-0 flex-1">
                             {p.qty} × {p.label}
+                            <span className="block text-xs text-slate-400">
+                              {stockName(p.stock)}
+                              {cutHow(p.cut) ? `. Ends: ${cutHow(p.cut)}` : ", square ends"}
+                            </span>
                           </span>
                           <span className="flex-none tabular-nums text-slate-300">{ft(p.length)}</span>
                         </button>
@@ -402,6 +411,28 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
                     );
                   })}
                 </ul>
+              </div>
+            )}
+
+            {current.fastenings.length > 0 && (
+              <div className="mt-5">
+                <h3 className="text-sm font-bold">Fasteners</h3>
+                <ul className="mt-2 divide-y divide-slate-800 rounded-xl border border-slate-800">
+                  {current.fastenings.map((f) => (
+                    <li key={f.joint} className="px-3 py-2 text-sm">
+                      <span className="block font-semibold text-white">{f.joint}</span>
+                      <span className="block text-slate-200">
+                        {f.use}. {f.where}.
+                      </span>
+                      {f.alternatives.length > 0 && <span className="block text-xs text-slate-400">Or: {f.alternatives.join("; ")}</span>}
+                      {f.source === "default" && <span className="block text-xs text-amber-200">No code table covers this joint; this is our default. Follow your local code if it says otherwise.</span>}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1.5 text-xs text-slate-400">
+                  {current.fastenings.some((f) => f.source === "code") ? "Nailing from the 2021 IRC fastening schedule (Table R602.3(1)). " : ""}
+                  {current.treated ? TREATED_FASTENERS.text : ""}
+                </p>
               </div>
             )}
 
