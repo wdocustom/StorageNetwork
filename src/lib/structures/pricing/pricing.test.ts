@@ -245,5 +245,8 @@ describe("area price refresh", async () => {
     expect(isDue({ status: "failed", checked_at: ago(30 * 60 * 1000) }, now)).toBe(false);
     expect(isDue({ status: "failed", checked_at: ago(2 * 60 * 60 * 1000) }, now)).toBe(true);
     expect(isDue({ status: "pending", checked_at: ago(60 * 1000) }, now)).toBe(false);
+    // A lookup cut off mid-search isn't retried for 6 hours
+    expect(isDue({ status: "pending", checked_at: ago(5 * 60 * 60 * 1000) }, now)).toBe(false);
+    expect(isDue({ status: "pending", checked_at: ago(7 * 60 * 60 * 1000) }, now)).toBe(true);
   });
 });
