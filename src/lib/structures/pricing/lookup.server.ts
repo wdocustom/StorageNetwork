@@ -14,7 +14,9 @@
 // So an area's item is searched once a month for every visitor, not once
 // per visit. Google bills each search, so the lookups are capped:
 //   • claim_structure_price_lookups hands out only items that are due
-//     (found: 30 days; not found: 7 days; errored: an hour; running: 5 min)
+//     (found: 30 days; not found: 7 days; errored: an hour; a lookup that
+//     never reported back, cut off mid-search: 6 hours, so a request that keeps
+//     getting cut off can't pay for the same searches over and over)
 //     and only up to the day's batch cap, site-wide
 //     (STRUCTURES_PRICE_BATCHES_PER_DAY, default DEFAULT_DAILY_BATCHES)
 //   • STRUCTURES_ZIP_PRICES=off stops new lookups; stored prices still serve
@@ -150,7 +152,7 @@ async function searchBatch(zip: string, keys: string[]): Promise<Map<string, Pri
 }
 
 const DAY = 24 * 60 * 60 * 1000;
-const DUE_AFTER: Record<Row["status"], number> = { found: FRESH_DAYS * DAY, missing: 7 * DAY, failed: 60 * 60 * 1000, pending: 5 * 60 * 1000 };
+const DUE_AFTER: Record<Row["status"], number> = { found: FRESH_DAYS * DAY, missing: 7 * DAY, failed: 60 * 60 * 1000, pending: 6 * 60 * 60 * 1000 };
 
 /** Same rule as claim_structure_price_lookups: is this key due a search? */
 export function isDue(row: Pick<Row, "status" | "checked_at"> | undefined, now = Date.now()): boolean {
