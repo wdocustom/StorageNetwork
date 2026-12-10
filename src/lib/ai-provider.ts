@@ -8,7 +8,7 @@
 
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
-import { APICallError, generateText } from "ai";
+import { APICallError, defaultSettingsMiddleware, generateText, wrapLanguageModel } from "ai";
 import type { LanguageModel } from "ai";
 
 // gemini-2.5-flash is past Google's announced retirement window (earliest
@@ -20,7 +20,12 @@ function getGeminiModel(): LanguageModel | null {
   const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   if (!apiKey) return null;
   const google = createGoogleGenerativeAI({ apiKey });
-  return google(GEMINI_MODEL);
+  // 3.x models bill their thinking as output tokens: keep it low unless a
+  // call asks for more (a call's own providerOptions win)
+  return wrapLanguageModel({
+    model: google(GEMINI_MODEL),
+    middleware: defaultSettingsMiddleware({ settings: { providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } } } }),
+  });
 }
 
 function getGroqModel(): LanguageModel | null {

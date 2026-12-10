@@ -1,5 +1,7 @@
 "use server";
 
+import { TtlCache } from "@/lib/cache";
+
 // ═══════════════════════════════════════════════════════════════════════════
 // STRUCTURES — the building plans' step wording (server)
 //
@@ -40,9 +42,9 @@ const AnswerSchema = z.object({
   ),
 });
 
-// Same design, same words: a download a minute later doesn't ask again
-const CACHE = new Map<string, StepWritings>();
-const CACHE_MAX = 200;
+// Same design, same words: kept a month (in Redis when it's set up, so every
+// server shares it), so opening the guide or the plans again doesn't ask again
+const CACHE = new TtlCache<StepWritings>(30 * 24 * 60 * 60 * 1000, "structures:step-writing");
 
 /** Whose build the guide is following: a homeowner's paid design (its link token) or an installer's own project */
 export type GuideSource = { design: string } | { project: string };
@@ -70,13 +72,15 @@ export async function writePlanSteps(source: GuideSource): Promise<StepWritings>
     if (!hasChatProvider()) return {};
     const spec = await specFor(source);
     if (!spec) return {};
-    const key = createHash("sha256").update(JSON.stringify(spec)).digest("hex");
-    const hit = CACHE.get(key);
-    if (hit) return hit;
-
     const framing = frameStructure(spec);
     const lines = takeoff(spec, framing, buildSurfaces(spec, framing)).lines;
     const steps = buildSteps(spec, framing, lines);
+    // Keyed by the steps' own words, so a change to the engine's wording is written afresh
+    const key = createHash("sha256")
+      .update(JSON.stringify([projectHeadline(spec), steps.map((s) => [s.id, s.title, s.instructions, s.checks])]))
+      .digest("hex");
+    const hit = await CACHE.get(key);
+    if (hit) return hit;
 
     const models = [getChatModel(), getFallbackModel()].filter((m) => m !== null);
     for (const model of models) {
@@ -90,8 +94,7 @@ export async function writePlanSteps(source: GuideSource): Promise<StepWritings>
           abortSignal: AbortSignal.timeout(25_000),
         });
         const kept = checkWritings(steps, object);
-        if (CACHE.size >= CACHE_MAX) CACHE.delete(CACHE.keys().next().value!);
-        CACHE.set(key, kept);
+        await CACHE.set(key, kept);
         return kept;
       } catch (err) {
         console.warn("[Structures] step writer failed:", err instanceof Error ? err.message : err);
