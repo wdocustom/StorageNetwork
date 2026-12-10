@@ -29,6 +29,8 @@ import { PhotoViewer, StepPhotosSection, useStepPhotos } from "@/components/guid
 import { formatFeetInches } from "@/lib/builder/units";
 import { buildSteps, cutHow, materialText, PHASE_NAMES } from "@/lib/structures/build-steps";
 import { getStructureStock } from "@/lib/structures/catalog";
+import { boardCut } from "@/lib/structures/board-cut";
+import BoardCutDiagram from "@/components/structures/BoardCutDiagram";
 import { TREATED_FASTENERS } from "@/lib/structures/rules/fastening";
 import { cutList, sheetCodes, stepSheet } from "@/lib/structures/drawings";
 import { frameStructure } from "@/lib/structures/framing";
@@ -82,6 +84,17 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
     return { framing, slabs, steps: buildSteps(spec, framing, lines), rows, markOf, codes: sheetCodes(framing) };
   }, [spec]);
   const rowOf = useMemo(() => new Map(rows.map((r) => [r.mark, r])), [rows]);
+  // Each angled part as it's marked, by cut-list mark
+  const cutOf = useMemo(() => {
+    const byId = new Map(framing.members.map((m) => [m.id, m]));
+    const out = new Map<string, NonNullable<ReturnType<typeof boardCut>>>();
+    for (const r of rows) {
+      const m = byId.get(r.ids[0]);
+      const c = m && boardCut(m);
+      if (c) out.set(r.mark, c);
+    }
+    return out;
+  }, [rows, framing]);
 
   // ── Where we are ───────────────────────────────────────────────────────
   const [step, setStep] = useState(0);
@@ -297,6 +310,7 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
                   {stockName(picked.stock)}, cut to {ft(picked.length)}
                 </span>
                 {cutHow(picked.cut) && <span className="block text-yellow-200">Ends: {cutHow(picked.cut)}</span>}
+                {cutOf.has(picked.mark) && <span className="block text-xs text-slate-400">How to mark it: see {picked.mark} under Parts below.</span>}
               </span>
               <button type="button" onClick={() => setSelected(null)} aria-label="Close" className="-m-1 flex h-8 w-8 flex-none items-center justify-center rounded-lg hover:bg-slate-800">
                 <X className="h-4 w-4" />
@@ -382,7 +396,7 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
             {current.parts.length > 0 && (
               <div className="mt-5">
                 <h3 className="text-sm font-bold">Parts</h3>
-                <p className="text-xs text-slate-400">Tap one to find it in 3D. Marks match the cut list.</p>
+                <p className="text-xs text-slate-400">Tap one to find it in 3D{current.parts.some((p) => cutOf.has(p.mark)) ? " and, for an angled one, see how to mark it" : ""}. Marks match the cut list.</p>
                 <ul className="mt-2 divide-y divide-slate-800 rounded-xl border border-slate-800">
                   {current.parts.map((p) => {
                     const on = mark === p.mark || selectedMark === p.mark;
@@ -407,6 +421,11 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
                           </span>
                           <span className="flex-none tabular-nums text-slate-300">{ft(p.length)}</span>
                         </button>
+                        {on && cutOf.has(p.mark) && (
+                          <div className="border-t border-slate-800 bg-slate-900/60 px-3 pb-3 pt-1">
+                            <BoardCutDiagram cut={cutOf.get(p.mark)!} />
+                          </div>
+                        )}
                       </li>
                     );
                   })}
