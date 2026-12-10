@@ -188,9 +188,9 @@ export async function planDay(input: PlanInput): Promise<PlanResult> {
         // Gemini "thinks" before answering by default. With ~80 places in
         // the prompt that ran past 20 s on every request (Nov 11), so every
         // plan fell back to the baseline. Choosing from a list doesn't need
-        // it. Gemini 3.x controls this with thinkingLevel ("minimal" is the
-        // closest to off); the 2.5-era thinkingBudget: 0 doesn't apply.
-        providerOptions: { google: { thinkingConfig: { thinkingLevel: "minimal" } } },
+        // it. Gemini 3.x controls this with thinkingLevel; 3.8 Flash refuses
+        // "minimal" (400), so "low"; the 2.5-era thinkingBudget: 0 doesn't apply.
+        providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } },
         abortSignal: AbortSignal.timeout(20_000),
       });
       selection = object;

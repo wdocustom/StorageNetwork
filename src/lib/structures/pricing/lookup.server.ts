@@ -45,8 +45,8 @@ const STALE_DAYS = 120;
 export const PLAUSIBLE = { min: 0.4, max: 2.5 } as const;
 /** Items per Gemini call; calls run in parallel */
 const BATCH = 6;
-/** Gemini calls a day across the site: 20 × 6 items is about one new area a day */
-export const DEFAULT_DAILY_BATCHES = 20;
+/** Gemini calls a day across the site: 8 × 6 items, about half a new area a day (each call runs several billed searches) */
+export const DEFAULT_DAILY_BATCHES = 8;
 
 /** First three digits of a ZIP: the area prices are kept for */
 export const areaOf = (zip: string) => zip.slice(0, 3);
@@ -137,6 +137,8 @@ async function searchBatch(zip: string, keys: string[]): Promise<Map<string, Pri
     tools: { google_search: google.tools.googleSearch({}) as never },
     prompt: prompt(zip, keys),
     temperature: 0,
+    // Thinking is billed as output: reading prices off search results needs little ("minimal" is refused by 3.8 Flash)
+    providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } },
   });
   const asked = new Set(keys);
   const found = new Map<string, PriceItem>();
