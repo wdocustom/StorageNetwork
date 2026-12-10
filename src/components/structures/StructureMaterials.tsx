@@ -4,7 +4,7 @@
 // near the buyer when they give a ZIP.
 
 import { useDeferredValue, useMemo, useState } from "react";
-import { ChevronDown, ExternalLink, Loader2, MapPin, Pencil } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, Loader2, MapPin, Pencil, X } from "lucide-react";
 import { saveMyMaterialPrices } from "@/app/actions/installer-material-prices";
 import type { Designer } from "@/components/structures/useStructureDesigner";
 import { useZipPrices } from "@/components/structures/useZipPrices";
@@ -52,11 +52,12 @@ function Line({ line, edit }: { line: PricedLine; edit?: EditPrice }) {
           {line.item && (
             <>
               {" · "}
-              {edit ? (
+              {edit && editing ? (
+                <PriceEditor line={line as PricedLine & { item: NonNullable<PricedLine["item"]> }} edit={edit} done={() => setEditing(false)} />
+              ) : edit ? (
                 <button
                   type="button"
-                  onClick={() => setEditing((v) => !v)}
-                  aria-expanded={editing}
+                  onClick={() => setEditing(true)}
                   aria-label={`Set your price for ${line.label}`}
                   className="inline-flex items-center gap-1 rounded underline decoration-dotted underline-offset-2 hover:text-white"
                 >
@@ -77,14 +78,16 @@ function Line({ line, edit }: { line: PricedLine; edit?: EditPrice }) {
             </>
           )}
         </span>
-        {editing && edit && line.item && <PriceEditor line={line as PricedLine & { item: NonNullable<PricedLine["item"]> }} edit={edit} done={() => setEditing(false)} />}
       </span>
       <span className="text-right tabular-nums">{line.total !== undefined ? money(line.total) : <span className="text-slate-500">—</span>}</span>
     </li>
   );
 }
 
-/** An installer's own price for one item, saved to their account and used in every design they price */
+/**
+ * An installer's own price for one item, edited in place of the price.
+ * Nothing saves while typing: Enter or the check saves, Escape cancels.
+ */
 function PriceEditor({ line, edit, done }: { line: PricedLine & { item: NonNullable<PricedLine["item"]> }; edit: EditPrice; done: () => void }) {
   const mine = line.item.from === "installer";
   const [text, setText] = useState(mine ? line.item.price.toFixed(2) : "");
@@ -96,6 +99,7 @@ function PriceEditor({ line, edit, done }: { line: PricedLine & { item: NonNulla
       setError("Enter a price more than $0.");
       return;
     }
+    if (price !== null && mine && price === line.item.price) return done();
     setBusy(true);
     setError(null);
     const err = await edit(line.key, price);
@@ -104,44 +108,52 @@ function PriceEditor({ line, edit, done }: { line: PricedLine & { item: NonNulla
     else done();
   };
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save(Number(text.replace(/[$,\s]/g, "")));
-      }}
-      className="mt-1.5 rounded-lg border border-slate-700 bg-slate-800/60 p-2"
-    >
-      <label className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
-        Your price {unit}
-        <span className="flex w-24 items-center rounded-md border border-slate-600 bg-slate-900 px-1.5 focus-within:ring-2 focus-within:ring-blue-600">
+    <span className="inline-flex flex-wrap items-center gap-1 align-middle">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (text) void save(Number(text));
+        }}
+        className="inline-flex items-center gap-1"
+      >
+        <span className="flex w-20 items-center rounded border border-slate-600 bg-slate-900 px-1 focus-within:ring-2 focus-within:ring-blue-600">
           <span className="text-slate-500">$</span>
           <input
             autoFocus
             inputMode="decimal"
+            enterKeyHint="done"
+            aria-label={`Your price for ${line.label}, ${unit}`}
             value={text}
             placeholder={line.item.price.toFixed(2)}
-            onChange={(e) => setText(e.target.value.replace(/[^\d.]/g, ""))}
-            className="h-9 w-full bg-transparent px-1 text-sm tabular-nums text-white outline-none"
+            disabled={busy}
+            onChange={(e) => {
+              setError(null);
+              setText(e.target.value.replace(/[^\d.]/g, ""));
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                done();
+              }
+            }}
+            className="h-7 w-full bg-transparent px-0.5 text-xs tabular-nums text-white outline-none"
           />
         </span>
-      </label>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <button type="submit" disabled={busy || !text} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-yellow-400 px-3 text-xs font-bold text-slate-900 hover:bg-yellow-300 disabled:opacity-50">
-          {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Save my price
+        <span className="text-slate-400">{unit}</span>
+        <button type="submit" disabled={busy || !text} aria-label="Save my price" title="Save (Enter)" className="flex h-7 w-7 items-center justify-center rounded bg-yellow-400 text-slate-900 hover:bg-yellow-300 disabled:opacity-40">
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
         </button>
-        {mine && (
-          <button type="button" disabled={busy} onClick={() => void save(null)} className="min-h-9 rounded-lg px-2 text-xs font-semibold text-yellow-300 hover:bg-slate-700">
-            Use the store price
-          </button>
-        )}
-        <button type="button" onClick={done} className="min-h-9 rounded-lg px-2 text-xs text-slate-400 hover:bg-slate-700">
-          Cancel
+        <button type="button" onClick={done} aria-label="Cancel" title="Cancel (Esc)" className="flex h-7 w-7 items-center justify-center rounded text-slate-400 hover:bg-slate-700 hover:text-white">
+          <X className="h-3.5 w-3.5" />
         </button>
-      </div>
-      <p className="mt-1 text-[11px] text-slate-400">Saved to your account and used for this item in all your designs. Customers see totals, never your item prices.</p>
-      {error && <p className="mt-1 text-xs text-red-300">{error}</p>}
-    </form>
+      </form>
+      {mine && (
+        <button type="button" disabled={busy} onClick={() => void save(null)} className="rounded px-1 text-yellow-300 underline hover:text-yellow-200">
+          use store price
+        </button>
+      )}
+      {error && <span className="basis-full text-red-300">{error}</span>}
+    </span>
   );
 }
 
@@ -373,7 +385,7 @@ export default function StructureMaterials({ d, pricing, fixCount }: { d: Design
       <Facts lines={priced.lines} total={priced.total} area={(d.spec.width * d.spec.depth) / 144} />
 
       <ShoppingList lines={priced.lines} edit={pricing.editPrice}>
-        {pricing.editPrice && <p className="mt-3 text-xs text-slate-400">Pay a different price? Tap an item&apos;s price to set your own; it&apos;s used in all your designs.</p>}
+        {pricing.editPrice && <p className="mt-3 text-xs text-slate-400">Pay a different price? Tap an item&apos;s price to set your own, then press Enter. It&apos;s used in all your designs; customers see totals, never your item prices.</p>}
         <div className="mt-3 space-y-1 text-xs text-slate-400">
           {priced.unpriced.length > 0 && (
             <p>
