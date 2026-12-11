@@ -2,10 +2,12 @@
 
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { OrbitControls, ContactShadows, Html } from "@react-three/drei";
-import { CanvasTexture, Group, Mesh, RepeatWrapping, SRGBColorSpace, Vector3 } from "three";
+import { OrbitControls, Html } from "@react-three/drei";
+import { CanvasTexture, Group, Material, Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector3 } from "three";
 import IndustrialCaster, { CASTER_HEIGHT } from "./IndustrialCaster";
-import { createDougFirMaterial, createPlywoodMaterial } from "./woodTextures";
+import { createPlywoodMaterial, createPlywoodTopMaterial, createStudioPineMaterials } from "./woodTextures";
+import { lumberGeometry, lumberVariant } from "./lumberGeometry";
+import { StudioFloor, StudioStage, studioDpr, useStudioQuality } from "./StudioStage";
 import ConstructionScrew from "./ConstructionScrew";
 import {
   RAILS_2X4,
@@ -59,6 +61,10 @@ const TOTE_FULL_W_HDX = 19.75;
 const TOTE_FULL_W_GM = 20.75;
 
 const S = 1 / 48; // Inches-to-scene scale factor
+
+/** Rail screws: inches in from the rail end (= the upright's outside face). Text: assemblySteps.ts */
+const RAIL_SCREW_INSET = 1;
+const RAIL_SCREW_INSET_MINI = 0.75;
 
 function getBayWidth(toteType: ToteType): number {
   const toteW = toteType === "HDX" ? TOTE_FULL_W_HDX : TOTE_FULL_W_GM;
@@ -153,25 +159,37 @@ export function frameGeometry(cols: number, rows: number, toteType: ToteType, ra
 // MATERIALS
 // ═══════════════════════════════════════════════════════════════════════════
 
-const PINE_MAT = createDougFirMaterial(42);
-const PLYWOOD_MAT = createPlywoodMaterial(137);
+// Boards use lumberGeometry(): material [0] = long faces, [1] = sawn ends,
+// both mapped at real scale in inches.
+const PINE_MAT: Material[] = createStudioPineMaterials(7);
+
+/** Plywood face texture spread over ~24" squares under lumberGeometry's inch UVs. */
+function realScalePlywood(m: MeshStandardMaterial): MeshStandardMaterial {
+  m.map?.repeat.set(2, 1 / 3);
+  return m;
+}
+const PLYWOOD_FACE = realScalePlywood(createPlywoodMaterial(137));
+const PLYWOOD_MAT: Material[] = [PLYWOOD_FACE, PLYWOOD_FACE];
+const PLYTOP_FACE = realScalePlywood(createPlywoodTopMaterial(250));
+const PLYTOP_MAT: Material[] = [PLYTOP_FACE, PLYTOP_FACE];
 
 // Ghosted variants (semi-transparent)
-const PINE_GHOST = (() => {
-  const m = PINE_MAT.clone();
-  m.transparent = true;
-  m.opacity = 0.12;
-  m.depthWrite = false;
-  return m;
-})();
-
-const PLYWOOD_GHOST = (() => {
-  const m = PLYWOOD_MAT.clone();
-  m.transparent = true;
-  m.opacity = 0.12;
-  m.depthWrite = false;
-  return m;
-})();
+function ghostOf(mats: Material[]): Material[] {
+  const seen = new Map<Material, Material>();
+  return mats.map((m) => {
+    const hit = seen.get(m);
+    if (hit) return hit;
+    const g = m.clone();
+    g.transparent = true;
+    g.opacity = 0.12;
+    g.depthWrite = false;
+    seen.set(m, g);
+    return g;
+  });
+}
+const PINE_GHOST = ghostOf(PINE_MAT);
+const PLYWOOD_GHOST = ghostOf(PLYWOOD_MAT);
+const PLYTOP_GHOST = ghostOf(PLYTOP_MAT);
 
 // ═══════════════════════════════════════════════════════════════════════════
 // SNAP MODE — when true, animations jump straight to their targets so a
@@ -581,18 +599,15 @@ function Lumber({
 }) {
   if (vis === "hidden") return null;
   const mat = vis === "ghosted" ? PINE_GHOST : PINE_MAT;
+  const geo = lumberGeometry(size, lumberVariant(position));
   const mesh = (
-    <mesh position={position} material={mat} castShadow={vis === "visible"} receiveShadow={vis === "visible"}>
-      <boxGeometry args={size} />
-    </mesh>
+    <mesh position={position} geometry={geo} material={mat} castShadow={vis === "visible"} receiveShadow={vis === "visible"} />
   );
 
   if (label && vis === "visible") {
     return (
       <HoverablePart label={label} position={position}>
-        <mesh material={mat} castShadow receiveShadow>
-          <boxGeometry args={size} />
-        </mesh>
+        <mesh geometry={geo} material={mat} castShadow receiveShadow />
       </HoverablePart>
     );
   }
@@ -616,18 +631,15 @@ function PlywoodStrip({
 }) {
   if (vis === "hidden") return null;
   const mat = vis === "ghosted" ? PLYWOOD_GHOST : PLYWOOD_MAT;
+  const geo = lumberGeometry([RAIL_THICKNESS, height, length], lumberVariant(position), 0.03);
   const mesh = (
-    <mesh position={position} material={mat} castShadow={vis === "visible"} receiveShadow={vis === "visible"}>
-      <boxGeometry args={[RAIL_THICKNESS, height, length]} />
-    </mesh>
+    <mesh position={position} geometry={geo} material={mat} castShadow={vis === "visible"} receiveShadow={vis === "visible"} />
   );
 
   if (label && vis === "visible") {
     return (
       <HoverablePart label={label} position={position}>
-        <mesh material={mat} castShadow receiveShadow>
-          <boxGeometry args={[RAIL_THICKNESS, height, length]} />
-        </mesh>
+        <mesh geometry={geo} material={mat} castShadow receiveShadow />
       </HoverablePart>
     );
   }
@@ -682,6 +694,8 @@ interface ExplodedAssemblyProps {
   sideways?: boolean;
   /** Square-check tape measures: shown while on; a new runKey replays the pull */
   squareTapes?: { on: boolean; runKey: number; onLanded?: (n: number) => void };
+  /** Studio floor under the model: follows it as it tips over */
+  floor?: boolean;
 }
 
 function ExplodedAssembly({
@@ -696,6 +710,7 @@ function ExplodedAssembly({
   rails,
   sideways = false,
   squareTapes,
+  floor = false,
 }: ExplodedAssemblyProps) {
   const isMini = toteType === "MINI";
   const is2x4 = rails === "2x4" && !isMini;
@@ -865,77 +880,49 @@ function ExplodedAssembly({
     }[] = [];
 
     if (step.id === "build-ladders" || mode === "exploded") {
-      const screwOffsetY = 0.5; // ±0.5" from rail center — 2 screws per rail end
+      // Two screws per rail end, staggered DIAGONALLY across the upright the
+      // rail laps — one high near the rail end, one low toward the middle of
+      // the rack — and both inset from the upright's edges, so each visibly
+      // bites the upright behind the rail (never the open bay beside it).
+      // The rail end is flush with the upright's outside face, so "in from the
+      // rail end" is "in from the upright's outside face".
+      const inset = isMini ? RAIL_SCREW_INSET_MINI : RAIL_SCREW_INSET;
+      const dy = railH * 0.25; // ± from the rail's centreline
+      // Heads seated on the rail face (head is 0.12" tall, centred on its origin)
+      const seat = 0.06;
+      // [outer z, inner z] for the front and back uprights
+      const ends: [number, number][] = [
+        [inset, postD - inset],
+        [RACK_DEPTH - inset, RACK_DEPTH - postD + inset],
+      ];
+      const push = (x: number, y: number, z: number, rotZ: number) =>
+        screws.push({ pos: [x, y + lift, z], rot: [0, 0, rotZ], len: railScrewLen, label: railScrewLabel });
+
       for (let i = 0; i <= cols; i++) {
         const px = getPostX(i, bayW);
         for (let r = 0; r < railCenters.length; r++) {
           const railY = PLATE_H + railCenters[r];
-          // Right-face rail screws — 2 per end (top & bottom of rail strip)
-          if (i < cols) {
-            const sx = px + POST_W / 2 + railW + 0.5;
-            // Front end — 2 screws
-            screws.push({
-              pos: [sx, railY + screwOffsetY + lift, 2],
-              rot: [0, 0, -Math.PI / 2],
-              len: railScrewLen,
-              label: railScrewLabel,
-            });
-            screws.push({
-              pos: [sx, railY - screwOffsetY + lift, 2],
-              rot: [0, 0, -Math.PI / 2],
-              len: railScrewLen,
-              label: railScrewLabel,
-            });
-            // Back end — 2 screws
-            screws.push({
-              pos: [sx, railY + screwOffsetY + lift, RACK_DEPTH - 2],
-              rot: [0, 0, -Math.PI / 2],
-              len: railScrewLen,
-              label: railScrewLabel,
-            });
-            screws.push({
-              pos: [sx, railY - screwOffsetY + lift, RACK_DEPTH - 2],
-              rot: [0, 0, -Math.PI / 2],
-              len: railScrewLen,
-              label: railScrewLabel,
-            });
-          }
-          // Left-face rail screws — 2 per end (top & bottom of rail strip)
-          if (i > 0) {
-            const sx = px - POST_W / 2 - railW - 0.5;
-            // Front end — 2 screws
-            screws.push({
-              pos: [sx, railY + screwOffsetY + lift, 2],
-              rot: [0, 0, Math.PI / 2],
-              len: railScrewLen,
-              label: railScrewLabel,
-            });
-            screws.push({
-              pos: [sx, railY - screwOffsetY + lift, 2],
-              rot: [0, 0, Math.PI / 2],
-              len: railScrewLen,
-              label: railScrewLabel,
-            });
-            // Back end — 2 screws
-            screws.push({
-              pos: [sx, railY + screwOffsetY + lift, RACK_DEPTH - 2],
-              rot: [0, 0, Math.PI / 2],
-              len: railScrewLen,
-              label: railScrewLabel,
-            });
-            screws.push({
-              pos: [sx, railY - screwOffsetY + lift, RACK_DEPTH - 2],
-              rot: [0, 0, Math.PI / 2],
-              len: railScrewLen,
-              label: railScrewLabel,
-            });
+          for (const [outerZ, innerZ] of ends) {
+            // Rail on the upright's right face: high-outer, low-inner
+            if (i < cols) {
+              const sx = px + POST_W / 2 + railW + seat;
+              push(sx, railY + dy, outerZ, -Math.PI / 2);
+              push(sx, railY - dy, innerZ, -Math.PI / 2);
+            }
+            // Rail on the left face: the opposite diagonal, so on a middle
+            // upright (rails on both faces) the two sets of screws miss each other
+            if (i > 0) {
+              const sx = px - POST_W / 2 - railW - seat;
+              push(sx, railY - dy, outerZ, Math.PI / 2);
+              push(sx, railY + dy, innerZ, Math.PI / 2);
+            }
           }
         }
       }
     }
 
     return screws;
-  }, [cols, bayW, railCenters, railW, railScrewLen, railScrewLabel, lift, mode, step.id]);
+  }, [cols, bayW, railCenters, railW, railH, postD, isMini, RACK_DEPTH, railScrewLen, railScrewLabel, lift, mode, step.id]);
 
   // Plate screws (separate group for step-level control)
   const plateScrewPositions = useMemo(() => {
@@ -1000,8 +987,29 @@ function ExplodedAssembly({
     return screws;
   }, [cols, bayW, lift, frameH, mode, step.id]);
 
+  // Floor: the model's lowest point, tracked with the same easing the tip
+  // (AnimatedRotation) and the exploded drop (AnimatedGroup) use.
+  const floorState = useRef({ rot: assemblyRotation[0], drop: 0 });
+  const floorTarget = useRef({ rot: 0, drop: 0, cy, cz });
+  floorTarget.current = {
+    rot: assemblyRotation[0],
+    // Exploded: casters drop 10", bottom plates 8"
+    drop: mode === "exploded" ? (hasWheels ? -casterExpY : -bottomPlateExpY) : 0,
+    cy,
+    cz,
+  };
+  const getFloorY = useCallback(() => {
+    const f = floorState.current;
+    const t = floorTarget.current;
+    f.rot += (t.rot - f.rot) * 0.08;
+    f.drop += (t.drop - f.drop) * 0.06;
+    // Lowest corner of the (cy, cz) half-extents after tipping about X
+    return -(t.cy * Math.abs(Math.cos(f.rot)) + t.cz * Math.abs(Math.sin(f.rot))) - f.drop - 0.05;
+  }, []);
+
   return (
     <group scale={[S, S, S]}>
+      {floor && <StudioFloor getY={getFloorY} size={4000} />}
       <AnimatedRotation targetRot={assemblyRotation}>
       <group position={[-cx, -cy, -cz]}>
         {/* ── WOOD FRAME ── */}
@@ -1063,19 +1071,12 @@ function ExplodedAssembly({
                   ]}
                   visible={vis("plyTop") === "visible"}
                 >
-                  <mesh castShadow receiveShadow>
-                    <boxGeometry
-                      args={[totalW, PLY_TOP_H, RACK_DEPTH]}
-                    />
-                    <meshStandardMaterial
-                      color="#D4B896"
-                      roughness={0.6}
-                      metalness={0.0}
-                      transparent={vis("plyTop") === "ghosted"}
-                      opacity={vis("plyTop") === "ghosted" ? 0.12 : 1}
-                      depthWrite={vis("plyTop") !== "ghosted"}
-                    />
-                  </mesh>
+                  <mesh
+                    castShadow
+                    receiveShadow
+                    geometry={lumberGeometry([totalW, PLY_TOP_H, RACK_DEPTH], 0, 0.06)}
+                    material={vis("plyTop") === "ghosted" ? PLYTOP_GHOST : PLYTOP_MAT}
+                  />
                 </HoverablePart>
               )}
             </AnimatedGroup>
@@ -1325,9 +1326,12 @@ function ExplodedAssembly({
               {braces.map((b, i) => (
                 <group key={`bs-${i}`} position={b.pos} rotation={[0, 0, b.rot]}>
                   {/* Plywood strip: 1-7/8" wide (X) × 30" long (Y) × 3/4" thick (Z) */}
-                  <mesh material={bsMat} castShadow={bsVis === "visible"} receiveShadow={bsVis === "visible"}>
-                    <boxGeometry args={[braceFace, braceLength, braceThick]} />
-                  </mesh>
+                  <mesh
+                    geometry={lumberGeometry([braceFace, braceLength, braceThick], i % 6, is2x4 ? 0.12 : 0.03)}
+                    material={bsMat}
+                    castShadow={bsVis === "visible"}
+                    receiveShadow={bsVis === "visible"}
+                  />
                   {/* Screws at each end — 2 per end, through brace face into plate/post beneath */}
                   {bsVis === "visible" && (
                     <>
@@ -1939,43 +1943,27 @@ export default function AssemblyGuide({
     setSquareTapes({ on: true, runKey: squareTapes.runKey + 1 });
   }, [squareTapes]);
 
+  const quality = useStudioQuality();
+  const stageExtent = useMemo(() => {
+    const g = frameGeometry(cols, rows, toteType, rails, sideways);
+    return Math.max(g.totalW, g.frameH + (hasWheels ? CASTER_HEIGHT : 0), g.depth) * S;
+  }, [cols, rows, toteType, rails, sideways, hasWheels]);
+
   return (
     <div className="relative h-full w-full bg-slate-950">
       {/* ── Full-screen 3D Viewport ─────────────────────────────────── */}
       <PartLabelContext.Provider value={partLabels}>
       <Canvas
         shadows
+        flat
+        dpr={studioDpr(quality)}
         camera={{ fov: 40 }}
-        gl={{ antialias: true, alpha: false }}
+        gl={{ antialias: false, alpha: false }}
         style={{ touchAction: "none", position: "absolute", inset: 0 }}
         onPointerMissed={() => setSelectedPart(null)}
       >
-        <color attach="background" args={["#ffffff"]} />
-
-        <ambientLight intensity={0.85} />
-        <directionalLight
-          position={[12, 18, 12]}
-          intensity={1.0}
-          castShadow
-          shadow-mapSize={[2048, 2048]}
-          shadow-camera-left={-4}
-          shadow-camera-right={4}
-          shadow-camera-top={4}
-          shadow-camera-bottom={-4}
-          shadow-bias={-0.0002}
-        />
-        <directionalLight position={[-10, 12, -8]} intensity={0.5} />
-        <directionalLight position={[0, 6, -12]} intensity={0.3} />
-        <hemisphereLight args={["#ffffff", "#f5ead6", 0.5]} />
-
-        <ContactShadows
-          position={[0, -1.5, 0]}
-          opacity={0.15}
-          scale={12}
-          blur={2.5}
-          far={6}
-          color="#444444"
-        />
+        {/* Studio look: soft light, AO, gray seamless floor (tone mapping is a post effect) */}
+        <StudioStage extent={stageExtent} quality={quality} />
 
         <GuideCameraRig
           cols={cols}
@@ -2001,6 +1989,7 @@ export default function AssemblyGuide({
           rails={rails}
           sideways={sideways}
           squareTapes={tapeProps}
+          floor
         />
       </Canvas>
       </PartLabelContext.Provider>
