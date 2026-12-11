@@ -364,18 +364,11 @@ export default function StructureMaterials({ d, pricing, fixCount }: { d: Design
       <p className="mt-2 min-h-[1.25rem] text-sm" aria-live="polite">
         {status.state === "loading" && (
           <span className="inline-flex items-center gap-1.5 text-slate-300">
-            <Loader2 className="h-4 w-4 animate-spin" /> Looking up Home Depot prices for {status.zip}. The first look for an area can take a minute.
+            <Loader2 className="h-4 w-4 animate-spin" /> Loading prices for {status.zip}.
           </span>
         )}
         {status.state === "error" && <span className="text-red-300">{status.message} Showing the {book.baseline.zip} prices.</span>}
-        {status.state === "done" && status.paused && (
-          <span className="text-slate-300">
-            {priced.localCount > 0
-              ? `Some prices for ${status.zip} aren't looked up yet; those items show the ${book.baseline.zip} prices for now.`
-              : `Prices for ${status.zip} aren't looked up yet; showing the ${book.baseline.zip} prices for now.`}
-          </span>
-        )}
-        {status.state === "done" && !status.paused && priced.localCount === 0 && storeCount > 0 && <span className="text-slate-300">No listings found for {status.zip}; showing the {book.baseline.zip} prices.</span>}
+        {status.state === "done" && priced.localCount === 0 && storeCount > 0 && <span className="text-slate-300">No saved prices for {status.zip}; showing the {book.baseline.zip} prices.</span>}
       </p>
 
       <BudgetChoice d={d} book={book} />

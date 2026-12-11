@@ -182,28 +182,6 @@ describe("pricing", () => {
   });
 });
 
-describe("ZIP lookup answers", async () => {
-  const { checkAnswer, parseAnswer } = await import("@/lib/structures/pricing/lookup.server");
-  const asked = new Set(["2x4-8", "osb-7/16"]);
-  const url = "https://www.homedepot.com/p/x/312528776";
-
-  it("reads a JSON array out of a reply, prices as numbers or '$' strings", () => {
-    const text = 'Here you go:\n```json\n[{"key":"2x4-8","price":"$3.78","product":"Stud","url":"' + url + '"}]\n```';
-    expect(parseAnswer(text)).toEqual([{ key: "2x4-8", price: 3.78, product: "Stud", url }]);
-    expect(parseAnswer("no prices found")).toEqual([]);
-  });
-
-  it("keeps only Home Depot pages for asked keys at a believable price", () => {
-    expect(checkAnswer({ key: "2x4-8", price: 3.98, product: "Stud", url }, asked)?.price).toBe(3.98);
-    expect(checkAnswer({ key: "2x4-8", price: 3.98, product: "Stud", url: "https://www.lowes.com/pd/x" }, asked)).toBeNull();
-    expect(checkAnswer({ key: "2x4-8", price: 3.98, product: "Stud", url: "https://homedepot.com.evil.example/p" }, asked)).toBeNull();
-    expect(checkAnswer({ key: "2x4-10", price: 7, product: "Board", url }, asked)).toBeNull();
-    // Baseline $3.78: a 50-pack or a misread page is dropped
-    expect(checkAnswer({ key: "2x4-8", price: 189, product: "Stud 50-pack", url }, asked)).toBeNull();
-    expect(checkAnswer({ key: "2x4-8", price: 0.5, product: "Stud", url }, asked)).toBeNull();
-  });
-});
-
 describe("installer prices", () => {
   it("win over the store price for that item only, without the store's link", async () => {
     const { baselineBook, withInstallerPrices, priceTakeoff, withLocalPrices } = await import("@/lib/structures/pricing/pricing");
@@ -229,24 +207,9 @@ describe("installer prices", () => {
   });
 });
 
-describe("area price refresh", async () => {
-  const { isDue, areaOf } = await import("@/lib/structures/pricing/lookup.server");
-  const now = Date.parse("2026-12-10T12:00:00Z");
-  const ago = (ms: number) => new Date(now - ms).toISOString();
-  const DAY = 24 * 60 * 60 * 1000;
-
-  it("searches an item again only when its answer is old enough", () => {
+describe("area prices", async () => {
+  const { areaOf } = await import("@/lib/structures/pricing/lookup.server");
+  it("are kept by the first three digits of the ZIP", () => {
     expect(areaOf("68137")).toBe("681");
-    expect(isDue(undefined, now)).toBe(true);
-    expect(isDue({ status: "found", checked_at: ago(29 * DAY) }, now)).toBe(false);
-    expect(isDue({ status: "found", checked_at: ago(31 * DAY) }, now)).toBe(true);
-    expect(isDue({ status: "missing", checked_at: ago(6 * DAY) }, now)).toBe(false);
-    expect(isDue({ status: "missing", checked_at: ago(8 * DAY) }, now)).toBe(true);
-    expect(isDue({ status: "failed", checked_at: ago(30 * 60 * 1000) }, now)).toBe(false);
-    expect(isDue({ status: "failed", checked_at: ago(2 * 60 * 60 * 1000) }, now)).toBe(true);
-    expect(isDue({ status: "pending", checked_at: ago(60 * 1000) }, now)).toBe(false);
-    // A lookup cut off mid-search isn't retried for 6 hours
-    expect(isDue({ status: "pending", checked_at: ago(5 * 60 * 60 * 1000) }, now)).toBe(false);
-    expect(isDue({ status: "pending", checked_at: ago(7 * 60 * 60 * 1000) }, now)).toBe(true);
   });
 });

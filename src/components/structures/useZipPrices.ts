@@ -13,7 +13,7 @@ import type { PriceItem } from "@/lib/structures/pricing/types";
 
 const ZIP_KEY = "structures:zip";
 
-export type ZipStatus = { state: "idle" } | { state: "loading"; zip: string } | { state: "done"; zip: string; paused?: boolean } | { state: "error"; zip: string; message: string };
+export type ZipStatus = { state: "idle" } | { state: "loading"; zip: string } | { state: "done"; zip: string } | { state: "error"; zip: string; message: string };
 
 export function useZipPrices(keys: string[]) {
   const [zip, setZipState] = useState("");
@@ -73,7 +73,7 @@ export function useZipPrices(keys: string[]) {
           const items = [...base.items.filter((i) => !data.items.some((d) => d.key === i.key)), ...data.items];
           return { zip, source: data.source, items, asked: new Set([...base.asked, ...todo]) };
         });
-        setStatus({ state: "done", zip, paused: data.paused === true });
+        setStatus({ state: "done", zip });
       } catch (err) {
         if (zipNow.current !== zip) return;
         setStatus({ state: "error", zip, message: err instanceof Error ? err.message : "Couldn't look up prices." });
