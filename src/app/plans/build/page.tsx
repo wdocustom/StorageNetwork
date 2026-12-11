@@ -71,6 +71,7 @@ import { currentUnits, useMeasure } from "@/lib/measure-units";
 import { trackPlanActivity } from "@/lib/plan-activity";
 import { loadCoverLogo } from "@/lib/pdf-logo";
 import type { GuideActivity } from "@/components/plans/ModularBuildGuide";
+import { useCustomerView } from "@/lib/customer-view";
 
 const ModularBuildGuide = dynamic(() => import("@/components/plans/ModularBuildGuide"), {
   ssr: false,
@@ -528,6 +529,8 @@ function BuildPlanInner() {
   const router = useRouter();
   const [result, setResult] = useState<OpenTotePlanResult | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
+  // Admin "customer view": show the page the way a paying owner sees it (see lib/customer-view)
+  const [customerView, setCustomerView] = useCustomerView();
   // Review prompt: from the review email (?review=1&stars=N), or after the
   // buyer reaches the last step of the guide's last section and closes it.
   const fromReviewEmail = searchParams.get("review") === "1";
@@ -672,6 +675,7 @@ function BuildPlanInner() {
   const { plan } = result;
   const dims = plan.dimensions;
 
+  const asCustomer = customerView && result.access === "admin";
   return (
     <div className="min-h-screen bg-slate-950">
       {guideOpen && result.tier === "interactive" && (
@@ -698,13 +702,22 @@ function BuildPlanInner() {
           </a>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-sm font-bold text-white">{plan.name}</h1>
-            <p className="text-[10px] text-stone-500">{result.access === "purchase" ? TOTE_PLAN_ALL_ACCESS.name : "3D guide + PDF"}</p>
+            <p className="text-[10px] text-stone-500">{result.access === "purchase" || asCustomer ? TOTE_PLAN_ALL_ACCESS.name : "3D guide + PDF"}</p>
           </div>
-          {result.access !== "purchase" && (
+          {result.access !== "purchase" && !asCustomer && (
             <span className="flex items-center gap-1 rounded-full bg-emerald-400/10 px-3 py-1 text-[10px] font-semibold text-emerald-400">
               <Crown className="h-3 w-3" />
               {result.access === "admin" ? "Admin access" : result.access === "installer" ? "Your customer's plan" : "Included with Pro"}
             </span>
+          )}
+          {result.access === "admin" && !asCustomer && (
+            <button
+              type="button"
+              onClick={() => setCustomerView(true)}
+              className="rounded-lg border border-slate-700 px-3 py-1.5 text-[11px] font-semibold text-stone-400 transition hover:text-stone-200"
+            >
+              View as a customer
+            </button>
           )}
           {result.token && (
             <Link
@@ -798,12 +811,17 @@ function BuildPlanInner() {
         )}
         {/* Admins and paid Pro installers: included, through their account */}
         {(result.access === "admin" || result.access === "pro") && (
-          <SmartInventoryCta inventoryKey={{ account: true }} placement="plan" preview={result.access === "admin"} />
+          <SmartInventoryCta
+            inventoryKey={{ account: true }}
+            placement="plan"
+            preview={result.access === "admin"}
+            customerView={asCustomer}
+          />
         )}
 
         <Checklists data={result} />
 
-        {result.access === "purchase" && <BuildForALiving />}
+        {(result.access === "purchase" || asCustomer) && <BuildForALiving />}
 
         {result.token && (
           <p className="text-center text-[11px] text-stone-600">
