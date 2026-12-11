@@ -345,7 +345,7 @@ const ALL_STEPS: AssemblyStep[] = [
     id: "build-ladders",
     title: "Build the Ladder Frames",
     instruction:
-      'Pair up front and back uprights. Attach plywood rail strips flush to the inside face of each post using #9 × 1-5/8" star drive screws. Drive 2 screws per rail end — one near the top edge and one near the bottom edge of the strip. No pilot holes needed — plywood won\'t split. Each completed pair of posts with rails forms a "ladder frame."',
+      'Pair up front and back uprights. Attach plywood rail strips flush to the inside face of each post using #9 × 1-5/8" star drive screws. Drive 2 screws per rail end, staggered diagonally across the upright behind it — one high about 1\" in from the rail end, one low about 2-1/2\" in — so both land solidly in the upright. On a middle upright, flip the stagger on the second face so the screws don\'t meet. No pilot holes needed — plywood won\'t split. Each completed pair of posts with rails forms a "ladder frame."',
     partStates: {
       ...ALL_HIDDEN,
       posts: "visible",
@@ -608,7 +608,7 @@ const RAILS_2X4_STEPS: Partial<Record<string, Partial<AssemblyStep>>> = {
     screwType: {
       label: '#9 × 3" Star Drive',
       length: 3.0,
-      description: "Construction screw — through the 2×4 rail into the upright. No pilot hole required; keep screws 3/4\" in from the rail ends.",
+      description: "Construction screw — through the 2×4 rail into the upright. No pilot hole required. Stagger each pair diagonally over the upright — one high about 1\" in from the rail end, one low about 2-1/2\" in — and flip the stagger on the second face of a middle upright.",
     },
     tools: [
       { name: "Drill/Driver" },
@@ -724,7 +724,7 @@ const MINI_STEPS: Partial<Record<string, Partial<AssemblyStep>>> = {
     screwType: {
       label: '#8 × 1-1/4" Star Drive',
       length: MINI.railScrewLength,
-      description: "Through the 3/4\" plywood rail into the 2×3 upright. No pilot hole required; keep screws 1/2\" in from the rail ends.",
+      description: "Through the 3/4\" plywood rail into the 2×3 upright. No pilot hole required. Stagger each pair diagonally over the upright — one high about 3/4\" in from the rail end, one low about 1-3/4\" in — and flip the stagger on the second face of a middle upright.",
     },
     tools: [
       { name: "Drill/Driver" },

@@ -464,3 +464,167 @@ export function create2DPlywoodPattern(ctx: CanvasRenderingContext2D): CanvasPat
   if (!canvas) return null;
   return ctx.createPattern(canvas, "repeat");
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STUDIO PINE — pale kiln-dried pine/SPF for the 3D build guide
+//
+// Drawn to be mapped at real scale (lumberGeometry.ts): the canvas width is
+// PINE_TILE_IN.u inches along the board, its height PINE_TILE_IN.v inches
+// across it. Grain runs along the width and tiles seamlessly both ways — the
+// waves use whole periods of the width, and every line is drawn again one
+// tile above/below so it wraps. The lines are smooth curves (no per-point
+// random phase), so nothing zigzags when the texture is minified.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Inches one tile of the pine face texture covers: along × across the grain. */
+export const PINE_TILE_IN = { u: 48, v: 8 } as const;
+/** Inches one tile of the end-grain texture covers (square). */
+export const END_GRAIN_TILE_IN = 4;
+
+export function createPineFaceCanvas(width = 1024, height = 256, seed = 7): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d")!;
+  const rand = seededRandom(seed);
+  const TAU = Math.PI * 2;
+
+  // Base: pale warm pine
+  ctx.fillStyle = "#E9D3AF";
+  ctx.fillRect(0, 0, width, height);
+
+  /** Draw fn at y, y - height, y + height so it wraps vertically. */
+  const wrapped = (fn: (dy: number) => void) => {
+    fn(0);
+    fn(-height);
+    fn(height);
+  };
+
+  // Broad tonal streaks along the board (low contrast)
+  for (let i = 0; i < 14; i++) {
+    const y = rand() * height;
+    const h = 10 + rand() * 50;
+    const warm = rand() > 0.45;
+    const a = 0.05 + rand() * 0.09;
+    const c = warm ? "205, 160, 105" : "248, 232, 205";
+    wrapped((dy) => {
+      const g = ctx.createLinearGradient(0, y + dy, 0, y + dy + h);
+      g.addColorStop(0, `rgba(${c}, 0)`);
+      g.addColorStop(0.5, `rgba(${c}, ${a})`);
+      g.addColorStop(1, `rgba(${c}, 0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, y + dy, width, h);
+    });
+  }
+
+  // Grain lines: smooth, long waves; a few lines carry a local "figure"
+  // bulge (the arch you see where the saw cut across a growth ring).
+  const lines = 34;
+  for (let i = 0; i < lines; i++) {
+    const baseY = (i / lines) * height + (rand() - 0.5) * 5;
+    const k1 = 1 + Math.floor(rand() * 2);
+    const k2 = 2 + Math.floor(rand() * 3);
+    const p1 = rand() * TAU;
+    const p2 = rand() * TAU;
+    const a1 = 1 + rand() * 3;
+    const a2 = 0.4 + rand() * 1.2;
+    const figure = rand() < 0.35;
+    const fx = rand() * width;
+    const fw = 80 + rand() * 160;
+    const fa = (rand() - 0.5) * 14;
+    const alpha = 0.07 + rand() * 0.14;
+    const lw = 0.6 + rand() * 1.8;
+    const yAt = (x: number) => {
+      let y = baseY + Math.sin((x / width) * TAU * k1 + p1) * a1 + Math.sin((x / width) * TAU * k2 + p2) * a2;
+      if (figure) {
+        // Distance to the figure centre, wrapping horizontally
+        let d = Math.abs(x - fx);
+        d = Math.min(d, width - d);
+        y += fa * Math.exp(-(d * d) / (fw * fw));
+      }
+      return y;
+    };
+    wrapped((dy) => {
+      ctx.beginPath();
+      for (let x = 0; x <= width; x += 4) {
+        const y = yAt(x) + dy;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = `rgba(165, 112, 62, ${alpha})`;
+      ctx.lineWidth = lw;
+      ctx.stroke();
+    });
+  }
+
+  // Fine streak noise along the grain (fibre texture)
+  for (let i = 0; i < 2600; i++) {
+    const x = rand() * width;
+    const y = rand() * height;
+    const len = 6 + rand() * 40;
+    const light = rand() > 0.5;
+    ctx.fillStyle = light ? `rgba(250, 236, 212, ${0.05 + rand() * 0.08})` : `rgba(150, 105, 60, ${0.03 + rand() * 0.05})`;
+    ctx.fillRect(x, y, len, 1);
+    if (x + len > width) ctx.fillRect(x - width, y, len, 1);
+  }
+
+  // One small, faint knot (kept away from the wrap edges)
+  if (rand() < 0.7) {
+    const kx = width * (0.2 + rand() * 0.6);
+    const ky = height * (0.25 + rand() * 0.5);
+    const kr = 5 + rand() * 6;
+    const g = ctx.createRadialGradient(kx, ky, 0, kx, ky, kr * 2.2);
+    g.addColorStop(0, "rgba(120, 72, 32, 0.55)");
+    g.addColorStop(0.35, "rgba(150, 98, 50, 0.3)");
+    g.addColorStop(1, "rgba(180, 130, 80, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(kx, ky, kr * 2.6, kr * 1.4, 0, 0, TAU);
+    ctx.fill();
+  }
+
+  return canvas;
+}
+
+/**
+ * End grain for a sawn board end: growth rings around a pith that sits off
+ * the board (dimensional lumber is cut beside the heart, not through it).
+ */
+export function createEndGrainCanvas(size = 256, seed = 11): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  const rand = seededRandom(seed);
+
+  ctx.fillStyle = "#D9BC92";
+  ctx.fillRect(0, 0, size, size);
+
+  // Pith off the lower-left, outside the face
+  const cx = -size * (0.4 + rand() * 0.5);
+  const cy = size * (1.2 + rand() * 0.5);
+  const pxPerIn = size / END_GRAIN_TILE_IN;
+  let r = Math.hypot(cx, cy - size) * 0.6;
+  const rMax = Math.hypot(size - cx, cy) + 20;
+  while (r < rMax) {
+    const ring = pxPerIn * (0.1 + rand() * 0.16);
+    // Latewood band: darker and thinner
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + ring * 0.8, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(150, 100, 55, ${0.22 + rand() * 0.18})`;
+    ctx.lineWidth = Math.max(1, ring * 0.25);
+    ctx.stroke();
+    r += ring;
+  }
+
+  // Saw-cut speckle
+  for (let i = 0; i < 3000; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    ctx.fillStyle = rand() > 0.5 ? `rgba(245, 225, 195, ${0.05 + rand() * 0.08})` : `rgba(120, 80, 40, ${0.04 + rand() * 0.06})`;
+    ctx.fillRect(x, y, 1 + rand() * 2, 1);
+  }
+  return canvas;
+}

@@ -21,7 +21,13 @@ import {
   UnsignedByteType,
   Color,
 } from "three";
-import { createDougFirCanvas, createPlywoodCanvas, createConstructionLumberCanvas } from "./woodCanvas";
+import {
+  createDougFirCanvas,
+  createPlywoodCanvas,
+  createConstructionLumberCanvas,
+  createPineFaceCanvas,
+  createEndGrainCanvas,
+} from "./woodCanvas";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // TEXTURE PERSISTENCE — textures own their pixels
@@ -161,6 +167,32 @@ export function createPlywoodTopMaterial(seed = 250): MeshStandardMaterial {
     metalness: 0.0,
     color: new Color("#EAD8B0"),
   });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STUDIO PINE — face + end-grain pair for lumberGeometry() boards
+//
+// Index 0 is the long faces, index 1 the sawn ends (lumberGeometry puts the
+// end faces in material group 1). Map at real scale: no per-board repeat.
+// ═══════════════════════════════════════════════════════════════════════════
+
+export function createStudioPineMaterials(seed = 7): [MeshStandardMaterial, MeshStandardMaterial] {
+  const faceCanvas = createPineFaceCanvas(1024, 256, seed);
+  const endCanvas = createEndGrainCanvas(256, seed + 4);
+  const face = faceCanvas ? pixelTexture(faceCanvas, true) : null;
+  const end = endCanvas ? pixelTexture(endCanvas, true) : null;
+  if (face) face.anisotropy = 8;
+  const faceMat = new MeshStandardMaterial({
+    ...(face ? { map: face, bumpMap: face, bumpScale: 0.6 } : { color: new Color("#E6CFA8") }),
+    roughness: 0.66,
+    metalness: 0,
+  });
+  const endMat = new MeshStandardMaterial({
+    ...(end ? { map: end, bumpMap: end, bumpScale: 1.2 } : { color: new Color("#D6B88C") }),
+    roughness: 0.85,
+    metalness: 0,
+  });
+  return [faceMat, endMat];
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
