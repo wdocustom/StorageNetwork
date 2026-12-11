@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Box, Check, Crown, FolderOpen, Loader2, Rotate3d } from "lucide-react";
+import { useCustomerView } from "@/lib/customer-view";
 import { getInstallerDiyPlans, type InstallerDiyProduct, type InstallerDiyResult } from "@/app/actions/installer-diy-plans";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -14,7 +15,7 @@ import { getInstallerDiyPlans, type InstallerDiyProduct, type InstallerDiyResult
 
 const dollars = (cents: number) => `$${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`;
 
-function ProductRow({ p, included }: { p: InstallerDiyProduct; included: boolean }) {
+function ProductRow({ p, included, asOwner = false }: { p: InstallerDiyProduct; included: boolean; asOwner?: boolean }) {
   const unlocked = p.owned || included;
   return (
     <div className="flex items-center gap-3 rounded-xl border border-slate-700/60 bg-slate-950/40 p-3">
@@ -24,7 +25,7 @@ function ProductRow({ p, included }: { p: InstallerDiyProduct; included: boolean
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-bold text-white">{p.name}</p>
         <p className="truncate text-xs text-slate-400">
-          {p.owned ? (
+          {p.owned || (included && asOwner) ? (
             <span className="inline-flex items-center gap-1 text-emerald-300">
               <Check className="h-3 w-3" aria-hidden />
               Owned{p.plans > 1 ? ` · ${p.plans} plans made` : ""}
@@ -59,6 +60,9 @@ export default function DiyTotePlans() {
 }
 
 export function DiyTotePlansView({ res }: { res: InstallerDiyResult | null }) {
+  // Admin "customer view": read like an owner's card, without "Admin access" (see lib/customer-view)
+  const [customerView, setCustomerView] = useCustomerView();
+  const asCustomer = customerView && !!res && res.ok && res.includedWith === "admin";
   return (
     <section id="diy-plans" className="scroll-mt-4 overflow-hidden rounded-2xl border border-[#FFC42E]/25 bg-[#0E1A2B]">
       <div className="p-4">
@@ -78,15 +82,24 @@ export function DiyTotePlansView({ res }: { res: InstallerDiyResult | null }) {
           <p className="mt-3 rounded-lg bg-red-500/10 px-3 py-2.5 text-xs text-red-300">{res.error}</p>
         ) : (
           <>
-            {res.includedWith && (
-              <p className="mt-3 flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+            {res.includedWith && !asCustomer && (
+              <p className="mt-3 flex flex-wrap items-center gap-1.5 text-xs font-bold text-emerald-300">
                 <Crown className="h-3.5 w-3.5" aria-hidden />
                 {res.includedWith === "admin" ? "Admin access: every plan is included." : "Included with Pro: every plan is free."}
+                {res.includedWith === "admin" && (
+                  <button
+                    type="button"
+                    onClick={() => setCustomerView(true)}
+                    className="font-semibold text-slate-400 underline hover:text-slate-200"
+                  >
+                    View as a customer
+                  </button>
+                )}
               </p>
             )}
             <div className="mt-3 space-y-2">
               {res.products.map((p) => (
-                <ProductRow key={p.id} p={p} included={!!res.includedWith} />
+                <ProductRow key={p.id} p={p} included={!!res.includedWith} asOwner={asCustomer} />
               ))}
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">

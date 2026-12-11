@@ -29,7 +29,8 @@ import {
 import { useSearchParams } from "next/navigation";
 import { useState, useMemo, useEffect, useCallback, useRef, Suspense } from "react";
 import Link from "next/link";
-import { Check, ChevronRight, Crown, Gift, Loader2, Minus, Plus, Ruler, Star, Trash2 } from "lucide-react";
+import { BadgeCheck, Check, ChevronRight, Crown, Gift, Loader2, Minus, Plus, Ruler, Star, Trash2 } from "lucide-react";
+import { useCustomerView } from "@/lib/customer-view";
 import Stars from "@/components/reviews/Stars";
 import { DIY_INVENTORY } from "@/lib/diy-inventory";
 import { createDIYPlanCheckout, checkDIYPlanAccess, checkPlanPromo, checkFriendCode, getMiniPlanPrice } from "@/app/actions/diy-plan-checkout";
@@ -555,6 +556,9 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   const size = useMemo(() => designOuterSize(design), [design]);
   const units = useUnits();
   const hasFree = freeAccess?.hasFreeAccess === true;
+  // Admin "customer view": the owner's wording instead of "Admin access" (see lib/customer-view)
+  const [customerView, setCustomerView] = useCustomerView();
+  const asCustomer = customerView && freeAccess?.reason === "admin";
   const note = moduleNote(unit);
 
   const closeCheckout = useCallback(() => {
@@ -1058,7 +1062,23 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
                 </p>
               )}
               <div id="plan-tiers" className="mt-4 scroll-mt-60 lg:scroll-mt-6">
-                {hasFree ? (
+                {hasFree && asCustomer ? (
+                  <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/5 p-5 text-center sm:p-6">
+                    <p className="flex items-center justify-center gap-1.5 text-sm font-bold text-emerald-300">
+                      <BadgeCheck className="h-4 w-4" aria-hidden /> Included with your All-Access plans
+                    </p>
+                    <p className="mx-auto mt-2 max-w-md text-sm text-stone-300">
+                      You own unlimited tote organizer plans. Generate this design&apos;s plan, with the 3D guide and the PDF,
+                      at no charge.
+                    </p>
+                    <Link
+                      href={`/plans/build?access=pro&design=${encodeTotePlanDesign(design)}${design.name ? `&name=${encodeURIComponent(design.name)}` : ""}`}
+                      className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3.5 text-sm font-black uppercase tracking-wider text-white transition hover:bg-emerald-500"
+                    >
+                      Generate this plan — included
+                    </Link>
+                  </div>
+                ) : hasFree ? (
                   <div className="rounded-3xl border-[3px] border-emerald-500/60 bg-emerald-500/5 p-6 text-center">
                     <p className="flex items-center justify-center gap-2 text-lg font-bold text-emerald-300">
                       <Crown className="h-5 w-5" aria-hidden />
@@ -1071,6 +1091,15 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
                     >
                       Open my build plan
                     </Link>
+                    {freeAccess?.reason === "admin" && (
+                      <button
+                        type="button"
+                        onClick={() => setCustomerView(true)}
+                        className="mt-3 text-sm font-semibold text-stone-400 underline hover:text-stone-200"
+                      >
+                        View as a customer
+                      </button>
+                    )}
                   </div>
                 ) : activeMember ? (
                   <IncludedPlanCard emailHint={activeMember.emailHint} loading={buying} onGenerate={handleIncluded} mini={isMini} />

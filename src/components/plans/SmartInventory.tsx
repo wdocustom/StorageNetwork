@@ -206,12 +206,15 @@ export function SmartInventoryCta({
   inventoryKey,
   placement,
   preview = false,
+  customerView = false,
 }: {
   /** A plan link, or { account: true } for a signed-in admin / Pro */
   inventoryKey: DiyInventoryKey;
   placement: "plan" | "library";
   /** Admin: show the card buyers see, with your own inventory linked below */
   preview?: boolean;
+  /** Admin in customer view: the buyers' card only, without the admin note */
+  customerView?: boolean;
 }) {
   const hubUrl = diyInventoryUrl(inventoryKey);
   const keyId = JSON.stringify(inventoryKey);
@@ -261,13 +264,15 @@ export function SmartInventoryCta({
     return (
       <div>
         <SmartInventoryTeaser onOpen={() => setOpen(true)} />
-        <Link
-          href={hubUrl}
-          onClick={() => rememberInventoryReturn(placement === "plan" ? "Build plan" : "My Plans")}
-          className="mt-2 block text-center text-xs font-semibold text-stone-500 hover:text-yellow-300"
-        >
-          Buyers see this card. Yours is included: open My Inventory
-        </Link>
+        {!customerView && (
+          <Link
+            href={hubUrl}
+            onClick={() => rememberInventoryReturn(placement === "plan" ? "Build plan" : "My Plans")}
+            className="mt-2 block text-center text-xs font-semibold text-stone-500 hover:text-yellow-300"
+          >
+            Buyers see this card. Yours is included: open My Inventory
+          </Link>
+        )}
         {open && <ShowcaseSheet hubUrl={hubUrl} onClose={() => setOpen(false)} />}
       </div>
     );
