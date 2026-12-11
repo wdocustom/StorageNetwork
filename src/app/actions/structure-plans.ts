@@ -91,7 +91,8 @@ export async function writePlanSteps(source: GuideSource): Promise<StepWritings>
           prompt: stepWriterPrompt(projectHeadline(spec), steps),
           temperature: 0.3,
           providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } },
-          abortSignal: AbortSignal.timeout(25_000),
+          // A write-up takes about 20 s; a call cut off is still billed and isn't cached, so give it room
+          abortSignal: AbortSignal.timeout(45_000),
         });
         const kept = checkWritings(steps, object);
         await CACHE.set(key, kept);
