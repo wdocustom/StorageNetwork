@@ -139,8 +139,7 @@ async function searchBatch(zip: string, keys: string[]): Promise<Map<string, Pri
     tools: { google_search: google.tools.googleSearch({}) as never },
     prompt: prompt(zip, keys),
     temperature: 0,
-    // Thinking is billed as output: reading prices off search results needs little ("minimal" is refused by 3.8 Flash)
-    providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } },
+    // Default thinking, on purpose: at "low" the model answers [] without searching (tried Dec 11)
   });
   const asked = new Set(keys);
   const found = new Map<string, PriceItem>();
