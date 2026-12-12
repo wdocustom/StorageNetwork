@@ -9,6 +9,7 @@ import dynamic from "next/dynamic";
 import IGSalesImages from "@/components/dashboard/IGSalesImages";
 import InstallerPostTemplates from "@/components/dashboard/InstallerPostTemplates";
 import PageHeader from "@/components/dashboard/PageHeader";
+import { useHideAdmin } from "@/lib/customer-view";
 import CloseQuotes from "@/components/dashboard/CloseQuotes";
 import type { MarketingProfile, OpenQuote, RecentJob } from "@/lib/server/marketing";
 
@@ -30,6 +31,8 @@ export default function MarketingView({
   jobs: RecentJob[];
 }) {
   const [copied, setCopied] = useState(false);
+  // Admin "view as installer" (lib/customer-view): hide the admin-only sections.
+  const showAdmin = profile.is_admin && !useHideAdmin();
   const me = profile.business_name || profile.first_name || "your installer";
 
   function copyLink() {
@@ -105,7 +108,7 @@ export default function MarketingView({
         {ASSET_FORGE_ENABLED && <AssetForge />}
 
         {/* ── Admin-Only: IG Templates ──────────────────────────── */}
-        {profile.is_admin && (
+        {showAdmin && (
           <InstallerPostTemplates
             businessName={profile.business_name}
             city={profile.city}
@@ -115,7 +118,7 @@ export default function MarketingView({
         )}
 
         {/* ── Admin-Only: Platform Promo Images ────────────────── */}
-        {profile.is_admin && <IGSalesImages />}
+        {showAdmin && <IGSalesImages />}
       </main>
     </div>
   );

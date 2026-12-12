@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useHideAdmin } from "@/lib/customer-view";
 import {
   ArrowRight,
   Check,
@@ -239,6 +240,7 @@ export default function LadderJigPlans() {
   const [verifying, setVerifying] = useState(false);
   const [showPlans, setShowPlans] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const hideAdmin = useHideAdmin();
 
   // Check DB for existing purchase or admin access on mount
   useEffect(() => {
@@ -428,7 +430,7 @@ export default function LadderJigPlans() {
             <div className="mb-3 flex items-center gap-2 rounded-lg bg-emerald-500/10 px-3 py-2">
               <Check className="h-4 w-4 text-emerald-400" />
               <p className="text-xs font-semibold text-emerald-400">
-                {isAdmin ? "Plans Unlocked — Admin Preview" : "Plans Unlocked — You own this forever"}
+                {isAdmin && !hideAdmin ? "Plans Unlocked — Admin Preview" : "Plans Unlocked — You own this forever"}
               </p>
             </div>
 

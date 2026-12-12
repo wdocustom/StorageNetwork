@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useHideAdmin } from "@/lib/customer-view";
 import Link from "next/link";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import {
@@ -92,6 +93,9 @@ export default function PartnerDashboardPage() {
 
   // Admin state
   const [isAdmin, setIsAdmin] = useState(false);
+  // Admin "view as installer" (lib/customer-view): hide the admin badge and tools.
+  const hideAdmin = useHideAdmin();
+  const showAdmin = isAdmin && !hideAdmin;
   const [platformUsers, setPlatformUsers] = useState<PlatformUser[]>([]);
   const [adminLoading, setAdminLoading] = useState(false);
   const [adminSearch, setAdminSearch] = useState("");
@@ -467,7 +471,7 @@ export default function PartnerDashboardPage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {isAdmin && (
+            {showAdmin && (
               <div className="rounded-full bg-red-500/10 px-3 py-1">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-red-400">
                   Admin
@@ -773,7 +777,7 @@ export default function PartnerDashboardPage() {
             route so the partner page doesn't balloon further; this card
             keeps it discoverable for admins).
         ═══════════════════════════════════════════════════════════════ */}
-        {isAdmin && (
+        {showAdmin && (
           <section className="mb-6 rounded-2xl border border-yellow-400/20 bg-gradient-to-b from-yellow-400/5 to-slate-900 p-5">
             <div className="mb-3 flex items-center gap-2">
               <Shield className="h-4 w-4 text-yellow-400" />
@@ -812,12 +816,12 @@ export default function PartnerDashboardPage() {
         )}
 
         {/* DIY plan splits — the server only answers for the platform owner */}
-        {isAdmin && <PlanSplitsAdmin />}
+        {showAdmin && <PlanSplitsAdmin />}
 
         {/* ═══════════════════════════════════════════════════════════════
             ADMIN: All Platform Users (admin only)
         ═══════════════════════════════════════════════════════════════ */}
-        {isAdmin && (
+        {showAdmin && (
           <section className="rounded-2xl border border-red-500/20 bg-gradient-to-b from-red-500/5 to-slate-900 p-5">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -1506,7 +1510,7 @@ export default function PartnerDashboardPage() {
         {/* ═══════════════════════════════════════════════════════════════
             ADMIN: Network Referral Bounties (admin only)
         ═══════════════════════════════════════════════════════════════ */}
-        {isAdmin && (
+        {showAdmin && (
           <section className="rounded-2xl border border-amber-500/20 bg-gradient-to-b from-amber-500/5 to-slate-900 p-5">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">

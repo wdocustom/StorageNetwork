@@ -1,55 +1,92 @@
 "use client";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Customer view — lets an admin see the DIY plan pages the way a paying owner
-// does (no "Admin access" badges or notes), e.g. for screen recordings.
+// View mode — lets an admin see the site the way a customer or an installer
+// does (no "Admin" badges, tools, notes or menu items), e.g. for screen
+// recordings. Display only: access is still checked server-side.
 //
-// Turn it on:  add ?view=customer to any plans URL, or tap "View as a customer".
-// Turn it off: add ?view=admin to any plans URL.
-// The choice sticks in this browser (localStorage) until switched back.
-// It only changes wording and badges; access is still checked server-side.
+//   ?view=installer   the dashboard and plan pages as an installer sees them
+//   ?view=customer    the plan pages as a paying owner sees them
+//   ?view=admin       back to normal
+//
+// Works on any page. The choice is a cookie (sn_view) so server-rendered
+// pages can read it too (lib/server/view-mode.ts), and it sticks in this
+// browser for 30 days or until switched back.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useCallback, useEffect, useState } from "react";
 
-const KEY = "sn_customer_view";
+export type ViewMode = "admin" | "customer" | "installer";
 
-export function readCustomerView(): boolean {
-  if (typeof window === "undefined") return false;
+export const VIEW_COOKIE = "sn_view";
+const OLD_KEY = "sn_customer_view";
+const MAX_AGE = 60 * 60 * 24 * 30;
+
+export function parseViewMode(raw: string | null | undefined): ViewMode {
+  return raw === "customer" || raw === "installer" ? raw : "admin";
+}
+
+function readCookie(): ViewMode {
+  const m = document.cookie.match(new RegExp(`(?:^|;\\s*)${VIEW_COOKIE}=([^;]+)`));
+  return parseViewMode(m ? decodeURIComponent(m[1]) : null);
+}
+
+export function writeViewMode(mode: ViewMode) {
+  try {
+    document.cookie =
+      mode === "admin"
+        ? `${VIEW_COOKIE}=; path=/; max-age=0; samesite=lax`
+        : `${VIEW_COOKIE}=${mode}; path=/; max-age=${MAX_AGE}; samesite=lax`;
+    window.localStorage.removeItem(OLD_KEY);
+  } catch {
+    // Cookies blocked: the switch just won't stick.
+  }
+}
+
+/** The current mode, applying ?view=… from the URL first. */
+export function readViewMode(): ViewMode {
+  if (typeof window === "undefined") return "admin";
   try {
     const param = new URLSearchParams(window.location.search).get("view");
-    if (param === "customer") {
-      window.localStorage.setItem(KEY, "1");
-      return true;
+    if (param === "customer" || param === "installer" || param === "admin") {
+      writeViewMode(param);
+      return param;
     }
-    if (param === "admin") {
-      window.localStorage.removeItem(KEY);
-      return false;
+    // Carry over the earlier per-browser customer-view flag.
+    if (window.localStorage.getItem(OLD_KEY) === "1") {
+      writeViewMode("customer");
+      return "customer";
     }
-    return window.localStorage.getItem(KEY) === "1";
+    return readCookie();
   } catch {
-    return false;
+    return "admin";
   }
 }
 
-export function writeCustomerView(on: boolean) {
-  try {
-    if (on) window.localStorage.setItem(KEY, "1");
-    else window.localStorage.removeItem(KEY);
-  } catch {
-    // Storage blocked: the toggle just won't persist.
-  }
-}
-
-/** [customerView, setCustomerView]. False on the server and the first render. */
-export function useCustomerView(): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(false);
+/** [mode, setMode]. "admin" on the server and the first render. */
+export function useViewMode(): [ViewMode, (mode: ViewMode) => void] {
+  const [mode, setMode] = useState<ViewMode>("admin");
   useEffect(() => {
-    setOn(readCustomerView());
+    setMode(readViewMode());
   }, []);
-  const set = useCallback((next: boolean) => {
-    writeCustomerView(next);
-    setOn(next);
+  const set = useCallback((next: ViewMode) => {
+    writeViewMode(next);
+    setMode(next);
   }, []);
-  return [on, set];
+  return [mode, set];
+}
+
+/** True when an admin is viewing as a customer or an installer: hide admin-only UI. */
+export function useHideAdmin(): boolean {
+  return useViewMode()[0] !== "admin";
+}
+
+/**
+ * The plan pages' switch: [viewing as non-admin, turn customer view on/off].
+ * Installer view counts too, since an installer sees plans like an owner.
+ */
+export function useCustomerView(): [boolean, (on: boolean) => void] {
+  const [mode, setMode] = useViewMode();
+  const set = useCallback((on: boolean) => setMode(on ? "customer" : "admin"), [setMode]);
+  return [mode !== "admin", set];
 }
