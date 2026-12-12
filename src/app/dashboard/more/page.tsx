@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { PRO_FREE_PROMO } from "@/config/pro-pricing";
 import { redirect } from "next/navigation";
-import { Activity, BarChart3, BookOpen, Building2, CalendarOff, ChevronRight, Compass, Handshake, DollarSign, Gift, Package, Settings, Share2, Users, Zap, type LucideIcon } from "lucide-react";
+import { Activity, BarChart3, Eye, BookOpen, Building2, CalendarOff, ChevronRight, Compass, Handshake, DollarSign, Gift, Package, Settings, Share2, Users, Zap, type LucideIcon } from "lucide-react";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
+import { viewingAsNonAdmin } from "@/lib/server/view-mode";
 import SignOutButton from "@/components/dashboard/SignOutButton";
 import PageHeader from "@/components/dashboard/PageHeader";
 
@@ -32,6 +33,9 @@ export default async function MorePage() {
     db.from("profiles").select("is_pro, is_admin, is_realtor").eq("id", user.id).single(),
     db.from("posts").select("id", { count: "exact", head: true }).gte("created_at", weekAgo),
   ]);
+
+  // Admin "view as installer" (lib/customer-view): hide the Admin section.
+  const showAdmin = profile?.is_admin === true && !(await viewingAsNonAdmin());
 
   const groups: { title: string; items: Item[] }[] = [
     {
@@ -63,8 +67,17 @@ export default async function MorePage() {
         ...(profile?.is_realtor ? [{ href: "/realtors/dashboard", label: "Realtor portal", icon: Building2 }] : []),
       ],
     },
-    ...(profile?.is_admin
-      ? [{ title: "Admin", items: [{ href: "/dashboard/platform-analytics", label: "Platform analytics", icon: Activity }] }]
+    ...(showAdmin
+      ? [
+          {
+            title: "Admin",
+            items: [
+              { href: "/dashboard/platform-analytics", label: "Platform analytics", icon: Activity },
+              // Undo with ?view=admin on any page
+              { href: "/dashboard?view=installer", label: "View as installer", icon: Eye },
+            ],
+          },
+        ]
       : []),
   ];
 
