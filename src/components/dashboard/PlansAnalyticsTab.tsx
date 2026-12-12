@@ -80,6 +80,13 @@ export default function PlansAnalyticsTab({ range }: { range: number }) {
         <span>Plan reviews: approve, hide or reply</span>
         <span className="text-yellow-400">Open →</span>
       </Link>
+      <Link
+        href="/dashboard/admin/plan-help"
+        className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900 px-4 py-3 text-sm font-semibold text-stone-200 transition hover:border-yellow-400/40"
+      >
+        <span>Plan help: &ldquo;Text a builder&rdquo; questions</span>
+        <span className="text-yellow-400">Open →</span>
+      </Link>
       <PlansAnalyticsView data={data} />
       <PlanBuyerActivity range={range} />
     </div>

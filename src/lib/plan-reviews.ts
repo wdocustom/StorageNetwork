@@ -89,6 +89,8 @@ const USE_EVENTS: Record<string, string> = {
   tools_progress: "Used the tools list",
   jig_open: "Opened the jig plans",
   buy_link: "Tapped a shopping link",
+  homedepot_link: "Tapped a shopping link",
+  help_message: "Asked a build question",
 };
 
 const PLAN_PAGES = ["/plans/build", "/plans/library"];

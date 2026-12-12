@@ -64,6 +64,7 @@ import type { PlanModuleTypeBuild } from "@/app/actions/generate-plan";
 import SystemMap from "@/components/plans/SystemMap";
 import { CONTACT_EMAIL, libraryHref } from "@/lib/plan-library";
 import { AFFILIATE_DISCLOSURE } from "@/lib/plan-product-links";
+import { HOME_DEPOT_NOTE, homeDepotLink } from "@/lib/home-depot-links";
 import DeviceVerify from "@/components/plans/DeviceVerify";
 import PlanReviewCard from "@/components/plans/PlanReviewCard";
 import UnitsToggle from "@/components/plans/UnitsToggle";
@@ -72,6 +73,7 @@ import { trackPlanActivity } from "@/lib/plan-activity";
 import { loadCoverLogo } from "@/lib/pdf-logo";
 import type { GuideActivity } from "@/components/plans/ModularBuildGuide";
 import { useCustomerView } from "@/lib/customer-view";
+import PlanHelpChat from "@/components/plans/PlanHelpChat";
 
 const ModularBuildGuide = dynamic(() => import("@/components/plans/ModularBuildGuide"), {
   ssr: false,
@@ -432,6 +434,26 @@ function Checklists({ data }: { data: Ready }) {
     touched.current = true;
     kit.toggle(id);
   };
+  // Where the shopping list's links go: Home Depot for every line, or the
+  // online deals we have for the hardware. Remembered on this device.
+  const [shopAt, setShopAt] = useState<"homedepot" | "online">("homedepot");
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("sn_plan_shop_at") === "online") setShopAt("online");
+    } catch {
+      /* storage unavailable: default stays */
+    }
+  }, []);
+  const chooseShopAt = (where: "homedepot" | "online") => {
+    setShopAt(where);
+    trackPlanActivity(data.token, "shop_store", { detail: where });
+    try {
+      localStorage.setItem("sn_plan_shop_at", where);
+    } catch {
+      /* ignore */
+    }
+  };
+  const hasOnline = items.some((i) => i.url);
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -443,9 +465,36 @@ function Checklists({ data }: { data: Ready }) {
           total={items.length}
           onReset={shop.reset}
         />
+        <div className="-mt-1 mb-3 flex items-center gap-1.5 text-[11px] font-semibold">
+          <span className="text-stone-500">Shop at</span>
+          <button
+            type="button"
+            aria-pressed={shopAt === "homedepot"}
+            onClick={() => chooseShopAt("homedepot")}
+            className={`rounded-full px-2.5 py-1 transition ${
+              shopAt === "homedepot" ? "bg-[#f96302] text-white" : "border border-slate-700 text-stone-400 hover:text-stone-200"
+            }`}
+          >
+            Home Depot
+          </button>
+          {hasOnline && (
+            <button
+              type="button"
+              aria-pressed={shopAt === "online"}
+              onClick={() => chooseShopAt("online")}
+              className={`rounded-full px-2.5 py-1 transition ${
+                shopAt === "online" ? "bg-yellow-400 text-gray-950" : "border border-slate-700 text-stone-400 hover:text-stone-200"
+              }`}
+            >
+              Online deals
+            </button>
+          )}
+        </div>
         <ul className="-mx-2 space-y-0.5">
           {items.map((item) => {
             const on = shop.checked.has(itemId(item));
+            const hd = shopAt === "homedepot";
+            const href = hd ? homeDepotLink(item.name) : item.url;
             return (
               <li key={itemId(item)} className="flex items-start gap-2">
                 <button
@@ -464,19 +513,23 @@ function Checklists({ data }: { data: Ready }) {
                     <span className={`block ${on ? "text-stone-600" : "text-stone-500"}`}>{m(item.detail)}</span>
                   </span>
                 </button>
-                {item.url && (
+                {href && (
                   <a
-                    href={item.url}
+                    href={href}
                     target="_blank"
-                    rel="noopener noreferrer sponsored"
-                    onClick={() => trackPlanActivity(data.token, "buy_link", { detail: item.name })}
+                    rel={hd ? "noopener noreferrer" : "noopener noreferrer sponsored"}
+                    onClick={() =>
+                      trackPlanActivity(data.token, hd ? "homedepot_link" : "buy_link", { detail: item.name })
+                    }
                     className={`mr-2 mt-2 flex h-fit shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold transition ${
                       on
                         ? "border-slate-700 text-stone-600"
-                        : "border-yellow-400/30 text-yellow-400 hover:bg-yellow-400/10"
+                        : hd
+                          ? "border-[#f96302]/50 text-[#ff8a3d] hover:bg-[#f96302]/10"
+                          : "border-yellow-400/30 text-yellow-400 hover:bg-yellow-400/10"
                     }`}
                   >
-                    Buy
+                    {hd ? "Home Depot" : "Buy"}
                     <ExternalLink className="h-3 w-3" />
                   </a>
                 )}
@@ -484,8 +537,10 @@ function Checklists({ data }: { data: Ready }) {
             );
           })}
         </ul>
-        {items.some((i) => i.url) && (
-          <p className="mt-3 text-[10px] leading-snug text-stone-600">{AFFILIATE_DISCLOSURE}</p>
+        {shopAt === "homedepot" ? (
+          <p className="mt-3 text-[10px] leading-snug text-stone-600">{HOME_DEPOT_NOTE}</p>
+        ) : (
+          hasOnline && <p className="mt-3 text-[10px] leading-snug text-stone-600">{AFFILIATE_DISCLOSURE}</p>
         )}
       </div>
       <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5 sm:self-start">
@@ -614,8 +669,11 @@ function BuildPlanInner() {
       close();
     };
   }, [guideOpen, planToken]);
+  // Where the buyer is in the guide, for "Text a builder" (e.g. "Module A · step 5 of 11")
+  const [helpContext, setHelpContext] = useState<string | null>(null);
   const handleGuideActivity = useCallback(
     (a: GuideActivity) => {
+      setHelpContext(a.kind === "section" ? a.label : `${a.label} · step ${a.step} of ${a.total}`);
       if (a.kind === "section") {
         lastSection.current = { index: a.index, total: a.total };
         trackPlanActivity(planToken, "guide_section", { detail: a.label, value: a.index, total: a.total });
@@ -693,6 +751,10 @@ function BuildPlanInner() {
             links={{ homeHref: result.token ? libraryHref(result.token) : "/plans", jig: result.jig }}
           />
         </div>
+      )}
+
+      {result.access === "purchase" && result.token && (
+        <PlanHelpChat token={result.token} context={helpContext} autoOpen={searchParams.get("help") === "1"} />
       )}
 
       <header className="border-b border-slate-800 bg-slate-900 px-4 py-4">
