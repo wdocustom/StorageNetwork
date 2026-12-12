@@ -23,6 +23,8 @@ export const PLAN_ACTIVITY = {
   jig_open: { label: "Opened ladder jig plans", client: false },
   gift_open: { label: "Opened their gift page", client: false },
   review_submitted: { label: "Left a review", client: false },
+  help_message: { label: "Asked a build question", client: false },
+  help_handoff: { label: "Asked for a builder (texted the owner)", client: false },
   // ── Using the plan (browser) ───────────────────────────────────────────
   guide_open: { label: "Opened the 3D build guide", client: true },
   guide_section: { label: "Moved to a guide section", client: true },
@@ -35,6 +37,8 @@ export const PLAN_ACTIVITY = {
   shop_progress: { label: "Ticked off the shopping list", client: true },
   tools_progress: { label: "Ticked off the tools list", client: true },
   buy_link: { label: "Tapped a buy link", client: true },
+  homedepot_link: { label: "Opened an item at Home Depot", client: true },
+  shop_store: { label: "Picked where to shop", client: true },
   build_another: { label: "Tapped build another plan", client: true },
   review_prompt: { label: "Saw the review prompt", client: true },
 } as const;
