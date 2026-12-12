@@ -5,11 +5,13 @@ import { cookies } from "next/headers";
 
 const VIEW_COOKIE = "sn_view";
 
-/** True when an admin has switched to customer or installer view. */
-export async function viewingAsNonAdmin(): Promise<boolean> {
+/**
+ * True when an admin has switched to installer view: hide dashboard admin UI.
+ * Customer view only changes the plan pages, so it doesn't count here.
+ */
+export async function viewingAsInstaller(): Promise<boolean> {
   try {
-    const v = (await cookies()).get(VIEW_COOKIE)?.value;
-    return v === "customer" || v === "installer";
+    return (await cookies()).get(VIEW_COOKIE)?.value === "installer";
   } catch {
     return false;
   }

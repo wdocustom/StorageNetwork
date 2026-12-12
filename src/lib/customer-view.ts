@@ -6,7 +6,8 @@
 // recordings. Display only: access is still checked server-side.
 //
 //   ?view=installer   the dashboard and plan pages as an installer sees them
-//   ?view=customer    the plan pages as a paying owner sees them
+//   ?view=customer    the plan pages as a paying owner sees them (plans only;
+//                     the dashboard keeps its admin items)
 //   ?view=admin       back to normal
 //
 // Works on any page. The choice is a cookie (sn_view) so server-rendered
@@ -76,9 +77,12 @@ export function useViewMode(): [ViewMode, (mode: ViewMode) => void] {
   return [mode, set];
 }
 
-/** True when an admin is viewing as a customer or an installer: hide admin-only UI. */
+/**
+ * True when an admin is in installer view: hide the dashboard's admin-only UI.
+ * Customer view only changes the plan pages (useCustomerView), not the dashboard.
+ */
 export function useHideAdmin(): boolean {
-  return useViewMode()[0] !== "admin";
+  return useViewMode()[0] === "installer";
 }
 
 /**

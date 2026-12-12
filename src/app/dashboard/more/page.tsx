@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { Activity, BarChart3, Eye, BookOpen, Building2, CalendarOff, ChevronRight, Compass, Handshake, DollarSign, Gift, Package, Settings, Share2, Users, Zap, type LucideIcon } from "lucide-react";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
-import { viewingAsNonAdmin } from "@/lib/server/view-mode";
+import { viewingAsInstaller } from "@/lib/server/view-mode";
 import SignOutButton from "@/components/dashboard/SignOutButton";
 import PageHeader from "@/components/dashboard/PageHeader";
 
@@ -35,7 +35,7 @@ export default async function MorePage() {
   ]);
 
   // Admin "view as installer" (lib/customer-view): hide the Admin section.
-  const showAdmin = profile?.is_admin === true && !(await viewingAsNonAdmin());
+  const showAdmin = profile?.is_admin === true && !(await viewingAsInstaller());
 
   const groups: { title: string; items: Item[] }[] = [
     {
