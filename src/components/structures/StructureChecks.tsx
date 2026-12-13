@@ -80,8 +80,8 @@ export default function StructureChecks({ d, onChange }: { d: Designer; onChange
           <button type="button" aria-expanded={sources} onClick={() => setSources((v) => !v)} className="flex min-h-11 w-full items-center gap-2 text-left text-sm text-slate-200">
             <Clock className="h-4 w-4 flex-none" aria-hidden />
             <span className="flex-1">
-              <b>{sourcing.length} {sourcing.length === 1 ? "rule is" : "rules are"} waiting on published numbers.</b> Until we source {sourcing.length === 1 ? "it" : "them"}, this can&apos;t become a plan; there&apos;s
-              nothing for you to change.
+              <b>{sourcing.length === 1 ? "A building-code number is" : "A few building-code numbers are"} still being confirmed.</b> Your PDF lists{" "}
+              {sourcing.length === 1 ? "it" : "them"}, and there&apos;s nothing for you to change.
             </span>
             <ChevronDown className={`h-4 w-4 flex-none transition-transform motion-reduce:transition-none ${sources ? "rotate-180" : ""}`} aria-hidden />
           </button>

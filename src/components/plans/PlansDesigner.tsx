@@ -31,7 +31,7 @@ import {
 import { useSearchParams } from "next/navigation";
 import { useState, useMemo, useEffect, useCallback, useRef, Suspense } from "react";
 import Link from "next/link";
-import { BadgeCheck, Check, Crown, Gift, Loader2, Minus, Plus, Ruler, Star, Trash2 } from "lucide-react";
+import { Check, Crown, Gift, Loader2, Minus, Plus, Ruler, Star, Trash2 } from "lucide-react";
 import { useCustomerView } from "@/lib/customer-view";
 import Stars from "@/components/reviews/Stars";
 import { DIY_INVENTORY } from "@/lib/diy-inventory";
@@ -208,6 +208,9 @@ export interface DesignerProof {
   proInstalls: string;
 }
 
+/** Mini plans' price for a visitor who owns nothing */
+const VISITOR_MINI_PRICE = { price: TOTE_PLAN_MINI.price, regularPrice: TOTE_PLAN_MINI.price, ownerDiscount: false };
+
 /** This device's All-Access plan link, once the buyer has used it here. */
 const MEMBER_KEY = "sn_plan_member";
 
@@ -244,27 +247,31 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   // Open checkout panel: Stripe's form, embedded in this page.
   const [checkout, setCheckout] = useState<{ clientSecret: string } | null>(null);
   // All-Access owner: their plan link (from ?member= or this device), checked server-side.
-  const [member, setMember] = useState<{ token: string; emailHint: string } | null>(null);
+  const [ownMember, setMember] = useState<{ token: string; emailHint: string } | null>(null);
   const [memberNote, setMemberNote] = useState<{ text: string; href?: string } | null>(null);
   // Mini Tote Rack Plans are their own product: owned separately, and 27-gal
   // owners pay the owner price (both checked server-side from the plan link).
   const isMini = isMiniDesign(design);
-  const [memberMini, setMemberMini] = useState<{ token: string; emailHint: string } | null>(null);
+  const [ownMemberMini, setMemberMini] = useState<{ token: string; emailHint: string } | null>(null);
   // The flash sale beats every other price (createDIYPlanCheckout prices it).
   // Read from the clock after mount: the page HTML can be prerendered.
   const [saleOn, setSaleOn] = useState(false);
   useEffect(() => setSaleOn(planFlashSaleOn()), []);
-  const [miniPrice, setMiniPrice] = useState<{ price: number; regularPrice: number; ownerDiscount: boolean }>({
-    price: TOTE_PLAN_MINI.price,
-    regularPrice: TOTE_PLAN_MINI.price,
-    ownerDiscount: false,
-  });
+  const [ownMiniPrice, setMiniPrice] = useState<{ price: number; regularPrice: number; ownerDiscount: boolean }>(VISITOR_MINI_PRICE);
   const memberTokenRef = useRef<string | null>(null);
-  /** The owner whose plans cover THIS design (mini or 27-gal) */
-  const activeMember = isMini ? memberMini : member;
   const [sampleTier, setSampleTier] = useState<TotePlanTier | null>(null);
   const [error, setError] = useState("");
   const [freeAccess, setFreeAccess] = useState<{ hasFreeAccess: boolean; reason?: "pro" | "admin" } | null>(null);
+  // Admin "View as a customer" (?view=customer, lib/customer-view): the
+  // designer as a visitor who hasn't bought sees it (price, buy bar, offers),
+  // like the shed designer's. Display only; access is still checked server-side.
+  const [customerView, setCustomerView] = useCustomerView();
+  const adminAsVisitor = customerView && freeAccess?.reason === "admin";
+  const member = adminAsVisitor ? null : ownMember;
+  const memberMini = adminAsVisitor ? null : ownMemberMini;
+  const miniPrice = adminAsVisitor ? VISITOR_MINI_PRICE : ownMiniPrice;
+  /** The owner whose plans cover THIS design (mini or 27-gal) */
+  const activeMember = isMini ? memberMini : member;
   // Read once: the URL is rewritten as the design changes
   const [cancelled] = useState(() => searchParams.get("cancelled") === "1");
   const [source] = useState(() => searchParams.get("utm_source") ?? undefined);
@@ -520,10 +527,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
 
   const size = useMemo(() => designOuterSize(design), [design]);
   const units = useUnits();
-  const hasFree = freeAccess?.hasFreeAccess === true;
-  // Admin "customer view": the owner's wording instead of "Admin access" (see lib/customer-view)
-  const [customerView, setCustomerView] = useCustomerView();
-  const asCustomer = customerView && freeAccess?.reason === "admin";
+  const hasFree = freeAccess?.hasFreeAccess === true && !adminAsVisitor;
   const note = moduleNote(unit);
 
   const closeCheckout = useCallback(() => {
@@ -567,7 +571,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
     // One offer per checkout: the promo code if applied, else a retention offer.
     const result = await (isMini
       ? // Mini: one price, no offers or codes; the plan link earns the owner price
-        createDIYPlanCheckout(design, source, ref, visitorId, undefined, undefined, memberTokenRef.current, friend?.code)
+        createDIYPlanCheckout(design, source, ref, visitorId, undefined, undefined, adminAsVisitor ? null : memberTokenRef.current, friend?.code)
       : promo
         ? createDIYPlanCheckout(design, source, ref, visitorId, promo.code, promo.email, undefined, friend?.code)
         : createDIYPlanCheckout(design, source, ref, visitorId, readOffer()?.code, undefined, undefined, friend?.code)
@@ -662,12 +666,12 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   const autoPayRan = useRef(false);
   useEffect(() => {
     if (!autoPay || autoPayRan.current || freeAccess === null || inApp) return;
-    if (freeAccess.hasFreeAccess || member) return;
+    if (hasFree || member) return;
     autoPayRan.current = true;
     trackPlanEvent("autopay");
     handleBuy("auto");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoPay, freeAccess, inApp, member]);
+  }, [autoPay, freeAccess, hasFree, inApp, member]);
 
   // Reached the $19 offer (scrolled to it, or the sticky bar disappeared).
   useEffect(() => {
@@ -963,23 +967,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
             </p>
           )}
               <div id="plan-tiers" className="mt-4 scroll-mt-60 lg:scroll-mt-6">
-                {hasFree && asCustomer ? (
-                  <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/5 p-5 text-center sm:p-6">
-                    <p className="flex items-center justify-center gap-1.5 text-sm font-bold text-emerald-300">
-                      <BadgeCheck className="h-4 w-4" aria-hidden /> Included with your All-Access plans
-                    </p>
-                    <p className="mx-auto mt-2 max-w-md text-sm text-stone-300">
-                      You own unlimited tote organizer plans. Generate this design&apos;s plan, with the 3D guide and the PDF,
-                      at no charge.
-                    </p>
-                    <Link
-                      href={`/plans/build?access=pro&design=${encodeTotePlanDesign(design)}${design.name ? `&name=${encodeURIComponent(design.name)}` : ""}`}
-                      className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3.5 text-sm font-black uppercase tracking-wider text-white transition hover:bg-emerald-500"
-                    >
-                      Generate this plan — included
-                    </Link>
-                  </div>
-                ) : hasFree ? (
+                {hasFree ? (
                   <div className="rounded-3xl border-[3px] border-emerald-500/60 bg-emerald-500/5 p-6 text-center">
                     <p className="flex items-center justify-center gap-2 text-lg font-bold text-emerald-300">
                       <Crown className="h-5 w-5" aria-hidden />
