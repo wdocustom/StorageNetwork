@@ -23,10 +23,14 @@
 // offcuts the layout itself leaves. Doors and windows are listed for MIDCO,
 // not priced here.
 //
-// Client-safe.
+// Server-only: the counting rules (nails per joint, packing) stay out of
+// page JavaScript. The browser asks app/actions/structure-materials.ts.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import "server-only";
+
 import { SAW_KERF } from "@/lib/builder/scene";
+import { heelNails } from "@/lib/structures/rules/rafter-ties";
 import { packLumber, packSheets, type OpenBoard } from "@/lib/builder/plan";
 import type { StockDef } from "@/lib/builder/catalog";
 import { getStructureStock, lumberStock } from "@/lib/structures/catalog";
@@ -38,7 +42,8 @@ import type { Vec2 } from "@/lib/structures/geometry";
 import { isCoopOpening, isDoor } from "@/lib/structures/framing/openings";
 import { NEST_BANK_ID } from "@/lib/structures/framing/coop";
 import { LOFT_DECK } from "@/lib/structures/framing/loft";
-import { GAMBREL_TRUSS, LOFT_LEDGER, RAMP, RAMP_FASTENING, RIDGE_STRAP, SHINGLE_MIN_SLOPE, SITE_DOOR } from "@/lib/structures/rules/framing";
+import { RAMP, RIDGE_STRAP, SHINGLE_MIN_SLOPE, SITE_DOOR } from "@/lib/structures/rules/framing";
+import { PLACEHOLDER_NAILING } from "@/lib/structures/rules/fastening";
 import { CRITTER_SKIRT, GRAVEL_PAD } from "@/lib/structures/rules/site";
 import { CLEAR_PANEL, MESH, RUN_FRAME, RUN_MESH, TRACTOR, meshOf } from "@/lib/structures/rules/coop";
 import { critterSkirt, gravelPad } from "@/lib/structures/site";
@@ -262,22 +267,25 @@ function memberNails(m: Member, framing: FramingResult): Nails {
       const wall = m.id.endsWith("/front") ? "wall:front" : "wall:back";
       const [x0, x1] = [m.position[0] - m.length / 2, m.position[0] + m.length / 2];
       const studs = framing.members.filter((g) => g.assembly === wall && (g.role === "gable-stud" || g.role === "ridge-post") && Math.abs(g.position[0] - (x0 + x1) / 2) < (x1 - x0) / 2);
-      return { "16d": studs.length * LOFT_LEDGER.value.nailsPerStud };
+      return { "16d": studs.length * PLACEHOLDER_NAILING.loftLedger.nailsPerStud };
     }
     // Site-built door frame: SITE_DOOR (placeholder) at each end of each stile and the brace
     case "door-stile":
     case "door-brace":
-      return { [SITE_DOOR.value.nail]: 2 * SITE_DOOR.value.nailsPerJoint };
+      return { [PLACEHOLDER_NAILING.siteDoor.nail]: 2 * PLACEHOLDER_NAILING.siteDoor.nailsPerJoint };
     // Truss gussets: GAMBREL_TRUSS (placeholder), each chord the gusset joins
     case "gusset":
-      return { [GAMBREL_TRUSS.value.nail]: 2 * GAMBREL_TRUSS.value.nailsPerChord };
+      return { [PLACEHOLDER_NAILING.gambrelGusset.nail]: 2 * PLACEHOLDER_NAILING.gambrelGusset.nailsPerChord };
     // Item 5: collar tie, 3-10d common each rafter
     case "collar-tie":
       return { "10d": 6 };
     // Heel joint: Table R802.5.2(1), each end (a loft joist is its pair's rafter tie)
     case "rafter-tie":
     case "loft-joist":
-      return framing.roof?.heelNails ? { "16d": 2 * framing.roof.heelNails.common16d } : {};
+    {
+      const heel = framing.roof?.heelJoint ? heelNails(framing.roof.heelJoint) : null;
+      return heel ? { "16d": 2 * heel.common16d } : {};
+    }
     // Item 27: band or rim to joist, 3-16d common end nail each end; item 22: joist to sill, 3-8d common toe nail at each skid
     case "floor-joist":
       return { "16d": 6, "8d": 3 * framing.floor.skidCount };
@@ -739,7 +747,7 @@ export function takeoff(spec: StructureSpec, framing: FramingResult, slabs: Slab
     const length = stock.stockLengths.find((l: number) => l >= r.wedgeLength - 1e-6 && PRICED.has(boardKey(r.wedgeStock, l)));
     if (length) add({ key: boardKey(r.wedgeStock, length), group: "ramp", label: boardLabel(r.wedgeStock, length), qty: Math.ceil(r.wedges.length / 2), unit: "board", detail: `${r.wedges.length} ramp wedges, two ripped from each board` });
     else tooLong.push(`ramp wedge: ${r.wedgeLength.toFixed(2)}"`);
-    const f = RAMP_FASTENING.value;
+    const f = PLACEHOLDER_NAILING.ramp;
     const tops = framing.members.filter((m) => m.role === "ramp-top");
     const rampNails = Math.ceil(((r.s1 - r.s0) / 12) * f.ledgerNailsPerFoot) + r.wedges.length * f.wedgeNails + tops.reduce((n, m) => n + sheetNails({ length: m.length, width: m.width }, RAMP.value.wedgeSpacing, f.topNailSpacing), 0);
     add({ key: "nail-ramp", group: "fasteners", label: "Hot-dip galvanized 16d nails", qty: rampNails, unit: "nail", detail: "for the treated ramp; the price list has no galvanized box", priceable: false });

@@ -14,6 +14,7 @@
 import type { BoardCut } from "@/lib/structures/board-cut";
 import type { Drawing, WallElevation } from "@/lib/structures/drawings";
 import type { StepFastening } from "@/lib/structures/rules/fastening";
+import type { TakeoffLine } from "@/lib/structures/pricing/types";
 import type { StructureSpec } from "@/lib/structures/spec";
 
 export type BuildPhase = "site" | "floor" | "walls" | "roof" | "skin" | "openings" | "extras";
@@ -118,4 +119,6 @@ export interface StructurePlansData {
   /** The whole frame from the front-left corner, for the step pages */
   whole: Drawing;
   notes: GuideNotes;
+  /** The materials list, worked out on the server like the rest (its counting rules stay there) */
+  materials: TakeoffLine[];
 }

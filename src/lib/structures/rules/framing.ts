@@ -66,7 +66,7 @@ export const RAFTER_TIE: Rule<{ nominal: "2x4"; maxSpacing: number }> = {
   id: "rafter-tie-size",
   value: { nominal: "2x4", maxSpacing: 24 },
   status: "sourced",
-  source: "2021 IRC R802.5.2.2 (not less than 2 × 4, at most 24 in. on center); heel nailing per Table R802.5.2(1) in rules/rafter-ties.ts",
+  source: "2021 IRC R802.5.2.2 (not less than 2 × 4, at most 24 in. on center)",
 };
 
 /**
@@ -79,7 +79,7 @@ export const COLLAR_TIE: Rule<{ nominal: "2x4"; maxSpacing: number; upperFractio
   id: "collar-tie",
   value: { nominal: "2x4", maxSpacing: 48, upperFraction: 1 / 3 },
   status: "sourced",
-  source: "2021 IRC R802.4.6 Collar ties; fastening Table R602.3(1) item 5",
+  source: "2021 IRC R802.4.6 Collar ties",
 };
 
 /** Ridge straps, which R802.4.6 permits in place of collar ties. */
@@ -177,7 +177,7 @@ export const HEADER_BUILD: Rule<{ plies: 2; spacer: "ply-15/32" }> = {
   id: "header-build",
   value: { plies: 2, spacer: "ply-15/32" },
   status: "brief",
-  source: "HANDOFF.md §4 Walls (doubled 2× with 1/2\" spacer in bearing walls); 2021 IRC Table R602.3(1) item 10 lists the same built-up header and its nailing",
+  source: "HANDOFF.md §4 Walls (doubled 2× with 1/2\" spacer in bearing walls); 2021 IRC Table R602.3(1) item 10 lists the same built-up header",
 };
 
 /** Bearing header sizes and jack studs: rules/headers.ts. */
@@ -247,11 +247,11 @@ export const BLOCKING_OVER: Rule<number> = {
 /**
  * Site-built gambrel trusses: chord size, plywood gussets on both faces at
  * the heels, knees and peak, each gusset reaching `leg` along every chord
- * it joins, nailed with `nailsPerChord` per chord per face.
+ * it joins. Their nailing is in rules/fastening.ts (PLACEHOLDER_NAILING), server-only.
  */
-export const GAMBREL_TRUSS: Rule<{ chord: "2x4"; gusset: "ply-15/32"; leg: number; heelLeg: number; nailsPerChord: number; nail: "8d" }> = {
+export const GAMBREL_TRUSS: Rule<{ chord: "2x4"; gusset: "ply-15/32"; leg: number; heelLeg: number }> = {
   id: "gambrel-truss",
-  value: { chord: "2x4", gusset: "ply-15/32", leg: 12, heelLeg: 12, nailsPerChord: 6, nail: "8d" },
+  value: { chord: "2x4", gusset: "ply-15/32", leg: 12, heelLeg: 12 },
   status: "placeholder",
   source:
     "TODO(source): gambrel truss chord size, gusset size and gusset nailing. The IRC has no prescriptive table for site-built trusses (R802.10.2 calls for a truss design to ANSI/TPI 1); needs an engineered truss design or a published, engineered plan",
@@ -279,11 +279,12 @@ export const METAL_MIN_SLOPE: Rule<number> = {
  * Site-built shed doors: siding on a flat 2×4 Z-brace frame (rails top and
  * bottom, stiles, a diagonal up from the hinge side), hung in a rough
  * opening the size the buyer picks. `gap` all round and between leaves;
- * two leaves when the opening is wider than `singleLeafMax`.
+ * two leaves when the opening is wider than `singleLeafMax`. Frame nailing:
+ * rules/fastening.ts (PLACEHOLDER_NAILING), server-only.
  */
-export const SITE_DOOR: Rule<{ gap: number; frame: "2x4"; singleLeafMax: number; hingesPerLeaf: number; nailsPerJoint: number; nail: "8d" }> = {
+export const SITE_DOOR: Rule<{ gap: number; frame: "2x4"; singleLeafMax: number; hingesPerLeaf: number }> = {
   id: "site-door",
-  value: { gap: 0.25, frame: "2x4", singleLeafMax: 42, hingesPerLeaf: 3, nailsPerJoint: 4, nail: "8d" },
+  value: { gap: 0.25, frame: "2x4", singleLeafMax: 42, hingesPerLeaf: 3 },
   status: "placeholder",
   source: "TODO(source): site-built shed door construction: clearance gaps, Z-brace frame, the widest single leaf, hinges per leaf and frame nailing, from a published shed door detail",
 };
@@ -300,18 +301,22 @@ export const RAMP: Rule<{ risePer12: number; wedgeSpacing: number; ledger: "2x4"
   source: "Owner decision: sloped wedges from 2× lumber every 6\", about 1\" per foot (3/4\" was also offered), plywood or OSB top, ledgered down from the opening so the ramp's top meets the floor",
 };
 
-/** Ramp fastening: ledger to the rim, wedges to the ledger, top to the wedges. */
-export const RAMP_FASTENING: Rule<{ ledgerNailsPerFoot: number; wedgeNails: number; topNailSpacing: number; nail: "16d" }> = {
+/**
+ * Ramp fastening: ledger to the rim, wedges to the ledger, top to the wedges.
+ * Here for the designer's "not yet sourced" check; the counts are in
+ * rules/fastening.ts (PLACEHOLDER_NAILING), server-only.
+ */
+export const RAMP_FASTENING: Rule<null> = {
   id: "ramp-fastening",
-  value: { ledgerNailsPerFoot: 2, wedgeNails: 2, topNailSpacing: 6, nail: "16d" },
+  value: null,
   status: "placeholder",
   source: "TODO(source): ramp fastening: the ledger to the floor's rim, each wedge to the ledger, and the plywood top to the wedges (owner to choose)",
 };
 
-/** Loft deck edge along a gable wall: a 2×4 ledger nailed to the gable studs. */
-export const LOFT_LEDGER: Rule<{ nominal: "2x4"; nailsPerStud: number }> = {
+/** Loft deck edge along a gable wall: a 2×4 ledger nailed to the gable studs (nailing: rules/fastening.ts, server-only). */
+export const LOFT_LEDGER: Rule<{ nominal: "2x4" }> = {
   id: "loft-ledger",
-  value: { nominal: "2x4", nailsPerStud: 2 },
+  value: { nominal: "2x4" },
   status: "placeholder",
   source: "TODO(source): the ledger carrying the loft deck's edge along the gable wall, its size and its nailing to the gable studs",
 };

@@ -24,9 +24,14 @@ import { hashFor, loadKind, loadLocal, saveKind, saveLocal, specFromHash } from 
 import { frameStructure } from "@/lib/structures/framing";
 import { PRESETS } from "@/lib/structures/presets";
 import { buildSurfaces } from "@/lib/structures/render/surfaces";
-import { takeoff } from "@/lib/structures/pricing/takeoff";
+import type { TakeoffResult } from "@/lib/structures/pricing/takeoff";
+import { getStructureMaterials } from "@/app/actions/structure-materials";
 import type { StructureSpec } from "@/lib/structures/spec";
 import { validateStructure } from "@/lib/structures/validate";
+
+const EMPTY_MATERIALS: TakeoffResult = { lines: [], assumptions: [], tooLong: [] };
+/** Wait this long after the last change before asking for the materials */
+const MATERIALS_DELAY_MS = 250;
 
 /** Wait this long after the last change before saving */
 const SAVE_DELAY_MS = 300;
@@ -162,9 +167,39 @@ export function useStructureDesigner(initial?: StructureSpec | null, { inAddress
     const ms = performance.now() - t0;
     const validation = validateStructure(spec, framing);
     const slabs = buildSurfaces(spec, framing);
-    const materials = takeoff(spec, framing, slabs);
-    return { framing, validation, slabs, materials, ms };
+    return { framing, validation, slabs, ms };
   }, [spec]);
+
+  // The materials list comes from the server (app/actions/structure-materials):
+  // its counting rules don't ship to the browser. The last list stays on
+  // screen while the next one is worked out.
+  const [materials, setMaterials] = useState<TakeoffResult>(EMPTY_MATERIALS);
+  const [materialsFor, setMaterialsFor] = useState<StructureSpec | null>(null);
+  const [materialsError, setMaterialsError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await getStructureMaterials(spec);
+        if (!live) return;
+        if (res.ok) {
+          setMaterials(res.materials);
+          setMaterialsFor(spec);
+          setMaterialsError(null);
+        } else setMaterialsError(res.error);
+      } catch {
+        if (live) setMaterialsError("Couldn't work out the materials. Check your connection.");
+      }
+    }, MATERIALS_DELAY_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [spec]);
+  /** First list still on its way: totals aren't known yet */
+  const materialsReady = materialsFor !== null;
+  /** The list on screen is for an earlier version of the design */
+  const materialsStale = materialsFor !== spec;
 
   // A selected member that no longer exists is no longer selected
   const selected = useMemo(() => derived.framing.members.find((m) => m.id === selectedId) ?? null, [derived, selectedId]);
@@ -219,6 +254,10 @@ export function useStructureDesigner(initial?: StructureSpec | null, { inAddress
     begin,
     switchKind,
     ...derived,
+    materials,
+    materialsReady,
+    materialsStale,
+    materialsError,
   };
 }
 

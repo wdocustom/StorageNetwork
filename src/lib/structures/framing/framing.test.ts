@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { heelNails } from "@/lib/structures/rules/rafter-ties";
 import { frameStructure } from "@/lib/structures/framing";
 import { spliceRun } from "@/lib/structures/framing/walls";
 import { overlappingMembers } from "@/lib/structures/members";
@@ -221,10 +222,10 @@ describe("gable roof", () => {
 
   it("nails each rafter-tie heel joint per Table R802.5.2(1)", () => {
     // 12×16 at 6/12 → the 5:12 row; 16" spacing; 30 psf; 12 ft span → 3 (16d), 4 (10d at 1.2×)
-    expect(frameStructure(shed({})).roof?.heelNails).toEqual({ common16d: 3, common10d: 4 });
+    expect(heelNails(frameStructure(shed({})).roof!.heelJoint!)).toEqual({ common16d: 3, common10d: 4 });
     // 70 psf, 24" spacing, 4/12 → 4:12 row, 70 psf, 12 ft: 9
     const site = { ...PRESETS["shed-12x16"].site, groundSnowLoadPsf: 70 };
-    expect(frameStructure(shed({ site, roofPatch: { pitch: 4, spacing: 24 } })).roof?.heelNails?.common16d).toBe(9);
+    expect(heelNails(frameStructure(shed({ site, roofPatch: { pitch: 4, spacing: 24 } })).roof!.heelJoint!)?.common16d).toBe(9);
   });
 
   it("frames no fly rafters or ladder without a rake overhang, and refuses one too small to frame", () => {

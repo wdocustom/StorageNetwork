@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { heelNails, heelNailsCell, tieAdjustment } from "@/lib/structures/rules/rafter-ties";
+import { heelInTable } from "@/lib/structures/rules/rafter-ties-range";
 
 describe("Table R802.5.2(1)", () => {
   it("reads cells as printed", () => {
@@ -36,5 +37,18 @@ describe("Table R802.5.2(2)", () => {
     expect([0, 0.1, 1 / 6, 0.18, 1 / 4, 1 / 3].map(tieAdjustment)).toEqual([1, 1.11, 1.2, 1.25, 1.33, 1.5]);
     expect(tieAdjustment(0.34)).toBeNull();
     expect(heelNails({ pitch: 3, spacing: 24, groundSnowPsf: 70, span: 432, tieHeightRatio: 1 / 3 })?.common16d).toBe(51);
+  });
+});
+
+describe("the table's reach (client-safe)", () => {
+  it("says the table applies exactly where it gives a count", () => {
+    for (const pitch of [2.5, 3, 4.5, 12, 14])
+      for (const spacing of [12, 16, 19.2, 24, 25])
+        for (const groundSnowPsf of [0, 20, 45, 70, 71])
+          for (const span of [96, 144, 300, 432, 433])
+            for (const tieHeightRatio of [0, 0.2, 1 / 3, 0.34]) {
+              const q = { pitch, spacing, groundSnowPsf, span, tieHeightRatio };
+              expect(heelInTable(q), JSON.stringify(q)).toBe(heelNails(q) !== null);
+            }
   });
 });

@@ -267,3 +267,19 @@ export const TREATED_FASTENERS = {
   text: "Treated lumber: use hot-dip galvanized or stainless steel nails, screws, bolts and connectors.",
   source: "2021 IRC R317.3.1 (fasteners for preservative-treated wood)",
 } as const;
+
+/**
+ * Nailing for the placeholder rules in rules/framing.ts (SITE_DOOR,
+ * GAMBREL_TRUSS, RAMP_FASTENING, LOFT_LEDGER), kept here so the counts stay
+ * server-side. Each is still a placeholder: its rule's source says what's missing.
+ */
+export const PLACEHOLDER_NAILING = {
+  /** Site-built door frame: at each end of each stile and the brace */
+  siteDoor: { nailsPerJoint: 4, nail: "8d" },
+  /** Gambrel truss gussets: per chord per face */
+  gambrelGusset: { nailsPerChord: 6, nail: "8d" },
+  /** Ramp: ledger to the rim, wedges to the ledger, top to the wedges */
+  ramp: { ledgerNailsPerFoot: 2, wedgeNails: 2, topNailSpacing: 6, nail: "16d" },
+  /** Loft ledger to each gable stud it crosses */
+  loftLedger: { nailsPerStud: 2 },
+} as const;

@@ -330,7 +330,7 @@ export function frameLeanToRoof(spec: StructureSpec, plateTop: number): { member
       rafterZ,
       commonRafter: cut,
       cuts: [cut],
-      heelNails: null,
+      heelJoint: null,
       collarTies: 0,
       ridgeStraps: 0,
     },

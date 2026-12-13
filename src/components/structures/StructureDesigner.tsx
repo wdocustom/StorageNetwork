@@ -387,8 +387,8 @@ export default function StructureDesigner({ account = null, project: initialProj
             aria-label={`Materials ${formatMoney(pricing.priced.total)} before tax${pricing.priced.unpriced.length ? ", not counting items without a store price" : ""}. See the list.`}
           >
             <span className="leading-tight">
-              <b className="block text-lg font-extrabold tabular-nums">
-                {formatMoney(pricing.priced.total)}
+              <b className={`block text-lg font-extrabold tabular-nums ${d.materialsStale ? "opacity-60" : ""}`}>
+                {d.materialsReady ? formatMoney(pricing.priced.total) : "…"}
               </b>
               <span className="block text-[11px] text-slate-400 max-sm:hidden">materials, before tax{pricing.priced.unpriced.length ? " · some items unpriced" : ""}</span>
               {/* Phones: short, so the size still shows beside it */}

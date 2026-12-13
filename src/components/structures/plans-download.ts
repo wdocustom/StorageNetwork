@@ -4,7 +4,7 @@
 // One way to make the plans PDF, for the homeowner's unlocked design page
 // and the installer's project panel alike. The steps, cut list and
 // construction drawings come from the server, only for a paid design or
-// the installer's own project; the frame and materials are worked out here
+// the installer's own project; the frame is worked out here, the materials on the server
 // from the design the server sent; the steps' checked wording from the
 // server when it comes back in time; the PDF laid out and saved here.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -12,9 +12,7 @@
 import { getStructurePlansData, writePlanSteps, type GuideSource } from "@/app/actions/structure-plans";
 import { GROUPS } from "@/components/structures/StructureMaterials";
 import { frameStructure } from "@/lib/structures/framing";
-import { takeoff } from "@/lib/structures/pricing/takeoff";
 import { projectHeadline } from "@/lib/structures/projects";
-import { buildSurfaces } from "@/lib/structures/render/surfaces";
 import type { StepWritings } from "@/lib/structures/step-writer";
 import { validateStructure } from "@/lib/structures/validate";
 
@@ -51,7 +49,6 @@ export async function downloadPlans(input: PlansDownload): Promise<void> {
   // The design the server worked from, so the drawings and the frame agree
   const { spec } = data;
   const framing = frameStructure(spec);
-  const lines = takeoff(spec, framing, buildSurfaces(spec, framing)).lines;
   const { generatePlansPdf } = await import("@/lib/structures/plans-pdf");
   const unverified = validateStructure(spec, framing)
     .errors.filter((e) => e.code === "unsourced-rule")
@@ -64,7 +61,7 @@ export async function downloadPlans(input: PlansDownload): Promise<void> {
     data,
     image: input.image ?? null,
     imageRatio: input.imageRatio,
-    materials: lines,
+    materials: data.materials,
     groupLabels: Object.fromEntries(GROUPS.map((g) => [g.id, g.label])),
     unverified,
     link: input.link,

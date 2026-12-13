@@ -393,7 +393,7 @@ export function frameGambrelRoof(spec: StructureSpec, plateTop: number): { membe
       rafterZ: trussZ,
       commonRafter: cuts[0],
       cuts,
-      heelNails: null,
+      heelJoint: null,
       collarTies: 0,
       ridgeStraps: 0,
     },

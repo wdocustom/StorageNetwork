@@ -3,12 +3,13 @@
 // The live materials list: what the design takes, priced at Home Depot,
 // near the buyer when they give a ZIP.
 
-import { useDeferredValue, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, ExternalLink, Loader2, MapPin, Pencil, X } from "lucide-react";
 import { saveMyMaterialPrices } from "@/app/actions/installer-material-prices";
 import type { Designer } from "@/components/structures/useStructureDesigner";
 import { useZipPrices } from "@/components/structures/useZipPrices";
-import { budgetBuild } from "@/lib/structures/budget";
+import { getStructureBudget } from "@/app/actions/structure-materials";
+import type { BudgetResult } from "@/lib/structures/budget";
 import { priceTakeoff, withInstallerPrices, type InstallerPrices, type PriceBook, type PricedLine } from "@/lib/structures/pricing/pricing";
 import type { StructureSpec } from "@/lib/structures/spec";
 import type { ReactNode } from "react";
@@ -187,6 +188,32 @@ export type PricedMaterials = ReturnType<typeof usePricedMaterials>;
 export const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 
+/** Prices on screen, by key (dollars): what the server prices the budget build with */
+const pricesOf = (book: PriceBook) => Object.fromEntries(Object.entries(book.items).map(([k, i]) => [k, i.price]));
+
+/** The budget build for `spec`, from the server; the last answer stays while the next is worked out */
+function useServerBudget(spec: StructureSpec, book: PriceBook): { result: BudgetResult; forSpec: StructureSpec } | null {
+  const [result, setResult] = useState<{ result: BudgetResult; forSpec: StructureSpec } | null>(null);
+  const prices = useMemo(() => pricesOf(book), [book]);
+  useEffect(() => {
+    let live = true;
+    // Slower to settle than the list: it re-runs the takeoff for every candidate change
+    const timer = setTimeout(async () => {
+      try {
+        const res = await getStructureBudget(spec, prices);
+        if (live && res.ok) setResult({ result: res.budget, forSpec: spec });
+      } catch {
+        // Offline: keep the last answer
+      }
+    }, 600);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [spec, prices]);
+  return result;
+}
+
 /**
  * Standard or budget: the design as drawn, or the same building with the
  * cheaper framing and sheets that still pass every check (lib/structures/budget).
@@ -194,20 +221,25 @@ export const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "cu
  * back the design it was made from.
  */
 function BudgetChoice({ d, book }: { d: Designer; book: PriceBook }) {
-  const spec = useDeferredValue(d.spec);
-  const budget = useMemo(() => budgetBuild(spec, book), [spec, book]);
   // The design the budget build was made from, while the budget build is what's shown
   const [from, setFrom] = useState<{ standard: StructureSpec; budget: StructureSpec } | null>(null);
   const onBudget = from !== null && from.budget === d.spec;
-  const fromStandard = useMemo(() => (from ? budgetBuild(from.standard, book) : null), [from, book]);
-  const standard = onBudget && fromStandard ? fromStandard : budget;
-  if (!onBudget && budget.changes.length === 0) return null;
+  // Worked out on the server (app/actions/structure-materials), at the prices on screen
+  const target = onBudget && from ? from.standard : d.spec;
+  const answer = useServerBudget(target, book);
+  if (!answer) return null;
+  const standard = answer.result;
+  // An answer for an earlier version of the design: shown, but not applied over the newer edits
+  const fresh = answer.forSpec === target;
+  if (!onBudget && standard.changes.length === 0) return null;
   const saves = standard.total - standard.budgetTotal;
 
   const pick = (which: "standard" | "budget") => {
     if (which === "budget" && !onBudget) {
-      setFrom({ standard: d.spec, budget: budget.spec });
-      d.change(() => budget.spec);
+      if (!fresh) return;
+      const budget = standard.spec;
+      setFrom({ standard: d.spec, budget });
+      d.change(() => budget);
     } else if (which === "standard" && onBudget) {
       const back = from.standard;
       setFrom(null);
@@ -222,7 +254,9 @@ function BudgetChoice({ d, book }: { d: Designer; book: PriceBook }) {
         role="radio"
         aria-checked={on}
         onClick={() => pick(which)}
-        className={`flex min-h-11 flex-col rounded-xl border px-3 py-2 text-left ${on ? "border-yellow-400 bg-yellow-400/10 ring-1 ring-yellow-400" : "border-slate-700 bg-slate-900 hover:border-slate-500"}`}
+        // Still working out the budget build for the latest edit
+        disabled={which === "budget" && !onBudget && !fresh}
+        className={`flex min-h-11 flex-col rounded-xl border px-3 py-2 text-left disabled:opacity-60 ${on ? "border-yellow-400 bg-yellow-400/10 ring-1 ring-yellow-400" : "border-slate-700 bg-slate-900 hover:border-slate-500"}`}
       >
         <span className="text-sm font-bold">{title}</span>
         <span className="text-lg font-extrabold tabular-nums">{money(total)}</span>
@@ -341,7 +375,7 @@ export default function StructureMaterials({ d, pricing, fixCount }: { d: Design
           <h2 id="materials-heading" className="text-lg font-extrabold">
             Materials
           </h2>
-          <p className="text-3xl font-extrabold tabular-nums">{money(priced.total)}</p>
+          <p className={`text-3xl font-extrabold tabular-nums ${d.materialsStale ? "opacity-60" : ""}`}>{d.materialsReady ? money(priced.total) : "…"}</p>
           <p className="max-w-[52ch] text-xs text-slate-400">{source}. Before tax and delivery. Looked-up prices are what homedepot.com listed; your store's shelf price can differ.</p>
         </div>
         <label className="flex flex-col text-sm font-medium">
@@ -370,6 +404,8 @@ export default function StructureMaterials({ d, pricing, fixCount }: { d: Design
         {status.state === "error" && <span className="text-red-300">{status.message} Showing the {book.baseline.zip} prices.</span>}
         {status.state === "done" && priced.localCount === 0 && storeCount > 0 && <span className="text-slate-300">No saved prices for {status.zip}; showing the {book.baseline.zip} prices.</span>}
       </p>
+
+      {d.materialsError && <p className="mt-1 text-sm text-red-300">{d.materialsError}</p>}
 
       <BudgetChoice d={d} book={book} />
 

@@ -17,23 +17,21 @@ import { GROUPS, formatMoney } from "@/components/structures/StructureMaterials"
 import { encodeSpec } from "@/lib/structures/designer/storage";
 import { frameStructure } from "@/lib/structures/framing";
 import { baselineBook, priceTakeoff } from "@/lib/structures/pricing/pricing";
-import { takeoff } from "@/lib/structures/pricing/takeoff";
+import type { TakeoffResult } from "@/lib/structures/pricing/takeoff";
 import { projectHeadline } from "@/lib/structures/projects";
-import { buildSurfaces } from "@/lib/structures/render/surfaces";
 import type { StructureSpec } from "@/lib/structures/spec";
 import { designSummary } from "@/lib/structures/summary";
 import { downloadPlans, viewImage } from "@/components/structures/plans-download";
 
 const prettyDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
-export default function DesignView({ token, name, spec, justPaid }: { token: string; name: string; spec: StructureSpec; justPaid: boolean }) {
+/** `materials`: the takeoff, worked out on the server (its counting rules stay there) */
+export default function DesignView({ token, name, spec, materials: t, justPaid }: { token: string; name: string; spec: StructureSpec; materials: TakeoffResult; justPaid: boolean }) {
   const view = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<"pdf" | "plans" | null>(null);
   const { sections, priced, groups, notes, source, clashes } = useMemo(() => {
     const framing = frameStructure(spec);
-    const slabs = buildSurfaces(spec, framing);
-    const t = takeoff(spec, framing, slabs);
     const book = baselineBook();
     const priced = priceTakeoff(t.lines, book);
     const groups = GROUPS.map((g) => {
@@ -43,7 +41,7 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
     const unpriced = [...new Set(priced.unpriced.map((l) => l.label))];
     const notes = [...(unpriced.length ? [`Not in the total: ${unpriced.join(", ")}.`] : []), ...t.assumptions];
     return { clashes: framing.run?.conflicts.length ?? 0, sections: designSummary(spec, framing), priced, groups, notes, source: `Home Depot, ZIP ${book.baseline.zip}, checked ${prettyDate(book.baseline.date)}` };
-  }, [spec]);
+  }, [spec, t]);
   const headline = projectHeadline(spec);
   const link = typeof window === "undefined" ? `/designs/${token}` : `${window.location.origin}/designs/${token}`;
 

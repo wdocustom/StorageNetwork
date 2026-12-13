@@ -13,8 +13,11 @@
 // The look stays the buyer's: siding, roofing and colors aren't touched.
 // Wall studs at 24″ wait for a check of the siding's own span rating.
 //
-// Client-safe.
+// Server-only: the counting rules (nails per joint, packing) stay out of
+// page JavaScript. The browser asks app/actions/structure-materials.ts.
 // ═══════════════════════════════════════════════════════════════════════════
+
+import "server-only";
 
 import { frameStructure } from "@/lib/structures/framing";
 import { priceTakeoff, type PriceBook } from "@/lib/structures/pricing/pricing";

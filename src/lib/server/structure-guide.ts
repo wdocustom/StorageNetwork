@@ -113,6 +113,7 @@ export function structurePlansData(spec: StructureSpec): StructurePlansData {
     roof: section && framing.roof && codes.roof ? { ...section, code: codes.roof } : null,
     whole: threeQuarter(framing.members),
     notes: NOTES,
+    materials: takeoff(spec, framing, buildSurfaces(spec, framing)).lines,
   });
 }
 
