@@ -1,283 +1,158 @@
-import { getPlanReviews, type PlanReviewsData } from "@/app/actions/plan-reviews";
-import { summarizeRatings } from "@/lib/reviews";
 import type { Metadata } from "next";
-import { legible } from "@/app/fonts/legible";
-import Image from "next/image";
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
-import PlansDesignerSection, { type DesignerProof } from "@/components/plans/PlansDesigner";
-import PlansOffer from "@/components/plans/PlansOffer";
-import { planProofCounts } from "@/lib/server/plan-proof";
-import { unstable_cache } from "next/cache";
-import { PUBLIC_PLANS } from "@/lib/plans-config";
-import { BAY_OPENING_IN, MODULE_MAX_COLS, MODULE_MAX_ROWS, TOTE_PLAN_LIMITS, UNIT_DEPTH_IN } from "@/lib/tote-plans";
-import { MINI } from "@/lib/mini-rack";
-import { LADDER_JIG_NAME } from "@/lib/ladder-jig";
+import { ArrowRight } from "lucide-react";
+import { legible } from "@/app/fonts/legible";
+import { PlansFooter, PlansHeader, ui } from "@/components/plans/catalog/chrome";
+import { PlanGrid } from "@/components/plans/catalog/PlanGrid";
+import { ZipCostsProvider } from "@/components/plans/catalog/ZipCosts";
+import { categoryPath, getItem, hubLayout, itemsInCategory, PLANS_HUB_PATH, publishedItems, visibleCategories, type CatalogItem, type HubRowCandidate } from "@/lib/catalog";
+import { catalogListJsonLd } from "@/lib/schema/catalog";
 import { generateBreadcrumbJsonLd } from "@/lib/schema/breadcrumb";
-import { planPageHref } from "@/lib/plan-pages";
-import {
-  PLANS_FAQS,
-  PLANS_PRICES,
-  ladderJigProductJsonLd,
-  miniPlansProductJsonLd,
-  PLANS_UPDATED,
-  plansFaqJsonLd,
-  plansWebPageJsonLd,
-  publicPlanProductsJsonLd,
-  totePlansProductJsonLd,
-} from "@/lib/schema/plans";
-import { ResendLinkPanel } from "@/components/plans/PlansStorefront";
-import GiftSection from "@/components/plans/GiftSection";
+import { PRO_PATH } from "@/lib/schema/structures";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// DIY PLANS — /plans: design a tote rack and buy its plans, on one page
+// THE PLANS HUB — /plans
 //
-// The landing page for plan ads (≈90% phones, mostly Facebook) IS the
-// designer (it used to be a storefront in front of /plans/checkout, which
-// now forwards here with its query). Built for older DIY homeowners: one
-// sans serif made for legibility (Atkinson Hyperlegible Next), body text at
-// 18–20px, 48px+ tap targets, navy with tote-lid yellow for actions only.
+// Every DIY plan, by category. While the catalog is small it's one grid,
+// most built first: curated rows ("Most built", one per category…) would
+// show the same few cards again and again, so hubLayout() keeps them
+// collapsed until there are enough plans for each row to show mostly new
+// ones (lib/catalog HUB_ROW_RULES).
 //
-// The designer shows one step at a time (Totes → Size → Options → Plans)
-// under a delivery-tracker progress bar, with the 3D rack, its live size
-// and the plans + materials cost always in view. A real review and the
-// buyer counts sit beside the price, where people decide. Below: the
-// questions the page doesn't already answer, gifts (closed until asked
-// for), and "already bought?". Server-rendered for SEO; every FAQ stays in
-// the structured data and on the page.
+// Ad links to /plans with a design or tracking params still go straight to
+// the tote rack designer (next.config.mjs), as they did before the hub.
 // ═══════════════════════════════════════════════════════════════════════════
 
-// No size-adjusted fallback: Next.js has no metrics for this face yet (it warns at build).
-
-const TITLE = "DIY Tote Rack Plans for 27-Gallon & 6.5 Qt Mini Totes | Storage Network";
-const DESCRIPTION = `Design a tote rack that fits your wall, free in 3D, then get the plans: full-size 2×4 racks for 27-gallon totes (${PLANS_PRICES.allAccess}) or Mini racks for HDX 6.5 qt totes (${PLANS_PRICES.mini}). Cut list, shopping list and every step in 3D, plus a printable PDF. Pay once: every size of your rack, for life.`;
+const TITLE = "DIY Build Plans: Tote Racks, Sheds, Chicken Coops & More | Storage Network";
+const DESCRIPTION =
+  "DIY plans for tote racks, sheds, chicken coops and outdoor builds. Design most of them free in 3D to fit your space, see the material cost, then get the cut list, step-by-step guide and PDF.";
 
 export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
-  alternates: {
-    canonical: "/plans",
-  },
-  keywords: [
-    "tote rack plans",
-    "27 gallon tote rack plans",
-    "DIY tote rack plans",
-    "tote storage rack plans",
-    "HDX tote rack plans",
-    "Greenmade tote rack plans",
-    "2x4 tote rack plans",
-    "rolling tote rack plans",
-    "tote organizer plans",
-    "tote rack cut list",
-    "garage storage shelf plans",
-    "mini tote rack plans",
-    "6.5 qt tote rack plans",
-    "shoebox tote storage rack",
-    "tote rack designer",
-  ],
-  openGraph: {
-    title: "Design a Tote Rack That Fits Your Wall",
-    description: DESCRIPTION,
-    url: "/plans",
-    type: "website",
-    siteName: "Storage Network",
-    locale: "en_US",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Design a Tote Rack That Fits Your Wall",
-    description: DESCRIPTION,
-  },
+  keywords: ["DIY build plans", "tote rack plans", "shed plans", "chicken coop plans", "woodworking plans", "DIY garage storage plans"],
+  alternates: { canonical: PLANS_HUB_PATH },
+  openGraph: { title: TITLE, description: DESCRIPTION, url: PLANS_HUB_PATH, type: "website", siteName: "Storage Network", locale: "en_US" },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
 };
 
-// Reviews are re-read at most hourly (ISR).
-export const revalidate = 3600;
-
-// The page's own reads, cached the same hour. Supabase's fetches are
-// uncached, so reading them directly would render the page on every visit
-// (2.5–3s before the first byte, inside Facebook's browser); cached, every
-// ad click gets the stored page. Reviews also refresh when one is published
-// or hidden (revalidateTag "plan-reviews").
-const cachedReviews = unstable_cache(
-  (product: "tote" | "mini" | "all", limit: number) => getPlanReviews(product === "all" ? { limit } : { product, limit }),
-  ["plans-page-reviews"],
-  { revalidate: 3600, tags: ["plan-reviews"] },
-);
-const cachedProofCounts = unstable_cache(planProofCounts, ["plans-page-proof"], { revalidate: 3600 });
-
-const EMPTY_REVIEWS: PlanReviewsData = { summary: summarizeRatings([]), reviews: [] };
-
-// ── At a glance ──────────────────────────────────────────────────────────────
-// A plain spec table: the format answer engines quote most readily. Shown
-// under "More questions".
-const AT_A_GLANCE: [string, string][] = [
-  ["Full-size", `27-gallon totes, 2×4s, ${BAY_OPENING_IN}" bays, ${UNIT_DEPTH_IN}" deep. Casters, worktop or sideways. ${PLANS_PRICES.allAccess}.`],
-  ["Mini", `HDX 6.5 qt totes, 2×3s and plywood, ${MINI.opening}" bays, ${MINI.depth}" deep. Top or sideways. ${PLANS_PRICES.mini}.`],
-  ["Size", `Full-size up to ${TOTE_PLAN_LIMITS.maxCols} wide by ${TOTE_PLAN_LIMITS.maxRows} high, ${TOTE_PLAN_LIMITS.maxUnits} racks (built as ${MODULE_MAX_COLS}×${MODULE_MAX_ROWS} modules). Mini up to ${TOTE_PLAN_LIMITS.maxRowsMini} high.`],
-  ["Includes", "Cut list, shopping list, every step in 3D, printable PDF."],
+const STEPS = [
+  { title: "Pick a plan", text: "Start from a tote rack, shed, coop or one of the finished plans above." },
+  { title: "Make it fit, free", text: "Most plans open in a 3D designer: change the size and options and see what the materials cost as you go." },
+  { title: "Get the plans and build", text: "Pay once for the cut list, the shopping list, every step in 3D and a printable PDF." },
 ];
 
-// Only what the page above doesn't already answer is shown open. The
-// rest (still in the FAQ structured data) sits under "More questions".
-const TOP_FAQ_QUESTIONS = [
-  "What totes do these tote rack plans fit?",
-  "How do I get my plans after I buy?",
-];
+const byPopularity = (a: CatalogItem, b: CatalogItem) => (b.popularity ?? 0) - (a.popularity ?? 0);
 
-/** "A long review… that goes on" → at most `max` characters, cut at a word. */
-function shorten(text: string, max: number): string {
-  const t = text.trim();
-  if (t.length <= max) return t;
-  return `${t.slice(0, t.lastIndexOf(" ", max - 1)).replace(/[,;:.\s]+$/, "")}…`;
-}
-
-// ── Page ─────────────────────────────────────────────────────────────────────
-
-export default async function PlansPage() {
-  const [reviews, toteReviews, miniReviews] = await Promise.all([
-    cachedReviews("all", 24).catch(() => EMPTY_REVIEWS),
-    cachedReviews("tote", 5).catch(() => EMPTY_REVIEWS),
-    cachedReviews("mini", 5).catch(() => EMPTY_REVIEWS),
-  ]);
-  const jsonLd = [
-    plansWebPageJsonLd(DESCRIPTION),
-    generateBreadcrumbJsonLd([{ name: "DIY Build Plans", path: "/plans" }]),
-    totePlansProductJsonLd(toteReviews),
-    miniPlansProductJsonLd(miniReviews),
-    ladderJigProductJsonLd(),
-    ...publicPlanProductsJsonLd(),
-    plansFaqJsonLd(),
+export default function PlansHubPage() {
+  const items = publishedItems().sort(byPopularity);
+  const categories = visibleCategories();
+  const candidates: HubRowCandidate[] = [
+    { id: "most-built", title: "Most built", slugs: items.slice(0, 8).map((i) => i.slug) },
+    ...categories.map((c) => ({ id: c.slug, title: c.name, slugs: itemsInCategory(c.slug).map((i) => i.slug) })),
   ];
-
-  const otherPlans = [
-    { href: "/plans/jig", title: `${LADDER_JIG_NAME} Plans` },
-    ...PUBLIC_PLANS.map((plan) => ({ href: planPageHref(plan.id) ?? "/plans", title: `${plan.name} Plans` })),
-  ];
-  const topFaqs = TOP_FAQ_QUESTIONS.map((q) => PLANS_FAQS.find((f) => f.question === q)).filter(
-    (f): f is (typeof PLANS_FAQS)[number] => !!f
+  const layout = hubLayout(
+    items.map((i) => i.slug),
+    candidates,
   );
-  const moreFaqs = PLANS_FAQS.filter((f) => !TOP_FAQ_QUESTIONS.includes(f.question));
-  // One real review beside the price, where people decide: the best-rated,
-  // newest written one, kept short.
-  const best = [...reviews.reviews].filter((r) => r.comment || r.headline).sort((a, b) => b.rating - a.rating)[0];
-  const proof: DesignerProof = {
-    quote: best
-      ? { text: shorten(best.comment ?? best.headline ?? "", 160), name: best.name, meta: best.meta, rating: best.rating }
-      : null,
-    ...(await cachedProofCounts()),
-  };
-  const h2 = "text-[28px] font-extrabold leading-tight sm:text-[32px]";
+  const jsonLd = [catalogListJsonLd("DIY Build Plans", PLANS_HUB_PATH, DESCRIPTION, items), generateBreadcrumbJsonLd([{ name: "DIY Plans", path: PLANS_HUB_PATH }])];
 
   return (
-    <div className={`${legible.className} min-h-screen bg-[#0E1A2B] text-lg leading-relaxed text-[#F4F6F9] antialiased sm:text-xl`}>
+    <div className={`${legible.className} ${ui.page}`}>
       {jsonLd.map((schema, i) => (
         <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
       ))}
+      <PlansHeader />
+      <main className={ui.wrap}>
+        <section className="pb-8 pt-4 sm:pt-8">
+          <p className="text-base font-bold uppercase tracking-wide text-[#FFC42E]">DIY build plans</p>
+          <h1 className={`${ui.h1} mt-2 max-w-[20ch]`}>Build it yourself, sized to fit your space</h1>
+          <p className={`mt-4 max-w-[52ch] text-xl ${ui.muted}`}>
+            Tote racks, sheds, chicken coops and more. Design most plans free in 3D, see what the materials cost, and pay only for the plans you build.
+          </p>
+          <nav aria-label="Plan categories" className="mt-6">
+            {/* One scrolling row on phones, wrapped on wider screens */}
+            <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+              {categories.map((c) => (
+                <li key={c.slug} className="flex-none">
+                  <Link
+                    href={categoryPath(c)}
+                    className="flex min-h-12 items-center gap-2 rounded-full border border-[#2A3D5E] bg-[#13233A] px-5 font-semibold text-white hover:border-[#FFC42E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC42E]"
+                  >
+                    {c.name}
+                    <span className={`text-base ${ui.faint}`}>{itemsInCategory(c.slug).length}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </section>
 
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-1 sm:px-6 sm:py-4">
-        <Link href="/" aria-label="Storage Network home" className="flex min-h-12 items-center">
-          <Image src="/landing_page_logo.png" alt="Storage Network" width={96} height={36} className="h-9 w-auto" priority />
-        </Link>
-        <nav aria-label="Breadcrumb" className="sr-only">
-          <ol>
-            <li><Link href="/">Home</Link></li>
-            <li aria-current="page">DIY Build Plans</li>
-          </ol>
-        </nav>
-        <div className="flex items-center gap-6 text-lg font-semibold text-[#C3CEDD]">
-          <a href="#gift" className="flex min-h-12 items-center hover:text-white">Gift</a>
-          <a href="#my-plans" className="flex min-h-12 items-center hover:text-white">My plans</a>
-        </div>
-      </header>
+        <ZipCostsProvider>
+          {layout.kind === "grid" ? (
+            <section aria-labelledby="all-plans">
+              <h2 id="all-plans" className="sr-only">
+                All plans
+              </h2>
+              <PlanGrid items={layout.slugs.map((s) => getItem(s)!)} firstPriority />
+            </section>
+          ) : (
+            layout.rows.map((row, i) => (
+              <section key={row.id} aria-labelledby={`row-${row.id}`} className="mt-12 first:mt-0">
+                <h2 id={`row-${row.id}`} className={`${ui.h2} mb-5`}>
+                  {row.title}
+                </h2>
+                <PlanGrid items={row.slugs.map((s) => getItem(s)!)} zip={i === 0} firstPriority={i === 0} />
+              </section>
+            ))
+          )}
+        </ZipCostsProvider>
 
-      <main className="mx-auto max-w-6xl px-4 sm:px-6">
-        {/* Collapses on phones once someone is past the first step (the designer sets
-            html[data-plan-designing]); still in the page for search engines. */}
-        <style>{`@media (max-width:1023px){html[data-plan-designing] .plans-intro{display:none}}`}</style>
-        <div className="plans-intro pb-3 sm:pb-6">
-          <PlansOffer price={PLANS_PRICES.allAccess} proof={proof} />
-        </div>
-
-        <PlansDesignerSection proof={proof} />
-
-        {/* ── Questions the page doesn't already answer ─────────────────── */}
-        <section aria-labelledby="questions" className="mt-16 max-w-3xl">
-          <h2 id="questions" className={h2}>Questions</h2>
-          <div className="mt-4 divide-y divide-[#2A3D5E] border-y border-[#2A3D5E]">
-            {topFaqs.map((faq) => (
-              <details key={faq.question} className="group">
-                <summary className="flex min-h-[68px] cursor-pointer list-none items-center justify-between gap-4 py-3 text-xl font-bold">
-                  <h3>{faq.question}</h3>
-                  <ChevronDown className="h-6 w-6 shrink-0 text-[#FFC42E] transition group-open:rotate-180" aria-hidden />
-                </summary>
-                <p className="pb-5 text-lg leading-relaxed text-[#C3CEDD]">{faq.answer}</p>
-              </details>
+        <section aria-labelledby="how" className="mt-16">
+          <h2 id="how" className={ui.h2}>
+            How it works
+          </h2>
+          <ol className="mt-5 grid gap-x-8 gap-y-6 md:grid-cols-3">
+            {STEPS.map((s, i) => (
+              <li key={s.title} className="border-t-4 border-[#FFC42E]/70 pt-3">
+                <span aria-hidden className="text-base font-bold text-[#FFC42E]">
+                  Step {i + 1}
+                </span>
+                <b className="mt-0.5 block text-xl font-extrabold">{s.title}</b>
+                <p className={`mt-1 ${ui.muted}`}>{s.text}</p>
+              </li>
             ))}
-            <details className="group">
-              <summary className="flex min-h-[68px] cursor-pointer list-none items-center justify-between gap-4 py-3 text-xl font-bold text-[#C3CEDD]">
-                <span>More questions</span>
-                <ChevronDown className="h-6 w-6 shrink-0 text-[#FFC42E] transition group-open:rotate-180" aria-hidden />
-              </summary>
-              <div className="space-y-6 pb-6">
-                {moreFaqs.map((faq) => (
-                  <div key={faq.question}>
-                    <h3 className="text-lg font-bold">{faq.question}</h3>
-                    <p className="mt-1 text-lg leading-relaxed text-[#C3CEDD]">{faq.answer}</p>
-                  </div>
-                ))}
-                <table className="w-full text-left text-lg">
-                  <caption className="mb-2 text-left text-lg font-bold">Plan specs</caption>
-                  <tbody className="divide-y divide-[#2A3D5E]">
-                    {AT_A_GLANCE.map(([label, value]) => (
-                      <tr key={label}>
-                        <th scope="row" className="w-28 py-2 pr-3 align-top font-semibold text-[#C3CEDD]">{label}</th>
-                        <td className="py-2">{value}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </details>
+          </ol>
+        </section>
+
+        <section aria-labelledby="built" className="mt-16 grid gap-5 md:grid-cols-2">
+          <div className={`p-6 ${ui.panel}`}>
+            <h2 id="built" className="text-2xl font-extrabold">
+              Rather have it built?
+            </h2>
+            <p className={`mt-2 ${ui.muted}`}>
+              Storage Network installers build tote racks, sheds and coops in many areas. Open a design and press <b className="text-white">Have it built</b> or{" "}
+              <b className="text-white">Get it built</b> to find one near you and send them exactly what you want.
+            </p>
+          </div>
+          <div className={`p-6 ${ui.panel}`}>
+            <h2 className="text-2xl font-extrabold">Already bought plans?</h2>
+            <p className={`mt-2 ${ui.muted}`}>Every plan you&apos;ve bought is in one place, with a link we can email you again.</p>
+            <Link href="/plans/library" className={`${ui.secondary} mt-4`}>
+              Open my plans
+            </Link>
           </div>
         </section>
 
-        {/* ── Gift: closed until asked for (header link, /plans/gift) ───── */}
-        <div className="max-w-3xl [&>section]:border-[#2A3D5E] [&>section]:py-12">
-          <GiftSection>
-            <h2 className={h2}>Know someone with a garage full of piles?</h2>
-            <p className="mt-2 text-lg text-[#C3CEDD]">
-              Send the full-size plans to one person or a whole crew. Each gets their own link and lifetime access.
-            </p>
-          </GiftSection>
-        </div>
-
-        {/* ── Footer ───────────────────────────────────────────────── */}
-        <footer className="space-y-6 border-t border-[#2A3D5E] pb-36 pt-10 text-lg text-[#C3CEDD]">
-          <details id="my-plans" className="group scroll-mt-6">
-            <summary className="flex min-h-12 cursor-pointer list-none items-center font-bold text-white">
-              Already bought? Get your plan link
-            </summary>
-            <div className="mt-4 max-w-xl">
-              <ResendLinkPanel />
-            </div>
-          </details>
-          <nav aria-label="More plans" className="flex flex-wrap gap-x-6 gap-y-1">
-            {otherPlans.map((p) => (
-              <Link key={p.href} href={p.href} className="flex min-h-12 items-center underline-offset-4 hover:text-white hover:underline">
-                {p.title}
-              </Link>
-            ))}
-            <Link href="/installer-network" className="flex min-h-12 items-center underline-offset-4 hover:text-white hover:underline">Find an installer</Link>
-            <Link href="/join?src=plans" className="flex min-h-12 items-center underline-offset-4 hover:text-white hover:underline">Build these for a living</Link>
-          </nav>
-          <p className="text-base">
-            © Storage Network. Updated{" "}
-            <time dateTime={PLANS_UPDATED}>
-              {new Date(`${PLANS_UPDATED}T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" })}
-            </time>
-          </p>
-        </footer>
+        <p className={`mt-10 text-lg ${ui.muted}`}>
+          Install sheds and coops for a living?{" "}
+          <Link href={PRO_PATH} className="inline-flex items-center gap-1 font-semibold text-[#FFC42E] underline underline-offset-4">
+            The designer for installers
+            <ArrowRight className="h-4 w-4" aria-hidden />
+          </Link>
+        </p>
       </main>
+      <PlansFooter />
     </div>
   );
 }

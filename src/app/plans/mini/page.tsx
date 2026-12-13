@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
+import { TOTE_RACKS_PATH } from "@/lib/tote-plans";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // /plans/mini — short, shareable link to the Mini Tote Rack designer
-// (HDX 6.5 qt): opens /plans/checkout on a 4×4 mini with a plywood top.
+// (HDX 6.5 qt): opens the tote rack designer on a 4×4 mini with a plywood top.
 // Any query string is kept (e.g. /plans/mini?utm_source=instagram), and a
 // ?design= on the link wins over the default.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -18,5 +19,5 @@ export default async function MiniPlansLink({ searchParams }: { searchParams: Pr
   }
   if (!query.has("design")) query.set("design", MINI_DESIGNER_DEFAULT);
   if (!query.has("utm_source")) query.set("utm_source", "mini_link");
-  redirect(`/plans?${query.toString()}`);
+  redirect(`${TOTE_RACKS_PATH}?${query.toString()}`);
 }

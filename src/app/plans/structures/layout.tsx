@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Shed and Coop Designer | Storage Network",
   description: "Design a shed or chicken coop in 3D for free and see every stud, header and rafter it takes, with the materials priced.",
-  // The landing page (/sheds-and-coops) is the one to find in search
+  // The category page (/plans/sheds-and-coops) is the one to find in search
   robots: { index: false, follow: true },
   // Don't inherit the root layout's canonical ("/")
   alternates: { canonical: null },

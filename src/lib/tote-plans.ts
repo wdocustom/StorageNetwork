@@ -51,6 +51,13 @@ import {
 
 export const TOTE_PLAN_ID = "tote-organizer";
 
+/**
+ * The tote rack designer and plans page. It was /plans until the plans hub;
+ * /plans with a design, an offer or an ad's click id still forwards here
+ * (next.config.mjs).
+ */
+export const TOTE_RACKS_PATH = "/plans/tote-racks";
+
 export type TotePlanTier = "pdf" | "interactive";
 
 export interface TotePlanTierInfo {
@@ -586,7 +593,7 @@ export function totePlanDesignHref(design: TotePlanDesign, source?: string, ref?
   if (design.name) params.set("name", design.name);
   if (source) params.set("utm_source", source);
   if (ref) params.set("ref", ref);
-  return `/plans?${params.toString()}`;
+  return `${TOTE_RACKS_PATH}?${params.toString()}`;
 }
 
 /** Reads ?design=&name= (current) or ?config= (legacy single-unit JSON). */

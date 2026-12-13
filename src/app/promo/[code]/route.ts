@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolvePromoterReferralCode } from "@/app/actions/promoter-program";
+import { TOTE_RACKS_PATH } from "@/lib/tote-plans";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // GET /promo/<code>
@@ -23,7 +24,7 @@ export async function GET(
   const normalized = raw.trim().toUpperCase();
 
   const baseUrl = req.nextUrl.origin;
-  const redirectUrl = new URL("/plans", baseUrl);
+  const redirectUrl = new URL(TOTE_RACKS_PATH, baseUrl);
 
   const resolved = await resolvePromoterReferralCode(normalized);
   if (!resolved) {

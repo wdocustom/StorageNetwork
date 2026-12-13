@@ -1,14 +1,18 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// /sheds-and-coops — the questions on the page and its JSON-LD
-// (WebApplication with its offers, FAQPage). One source, so what search
-// engines read is what visitors read.
+// The shed and coop designer's two pages — the DIY category page
+// (/plans/sheds-and-coops) and the installer page (/pro) — their questions
+// and JSON-LD (WebApplication with its offers, FAQPage). One source, so
+// what search engines read is what visitors read.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { DESIGN_UNLOCK_CENTS, DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
 import { DESIGNER_ADDON, designerIntroPriceCents, dollars } from "@/lib/structures/designer-offer";
 
 const BASE = "https://storage-network.app";
-export const STRUCTURES_PATH = "/sheds-and-coops";
+/** The DIY sheds & coops category (it was /sheds-and-coops, which redirects here) */
+export const STRUCTURES_PATH = "/plans/sheds-and-coops";
+/** The designer for installers ($79/month); /sheds-and-coops?for=installer redirects here */
+export const PRO_PATH = "/pro";
 
 const full = dollars(DESIGNER_ADDON.priceCents);
 const intro = dollars(designerIntroPriceCents);
@@ -22,11 +26,11 @@ export interface Faq {
 export const HOMEOWNER_FAQ: Faq[] = [
   {
     q: "Is designing really free?",
-    a: `Yes. Design as many sheds and coops as you like, turn them in 3D and see the materials list priced, without an account. You pay ${DESIGN_UNLOCK_PRICE} only when you want to share a design or download its PDF.`,
+    a: `Yes. Design as many sheds and coops as you like, turn them in 3D and see the materials list priced, without an account. You pay ${DESIGN_UNLOCK_PRICE} only when you want to build it: the 3D build guide, the plans and a link to share it.`,
   },
   {
     q: `What do I get for ${DESIGN_UNLOCK_PRICE}?`,
-    a: "That design, unlocked for good: a link anyone can open to turn it in 3D, and a PDF with 3D views, every choice you made and the full materials list priced at Home Depot. You pay once per design, not monthly.",
+    a: "That design, unlocked for good: the interactive 3D build guide, step by step; printable building plans with the drawings, every step and the cut list; the materials list priced at Home Depot; and a link anyone can open to turn it in 3D. You pay once per design, not monthly.",
   },
   {
     q: "Is the materials list accurate?",
@@ -61,20 +65,49 @@ export const INSTALLER_FAQ: Faq[] = [
   },
 ];
 
+const faqJsonLd = (faq: Faq[]) => ({
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: faq.map((f) => ({
+    "@type": "Question",
+    name: f.q,
+    acceptedAnswer: { "@type": "Answer", text: f.a },
+  })),
+});
+
+/** The DIY side: free to design, per-design unlock */
 export function structuresJsonLd() {
-  const url = `${BASE}${STRUCTURES_PATH}`;
   return [
     {
       "@context": "https://schema.org",
       "@type": "WebApplication",
       name: "Storage Network shed and coop designer",
-      url,
+      url: `${BASE}${STRUCTURES_PATH}`,
       applicationCategory: "DesignApplication",
       operatingSystem: "Any (web browser)",
       description: "Design a shed or chicken coop in 3D. The frame is drawn member by member and the materials list is priced as you design.",
       offers: [
         { "@type": "Offer", name: "Design in 3D", price: "0", priceCurrency: "USD" },
-        { "@type": "Offer", name: "Unlock a design: share link and PDF", price: (DESIGN_UNLOCK_CENTS / 100).toFixed(2), priceCurrency: "USD" },
+        { "@type": "Offer", name: "Unlock a design: 3D build guide, plans and share link", price: (DESIGN_UNLOCK_CENTS / 100).toFixed(2), priceCurrency: "USD" },
+      ],
+      publisher: { "@type": "Organization", name: "Storage Network", url: BASE },
+    },
+    faqJsonLd(HOMEOWNER_FAQ),
+  ];
+}
+
+/** The installer side: the designer as a monthly add-on */
+export function installerDesignerJsonLd() {
+  return [
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      name: "Storage Network shed and coop designer for installers",
+      url: `${BASE}${PRO_PATH}`,
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Any (web browser)",
+      description: "Design sheds and chicken coops with your customer in 3D, send one link with your price, and get booked with your deposit.",
+      offers: [
         {
           "@type": "Offer",
           name: "Designer for Storage Network installers",
@@ -85,14 +118,6 @@ export function structuresJsonLd() {
       ],
       publisher: { "@type": "Organization", name: "Storage Network", url: BASE },
     },
-    {
-      "@context": "https://schema.org",
-      "@type": "FAQPage",
-      mainEntity: [...HOMEOWNER_FAQ, ...INSTALLER_FAQ].map((f) => ({
-        "@type": "Question",
-        name: f.q,
-        acceptedAnswer: { "@type": "Answer", text: f.a },
-      })),
-    },
+    faqJsonLd(INSTALLER_FAQ),
   ];
 }

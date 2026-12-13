@@ -24,17 +24,20 @@
 // read the next flatter row and spans and snow loads the next larger column,
 // both of which need more nails.
 //
-// Client-safe.
+// Server-only: the counts are what the plans' nailing schedule sells. The
+// table's reach (rafter-ties-range.ts) is client-safe, for the designer's
+// checks.
 // ═══════════════════════════════════════════════════════════════════════════
+
+import "server-only";
+
+import { SLOPES, SNOWS, SPACINGS, SPANS_FT, type HeelQuery } from "@/lib/structures/rules/rafter-ties-range";
+
+export type { HeelQuery } from "@/lib/structures/rules/rafter-ties-range";
 
 export const IRC_2021_R802_5_2 = "2021 IRC R802.5.2.2 and Table R802.5.2(1) (ICC Digital Codes, owner's screenshots)";
 
 export const RAFTER_TIE_MIN = { nominal: "2x4", maxSpacing: 24 } as const;
-
-const SLOPES = [3, 4, 5, 7, 9, 12] as const;
-const SPACINGS = [12, 16, 19.2, 24] as const;
-const SNOWS = [20, 30, 50, 70] as const;
-const SPANS_FT = [12, 24, 36] as const;
 
 // [slope][spacing] → 12 counts: snow 20, 30, 50, 70 × span 12, 24, 36 ft
 const HEEL_NAILS: Record<(typeof SLOPES)[number], number[][]> = {
@@ -79,18 +82,6 @@ const HEEL_NAILS: Record<(typeof SLOPES)[number], number[][]> = {
 /** The cell as printed: slope row, spacing, snow and span columns exactly. */
 export function heelNailsCell(slope: (typeof SLOPES)[number], spacing: (typeof SPACINGS)[number], snow: (typeof SNOWS)[number], spanFt: (typeof SPANS_FT)[number]): number {
   return HEEL_NAILS[slope][SPACINGS.indexOf(spacing)][SNOWS.indexOf(snow) * 3 + SPANS_FT.indexOf(spanFt)];
-}
-
-export interface HeelQuery {
-  /** Rise per 12 */
-  pitch: number;
-  /** Rafter (and tie) spacing, inches */
-  spacing: number;
-  groundSnowPsf: number;
-  /** Roof span between the bearing walls, inches */
-  span: number;
-  /** Table R802.5.2(2): tie height / ridge height above the wall top; 0 = at the plates */
-  tieHeightRatio?: number;
 }
 
 export interface HeelNails {

@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // Stripe's payment form, inside our own page
 //
-// Used by every plan purchase (/plans/checkout, /plans/[slug], /plans/jig,
+// Used by every plan purchase (/plans/checkout, /plans/[slug], /plans/tote-racks/ladder-jig,
 // the guide upgrade on /plans/build). The session is created server-side by
 // createEmbeddedCheckoutSession, which also sets the form's dark/yellow
 // branding. When payment completes Stripe sends the page to the session's

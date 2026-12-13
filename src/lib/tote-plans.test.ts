@@ -132,7 +132,7 @@ describe("compact encoding", () => {
 
   it("builds pre-filled designer links", () => {
     expect(totePlanDesignHref({ units: [unit], name: "Shop Wall" }, "quote_email")).toBe(
-      "/plans?design=H4x4wt&name=Shop+Wall&utm_source=quote_email",
+      "/plans/tote-racks?design=H4x4wt&name=Shop+Wall&utm_source=quote_email",
     );
   });
 });

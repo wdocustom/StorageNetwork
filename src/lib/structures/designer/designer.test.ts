@@ -57,6 +57,13 @@ describe("presets and size", () => {
     expect(s.depth).toBe(480);
   });
 
+  it("clamps a typed wall height instead of ignoring it", () => {
+    // Typing 0 used to fail the spec check, so the edit was dropped and the box snapped back
+    expect(setSize(shed10x12(), { wallHeight: 0 }).wallHeight).toBe(48);
+    expect(setSize(shed10x12(), { wallHeight: 500 }).wallHeight).toBe(144);
+    expect(setSize(shed10x12(), { wallHeight: 100 }).wallHeight).toBe(100);
+  });
+
   it("keeps openings on a wall that shrinks", () => {
     // The right wall's window sits at 72" on a 144" wall
     const s = setSize(shed10x12(), { depth: 96 });

@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // STRUCTURES — an unlocked design (/designs/<token>): what the $29 buys
 //
-//   name · 3D (turn it) · Share · Download the PDF · Building plans · Designer
+//   name · 3D (turn it) · 3D build guide · Share · Building plans · Summary · Designer
 //   every choice, section by section · the materials list, priced
 //
 // Anyone with the link sees this page; that's the share.
@@ -17,23 +17,22 @@ import { GROUPS, formatMoney } from "@/components/structures/StructureMaterials"
 import { encodeSpec } from "@/lib/structures/designer/storage";
 import { frameStructure } from "@/lib/structures/framing";
 import { baselineBook, priceTakeoff } from "@/lib/structures/pricing/pricing";
-import { takeoff } from "@/lib/structures/pricing/takeoff";
+import type { TakeoffResult } from "@/lib/structures/pricing/takeoff";
 import { projectHeadline } from "@/lib/structures/projects";
-import { buildSurfaces } from "@/lib/structures/render/surfaces";
 import type { StructureSpec } from "@/lib/structures/spec";
 import { designSummary } from "@/lib/structures/summary";
 import { downloadPlans, viewImage } from "@/components/structures/plans-download";
+import { libraryHref } from "@/lib/plan-library";
 
 const prettyDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
-export default function DesignView({ token, name, spec, justPaid }: { token: string; name: string; spec: StructureSpec; justPaid: boolean }) {
+/** `materials`: the takeoff, worked out on the server (its counting rules stay there) */
+export default function DesignView({ token, name, spec, materials: t, justPaid }: { token: string; name: string; spec: StructureSpec; materials: TakeoffResult; justPaid: boolean }) {
   const view = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<"pdf" | "plans" | null>(null);
   const { sections, priced, groups, notes, source, clashes } = useMemo(() => {
     const framing = frameStructure(spec);
-    const slabs = buildSurfaces(spec, framing);
-    const t = takeoff(spec, framing, slabs);
     const book = baselineBook();
     const priced = priceTakeoff(t.lines, book);
     const groups = GROUPS.map((g) => {
@@ -43,7 +42,7 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
     const unpriced = [...new Set(priced.unpriced.map((l) => l.label))];
     const notes = [...(unpriced.length ? [`Not in the total: ${unpriced.join(", ")}.`] : []), ...t.assumptions];
     return { clashes: framing.run?.conflicts.length ?? 0, sections: designSummary(spec, framing), priced, groups, notes, source: `Home Depot, ZIP ${book.baseline.zip}, checked ${prettyDate(book.baseline.date)}` };
-  }, [spec]);
+  }, [spec, t]);
   const headline = projectHeadline(spec);
   const link = typeof window === "undefined" ? `/designs/${token}` : `${window.location.origin}/designs/${token}`;
 
@@ -111,7 +110,15 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
       <main className="mx-auto max-w-[1100px] px-4 py-6 sm:px-[5vw]">
         {justPaid && (
           <p className="mb-4 flex items-center gap-2 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-emerald-100">
-            <Check className="h-4 w-4 flex-none" /> Paid. This page is yours: share the link or download the plans anytime.
+            <Check className="h-4 w-4 flex-none" />
+            <span>
+              Paid. This page is yours: share the link or download the plans anytime. It&apos;s also in{" "}
+              {/* Only on the checkout return: anyone with the share link sees this page */}
+              <a href={libraryHref(token)} className="underline decoration-emerald-300/60 underline-offset-2 hover:text-white">
+                My Builds
+              </a>
+              , with everything else you&apos;ve bought.
+            </span>
           </p>
         )}
         <p className="text-sm font-semibold text-yellow-300">Storage Network</p>
@@ -154,7 +161,7 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
             Get it built
           </h2>
           <p className="mb-4 mt-1 max-w-2xl text-sm text-slate-300">
-            Building it yourself? Everything is in the PDF. Want a builder? Find one on Storage Network near you, or send it to someone you know who builds.
+            Building it yourself? Open the 3D build guide, or download the building plans with the cut list. Want a builder? Find one on Storage Network near you, or send it to someone you know who builds.
           </p>
           <div className="max-w-xl">
             <BuilderFinder designToken={token} kind={spec.kind === "coop" ? "coop" : "shed"} />

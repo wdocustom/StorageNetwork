@@ -16,7 +16,7 @@ import { getServiceClient } from "@/lib/supabase-server";
 import { confirmedAccountEmail } from "@/lib/server/confirmed-email";
 import { checkPlanDevice } from "@/lib/server/plan-device";
 import { checkDIYPlanAccess } from "@/app/actions/diy-plan-checkout";
-import { TOTE_PLAN_ALL_ACCESS, TOTE_PLAN_ID, TOTE_PLAN_MINI } from "@/lib/tote-plans";
+import { TOTE_PLAN_ALL_ACCESS, TOTE_PLAN_ID, TOTE_PLAN_MINI, TOTE_RACKS_PATH } from "@/lib/tote-plans";
 
 const SOURCE = "utm_source=installer_guides";
 
@@ -73,7 +73,7 @@ export async function getInstallerDiyPlans(): Promise<InstallerDiyResult> {
         tagline: "Unlimited sizes",
         plans: full.length,
         owned: full.length > 0,
-        designHref: full[0] ? `/plans?member=${full[0].access_token}&${SOURCE}` : `/plans?${SOURCE}`,
+        designHref: full[0] ? `${TOTE_RACKS_PATH}?member=${full[0].access_token}&${SOURCE}` : `${TOTE_RACKS_PATH}?${SOURCE}`,
         price: TOTE_PLAN_ALL_ACCESS.price,
       },
       {

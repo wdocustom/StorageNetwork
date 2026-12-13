@@ -183,8 +183,11 @@ async function registerDevice(email: string, deviceId: string, via: "first" | "c
 /**
  * May this browser open the buyer's plans? `trusted` is for the buyer's own
  * Stripe checkout return — that device is registered without a code.
+ * `noFirstDevice` is for links made to be shared (a shed or coop design's
+ * page): whoever opens one first may well not be the buyer, so a buyer
+ * with no device on record gets the code rather than the first-device pass.
  */
-export async function checkPlanDevice(rawEmail: string, opts: { trusted?: boolean } = {}): Promise<DeviceCheck> {
+export async function checkPlanDevice(rawEmail: string, opts: { trusted?: boolean; noFirstDevice?: boolean } = {}): Promise<DeviceCheck> {
   const email = norm(rawEmail);
   const db = getServiceClient();
   const deviceId = await readDeviceId();
@@ -221,7 +224,7 @@ export async function checkPlanDevice(rawEmail: string, opts: { trusted?: boolea
     .from("plan_buyer_devices")
     .select("id", { count: "exact", head: true })
     .eq("email", email);
-  if (!count) {
+  if (!count && !opts.noFirstDevice) {
     await registerDevice(email, await ensureDeviceId(), "first");
     return { ok: true };
   }

@@ -8,10 +8,13 @@ const day = (d: string) => new Date(`${d}T13:00:00Z`);
 
 describe("recentlyUpdatedPaths", () => {
   it("picks pages whose content date is inside the window and expands plan pages", () => {
-    const paths = recentlyUpdatedPaths(day(PAGE_UPDATED["/plans"]), 3);
+    const paths = recentlyUpdatedPaths(day(PAGE_UPDATED["/plans/[category]/[item]"]), 3);
     expect(paths).toContain("/plans");
-    expect(paths).toContain("/plans/adirondack-chair");
-    expect(paths).not.toContain("/plans/[slug]");
+    expect(paths).toContain("/plans/outdoor");
+    expect(paths).toContain("/plans/outdoor/adirondack-chair");
+    expect(paths).toContain("/plans/sheds-and-coops/8x10-garden-shed");
+    expect(paths).not.toContain("/plans/[category]");
+    expect(paths).not.toContain("/plans/[category]/[item]");
     expect(paths).not.toContain("/become-installer");
     expect(paths).not.toContain("/legal/terms"); // dated months earlier
   });
@@ -40,7 +43,7 @@ describe("GET /api/cron/indexnow", () => {
     vi.stubEnv("CRON_SECRET", "s3cret");
     vi.stubEnv("VERCEL_ENV", "production");
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(day(PAGE_UPDATED["/plans"]));
+    vi.setSystemTime(day(PAGE_UPDATED["/plans/tote-racks"]));
     const fetchMock = vi.fn(async () => new Response(null, { status: 202 }));
     vi.stubGlobal("fetch", fetchMock);
     const res = await call("Bearer s3cret");
@@ -49,7 +52,7 @@ describe("GET /api/cron/indexnow", () => {
     expect(url).toBe("https://api.indexnow.org/indexnow");
     const body = JSON.parse(String(init.body));
     expect(body).toMatchObject({ host: "storage-network.app", key: "376a5f40d65401f57410d6ba4dde902f" });
-    expect(body.urlList).toContain("https://storage-network.app/plans");
+    expect(body.urlList).toContain("https://storage-network.app/plans/tote-racks");
   });
 
   it("rejects every call when CRON_SECRET is not configured", async () => {

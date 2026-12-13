@@ -20,6 +20,7 @@ import { brandInk, formatCents } from "@/lib/tote-business";
 import { businessesForCity, resolveToteRentalCity, reviewsForCity, type CityRentalBusiness } from "@/lib/server/tote-rental-cities";
 import { getInstallersForRegionSlug } from "@/lib/server/region-pages";
 import { cityRentalsJsonLd, ldJson } from "@/lib/schema/tote-rentals";
+import { TOTE_RACKS_PATH } from "@/lib/tote-plans";
 
 export const revalidate = 3600;
 export const dynamicParams = true;
@@ -242,7 +243,7 @@ export default async function ToteRentalCityPage({ params }: Props) {
                     Tote rack installers in {city.city}
                   </Link>
                 )}
-                <Link href="/plans" className="inline-flex min-h-12 items-center rounded-xl px-5 font-extrabold ring-2 ring-white/30 hover:ring-white">
+                <Link href={TOTE_RACKS_PATH} className="inline-flex min-h-12 items-center rounded-xl px-5 font-extrabold ring-2 ring-white/30 hover:ring-white">
                   Build your own rack
                 </Link>
               </div>

@@ -4,6 +4,9 @@ import { notFound, redirect } from "next/navigation";
 import DesignView from "@/components/structures/DesignView";
 import { fulfilDesignCheckout, loadDesign } from "@/lib/server/design-unlock";
 import { projectHeadline } from "@/lib/structures/projects";
+import { frameStructure } from "@/lib/structures/framing";
+import { takeoff } from "@/lib/structures/pricing/takeoff";
+import { buildSurfaces } from "@/lib/structures/render/surfaces";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // /designs/<token> — a homeowner's unlocked shed or coop design ($29)
@@ -50,5 +53,8 @@ export default async function DesignPage({ params, searchParams }: Props) {
     );
   }
   const { paid } = await searchParams;
-  return <DesignView token={design.token} name={design.name} spec={design.spec} justPaid={paid === "1"} />;
+  // The materials list is worked out here, on the server: its counting rules stay off the page
+  const framing = frameStructure(design.spec);
+  const materials = takeoff(design.spec, framing, buildSurfaces(design.spec, framing));
+  return <DesignView token={design.token} name={design.name} spec={design.spec} materials={materials} justPaid={paid === "1"} />;
 }

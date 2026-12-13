@@ -8,6 +8,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { PLANS_UPDATED } from "@/lib/schema/plans";
+import { CATALOG_UPDATED } from "@/lib/catalog";
 
 export const PAGE_UPDATED = {
   "/": "2026-10-26",
@@ -18,21 +19,26 @@ export const PAGE_UPDATED = {
   "/realtors/join": "2026-06-11",
   "/installer-network": "2026-06-11",
   "/invite": "2026-06-11",
-  "/plans": PLANS_UPDATED,
-  "/plans/jig": PLANS_UPDATED,
-  /** /plans/[slug] pages (plan-pages.ts) */
-  "/plans/[slug]": PLANS_UPDATED,
+  /** The plans hub */
+  "/plans": CATALOG_UPDATED,
+  "/plans/tote-racks": PLANS_UPDATED,
+  /** Category pages without a folder of their own (lib/catalog) */
+  "/plans/[category]": CATALOG_UPDATED,
+  /** Every plan's page, /plans/<category>/<item> (the chair and the jig included) */
+  "/plans/[category]/[item]": CATALOG_UPDATED,
   "/about": "2026-10-06",
   "/veterans-day": "2026-11-12",
   "/about/scheduling": "2026-06-11",
   "/legal/privacy": "2026-06-11",
   "/legal/terms": "2026-06-11",
   "/rentals": "2026-12-06",
-  /** The shed and coop designer's landing page */
-  "/sheds-and-coops": "2026-12-09",
+  /** The Sheds & Coops category (was /sheds-and-coops) */
+  "/plans/sheds-and-coops": CATALOG_UPDATED,
   /** Its DIY pages, one per kind */
-  "/sheds-and-coops/chicken-coops": "2026-12-09",
-  "/sheds-and-coops/sheds": "2026-12-09",
+  "/plans/sheds-and-coops/chicken-coops": "2026-12-09",
+  "/plans/sheds-and-coops/sheds": "2026-12-09",
+  /** The shed and coop designer for installers (was /sheds-and-coops?for=installer) */
+  "/pro": CATALOG_UPDATED,
   /** The tote rental city directory (city pages follow their businesses) */
   "/tote-rentals": "2026-12-06",
   /** /become-installer/[region] template */

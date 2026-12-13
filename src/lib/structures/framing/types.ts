@@ -1,5 +1,6 @@
 // Shared types for the framing modules.
 
+import type { HeelQuery } from "@/lib/structures/rules/rafter-ties-range";
 import type { Nominal } from "@/lib/structures/catalog";
 import type { Member, MemberRole } from "@/lib/structures/members";
 import type { OpeningType, WallId } from "@/lib/structures/spec";
@@ -134,8 +135,12 @@ export interface RoofInfo {
   commonRafter: RafterCut;
   /** Every rafter pattern (gable: one; saltbox, lean-to, gambrel: one per side or chord) */
   cuts: RafterCut[];
-  /** 16d (or 10d) common nails per rafter-tie heel joint, Table R802.5.2(1); null without a ground snow load or outside the table */
-  heelNails: { common16d: number; common10d: number } | null;
+  /**
+   * The rafter-tie heel joint, as Table R802.5.2(1) reads it; null without a
+   * ground snow load or outside the table. The nail count is worked out on
+   * the server (rules/rafter-ties.ts), never in the browser.
+   */
+  heelJoint: HeelQuery | null;
   /** Collar tie pairs, or, where a tie can't sit in the attic's upper third, ridge straps (RIDGE_STRAP) at those pairs */
   collarTies: number;
   ridgeStraps: number;

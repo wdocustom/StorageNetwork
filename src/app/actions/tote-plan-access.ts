@@ -43,7 +43,7 @@ import {
   enforceActionRateLimit,
   RateLimitError,
 } from "@/lib/server/action-rate-limit";
-import { LADDER_JIG_PLAN_ID, ladderJigHref } from "@/lib/ladder-jig";
+import { LADDER_JIG_PLAN_ID, ladderJigHref, LADDER_JIG_PATH } from "@/lib/ladder-jig";
 import {
   TOTE_PLAN_ALL_ACCESS_TIER,
   TOTE_PLAN_ID,
@@ -152,7 +152,7 @@ async function buildResult(
       ? {}
       : {
           jig: jigRow
-            ? { owned: true, href: `/plans/jig?token=${jigRow.access_token}` }
+            ? { owned: true, href: `${LADDER_JIG_PATH}?token=${jigRow.access_token}` }
             : { owned: false, href: ladderJigHref(row.access_token) },
         }),
     ...extras,

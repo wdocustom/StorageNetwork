@@ -4,6 +4,7 @@ import { stripeConfig } from "@/lib/stripe/http";
 import { FINAL_SALE_TEXT, createEmbeddedCheckoutSession } from "@/lib/stripe/embedded-checkout";
 import { siteConfig } from "@/config/site";
 import { getPlanById } from "@/lib/plans-config";
+import { planPageHref } from "@/lib/plan-pages";
 import { resolvePromoterReferralCode } from "@/app/actions/promoter-program";
 
 const PROMOTER_COOKIE = "sn_promoter_ref";
@@ -57,7 +58,8 @@ export async function POST(request: NextRequest) {
         },
       ],
       success_url: `${baseUrl}/plans/access?session_id={CHECKOUT_SESSION_ID}&plan_id=${encodeURIComponent(planId)}`,
-      cancel_url: `${baseUrl}/plans`,
+      // Back to the plan's own page (the chair), not the tote rack designer
+      cancel_url: `${baseUrl}${planPageHref(planId) ?? "/plans"}`,
       metadata: {
         type: "public_plan",
         plan_id: planId,

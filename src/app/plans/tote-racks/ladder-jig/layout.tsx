@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { LADDER_JIG_NAME } from "@/lib/ladder-jig";
+import { LADDER_JIG_NAME, LADDER_JIG_PATH } from "@/lib/ladder-jig";
 import { generateBreadcrumbJsonLd } from "@/lib/schema/breadcrumb";
 import { PLANS_PRICES, ladderJigProductJsonLd } from "@/lib/schema/plans";
 
-// The offer, Stripe return and purchased guide all live on /plans/jig (by
+// The offer, Stripe return and purchased guide all live on /plans/tote-racks/ladder-jig (by
 // query param), so render per request: the offer copy then reaches the
 // server HTML instead of a CSR-bailout spinner.
 export const dynamic = "force-dynamic";
@@ -14,12 +14,12 @@ export const metadata: Metadata = {
   title: `${LADDER_JIG_NAME} Plans for 2×4 Tote Racks | Storage Network`,
   description: DESCRIPTION,
   alternates: {
-    canonical: "/plans/jig",
+    canonical: LADDER_JIG_PATH,
   },
   openGraph: {
     title: `${LADDER_JIG_NAME} Plans for 2×4 Tote Racks`,
     description: DESCRIPTION,
-    url: "/plans/jig",
+    url: LADDER_JIG_PATH,
     type: "website",
     siteName: "Storage Network",
     locale: "en_US",
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
 const jsonLd = [
   generateBreadcrumbJsonLd([
     { name: "DIY Build Plans", path: "/plans" },
-    { name: LADDER_JIG_NAME, path: "/plans/jig" },
+    { name: LADDER_JIG_NAME, path: LADDER_JIG_PATH },
   ]),
   ladderJigProductJsonLd(),
 ];

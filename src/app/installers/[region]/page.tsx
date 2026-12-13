@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import { legible } from "@/app/fonts/legible";
 import { INSTALLER_REGIONS } from "@/lib/installer-regions";
 import { PLANS_PRICES } from "@/lib/schema/plans";
-import { BAY_OPENING_IN } from "@/lib/tote-plans";
+import { BAY_OPENING_IN, TOTE_RACKS_PATH } from "@/lib/tote-plans";
 import { generateBreadcrumbJsonLd } from "@/lib/schema/breadcrumb";
 import {
   getInstallerDerivedRegions,
@@ -285,7 +285,7 @@ export default async function InstallerRegionPage({ params }: PageProps) {
                 <Link href={designHref} className={button}>
                   Design your rack
                 </Link>
-                <Link href="/plans" className="flex min-h-12 items-center text-lg font-semibold text-[#C3CEDD] underline underline-offset-4 hover:text-white">
+                <Link href={TOTE_RACKS_PATH} className="flex min-h-12 items-center text-lg font-semibold text-[#C3CEDD] underline underline-offset-4 hover:text-white">
                   Or build it yourself with plans
                 </Link>
               </div>
@@ -462,7 +462,7 @@ export default async function InstallerRegionPage({ params }: PageProps) {
 
       <footer className="mx-auto max-w-6xl space-y-4 px-4 pb-16 pt-10 text-lg text-[#3F5068] sm:px-6">
         <nav aria-label="More from Storage Network" className="flex flex-wrap gap-x-6 gap-y-1">
-          <Link href="/plans" className={`flex min-h-12 items-center ${link}`}>DIY tote rack plans</Link>
+          <Link href={TOTE_RACKS_PATH} className={`flex min-h-12 items-center ${link}`}>DIY tote rack plans</Link>
           <Link href="/installer-network" className={`flex min-h-12 items-center ${link}`}>All installer cities</Link>
           <Link href="/rentals" className={`flex min-h-12 items-center ${link}`}>Start a tote rental business</Link>
           <Link href="/join?src=installer-city" className={`flex min-h-12 items-center ${link}`}>Build these for a living</Link>

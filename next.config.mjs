@@ -1,3 +1,5 @@
+import { planRedirects } from "./src/config/plan-redirects.mjs";
+
 // Only optimize images from this app's own Supabase project. A wildcard
 // (**.supabase.co) would let anyone's public bucket feed the image optimizer.
 const supabaseHost = new URL(
@@ -57,7 +59,8 @@ const nextConfig = {
   },
 
   async redirects() {
-    return [{ source: "/plans/checkout", destination: "/plans", permanent: true }];
+    // DIY plans' old URLs (src/config/plan-redirects.mjs)
+    return planRedirects();
   },
 
   // Security + caching headers

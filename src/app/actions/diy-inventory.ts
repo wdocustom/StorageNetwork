@@ -22,7 +22,7 @@ import { checkPlanDevice } from "@/lib/server/plan-device";
 import { grantDiyInventory, hasDiyInventory } from "@/lib/server/diy-inventory";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 import { DIY_INVENTORY, DIY_RACK_LIMITS } from "@/lib/diy-inventory";
-import { TOTE_PLAN_ID, parseTotePlanDesign } from "@/lib/tote-plans";
+import { TOTE_PLAN_ID, parseTotePlanDesign, TOTE_RACKS_PATH } from "@/lib/tote-plans";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { checkDIYPlanAccess } from "@/app/actions/diy-plan-checkout";
 
@@ -107,7 +107,7 @@ async function homeFor(key: DiyInventoryKey, buyer: Extract<Buyer, { ok: true }>
     .maybeSingle();
   if (data?.access_token) return { href: `/plans/library?token=${encodeURIComponent(data.access_token as string)}`, label: "My Plans" };
   if ("rack" in key && (await checkDIYPlanAccess().catch(() => null))?.hasFreeAccess) return { href: "/dashboard", label: "Dashboard" };
-  return { href: "/plans", label: "Rack designer" };
+  return { href: TOTE_RACKS_PATH, label: "Rack designer" };
 }
 
 export interface DiyRackSummary {

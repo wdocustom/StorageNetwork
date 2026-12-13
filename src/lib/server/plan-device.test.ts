@@ -226,6 +226,11 @@ describe("checkPlanDevice", () => {
     expect(await checkPlanDevice("judy@gmail.com")).toEqual({ ok: true });
   });
 
+  it("gives a shared link (a shed design's) no first-device pass", async () => {
+    expect(await checkPlanDevice("judy@gmail.com", { noFirstDevice: true })).toEqual({ ok: false, emailHint: "ju•••@gmail.com" });
+    expect(tables.plan_buyer_devices).toHaveLength(0);
+  });
+
   it("asks a second device for a code — a forwarded link alone isn't enough", async () => {
     await checkPlanDevice("judy@gmail.com");
     newDevice();

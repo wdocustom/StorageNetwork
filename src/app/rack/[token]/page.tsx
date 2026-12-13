@@ -41,6 +41,7 @@ import {
   type InventoryItem,
   type ConsolidationSuggestion,
 } from "@/app/actions/tote-inventory";
+import { TOTE_RACKS_PATH } from "@/lib/tote-plans";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Customer Inventory Page — /rack/[token]
@@ -1033,7 +1034,7 @@ export default function RackPage() {
   const isDiy = rack.source === "diy";
   const diyHubUrl = `/plans/inventory?rack=${encodeURIComponent(rack.access_token)}`;
   const designUrl = isDiy
-    ? "/plans?utm_source=rack"
+    ? `${TOTE_RACKS_PATH}?utm_source=rack`
     : requestQuoteUrl || (installer?.slug ? `/design?installer=${installer.slug}` : "/design");
 
   // Collect unique categories from slot labels
@@ -1516,7 +1517,7 @@ export default function RackPage() {
             <button
               onClick={() => {
                 const shareText = isDiy
-                  ? `I built this tote rack from Storage Network's plans — design yours free: ${window.location.origin}/plans`
+                  ? `I built this tote rack from Storage Network's plans — design yours free: ${window.location.origin}${TOTE_RACKS_PATH}`
                   : installer?.slug
                     ? `Check out this garage storage system I got — they build and install custom tote racks. ${window.location.origin}/p/${installer.slug}`
                     : `Check out this garage storage system — custom tote racks, professionally installed. ${window.location.origin}/design`;

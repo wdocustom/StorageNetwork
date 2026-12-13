@@ -4,6 +4,7 @@ import {
   plansPageKind,
   isDesignerView,
   PLANS_IS_DESIGNER_SINCE,
+  PLANS_IS_HUB_SINCE,
   summarizeDeviceSharing,
   deviceKind,
   summarizePlansAnalytics,
@@ -26,7 +27,11 @@ describe("plansPageKind", () => {
     expect(plansPageKind("/plans")).toBe("storefront");
     expect(plansPageKind("/plans/adirondack-chair")).toBe("storefront");
     expect(plansPageKind("/plans/jig")).toBe("storefront");
+    expect(plansPageKind("/plans/outdoor/adirondack-chair")).toBe("storefront");
+    expect(plansPageKind("/plans/tote-racks/ladder-jig")).toBe("storefront");
+    expect(plansPageKind("/plans/tote-racks/rolling-tote-rack")).toBe("storefront");
     expect(plansPageKind("/plans/checkout?design=H4x4")).toBe("designer");
+    expect(plansPageKind("/plans/tote-racks?design=H4x4")).toBe("designer");
     expect(plansPageKind("/plans/build")).toBe("owner");
     expect(plansPageKind("/plans/library/")).toBe("owner");
   });
@@ -40,6 +45,9 @@ describe("isDesignerView", () => {
     expect(isDesignerView("/plans/?design=H4x4", "2026-12-05T00:00:00Z")).toBe(true);
     expect(isDesignerView("/plans/jig", "2026-12-05T00:00:00Z")).toBe(false);
     expect(plansPageKind("/plans", "2026-12-05T00:00:00Z")).toBe("designer");
+    // Once the hub ships, /plans is a storefront again
+    expect(isDesignerView("/plans", PLANS_IS_HUB_SINCE)).toBe(false);
+    expect(plansPageKind("/plans", PLANS_IS_HUB_SINCE)).toBe("storefront");
   });
 });
 

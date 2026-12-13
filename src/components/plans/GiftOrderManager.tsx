@@ -38,6 +38,7 @@ import {
   type GiftOrderView,
   type GiftRecipientView,
 } from "@/lib/plan-gifts";
+import { TOTE_RACKS_PATH } from "@/lib/tote-plans";
 
 const POLL_MS = 2500;
 const MAX_POLLS = 24;
@@ -491,10 +492,10 @@ export default function GiftOrderManager({ sessionId, manageToken: initialToken 
       </section>
 
       <div className="flex flex-col items-center gap-3 pb-6 text-sm">
-        <Link href="/plans#gift" className="font-bold text-yellow-400 hover:text-yellow-300">
+        <Link href={`${TOTE_RACKS_PATH}#gift`} className="font-bold text-yellow-400 hover:text-yellow-300">
           Send another gift
         </Link>
-        <Link href="/plans" className="text-stone-500 hover:text-stone-300">
+        <Link href={TOTE_RACKS_PATH} className="text-stone-500 hover:text-stone-300">
           Back to plans
         </Link>
       </div>

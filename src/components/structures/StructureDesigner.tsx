@@ -297,7 +297,7 @@ export default function StructureDesigner({ account = null, project: initialProj
       <header className="border-b border-slate-800 bg-slate-900 px-4 py-3 sm:px-[5vw]">
         <div className="mx-auto flex min-h-10 max-w-[1400px] items-center gap-3">
           <a
-            href={account ? "/dashboard" : "/sheds-and-coops"}
+            href={account ? "/dashboard" : "/plans/sheds-and-coops"}
             aria-label={account ? "Back to your dashboard" : "Back to sheds and coops"}
             className="-ml-1.5 rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
           >
@@ -306,7 +306,7 @@ export default function StructureDesigner({ account = null, project: initialProj
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-bold text-white">Shed and coop designer</h1>
             <p className="truncate text-xs text-slate-400">
-              {account ? account.name : `Free to design. ${DESIGN_UNLOCK_PRICE} to share it or get the PDF.`}
+              {account ? account.name : `Free to design. ${DESIGN_UNLOCK_PRICE} for the build guide and plans.`}
             </p>
           </div>
           {!account && (
@@ -387,8 +387,8 @@ export default function StructureDesigner({ account = null, project: initialProj
             aria-label={`Materials ${formatMoney(pricing.priced.total)} before tax${pricing.priced.unpriced.length ? ", not counting items without a store price" : ""}. See the list.`}
           >
             <span className="leading-tight">
-              <b className="block text-lg font-extrabold tabular-nums">
-                {formatMoney(pricing.priced.total)}
+              <b className={`block text-lg font-extrabold tabular-nums ${d.materialsStale ? "opacity-60" : ""}`}>
+                {d.materialsReady ? formatMoney(pricing.priced.total) : "…"}
               </b>
               <span className="block text-[11px] text-slate-400 max-sm:hidden">materials, before tax{pricing.priced.unpriced.length ? " · some items unpriced" : ""}</span>
               {/* Phones: short, so the size still shows beside it */}

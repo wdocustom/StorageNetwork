@@ -44,7 +44,7 @@ import { FRAMING_SIZES, NOMINAL_DEPTH, deeperSize, longestLength, requireStock, 
 import { RAD_TO_DEG, pitchAngle, type Vec2, type Vec3 } from "@/lib/structures/geometry";
 import { boxMember, planarMember, type Member } from "@/lib/structures/members";
 import { COLLAR_TIE, HEEL_MIN_FRACTION, LADDER_SPACING, RAFTER_NOTCH, RAFTER_TIE, RIDGE_BOARD_MIN_PITCH } from "@/lib/structures/rules/framing";
-import { heelNails } from "@/lib/structures/rules/rafter-ties";
+import { heelInTable, type HeelQuery } from "@/lib/structures/rules/rafter-ties-range";
 import { RAFTER_TABLE_FOR_SNOW, maxSpan } from "@/lib/structures/rules/spans";
 import type { StructureSpec } from "@/lib/structures/spec";
 import type { FramingIssue, RafterCut, RoofInfo, RoofPlane } from "@/lib/structures/framing/types";
@@ -314,10 +314,11 @@ export function frameGableRoof(
   // Heel joint: the tie's nailing to the rafter, Table R802.5.2(1). Ties sit on the plates (Hc = 0).
   // A saltbox reads the flatter slope's row, which needs more nails.
   const groundSnow = spec.site.groundSnowLoadPsf;
-  const heel = heelNails({ pitch, spacing, groundSnowPsf: groundSnow ?? 70, span: W });
+  const heel: HeelQuery = { pitch, spacing, groundSnowPsf: groundSnow ?? 70, span: W };
+  const inTable = heelInTable(heel);
   if (groundSnow === undefined) {
     issues.push({ level: "error", code: "ground-snow", ref: "site", message: "The site's ground snow load is needed for the rafter-tie heel nailing (IRC Table R802.5.2(1))." });
-  } else if (!heel) {
+  } else if (!inTable) {
     issues.push({ level: "error", code: "heel-nailing", ref: "roof", message: "The rafter-tie heel joint is outside IRC Table R802.5.2(1) (over 70 psf ground snow, a span over 36 ft, or flatter than 3/12); it needs an engineered design." });
   }
   if (W > longestLength(requireStock(tieNominal))) {
@@ -568,7 +569,7 @@ export function frameGableRoof(
       rafterZ,
       commonRafter: cuts[0],
       cuts,
-      heelNails: groundSnow !== undefined ? heel : null,
+      heelJoint: groundSnow !== undefined && inTable ? heel : null,
       collarTies: collarFits ? collarZ.length : 0,
       ridgeStraps: collarFits ? 0 : collarZ.length,
     },
