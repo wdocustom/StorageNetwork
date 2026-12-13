@@ -16,3 +16,12 @@ export async function viewingAsInstaller(): Promise<boolean> {
     return false;
   }
 }
+
+/** True when an admin has switched to customer view: pages show what a paying customer sees. */
+export async function viewingAsCustomer(): Promise<boolean> {
+  try {
+    return (await cookies()).get(VIEW_COOKIE)?.value === "customer";
+  } catch {
+    return false;
+  }
+}
