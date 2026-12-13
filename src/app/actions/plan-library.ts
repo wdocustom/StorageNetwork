@@ -24,6 +24,7 @@ import {
   parseTotePlanDesign,
   totePlanName,
   totePlanSummary,
+  TOTE_RACKS_PATH,
 } from "@/lib/tote-plans";
 import { LADDER_JIG_NAME, LADDER_JIG_OWNER_PRICE, LADDER_JIG_PLAN_ID, LADDER_JIG_TAGLINE } from "@/lib/ladder-jig";
 
@@ -144,7 +145,7 @@ export async function listMyPlans(token: string): Promise<LibraryResult> {
       ...(firstToteToken && !ownsJig
         ? { jigOffer: { href: `/plans/jig?owner=${firstToteToken}`, price: LADDER_JIG_OWNER_PRICE } }
         : {}),
-      ...(firstToteToken ? { buildAnotherHref: `/plans?member=${firstToteToken}` } : {}),
+      ...(firstToteToken ? { buildAnotherHref: `${TOTE_RACKS_PATH}?member=${firstToteToken}` } : {}),
     };
   } catch (err) {
     console.error("[PlanLibrary]", err);

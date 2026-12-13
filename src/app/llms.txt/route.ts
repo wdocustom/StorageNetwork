@@ -1,4 +1,5 @@
 import { PUBLIC_PLANS } from "@/lib/plans-config";
+import { TOTE_RACKS_PATH } from "@/lib/tote-plans";
 import { getPlanPage, planPageHref } from "@/lib/plan-pages";
 import { BAY_OPENING_IN, MODULE_MAX_COLS, MODULE_MAX_ROWS, TOTE_PLAN_ALL_ACCESS, TOTE_PLAN_LIMITS, UNIT_DEPTH_IN, formatPlanPrice } from "@/lib/tote-plans";
 import { LADDER_JIG_NAME, LADDER_JIG_TAGLINE } from "@/lib/ladder-jig";
@@ -55,7 +56,7 @@ function body(stores: LiveStorefront[]): string {
     const href = planPageHref(plan.id);
     const page = getPlanPage(href?.split("/").pop() ?? "");
     const detail = page ? ` ${page.page.intro}` : "";
-    return `- [${plan.name} Plans](${BASE}${href ?? "/plans"}): ${formatPlanPrice(plan.price)}. ${plan.tagline}${detail}`;
+    return `- [${plan.name} Plans](${BASE}${href ?? TOTE_RACKS_PATH}): ${formatPlanPrice(plan.price)}. ${plan.tagline}${detail}`;
   }).join("\n");
 
   return `# Storage Network
@@ -66,8 +67,8 @@ function body(stores: LiveStorefront[]): string {
 
 Custom-size build plans for a 2×4 tote storage rack (tote organizer / tote shelf) that holds 27-gallon totes. Customers size the rack in a free 3D designer, then buy a plan generated for exactly that build.
 
-- [DIY Tote Rack Plans](${BASE}/plans): overview, pricing, what's included, FAQ
-- [Design your tote rack and get plans](${BASE}/plans): free 3D sizing, then the plans with the 3D guide and PDF
+- [DIY Tote Rack Plans](${BASE}${TOTE_RACKS_PATH}): overview, pricing, what's included, FAQ
+- [Design your tote rack and get plans](${BASE}${TOTE_RACKS_PATH}): free 3D sizing, then the plans with the 3D guide and PDF
 - [${LADDER_JIG_NAME} Plans](${BASE}/plans/jig): ${LADDER_JIG_TAGLINE} ${PLANS_PRICES.jig}, or ${PLANS_PRICES.jigOwner} for tote plan owners
 
 Key facts:

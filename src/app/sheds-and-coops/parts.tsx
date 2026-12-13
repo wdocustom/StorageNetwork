@@ -1,6 +1,7 @@
 import Link from "next/link";
 import BuilderFinder from "@/components/structures/BuilderFinder";
 import { STRUCTURES_PATH, type Faq } from "@/lib/schema/structures";
+import { TOTE_RACKS_PATH } from "@/lib/tote-plans";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // What the sheds and coops pages share: the header with the switch between
@@ -56,7 +57,7 @@ export function SiteFooter() {
         <Link href={`${STRUCTURES_PATH}/sheds`} className="hover:underline">
           DIY shed plans
         </Link>
-        <Link href="/plans" className="hover:underline">
+        <Link href={TOTE_RACKS_PATH} className="hover:underline">
           DIY tote rack plans
         </Link>
         <Link href="/legal/terms" className="hover:underline">

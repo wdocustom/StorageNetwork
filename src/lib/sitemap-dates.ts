@@ -18,7 +18,7 @@ export const PAGE_UPDATED = {
   "/realtors/join": "2026-06-11",
   "/installer-network": "2026-06-11",
   "/invite": "2026-06-11",
-  "/plans": PLANS_UPDATED,
+  "/plans/tote-racks": PLANS_UPDATED,
   "/plans/jig": PLANS_UPDATED,
   /** /plans/[slug] pages (plan-pages.ts) */
   "/plans/[slug]": PLANS_UPDATED,

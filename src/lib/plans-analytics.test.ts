@@ -27,6 +27,7 @@ describe("plansPageKind", () => {
     expect(plansPageKind("/plans/adirondack-chair")).toBe("storefront");
     expect(plansPageKind("/plans/jig")).toBe("storefront");
     expect(plansPageKind("/plans/checkout?design=H4x4")).toBe("designer");
+    expect(plansPageKind("/plans/tote-racks?design=H4x4")).toBe("designer");
     expect(plansPageKind("/plans/build")).toBe("owner");
     expect(plansPageKind("/plans/library/")).toBe("owner");
   });

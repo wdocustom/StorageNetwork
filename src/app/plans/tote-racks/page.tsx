@@ -10,7 +10,7 @@ import PlansOffer from "@/components/plans/PlansOffer";
 import { planProofCounts } from "@/lib/server/plan-proof";
 import { unstable_cache } from "next/cache";
 import { PUBLIC_PLANS } from "@/lib/plans-config";
-import { BAY_OPENING_IN, MODULE_MAX_COLS, MODULE_MAX_ROWS, TOTE_PLAN_LIMITS, UNIT_DEPTH_IN } from "@/lib/tote-plans";
+import { BAY_OPENING_IN, MODULE_MAX_COLS, MODULE_MAX_ROWS, TOTE_PLAN_LIMITS, TOTE_RACKS_PATH, UNIT_DEPTH_IN } from "@/lib/tote-plans";
 import { MINI } from "@/lib/mini-rack";
 import { LADDER_JIG_NAME } from "@/lib/ladder-jig";
 import { generateBreadcrumbJsonLd } from "@/lib/schema/breadcrumb";
@@ -30,7 +30,9 @@ import { ResendLinkPanel } from "@/components/plans/PlansStorefront";
 import GiftSection from "@/components/plans/GiftSection";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// DIY PLANS — /plans: design a tote rack and buy its plans, on one page
+// TOTE RACK PLANS — /plans/tote-racks: design a tote rack and buy its plans,
+// on one page (this was /plans until the plans hub; /plans with a design, an
+// offer or an ad click still forwards here: next.config.mjs)
 //
 // The landing page for plan ads (≈90% phones, mostly Facebook) IS the
 // designer (it used to be a storefront in front of /plans/checkout, which
@@ -56,7 +58,7 @@ export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
   alternates: {
-    canonical: "/plans",
+    canonical: TOTE_RACKS_PATH,
   },
   keywords: [
     "tote rack plans",
@@ -78,7 +80,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Design a Tote Rack That Fits Your Wall",
     description: DESCRIPTION,
-    url: "/plans",
+    url: TOTE_RACKS_PATH,
     type: "website",
     siteName: "Storage Network",
     locale: "en_US",
@@ -141,7 +143,8 @@ export default async function PlansPage() {
   ]);
   const jsonLd = [
     plansWebPageJsonLd(DESCRIPTION),
-    generateBreadcrumbJsonLd([{ name: "DIY Build Plans", path: "/plans" }]),
+    // The hub (/plans) joins the trail when it ships; until then /plans forwards here
+    generateBreadcrumbJsonLd([{ name: "Tote Rack Plans", path: TOTE_RACKS_PATH }]),
     totePlansProductJsonLd(toteReviews),
     miniPlansProductJsonLd(miniReviews),
     ladderJigProductJsonLd(),
@@ -151,7 +154,7 @@ export default async function PlansPage() {
 
   const otherPlans = [
     { href: "/plans/jig", title: `${LADDER_JIG_NAME} Plans` },
-    ...PUBLIC_PLANS.map((plan) => ({ href: planPageHref(plan.id) ?? "/plans", title: `${plan.name} Plans` })),
+    ...PUBLIC_PLANS.map((plan) => ({ href: planPageHref(plan.id) ?? TOTE_RACKS_PATH, title: `${plan.name} Plans` })),
   ];
   const topFaqs = TOP_FAQ_QUESTIONS.map((q) => PLANS_FAQS.find((f) => f.question === q)).filter(
     (f): f is (typeof PLANS_FAQS)[number] => !!f
@@ -181,7 +184,7 @@ export default async function PlansPage() {
         <nav aria-label="Breadcrumb" className="sr-only">
           <ol>
             <li><Link href="/">Home</Link></li>
-            <li aria-current="page">DIY Build Plans</li>
+            <li aria-current="page">Tote Rack Plans</li>
           </ol>
         </nav>
         <div className="flex items-center gap-6 text-lg font-semibold text-[#C3CEDD]">

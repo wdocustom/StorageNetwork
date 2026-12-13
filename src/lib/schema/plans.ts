@@ -17,6 +17,7 @@ import {
   TOTE_PLAN_ALL_ACCESS,
   TOTE_PLAN_MINI,
   formatPlanPrice,
+  TOTE_RACKS_PATH,
 } from "@/lib/tote-plans";
 import { MINI, miniMaxModuleCols, miniMaxRowsPerTier } from "@/lib/mini-rack";
 import {
@@ -153,15 +154,15 @@ export function totePlansProductJsonLd(reviews?: ProductReviewsLd) {
     ...reviewsLd(reviews),
     "@context": "https://schema.org",
     "@type": "Product",
-    "@id": `${BASE}/plans#tote-organizer-plans`,
+    "@id": `${BASE}${TOTE_RACKS_PATH}#tote-organizer-plans`,
     name: "DIY Tote Rack Plans: Custom-Size Tote Organizer",
     description: `Build plans for 2×4 tote storage racks sized to your wall, for 27-gallon HDX and Greenmade totes. Cut list, shopping list and every assembly step in 3D, with the interactive 3D build guide and a printable PDF. ${PLANS_PRICES.allAccess} once for unlimited plans: every size you design, for life.`,
     image: [`${BASE}/hero-rack.webp`],
     category: "DIY Woodworking Plans",
     brand: { "@id": ORGANIZATION_ID },
-    url: `${BASE}/plans`,
+    url: `${BASE}${TOTE_RACKS_PATH}`,
     offers: [
-      offer(TOTE_PLAN_ALL_ACCESS.name, TOTE_PLAN_ALL_ACCESS.price, `${BASE}/plans`),
+      offer(TOTE_PLAN_ALL_ACCESS.name, TOTE_PLAN_ALL_ACCESS.price, `${BASE}${TOTE_RACKS_PATH}`),
     ],
   };
 }
@@ -171,7 +172,7 @@ export function miniPlansProductJsonLd(reviews?: ProductReviewsLd) {
     ...reviewsLd(reviews),
     "@context": "https://schema.org",
     "@type": "Product",
-    "@id": `${BASE}/plans#mini-tote-rack-plans`,
+    "@id": `${BASE}${TOTE_RACKS_PATH}#mini-tote-rack-plans`,
     name: "DIY Mini Tote Rack Plans for 6.5 Qt Totes",
     description: `Build plans for mini tote racks sized to your space, for HDX 6.5 qt totes: a 2×3 and plywood frame with ${MINI.opening}" bays, cut list, shopping list and every step in 3D, plus a printable PDF. ${PLANS_PRICES.mini} once for every mini size you design, for life (${PLANS_PRICES.miniOwner} for full-size plan owners).`,
     category: "DIY Woodworking Plans",
@@ -196,7 +197,7 @@ export function ladderJigProductJsonLd() {
 }
 
 function publicPlanProductJsonLd(plan: PublicPlan, description?: string) {
-  const url = `${BASE}${planPageHref(plan.id) ?? "/plans"}`;
+  const url = `${BASE}${planPageHref(plan.id) ?? TOTE_RACKS_PATH}`;
   return {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -238,8 +239,8 @@ export function plansWebPageJsonLd(description: string) {
   return {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    "@id": `${BASE}/plans#webpage`,
-    url: `${BASE}/plans`,
+    "@id": `${BASE}${TOTE_RACKS_PATH}#webpage`,
+    url: `${BASE}${TOTE_RACKS_PATH}`,
     name: "DIY Tote Rack Plans",
     description,
     dateModified: PLANS_UPDATED,
@@ -249,9 +250,9 @@ export function plansWebPageJsonLd(description: string) {
     mainEntity: {
       "@type": "ItemList",
       itemListElement: [
-        `${BASE}/plans#tote-organizer-plans`,
+        `${BASE}${TOTE_RACKS_PATH}#tote-organizer-plans`,
         `${BASE}/plans/jig#product`,
-        ...PUBLIC_PLANS.map((plan) => `${BASE}${planPageHref(plan.id) ?? "/plans"}#product`),
+        ...PUBLIC_PLANS.map((plan) => `${BASE}${planPageHref(plan.id) ?? TOTE_RACKS_PATH}#product`),
       ].map((id, i) => ({ "@type": "ListItem", position: i + 1, item: { "@id": id } })),
     },
   };

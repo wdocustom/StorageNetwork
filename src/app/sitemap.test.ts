@@ -35,7 +35,9 @@ describe("sitemap lastmod", () => {
     vi.useRealTimers();
     const byUrl = Object.fromEntries(entries.map((e) => [e.url.replace("https://storage-network.app", "") || "/", e.lastModified]));
     expect(byUrl["/"]).toBe(PAGE_UPDATED["/"]);
-    expect(byUrl["/plans"]).toBe(PAGE_UPDATED["/plans"]);
+    expect(byUrl["/plans/tote-racks"]).toBe(PAGE_UPDATED["/plans/tote-racks"]);
+    // Forwards to /plans/tote-racks until the hub ships
+    expect(byUrl["/plans"]).toBeUndefined();
     expect(byUrl["/plans/adirondack-chair"]).toBe(PAGE_UPDATED["/plans/[slug]"]);
     expect(byUrl["/installers/omaha-ne"]).toBeUndefined();
     expect(byUrl["/p/elite"]).toBe("2026-09-01T12:00:00Z");

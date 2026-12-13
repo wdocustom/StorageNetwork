@@ -15,7 +15,7 @@ import Link from "next/link";
 import { ArrowRight, Box, CheckCircle, FileText, Hammer, Infinity as InfinityIcon, Loader2, Tag, X, BadgeCheck } from "lucide-react";
 import type { AppliedPromo } from "@/lib/plan-offer";
 
-import { TOTE_PLAN_ALL_ACCESS, TOTE_PLAN_MINI, formatPlanPrice, type TotePlanTier } from "@/lib/tote-plans";
+import { TOTE_PLAN_ALL_ACCESS, TOTE_PLAN_MINI, formatPlanPrice, type TotePlanTier, TOTE_RACKS_PATH } from "@/lib/tote-plans";
 
 const PRICE = formatPlanPrice(TOTE_PLAN_ALL_ACCESS.price);
 
@@ -277,7 +277,7 @@ export function AllAccessOffer({
         Instant access · link by email · all sales final
       </p>
       {rating && rating.total >= 3 && (
-        <a href="/plans#reviews" target="_blank" className="mt-2 flex items-center justify-center gap-1.5 text-xs text-stone-400 hover:text-white">
+        <a href={`${TOTE_RACKS_PATH}#reviews`} target="_blank" className="mt-2 flex items-center justify-center gap-1.5 text-xs text-stone-400 hover:text-white">
           <Stars rating={rating.average} size="xs" />
           <span>
             <strong className="text-stone-200">{rating.average.toFixed(1)}</strong> from {rating.total} verified builders

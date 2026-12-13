@@ -15,6 +15,7 @@ import {
   type PlanSourceItem,
   type TotePlanDesign,
   type TotePlanTier,
+  TOTE_RACKS_PATH,
 } from "@/lib/tote-plans";
 import { usdMoney } from "@/lib/geo/currency";
 import { DIY_INVENTORY, diyInventoryHref } from "@/lib/diy-inventory";
@@ -145,7 +146,7 @@ export async function sendTotePlanAccessEmail(
   const info = mini ? TOTE_PLAN_MINI : TOTE_PLAN_ALL_ACCESS;
   // Every tote plan opens with full access (All-Access); the tier is history.
   void tier;
-  const buildAnotherUrl = `${appUrl}/plans?member=${accessToken}`;
+  const buildAnotherUrl = `${appUrl}${TOTE_RACKS_PATH}?member=${accessToken}`;
 
   const body = `
     <div style="background:#111;border-radius:12px;padding:28px 24px;margin-bottom:20px;border:1px solid #222;">

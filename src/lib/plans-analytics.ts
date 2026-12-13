@@ -22,6 +22,7 @@ import { TOTE_PLAN_MINI,
   planFlashSaleOn,
   parseTotePlanDesign,
   totePlanPurchaseLabel,
+  TOTE_RACKS_PATH,
 } from "@/lib/tote-plans";
 import { getPlanById } from "@/lib/plans-config";
 import { LADDER_JIG_OWNER_PRICE, LADDER_JIG_PLAN_ID, LADDER_JIG_PRICE } from "@/lib/ladder-jig";
@@ -285,7 +286,7 @@ export const PLANS_IS_DESIGNER_SINCE = "2026-12-02T06:00:00Z";
 /** Did this page view open the designer? */
 export function isDesignerView(path: string, createdAt: string = ""): boolean {
   const p = path.split("?")[0].replace(/\/+$/, "") || "/";
-  return p === "/plans/checkout" || (p === "/plans" && createdAt >= PLANS_IS_DESIGNER_SINCE);
+  return p === "/plans/checkout" || p === TOTE_RACKS_PATH || (p === "/plans" && createdAt >= PLANS_IS_DESIGNER_SINCE);
 }
 
 /** Which part of the plans area a path belongs to (`createdAt`: when it was viewed). */
@@ -392,8 +393,9 @@ export function summarizePlansAnalytics(
     const path = v.page_path.split("?")[0];
     const kind = plansPageKind(path, v.created_at);
     all.add(id);
-    // /plans is the landing page either way, designer or not
-    if (kind === "storefront" || path.replace(/\/+$/, "") === "/plans") storefront.add(id);
+    // /plans (and since the move, /plans/tote-racks) is the landing page either way, designer or not
+    const landing = path.replace(/\/+$/, "");
+    if (kind === "storefront" || landing === "/plans" || landing === TOTE_RACKS_PATH) storefront.add(id);
     if (kind === "designer") designer.add(id);
     const page = pageMap.get(path) ?? { views: 0, visitors: new Set<string>() };
     page.views++;

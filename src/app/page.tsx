@@ -6,6 +6,7 @@ import InlineConfigurator from "@/components/landing/InlineConfigurator";
 import { AnimatedBadge } from "@/components/landing/AnimatedTrustBadges";
 import { legible } from "@/app/fonts/legible";
 import { TOTE_BUSINESS_PLANS, formatCents } from "@/lib/tote-business";
+import { TOTE_RACKS_PATH } from "@/lib/tote-plans";
 
 export const metadata: Metadata = {
   title: "Storage Network | Tote Storage Systems — Custom Design, Build & Install",
@@ -250,7 +251,7 @@ export default function LandingPage() {
               <h3 className="mb-3 text-lg font-extrabold text-white">DIY Tote Rack Plans</h3>
               <p className="text-base leading-relaxed text-[#A9B6C8]">
                 Rather build it yourself? Get{" "}
-                <a href="/plans" className="font-semibold text-[#FFC42E] hover:underline">
+                <a href={TOTE_RACKS_PATH} className="font-semibold text-[#FFC42E] hover:underline">
                   DIY tote rack plans sized to your wall
                 </a>
                 : a 2&times;4 build with a cut list, shopping list, and every assembly step in 3D.
@@ -277,7 +278,7 @@ export default function LandingPage() {
           <div className="flex flex-wrap items-center gap-5">
             <FooterLink href="/tote-rentals">Rent Moving Totes</FooterLink>
             <FooterLink href="/rentals">Tote Rental Software</FooterLink>
-            <FooterLink href="/plans">DIY Tote Rack Plans</FooterLink>
+            <FooterLink href={TOTE_RACKS_PATH}>DIY Tote Rack Plans</FooterLink>
             <FooterLink href="/invite">Become a Builder</FooterLink>
           </div>
         </div>

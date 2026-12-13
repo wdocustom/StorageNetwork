@@ -104,8 +104,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${BASE}/invite`, lastModified: updated("/invite"), changeFrequency: "monthly", priority: 0.7 },
     { url: `${BASE}/veterans-day`, lastModified: updated("/veterans-day"), changeFrequency: "yearly", priority: 0.6 },
 
-    // DIY plans storefront (build / library / access are token-gated + noindex)
-    { url: `${BASE}/plans`, lastModified: updated("/plans"), changeFrequency: "weekly", priority: 0.9 },
+    // Tote rack plans (build / library / access are token-gated + noindex). /plans
+    // forwards here until the plans hub ships, so it isn't listed yet.
+    { url: `${BASE}/plans/tote-racks`, lastModified: updated("/plans/tote-racks"), changeFrequency: "weekly", priority: 0.9 },
     // Recruiting tote rental businesses
     { url: `${BASE}/rentals`, lastModified: updated("/rentals"), changeFrequency: "monthly", priority: 0.8 },
     { url: `${BASE}/blueprint`, changeFrequency: "monthly", priority: 0.7 },

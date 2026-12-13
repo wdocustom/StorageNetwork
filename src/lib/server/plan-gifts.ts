@@ -26,7 +26,7 @@ import { getAppUrl } from "@/lib/url-helper";
 import { sendGiftReceiptEmail, sendGiftRecipientEmail } from "@/lib/emails/giftTemplates";
 import { activityOwnerByToken, recordPlanActivity } from "@/lib/server/plan-activity";
 import { queueSmartInventoryFollowUp } from "@/lib/server/smart-inventory-follow-up";
-import { DEFAULT_TOTE_PLAN_DESIGN, TOTE_PLAN_ALL_ACCESS_TIER, TOTE_PLAN_ID } from "@/lib/tote-plans";
+import { DEFAULT_TOTE_PLAN_DESIGN, TOTE_PLAN_ALL_ACCESS_TIER, TOTE_PLAN_ID, TOTE_RACKS_PATH } from "@/lib/tote-plans";
 import {
   GIFT_MAX_EMAIL_CORRECTIONS,
   GIFT_MAX_RESENDS,
@@ -597,7 +597,7 @@ export async function giftWelcome(token: string): Promise<GiftWelcome | null> {
     recipientFirstName: name.trim().split(/\s+/)[0] ?? "",
     gifterName: order.gifter_name,
     message: order.message,
-    designHref: `/plans?member=${token}`,
+    designHref: `${TOTE_RACKS_PATH}?member=${token}`,
     starterHref: `/plans/build?token=${token}`,
     libraryHref: `/plans/library?token=${token}`,
   };

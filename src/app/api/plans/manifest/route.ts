@@ -12,7 +12,7 @@ export function GET(req: NextRequest) {
   const token = req.nextUrl.searchParams.get("token") ?? "";
   const start = /^[A-Za-z0-9-]{8,80}$/.test(token)
     ? `/plans/library?token=${encodeURIComponent(token)}&from=homescreen`
-    : "/plans";
+    : "/plans/library";
   const manifest = {
     id: "/plans/my-plans",
     name: "My Tote Rack Plans",

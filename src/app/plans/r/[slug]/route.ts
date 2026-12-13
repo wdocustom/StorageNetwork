@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase-server";
 import { PLAN_REF_COOKIE } from "@/lib/plan-splits";
+import { TOTE_RACKS_PATH } from "@/lib/tote-plans";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // DIY-plans referral link — /plans/r/<installer slug>
@@ -13,7 +14,7 @@ import { PLAN_REF_COOKIE } from "@/lib/plan-splits";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const response = NextResponse.redirect(new URL("/plans", request.url));
+  const response = NextResponse.redirect(new URL(TOTE_RACKS_PATH, request.url));
 
   const { data: profile } = await getServiceClient()
     .from("profiles")

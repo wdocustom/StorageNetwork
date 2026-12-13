@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { TOTE_RACKS_PATH } from "@/lib/tote-plans";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Short links for videos and posts: storage-network.app/go/<name>
@@ -28,7 +29,7 @@ export function GET(req: NextRequest, { params }: { params: Promise<{ slug: stri
     // /plans is the designer (it was /plans/checkout); ?to=plans links
     // opened the old storefront without a design, so they still don't get one.
     const toStorefront = req.nextUrl.searchParams.get("to") === "plans";
-    const url = new URL("/plans", req.nextUrl.origin);
+    const url = new URL(TOTE_RACKS_PATH, req.nextUrl.origin);
     const design = DESIGNS[name];
     if (design && !toStorefront) url.searchParams.set("design", design);
     const promo = PROMOS[name];

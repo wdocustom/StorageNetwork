@@ -83,7 +83,7 @@ describe("catalog entries", () => {
     const by = (slug: string) => ALL_ITEMS.find((i) => i.slug === slug)!;
     expect(itemHref(by("ladder-jig"))).toBe("/plans/jig");
     expect(itemHref(by("8x10-garden-shed"))).toBe("/plans/structures?start=shed-8x10");
-    expect(itemHref(by("mini-tote-rack"))).toMatch(/^\/plans\?design=M4x4t/);
+    expect(itemHref(by("mini-tote-rack"))).toMatch(/^\/plans\/tote-racks\?design=M4x4t/);
     expect(itemPath(by("mini-tote-rack"))).toBe("/plans/tote-racks/mini-tote-rack");
   });
 
