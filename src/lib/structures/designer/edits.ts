@@ -63,6 +63,9 @@ export const SIZE_LIMITS = { width: { min: 48, max: 240 }, depth: { min: 48, max
 /** A coop goes down to 2 ft each way */
 export const COOP_SIZE_LIMITS = { width: { min: 24, max: 240 }, depth: { min: 24, max: 480 } } as const;
 
+/** Wall height, subfloor to top of plates, inches: the spec's own range (StructureSpecSchema) */
+export const WALL_HEIGHT_LIMITS = { min: 48, max: 144 } as const;
+
 export function sizeLimits(spec: StructureSpec) {
   return spec.kind === "coop" ? COOP_SIZE_LIMITS : SIZE_LIMITS;
 }
@@ -296,7 +299,8 @@ export function setSize(spec: StructureSpec, size: { width?: number; depth?: num
     const lim = sizeLimits(d);
     if (size.width !== undefined) d.width = clamp(size.width, [lim.width.min, lim.width.max]);
     if (size.depth !== undefined) d.depth = clamp(size.depth, [lim.depth.min, lim.depth.max]);
-    if (size.wallHeight !== undefined) d.wallHeight = size.wallHeight;
+    // Clamped like width and depth: out of range, the spec check would reject the whole edit and the box would snap back
+    if (size.wallHeight !== undefined) d.wallHeight = clamp(size.wallHeight, [WALL_HEIGHT_LIMITS.min, WALL_HEIGHT_LIMITS.max]);
     keepOpeningsOnWalls(d);
   });
 }
