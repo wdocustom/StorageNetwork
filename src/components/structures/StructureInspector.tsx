@@ -70,7 +70,7 @@ const WALL_NAMES: Record<WallId, string> = { front: "Front", back: "Back", left:
 // ── Small controls ───────────────────────────────────────────────────────
 
 /** The open tab's label, when the inspector shows one tab (the phone sheet already says it) */
-const TabLabel = createContext<string | null>(null);
+export const TabLabel = createContext<string | null>(null);
 
 function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   const said = useContext(TabLabel) === title;
@@ -285,8 +285,25 @@ function sizeOptions(o: Opening): { key: string; w: number; h: number }[] {
   return widths.flatMap((w) => MIDCO_DOOR_SIZES.heights.map((h) => ({ key: sizeKey(w, h), w, h })));
 }
 
+/** "Remove the pop door on the left wall?" with Remove and Keep: a remove asks first, in place */
+export function ConfirmRemove({ name, onRemove, onKeep }: { name: string; onRemove: () => void; onKeep: () => void }) {
+  return (
+    <div role="alertdialog" aria-label={`Remove ${name}?`} className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-red-500/10 px-3 py-2 text-[13px] text-red-100">
+      <span className="mr-auto">Remove {name}?</span>
+      <button type="button" autoFocus onClick={onRemove} className="min-h-9 rounded-lg bg-red-500 px-3 font-semibold text-white hover:bg-red-400">
+        Remove
+      </button>
+      <button type="button" onClick={onKeep} className="min-h-9 rounded-lg border border-slate-700 px-3 font-semibold text-slate-100 hover:bg-slate-800">
+        Keep
+      </button>
+    </div>
+  );
+}
+
 export function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
   const gesture = useRef<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const name = openingName(d.spec.openings, o.id);
   const [min, max] = offsetRange(d.spec, o);
   const sizes = sizeOptions(o);
   const current = sizeKey(o.width, o.height);
@@ -314,13 +331,15 @@ export function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
         </select>
         <button
           type="button"
-          aria-label={`Remove ${openingName(d.spec.openings, o.id)}`}
-          onClick={() => d.change((s) => removeOpening(s, o.id))}
+          aria-label={`Remove ${name}`}
+          aria-expanded={asking}
+          onClick={() => setAsking((a) => !a)}
           className="flex h-10 w-10 flex-none items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800"
         >
           <X className="h-5 w-5" />
         </button>
       </div>
+      {asking && <ConfirmRemove name={name} onRemove={() => d.change((s) => removeOpening(s, o.id))} onKeep={() => setAsking(false)} />}
       <div className="mt-2 flex gap-2">
         <select
           aria-label={siteBuilt || coopOpening ? "Opening size" : door ? "Door size (MIDCO)" : "Window size (MIDCO)"}
@@ -670,6 +689,109 @@ export function RunSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
   );
 }
 
+/** The nest bank: how many, which wall, where the eggs come out, where along the wall (the side panel's Flock, and a tap on the nests) */
+export function NestControls({ d, coop }: { d: Designer; coop: CoopSpec }) {
+  const put = (patch: Partial<CoopSpec>, gesture?: string) => d.change((s) => setCoop(s, patch), gesture);
+  return (
+    <>
+        <Row label="Nests" htmlFor="nests">
+          <select id="nests" className={`${selectClass} max-w-[5.5rem]`} value={coop.nests.count} onChange={(e) => put({ nests: { ...coop.nests, count: Number(e.target.value) } })}>
+            {Array.from({ length: 13 }, (_, i) => (
+              <option key={i} value={i}>
+                {i}
+              </option>
+            ))}
+          </select>
+          <select aria-label="Nest wall" className={selectClass} value={coop.nests.side} onChange={(e) => put({ nests: { ...coop.nests, side: e.target.value as WallId } })}>
+            {WALL_IDS.map((w) => (
+              <option key={w} value={w}>
+                {WALL_NAMES[w]} wall
+              </option>
+            ))}
+          </select>
+        </Row>
+        <Row label="Eggs from">
+          <Segmented
+            label="Egg access"
+            value={coop.nests.access}
+            options={[
+              { value: "exterior-lid", label: "Outside lid" },
+              { value: "interior", label: "Inside" },
+            ]}
+            onChange={(v) => put({ nests: { ...coop.nests, access: v } })}
+          />
+        </Row>
+        {coop.nests.count > 0 && (
+          <p className="mb-2 text-[13px] text-slate-400">
+            {nestsMovable(d.spec) ? (
+              <>
+                {coop.nests.offset === undefined ? "Centered on the wall" : `Center ${formatFeetInches(nestCenter(d.spec))} from the wall's left end`}. Drag them in the Plan view to move them
+                {coop.nests.offset !== undefined && (
+                  <>
+                    {" "}
+                    or{" "}
+                    <button type="button" className="font-semibold text-yellow-300 underline underline-offset-2" onClick={() => d.change((s) => placeNests(s, { offset: null }))}>
+                      center them
+                    </button>
+                  </>
+                )}
+                .
+              </>
+            ) : (
+              `Centered on the wall. On a coop this size the bank stays put; from ${NEST_PLACEMENT.value.minFootprint / 12} × ${NEST_PLACEMENT.value.minFootprint / 12} ft it can be placed.`
+            )}
+          </p>
+        )}
+        {coop.nests.count !== nestsFor(coop.birds) && (
+          <p className="mb-2 text-[13px] text-slate-400">
+            One nest for every {HENS_PER_NEST.value} hens: {nestsFor(coop.birds)} for {coop.birds}.{" "}
+            <button type="button" className="font-semibold text-yellow-300 underline underline-offset-2" onClick={() => put({ nests: { ...coop.nests, count: nestsFor(coop.birds) } })}>
+              Use {nestsFor(coop.birds)}
+            </button>
+          </p>
+        )}
+    </>
+  );
+}
+
+/** A shed's ramp: at which wall's door, and how wide (the side panel's Loft & ramp, and a tap on the ramp) */
+export function RampControls({ d }: { d: Designer }) {
+  const { spec } = d;
+  return (
+    <>
+    <Row label="Ramp" htmlFor="ramp-wall">
+      <select
+        id="ramp-wall"
+        className={selectClass}
+        value={spec.ramp?.wall ?? "none"}
+        onChange={(e) => d.change((s) => setRamp(s, e.target.value === "none" ? undefined : { wall: e.target.value as WallId, width: spec.ramp?.width ?? 48 }))}
+      >
+        <option value="none">None</option>
+        {WALL_IDS.map((w) => (
+          <option key={w} value={w} disabled={!spec.openings.some((o) => o.wall === w && o.type !== "window")}>
+            At the {WALL_NAMES[w].toLowerCase()} wall&apos;s door
+          </option>
+        ))}
+      </select>
+      {spec.ramp && (
+        <select aria-label="Ramp width" className={`${selectClass} max-w-[7rem]`} value={spec.ramp.width} onChange={(e) => d.change((s) => setRamp(s, { ...spec.ramp!, width: Number(e.target.value) }))}>
+          {[36, 48, 60, 72, 84].map((v) => (
+            <option key={v} value={v}>
+              {formatInches(v)} wide
+            </option>
+          ))}
+        </select>
+      )}
+    </Row>
+    {d.framing.ramp && (
+      <p className="mb-2 text-xs text-slate-400">
+        Runs {formatInches(Math.round(d.framing.ramp.run))} out from the wall at 1″ a foot: {d.framing.ramp.wedges.length} treated wedges under a plywood top, flush with the floor.
+      </p>
+    )}
+    </>
+  );
+}
+
 function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
   const info = d.framing.coop;
   const put = (patch: Partial<CoopSpec>, gesture?: string) => d.change((s) => setCoop(s, patch), gesture);
@@ -720,62 +842,7 @@ function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
           <Slider id="legs" value={coop.legHeight} min={12} max={COOP_LEGS.value.maxHeight} step={1} unit="inches" onChange={(v, g) => put({ legHeight: v }, g)} />
         </Row>
       )}
-      <Row label="Nests" htmlFor="nests">
-        <select id="nests" className={`${selectClass} max-w-[5.5rem]`} value={coop.nests.count} onChange={(e) => put({ nests: { ...coop.nests, count: Number(e.target.value) } })}>
-          {Array.from({ length: 13 }, (_, i) => (
-            <option key={i} value={i}>
-              {i}
-            </option>
-          ))}
-        </select>
-        <select aria-label="Nest wall" className={selectClass} value={coop.nests.side} onChange={(e) => put({ nests: { ...coop.nests, side: e.target.value as WallId } })}>
-          {WALL_IDS.map((w) => (
-            <option key={w} value={w}>
-              {WALL_NAMES[w]} wall
-            </option>
-          ))}
-        </select>
-      </Row>
-      <Row label="Eggs from">
-        <Segmented
-          label="Egg access"
-          value={coop.nests.access}
-          options={[
-            { value: "exterior-lid", label: "Outside lid" },
-            { value: "interior", label: "Inside" },
-          ]}
-          onChange={(v) => put({ nests: { ...coop.nests, access: v } })}
-        />
-      </Row>
-      {coop.nests.count > 0 && (
-        <p className="mb-2 text-[13px] text-slate-400">
-          {nestsMovable(d.spec) ? (
-            <>
-              {coop.nests.offset === undefined ? "Centered on the wall" : `Center ${formatFeetInches(nestCenter(d.spec))} from the wall's left end`}. Drag them in the Plan view to move them
-              {coop.nests.offset !== undefined && (
-                <>
-                  {" "}
-                  or{" "}
-                  <button type="button" className="font-semibold text-yellow-300 underline underline-offset-2" onClick={() => d.change((s) => placeNests(s, { offset: null }))}>
-                    center them
-                  </button>
-                </>
-              )}
-              .
-            </>
-          ) : (
-            `Centered on the wall. On a coop this size the bank stays put; from ${NEST_PLACEMENT.value.minFootprint / 12} × ${NEST_PLACEMENT.value.minFootprint / 12} ft it can be placed.`
-          )}
-        </p>
-      )}
-      {coop.nests.count !== nestsFor(coop.birds) && (
-        <p className="mb-2 text-[13px] text-slate-400">
-          One nest for every {HENS_PER_NEST.value} hens: {nestsFor(coop.birds)} for {coop.birds}.{" "}
-          <button type="button" className="font-semibold text-yellow-300 underline underline-offset-2" onClick={() => put({ nests: { ...coop.nests, count: nestsFor(coop.birds) } })}>
-            Use {nestsFor(coop.birds)}
-          </button>
-        </p>
-      )}
+      <NestControls d={d} coop={coop} />
       <Row label="Roosts" htmlFor="roost-rows">
         <select
           id="roost-rows"
@@ -1510,35 +1577,7 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
             {d.framing.loft.joist} loft joists, {d.framing.loft.spacing}″ on center, on the rafter layout (they tie the rafters too).
           </p>
         )}
-        <Row label="Ramp" htmlFor="ramp-wall">
-          <select
-            id="ramp-wall"
-            className={selectClass}
-            value={spec.ramp?.wall ?? "none"}
-            onChange={(e) => d.change((s) => setRamp(s, e.target.value === "none" ? undefined : { wall: e.target.value as WallId, width: spec.ramp?.width ?? 48 }))}
-          >
-            <option value="none">None</option>
-            {WALL_IDS.map((w) => (
-              <option key={w} value={w} disabled={!spec.openings.some((o) => o.wall === w && o.type !== "window")}>
-                At the {WALL_NAMES[w].toLowerCase()} wall&apos;s door
-              </option>
-            ))}
-          </select>
-          {spec.ramp && (
-            <select aria-label="Ramp width" className={`${selectClass} max-w-[7rem]`} value={spec.ramp.width} onChange={(e) => d.change((s) => setRamp(s, { ...spec.ramp!, width: Number(e.target.value) }))}>
-              {[36, 48, 60, 72, 84].map((v) => (
-                <option key={v} value={v}>
-                  {formatInches(v)} wide
-                </option>
-              ))}
-            </select>
-          )}
-        </Row>
-        {d.framing.ramp && (
-          <p className="mb-2 text-xs text-slate-400">
-            Runs {formatInches(Math.round(d.framing.ramp.run))} out from the wall at 1″ a foot: {d.framing.ramp.wedges.length} treated wedges under a plywood top, flush with the floor.
-          </p>
-        )}
+        <RampControls d={d} />
       </Section>
       )}
 

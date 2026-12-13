@@ -26,7 +26,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from "react";
-import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import { Canvas, useFrame, useThree, type RootState, type ThreeEvent } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import {
   BufferGeometry,
@@ -42,6 +42,9 @@ import {
   LineBasicMaterial,
   MathUtils,
   Matrix4,
+  Plane,
+  Ray,
+  Vector2,
   Quaternion,
   Vector3,
   type DirectionalLight,
@@ -91,6 +94,10 @@ export interface StructureViewportProps {
   onSelect: (id: string | null) => void;
   /** Finished view: a tap on a wall, a door, window or vent in it, or the run (null: nothing takes taps) */
   onPick?: ((item: PickedItem) => void) | null;
+  /** Finished view: the picked door, window or vent, which a drag slides along its wall */
+  dragOpening?: string | null;
+  /** A drag's new center from the wall's left end, inches (null: the drag ended) */
+  onDragOpening?: (id: string, offset: number | null) => void;
   /** Top of the subfloor, inches: the Inside view stands on it */
   floorTop: number;
   /** Bump to frame the whole structure */
@@ -813,6 +820,12 @@ function Snapshot({ target }: { target: MutableRefObject<(() => HTMLCanvasElemen
 
 // ── View ─────────────────────────────────────────────────────────────────
 
+/** Hands the canvas's state (camera, controls, canvas) to handlers outside it */
+function Grab({ into }: { into: MutableRefObject<RootState["get"] | null> }) {
+  into.current = useThree((s) => s.get);
+  return null;
+}
+
 export default function StructureViewport3D(props: StructureViewportProps) {
   const { spec, members, slabs, view, floorTop, selectedId, onSelect, frameRequest, fitKey, onStats, capture } = props;
   const groupCount = useMemo(() => groupMembers(members).length, [members]);
@@ -824,20 +837,88 @@ export default function StructureViewport3D(props: StructureViewportProps) {
   // Finished view: a tap (not a drag to turn the view) picks a wall, a door, window or vent, the nests or the run, from everything its ray went through
   const model = useRef<Group>(null);
   const onPick = view === "finished" ? props.onPick : null;
-  const tapModel = (e: ThreeEvent<MouseEvent>) => {
+  // Drag the picked opening: its wall's outside plane under the pointer, in model inches
+  const three = useRef<RootState["get"] | null>(null);
+  const drag = useRef<{ id: string; pointer: number; offset0: number; s0: number; wall: string; plane: Plane; frame: number } | null>(null);
+  const toLocalRay = (clientX: number, clientY: number): Ray | null => {
+    const get = three.current;
+    if (!get || !model.current) return null;
+    const { camera, gl, raycaster } = get();
+    const rect = gl.domElement.getBoundingClientRect();
+    raycaster.setFromCamera(new Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1), camera);
+    const inv = model.current.matrixWorld.clone().invert();
+    return raycaster.ray.clone().applyMatrix4(inv);
+  };
+  const alongWall = (wall: string, p: Vector3) => (wall === "front" ? p.x + spec.width / 2 : wall === "back" ? spec.width / 2 - p.x : wall === "left" ? p.z + spec.depth / 2 : spec.depth / 2 - p.z);
+  const startDrag = (e: ThreeEvent<PointerEvent>) => {
+    const id = props.dragOpening;
+    const onDrag = props.onDragOpening;
+    if (!id || !onDrag || !onPick || e.button !== 0 || !model.current || !three.current) return;
+    const o = spec.openings.find((x) => x.id === id);
+    if (!o) return;
+    const coarse = window.matchMedia("(pointer: coarse)").matches;
+    const hit = pickFromHits(spec, floorTop, tapHits(e.intersections), coarse ? PICK_MARGIN_TOUCH : PICK_MARGIN);
+    if (hit?.kind !== "opening" || hit.id !== id) return;
+    const ray = toLocalRay(e.nativeEvent.clientX, e.nativeEvent.clientY);
+    if (!ray) return;
+    // The wall's outside face, through the point grabbed
+    const normal = o.wall === "front" ? new Vector3(0, 0, 1) : o.wall === "back" ? new Vector3(0, 0, -1) : o.wall === "left" ? new Vector3(-1, 0, 0) : new Vector3(1, 0, 0);
+    const at = ray.intersectPlane(new Plane().setFromNormalAndCoplanarPoint(normal, new Vector3(normal.x * spec.width / 2, 0, normal.z * spec.depth / 2)), new Vector3());
+    if (!at) return;
     e.stopPropagation();
-    if (!onPick || e.delta > TAP_PX || !model.current) return;
+    const { controls, gl } = three.current();
+    if (controls) (controls as unknown as { enabled: boolean }).enabled = false;
+    const plane = new Plane().setFromNormalAndCoplanarPoint(normal, at);
+    drag.current = { id, pointer: e.pointerId, offset0: o.offset, s0: alongWall(o.wall, at), wall: o.wall, plane, frame: 0 };
+    gl.domElement.style.cursor = "grabbing";
+    const move = (ev: PointerEvent) => {
+      const g = drag.current;
+      if (!g || ev.pointerId !== g.pointer) return;
+      const x = ev.clientX;
+      const y = ev.clientY;
+      cancelAnimationFrame(g.frame);
+      g.frame = requestAnimationFrame(() => {
+        const r = toLocalRay(x, y);
+        const p = r?.intersectPlane(g.plane, new Vector3());
+        if (!p) return;
+        onDrag(g.id, Math.round((g.offset0 + alongWall(g.wall, p) - g.s0) * 2) / 2);
+      });
+    };
+    const end = (ev: PointerEvent) => {
+      const g = drag.current;
+      if (!g || ev.pointerId !== g.pointer) return;
+      cancelAnimationFrame(g.frame);
+      drag.current = null;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      const st = three.current?.();
+      if (st?.controls) (st.controls as unknown as { enabled: boolean }).enabled = true;
+      if (st) st.gl.domElement.style.cursor = "";
+      onDrag(g.id, null);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  };
+  const tapHits = (intersections: ThreeEvent<MouseEvent>["intersections"]): TapHit[] => {
     const local = (p: Vector3): [number, number, number] => {
       const q = model.current!.worldToLocal(p.clone());
       return [q.x, q.y, q.z];
     };
     const hits: TapHit[] = [];
-    for (const h of e.intersections) {
+    for (const h of intersections) {
       const tap = h.object.userData.tap;
       if (tap === "skin") hits.push({ kind: "skin", material: h.object.userData.material, point: local(h.point) });
       else if (tap === "run") hits.push({ kind: "run" });
       else if (tap === "member" && h.instanceId !== undefined) hits.push({ kind: "member", id: h.object.userData.ids[h.instanceId], point: local(h.point) });
     }
+    return hits;
+  };
+  const tapModel = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    if (!onPick || e.delta > TAP_PX || !model.current) return;
+    const hits = tapHits(e.intersections);
     const coarse = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
     const item = pickFromHits(spec, floorTop, hits, coarse ? PICK_MARGIN_TOUCH : PICK_MARGIN);
     if (item) onPick(item);
@@ -869,7 +950,8 @@ export default function StructureViewport3D(props: StructureViewportProps) {
 
       <TextureGuard />
       <CameraRig spec={spec} members={members} slabs={slabs} view={view} floorTop={floorTop} frameRequest={frameRequest} fitKey={fitKey} direction={props.direction} />
-      <group ref={model} scale={S} onClick={onPick ? tapModel : undefined}>
+      <Grab into={three} />
+      <group ref={model} scale={S} onClick={onPick ? tapModel : undefined} onPointerDown={onPick && props.dragOpening ? startDrag : undefined}>
         {props.motion && props.motion.ids.size > 0 ? (
           <>
             <Frame members={staticMembers} selectedId={selectedId} fresh={props.fresh} marked={props.marked} pickable={view !== "finished" || props.pickFrame === true} onSelect={onSelect} />

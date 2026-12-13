@@ -95,9 +95,12 @@ describe("what a tap's ray goes through", () => {
     const besideVent: [number, number, number] = [W + 0.3, ft + vent.sill + vent.height / 2, D - (vent.offset + vent.width / 2 + 6)];
     expect(pickFromHits(coop, ft, [{ kind: "skin", material: "siding", point: besideVent }])).toEqual({ kind: "wall", wall: "right" });
     expect(pickFromHits(coop, ft, [{ kind: "skin", material: "siding", point: besideVent }], 8)).toEqual({ kind: "opening", id: "vent-right" });
-    // The nest box is its wall; the ramp is its pop door; the roof stops the tap
-    expect(pickFromHits(coop, ft, [{ kind: "member", id: "coop/nest-lid/01", point: [0, 0, D + 10] }])).toEqual({ kind: "wall", wall: coop.coop!.nests.side });
+    // The nest box is the nests; the pop door's ramp is its pop door; the roof is the roof
+    expect(pickFromHits(coop, ft, [{ kind: "member", id: "coop/nest-lid/01", point: [0, 0, D + 10] }])).toEqual({ kind: "nests" });
     expect(pickFromHits(coop, ft, [{ kind: "member", id: "coop/pop-ramp/01", point: [-W - 20, 10, 0] }])).toEqual({ kind: "opening", id: pop.id });
-    expect(pickFromHits(coop, ft, [{ kind: "skin", material: "roof", point: [0, 90, 0] }, { kind: "skin", material: "siding", point: onCleanout }])).toBeNull();
+    expect(pickFromHits(coop, ft, [{ kind: "skin", material: "roof", point: [0, 90, 0] }, { kind: "skin", material: "siding", point: onCleanout }])).toEqual({ kind: "roof" });
+    expect(pickFromHits(coop, ft, [{ kind: "member", id: "roof/fly-rafter/01", point: [0, 90, 0] }])).toEqual({ kind: "roof" });
+    // The floor's edge stops a tap without picking anything
+    expect(pickFromHits(coop, ft, [{ kind: "skin", material: "subfloor", point: [0, ft, 0] }])).toBeNull();
   });
 });

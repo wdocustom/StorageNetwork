@@ -10,14 +10,19 @@
 // does; this is a shortcut to the same controls.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { Plus, X } from "lucide-react";
+import { useState } from "react";
+import { ChevronRight, Plus, X } from "lucide-react";
+import { ConfirmRemove } from "@/components/structures/StructureInspector";
+import { openingName } from "@/lib/structures/opening-name";
+import type { PickedItem } from "@/lib/structures/render/plan";
 import type { Designer } from "@/components/structures/useStructureDesigner";
-import { formatFeetInches } from "@/lib/builder/units";
+import { formatFeetInches, formatInches } from "@/lib/builder/units";
 import {
   addOpening,
   addRun,
   OPENING_NAMES,
   openingTypesFor,
+  removeOpening,
   setCoop,
   setRun,
   setSize,
@@ -59,11 +64,48 @@ function Chip({ on, onClick, children, label }: { on: boolean; onClick: () => vo
   );
 }
 
-export default function StructureWallCard({ d, wall, onClose, className = "" }: { d: Designer; wall: WallId; onClose: () => void; className?: string }) {
+/** "12′ long, faces south": under the wall's name */
+export function wallSubtitle(spec: StructureSpec, wall: WallId): string {
+  const length = wall === "front" || wall === "back" ? spec.width : spec.depth;
+  const facing = spec.site.facing ? FACINGS.find((f) => f.id === wallFacings(spec.site.facing!)[wall])?.label : null;
+  return `${formatFeetInches(length)} long${facing ? `, faces ${facing.toLowerCase()}` : ""}`;
+}
+
+/** One thing in the wall: its name and size opens it; the × asks, then removes it */
+function InWallRow({ label, detail, onOpen, remove }: { label: string; detail?: string; onOpen: () => void; remove?: { name: string; go: () => void } }) {
+  const [asking, setAsking] = useState(false);
+  return (
+    <li className="border-b border-slate-800 last:border-0">
+      <div className="flex items-center">
+        <button type="button" onClick={onOpen} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left hover:bg-slate-800">
+          <span className="min-w-0 flex-1 truncate">
+            <span className="font-semibold text-slate-100">{label}</span>
+            {detail && <span className="text-slate-400"> {detail}</span>}
+          </span>
+          <ChevronRight className="h-4 w-4 flex-none text-slate-500" aria-hidden />
+        </button>
+        {remove && (
+          <button
+            type="button"
+            aria-label={`Remove ${remove.name}`}
+            aria-expanded={asking}
+            onClick={() => setAsking((a) => !a)}
+            className="flex h-11 w-11 flex-none items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+      {asking && remove && <ConfirmRemove name={remove.name} onRemove={remove.go} onKeep={() => setAsking(false)} />}
+      {asking && <div className="h-2" />}
+    </li>
+  );
+}
+
+export default function StructureWallCard({ d, wall, onPick, listRun = true }: { d: Designer; wall: WallId; onPick: (item: PickedItem) => void; /** The plan has no run card to open */ listRun?: boolean }) {
   const { spec } = d;
   const along: "width" | "depth" = wall === "front" || wall === "back" ? "width" : "depth";
   const length = spec[along];
-  const facing = spec.site.facing ? FACINGS.find((f) => f.id === wallFacings(spec.site.facing!)[wall])?.label : null;
   const name = `${WALL_NAMES[wall]} wall`;
   const own = spec.finishes.perWall?.[wall];
   const on = spec.openings.filter((o) => o.wall === wall).sort((a, b) => a.offset - b.offset);
@@ -71,22 +113,12 @@ export default function StructureWallCard({ d, wall, onClose, className = "" }: 
   const leanTo = spec.roof.style === "lean-to";
 
   const add = (type: DesignerOpeningType) => d.change((s) => addOpening(s, type, wall).spec);
-  const runHere = () => d.change((s) => (s.coop?.run ? setRun(s, { side: wall }) : setRun(addRun(s), { side: wall })));
+  const nestsHere = !!coop && coop.nests.count > 0 && coop.nests.side === wall;
+  const runHere = listRun && !!coop?.run && coop.run.side === wall;
+  const moveRunHere = () => d.change((s) => (s.coop?.run ? setRun(s, { side: wall }) : setRun(addRun(s), { side: wall })));
 
   return (
-    <section aria-label={name} className={`rounded-xl bg-slate-950/95 p-3 text-sm shadow-lg ${className}`}>
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <div>
-          <b className="block text-[15px]">{name}</b>
-          <span className="text-[13px] text-slate-400">
-            {formatFeetInches(length)} long{facing ? ` · faces ${facing.toLowerCase()}` : ""}
-          </span>
-        </div>
-        <button type="button" onClick={onClose} aria-label="Done" className="-m-1.5 flex h-10 w-10 flex-none items-center justify-center rounded-lg hover:bg-slate-800">
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-
+    <div className="px-4 py-3 text-sm">
       <div className="mb-2.5">
         <div className="mb-1 text-[13px] text-slate-400">Length (the building&apos;s {along})</div>
         <div role="group" aria-label={`${name} length`} className="flex flex-wrap gap-1.5">
@@ -141,7 +173,23 @@ export default function StructureWallCard({ d, wall, onClose, className = "" }: 
 
       <div className="mb-1">
         <div className="mb-1 text-[13px] text-slate-400">In this wall</div>
-        <p className="mb-1.5 text-[13px] text-slate-100">{on.length ? on.map((o) => (OPENING_NAMES as Record<string, string>)[o.type] ?? o.type).join(", ") : "Nothing yet"}</p>
+        {on.length || nestsHere || runHere ? (
+          <ul className="mb-2 rounded-xl border border-slate-800 px-1">
+            {on.map((o) => (
+              <InWallRow
+                key={o.id}
+                label={((OPENING_NAMES as Record<string, string>)[o.type] ?? "Opening").replace(" (hardware cloth)", "").replace(" (build them)", "")}
+                detail={`${formatInches(o.width)} × ${formatInches(o.height)}`}
+                onOpen={() => onPick({ kind: "opening", id: o.id })}
+                remove={{ name: openingName(spec.openings, o.id), go: () => d.change((s) => removeOpening(s, o.id)) }}
+              />
+            ))}
+            {nestsHere && <InWallRow label="Nest boxes" detail={`${coop!.nests.count}`} onOpen={() => onPick({ kind: "nests" })} />}
+            {runHere && <InWallRow label="The run" detail={`${formatFeetInches(coop!.run!.length)} out`} onOpen={() => onPick({ kind: "run" })} />}
+          </ul>
+        ) : (
+          <p className="mb-1.5 text-[13px] text-slate-400">Nothing yet</p>
+        )}
         <div role="group" aria-label={`Add to the ${name.toLowerCase()}`} className="flex flex-wrap gap-1.5">
           {openingTypesFor(spec).map((t) => (
             <button
@@ -158,8 +206,8 @@ export default function StructureWallCard({ d, wall, onClose, className = "" }: 
       </div>
 
       {coop && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-slate-800 pt-2.5">
-          <Chip on={coop.run?.side === wall} onClick={runHere} label={`Run on the ${name.toLowerCase()}`}>
+        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-800 pt-2.5">
+          <Chip on={coop.run?.side === wall} onClick={moveRunHere} label={`Run on the ${name.toLowerCase()}`}>
             {coop.run?.side === wall ? "The run is here" : coop.run ? "Move the run here" : "Add a run here"}
           </Chip>
           {coop.nests.count > 0 && (
@@ -169,6 +217,6 @@ export default function StructureWallCard({ d, wall, onClose, className = "" }: 
           )}
         </div>
       )}
-    </section>
+    </div>
   );
 }
