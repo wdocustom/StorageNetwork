@@ -10,7 +10,7 @@
 // size. Wheel or pinch to zoom, drag the background to pan, Recenter to fit.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import StructureWallCard from "@/components/structures/StructureWallCard";
+import StructureWallCard, { wallSubtitle } from "@/components/structures/StructureWallCard";
 import CornerPosition from "@/components/structures/CornerPosition";
 import { OpeningCard } from "@/components/structures/StructureInspector";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
@@ -767,6 +767,8 @@ function LengthField({ label, value, onCommit, hint }: { label: string; value: n
   );
 }
 
+const WALL_TITLES = { front: "Front", back: "Back", left: "Left", right: "Right" } as const;
+
 export function PlanEditor({
   d,
   selection,
@@ -794,7 +796,20 @@ export function PlanEditor({
   );
 
   const wallSel = planWallOf(selection);
-  if (wallSel) return <StructureWallCard d={d} wall={wallSel} onClose={() => onSelect(null)} className="w-full sm:w-[min(100%,24rem)]" />;
+  if (wallSel)
+    return (
+      <div className="max-h-[min(70dvh,34rem)] w-full overflow-y-auto rounded-xl bg-slate-950/95 text-sm text-white shadow-lg sm:w-[min(100%,24rem)]">
+        <div className="flex items-start justify-between gap-2 px-4 pt-3">
+          <div>
+            <b className="block text-[15px]">{WALL_TITLES[wallSel]} wall</b>
+            <span className="text-[13px] text-slate-400">{wallSubtitle(spec, wallSel)}</span>
+          </div>
+          {close}
+        </div>
+        {/* A door or window in the list selects it here; the nests select the bank */}
+        <StructureWallCard d={d} wall={wallSel} listRun={false} onPick={(it) => (it.kind === "opening" ? onSelect(it.id) : it.kind === "nests" ? onSelect(PLAN_NESTS) : undefined)} />
+      </div>
+    );
 
   if (selection === PLAN_SIZE) {
     const lim = sizeLimits(spec);

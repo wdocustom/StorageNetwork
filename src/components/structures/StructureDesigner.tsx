@@ -39,7 +39,8 @@ import StructurePlan2D, { PlanEditor, type PlanSelection } from "@/components/st
 import StructureStart from "@/components/structures/StructureStart";
 import StructureChecks, { useChecks } from "@/components/structures/StructureChecks";
 import type { CheckTab } from "@/lib/structures/checks";
-import { useStructureDesigner, type DesignerView } from "@/components/structures/useStructureDesigner";
+import { newGesture, useStructureDesigner, type DesignerView } from "@/components/structures/useStructureDesigner";
+import { updateOpening } from "@/lib/structures/designer/edits";
 import DesignUnlockDialog, { type UnlockReason } from "@/components/structures/DesignUnlockDialog";
 import { GetItBuiltDialog } from "@/components/structures/BuilderFinder";
 import { DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
@@ -107,9 +108,28 @@ export default function StructureDesigner({ account = null, project: initialProj
   const { spec, framing, validation, view, selected } = d;
   // The plan: what's selected on it, and what it shows
   const [planSel, setPlanSel] = useState<PlanSelection>(null);
-  // What was tapped in the finished 3D view: a wall, a door, window or vent in it, or the run
+  // What was tapped in the finished 3D view: a wall, a door, window or vent in it, the run, the roof, the nests or a ramp
   const [picked, setPicked] = useState<PickedItem | null>(null);
   const closePicked = useCallback(() => setPicked(null), []);
+  // A drag of the picked door, window or vent in 3D: one undo step for the whole drag
+  const dragGesture = useRef<string | null>(null);
+  const { change } = d;
+  const dragOpening = useCallback(
+    (id: string, offset: number | null) => {
+      if (offset === null) {
+        dragGesture.current = null;
+        return;
+      }
+      dragGesture.current ??= newGesture();
+      change((s) => updateOpening(s, id, { offset }), dragGesture.current);
+    },
+    [change],
+  );
+  // A tap opens its card in place of a phone's tab sheet: one sheet at a time
+  const pick = useCallback((item: PickedItem | null) => {
+    setPicked(item);
+    if (item) setSheet(null);
+  }, []);
   // The camera button: the view as a picture, with the logo stamped on
   const snapshot = useRef<(() => HTMLCanvasElement) | null>(null);
   const [snap, setSnap] = useState<"idle" | "busy" | "saved">("idle");
@@ -139,16 +159,28 @@ export default function StructureDesigner({ account = null, project: initialProj
   // Full screen: the browser's own where it has one for an element, else
   // the view stretched over the page (iPhone Safari has no element full screen)
   const [full, setFull] = useState(false);
-  // Phones show a card below the view, wider screens over it: one copy at a time, so each control is on the page once
+  // Phones show the plan's card below the view, wider screens over it: one copy at a time, so each control is on the page once
   const [narrow, setNarrow] = useState(false);
+  // Wide screens have the side panel: a tapped item's card goes at its top
+  const [wide, setWide] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 639px)");
-    const onChange = () => setNarrow(mq.matches);
+    const lg = window.matchMedia("(min-width: 1024px)");
+    const onChange = () => {
+      setNarrow(mq.matches);
+      setWide(lg.matches);
+    };
     onChange();
     mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
+    lg.addEventListener("change", onChange);
+    return () => {
+      mq.removeEventListener("change", onChange);
+      lg.removeEventListener("change", onChange);
+    };
   }, []);
   const cardBelow = narrow && !full;
+  // Where the tapped item's card shows: over the view in full screen, else the side panel or the phone's sheet
+  const itemPlace = !itemCard ? null : full ? "overlay" : wide ? "panel" : "sheet";
   const toggleFull = useCallback(() => {
     if (full) {
       setFull(false);
@@ -214,12 +246,18 @@ export default function StructureDesigner({ account = null, project: initialProj
   const sheetTitle = useRef<HTMLHeadingElement>(null);
   // A shed has no Flock tab: close it if the buyer switches away from a coop
   const openTab = sheet && tabs.some((t) => t.id === sheet) ? sheet : null;
-  const toggleTab = (id: InspectorTab) => setSheet((cur) => (cur === id ? null : id));
+  const toggleTab = (id: InspectorTab) => {
+    setPicked(null);
+    setSheet((cur) => (cur === id ? null : id));
+  };
   const checks = useChecks(d);
   // A check's "Change": the tab's controls (the phone sheet, or the side panel's section)
   const changeFromCheck = (tab: CheckTab) => {
     if (window.matchMedia("(min-width: 1024px)").matches) document.getElementById(`inspect-${tab}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-    else setSheet(tab);
+    else {
+      setPicked(null);
+      setSheet(tab);
+    }
   };
   const toChecks = () => {
     setSheet(null);
@@ -241,6 +279,12 @@ export default function StructureDesigner({ account = null, project: initialProj
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [openTab]);
+
+  // The item's sheet on a phone: the view up under the header, above the sheet, as for a tab
+  const itemSheet = itemPlace === "sheet";
+  useEffect(() => {
+    if (itemSheet) viewBox.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [itemSheet]);
 
   const fitKey = [spec.width, spec.depth, spec.wallHeight, spec.roof.style, spec.roof.pitch, spec.roof.eaveOverhang].join("|");
   const pitches =
@@ -385,7 +429,7 @@ export default function StructureDesigner({ account = null, project: initialProj
         <div className="min-w-0">
           <div
             ref={viewBox}
-            className={`${full ? "fixed inset-0 z-50 h-[100dvh] w-screen" : `relative scroll-mt-[4.5rem] rounded-2xl ${openTab ? "h-[38dvh] lg:h-[clamp(380px,62vh,680px)]" : "h-[clamp(380px,62vh,680px)]"}`} overflow-hidden bg-gradient-to-b from-[#1f2d40] to-[#0f172a] ring-1 ring-white/5`}
+            className={`${full ? "fixed inset-0 z-50 h-[100dvh] w-screen" : `relative scroll-mt-[4.5rem] rounded-2xl ${openTab || itemPlace === "sheet" ? "h-[38dvh] lg:h-[clamp(380px,62vh,680px)]" : "h-[clamp(380px,62vh,680px)]"}`} overflow-hidden bg-gradient-to-b from-[#1f2d40] to-[#0f172a] ring-1 ring-white/5`}
           >
             <StructureViewport3D
               spec={spec}
@@ -399,7 +443,9 @@ export default function StructureDesigner({ account = null, project: initialProj
                 d.select(id);
                 if (id === null) setPicked(null);
               }}
-              onPick={!plan && view === "finished" ? setPicked : null}
+              onPick={!plan && view === "finished" ? pick : null}
+              dragOpening={itemCard?.kind === "opening" ? itemCard.id : null}
+              onDragOpening={dragOpening}
               frameRequest={d.frameRequest}
               fitKey={fitKey}
               snapshot={snapshot}
@@ -413,7 +459,7 @@ export default function StructureDesigner({ account = null, project: initialProj
             {plan && <StructurePlan2D d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} showStuds={planStuds} />}
 
             <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2">
-              <div className={`pointer-events-auto rounded-xl bg-slate-950/95 px-3 py-2 text-sm shadow-lg ${openTab ? "max-lg:hidden" : ""} ${plan ? "max-sm:hidden" : ""} ${itemCard ? "sm:invisible" : ""}`}>
+              <div className={`pointer-events-auto rounded-xl bg-slate-950/95 px-3 py-2 text-sm shadow-lg ${openTab || itemPlace === "sheet" ? "max-lg:hidden" : ""} ${plan ? "max-sm:hidden" : ""} ${itemPlace === "overlay" ? "sm:invisible" : ""}`}>
                 <b className="block font-extrabold">{label}</b>
                 <span className="text-slate-400">
                   {framing.stats.memberCount} framing members · {Math.round(framing.stats.area)} sq ft
@@ -439,12 +485,9 @@ export default function StructureDesigner({ account = null, project: initialProj
                 {plan ? (
                   // Phones edit a selection below the view instead, so the card never covers the plan
                   !(planSel && cardBelow) && <PlanEditor d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} setShowDims={setPlanDims} showStuds={planStuds} setShowStuds={setPlanStuds} />
-                ) : itemCard ? (
-                  // Phones show it below the view, so the card never covers what was tapped
-                  !cardBelow && (
-                    <StructureItemCard d={d} item={itemCard} onClose={closePicked} className={`w-[min(100vw-1.5rem,24rem)] overflow-y-auto ${full ? "max-h-[calc(100dvh-6rem)]" : "max-h-[calc(clamp(380px,62vh,680px)-5.5rem)]"}`} />
-                  )
-                ) : selected ? (
+                ) : itemPlace === "overlay" && itemCard ? (
+                  <StructureItemCard d={d} item={itemCard} onClose={closePicked} onPick={pick} place="overlay" className="max-h-[calc(100dvh-6rem)] w-[min(100vw-1.5rem,24rem)]" />
+                ) : itemCard ? null : selected ? (
                   <div className="rounded-xl bg-slate-950/95 px-3 py-2 text-sm shadow-lg">
                     <b className="block">{selected.label}</b>
                     <span className="text-slate-300">
@@ -453,7 +496,7 @@ export default function StructureDesigner({ account = null, project: initialProj
                   </div>
                 ) : (
                   <span className="inline-block rounded-lg bg-slate-900/90 px-2.5 py-1.5 text-[13px] text-slate-300 shadow">
-                    {view === "finished" ? "Tap a wall, door, window or the run to change it" : view === "inside" ? "Drag to look around. Tap a stud or rafter to see its cut" : "Tap a member to see its cut"}
+                    {view === "finished" ? spec.kind === "coop" ? "Tap a wall, door, the roof, nests or run to change it. Drag a picked door to move it" : "Tap a wall, door, window or the roof to change it. Drag a picked door to move it" : view === "inside" ? "Drag to look around. Tap a stud or rafter to see its cut" : "Tap a member to see its cut"}
                   </span>
                 )}
               </div>
@@ -479,12 +522,6 @@ export default function StructureDesigner({ account = null, project: initialProj
             </div>
           </div>
 
-          {itemCard && cardBelow && (
-            <div className="mt-2">
-              <StructureItemCard d={d} item={itemCard} onClose={closePicked} />
-            </div>
-          )}
-
           {plan && planSel && cardBelow && (
             <div className="mt-2">
               <PlanEditor d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} setShowDims={setPlanDims} showStuds={planStuds} setShowStuds={setPlanStuds} />
@@ -498,7 +535,11 @@ export default function StructureDesigner({ account = null, project: initialProj
 
         <aside aria-label="Design controls" className="hidden rounded-2xl border border-slate-800 bg-slate-900 lg:max-h-[calc(100vh-6rem)] lg:overflow-auto lg:sticky lg:top-[4.5rem] lg:block lg:self-start">
           {/* Not while the phone sheet shows the same controls: one copy of each field and id */}
-          {!openTab && <StructureInspector d={d} />}
+          {itemPlace === "panel" && itemCard ? (
+            <StructureItemCard d={d} item={itemCard} onClose={closePicked} onPick={pick} place="panel" />
+          ) : (
+            !openTab && <StructureInspector d={d} />
+          )}
         </aside>
       </main>
 
@@ -530,6 +571,7 @@ export default function StructureDesigner({ account = null, project: initialProj
           </div>
         </section>
       )}
+      {itemPlace === "sheet" && itemCard && <StructureItemCard d={d} item={itemCard} onClose={closePicked} onPick={pick} place="sheet" className="lg:hidden" />}
       <nav
         aria-label="Design controls"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-800 bg-slate-900 pb-[env(safe-area-inset-bottom)] lg:hidden"

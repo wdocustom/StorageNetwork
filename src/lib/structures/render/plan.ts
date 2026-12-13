@@ -136,8 +136,8 @@ export function wallAt(spec: StructureSpec, x: number, z: number): WallId {
   return d.reduce((a, b) => (b[1] < a[1] ? b : a))[0];
 }
 
-/** What a tap in the finished 3D view picks: an opening, the run, or else a wall */
-export type PickedItem = { kind: "wall"; wall: WallId } | { kind: "opening"; id: string } | { kind: "run" };
+/** What a tap in the finished 3D view picks: a wall, an opening in it, the run, the roof, a coop's nest boxes or a shed's ramp */
+export type PickedItem = { kind: "wall"; wall: WallId } | { kind: "opening"; id: string } | { kind: "run" } | { kind: "roof" } | { kind: "nests" } | { kind: "ramp" };
 
 /** How far around an opening a tap still picks it (its trim and casing), inches; a finger gets more */
 export const PICK_MARGIN = 4;
@@ -185,7 +185,8 @@ const PICKABLE_SKIN = new Set(["siding", "trim", "corner", "door", "window", "gl
  * through. A coop's doors, nest box and ramp are framing pieces, so they
  * count here. The run is see-through: an opening behind its cloth wins
  * over it, the wall behind it doesn't. Pieces a tap can see past (legs,
- * the floor frame, framing behind a hole) are skipped; the roof stops it.
+ * the floor frame, framing behind a hole) are skipped. The roof (its
+ * covering, or the rafters at its edge) picks the roof.
  */
 export function pickFromHits(spec: StructureSpec, floorTop: number, hits: TapHit[], margin = PICK_MARGIN): PickedItem | null {
   let run = false;
@@ -200,16 +201,18 @@ export function pickFromHits(spec: StructureSpec, floorTop: number, hits: TapHit
     }
     if (h.kind === "skin") {
       if (PICKABLE_SKIN.has(h.material)) return onWall(h.point);
+      if (h.material === "roof" || h.material === "sheathing") return run ? { kind: "run" } : { kind: "roof" };
       break;
     }
     const id = h.id;
     if (id.startsWith("run/")) run = true;
     else if (id.startsWith("coop/coop-door/")) return onWall(h.point);
-    else if (id.startsWith("coop/nest-") && spec.coop) return { kind: "wall", wall: spec.coop.nests.side };
+    else if (id.startsWith("coop/nest-") && spec.coop) return { kind: "nests" };
+    else if (id.startsWith("ramp/") && spec.ramp) return { kind: "ramp" };
     else if (id.startsWith("coop/pop-ramp")) {
       const pop = spec.openings.find((o) => o.type === "pop-door");
       if (pop) return { kind: "opening", id: pop.id };
-    } else if (id.startsWith("roof/")) break;
+    } else if (id.startsWith("roof/")) return run ? { kind: "run" } : { kind: "roof" };
   }
   return run ? { kind: "run" } : null;
 }
