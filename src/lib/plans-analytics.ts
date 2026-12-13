@@ -288,7 +288,7 @@ export const PLANS_IS_DESIGNER_SINCE = "2026-12-02T06:00:00Z";
  * hub (a storefront again). Set to the deploy that shipped the hub: a /plans
  * view between PLANS_IS_DESIGNER_SINCE and this was the designer.
  */
-export const PLANS_IS_HUB_SINCE = "2026-12-14T00:00:00Z";
+export const PLANS_IS_HUB_SINCE = "2026-12-13T11:26:00Z";
 
 /** Did this page view open the designer? */
 export function isDesignerView(path: string, createdAt: string = ""): boolean {
