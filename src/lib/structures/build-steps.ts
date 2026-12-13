@@ -17,30 +17,22 @@
 //   extras      loft, ramp, site-built doors, coop fittings, the run
 //
 // The words are plain and come from the design's own numbers (sizes,
-// spacing, counts), never invented. Pure and client-safe.
+// spacing, counts), never invented. Server-only: the browser gets the result
+// (lib/server/structure-guide.ts), never the engine.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import "server-only";
 import { formatFeetInches } from "@/lib/builder/units";
 import { cutList, type CutRow } from "@/lib/structures/drawings";
 import type { FramingResult } from "@/lib/structures/framing";
 import type { Member, MemberCut } from "@/lib/structures/members";
 import { codeFastening, type StepFastening } from "@/lib/structures/rules/fastening";
 import { COOP_LEG_FASTENING } from "@/lib/structures/rules/coop";
+import type { BuildPhase } from "@/lib/structures/guide-data";
 import type { TakeoffLine } from "@/lib/structures/pricing/types";
 import type { StructureSpec, WallId } from "@/lib/structures/spec";
 
-export type BuildPhase = "site" | "floor" | "walls" | "roof" | "skin" | "openings" | "extras";
-
-/** What each phase is called, in the guide and on the customer's progress */
-export const PHASE_NAMES: Record<BuildPhase, string> = {
-  site: "Site and foundation",
-  floor: "Floor",
-  walls: "Walls",
-  roof: "Roof framing",
-  skin: "Roofing and siding",
-  openings: "Doors and windows",
-  extras: "Finishing",
-};
+export { PHASE_NAMES, type BuildPhase } from "@/lib/structures/guide-data";
 
 export interface BuildStep {
   id: string;

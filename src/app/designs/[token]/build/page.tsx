@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import StructureGuide from "@/components/structures/StructureGuide";
 import { loadDesign } from "@/lib/server/design-unlock";
+import { structureGuideData } from "@/lib/server/structure-guide";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // /designs/<token>/build — the 3D build guide for an unlocked shed or coop
@@ -37,5 +38,5 @@ export default async function BuildGuidePage({ params }: Props) {
       </main>
     );
   }
-  return <StructureGuide source={{ design: design.token }} name={design.name} spec={design.spec} backHref={`/designs/${design.token}`} backLabel="Back to the design" />;
+  return <StructureGuide source={{ design: design.token }} name={design.name} spec={design.spec} data={structureGuideData(design.spec)} backHref={`/designs/${design.token}`} backLabel="Back to the design" />;
 }

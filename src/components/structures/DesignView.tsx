@@ -99,7 +99,7 @@ export default function DesignView({ token, name, spec, justPaid }: { token: str
     }
     setBusy("plans");
     try {
-      await downloadPlans({ name, spec, source: { design: token }, link, guideLink: `${link}/build`, ...viewImage(view.current) });
+      await downloadPlans({ name, source: { design: token }, link, guideLink: `${link}/build`, ...viewImage(view.current) });
     } finally {
       setBusy(null);
     }

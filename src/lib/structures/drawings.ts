@@ -13,9 +13,10 @@
 //   cutList            every framing piece, grouped into marks
 //
 // Drawing coordinates: inches, x to the right, y up.
-// Client-safe: no DOM, no three.js.
+// Server-only: the plans get the drawings as data (lib/server/structure-guide.ts).
 // ═══════════════════════════════════════════════════════════════════════════
 
+import "server-only";
 import { dot, sub, type Vec3 } from "@/lib/structures/geometry";
 import type { FramingResult } from "@/lib/structures/framing";
 import type { OpeningFrame, WallVertical } from "@/lib/structures/framing/types";

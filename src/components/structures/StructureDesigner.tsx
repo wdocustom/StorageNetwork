@@ -491,12 +491,14 @@ export default function StructureDesigner({ account = null, project: initialProj
                   <div className="rounded-xl bg-slate-950/95 px-3 py-2 text-sm shadow-lg">
                     <b className="block">{selected.label}</b>
                     <span className="text-slate-300">
-                      {getStructureStock(selected.stock)?.label ?? selected.stock} · cut to {formatInches(Math.round(selected.length * 16) / 16)}
+                      {getStructureStock(selected.stock)?.label ?? selected.stock}
+                      {/* Exact cuts are what the plans sell: an installer's own projects show them, the free designer doesn't */}
+                      {account ? ` · cut to ${formatInches(Math.round(selected.length * 16) / 16)}` : ". Exact cuts come with the plans"}
                     </span>
                   </div>
                 ) : (
                   <span className="inline-block rounded-lg bg-slate-900/90 px-2.5 py-1.5 text-[13px] text-slate-300 shadow">
-                    {view === "finished" ? spec.kind === "coop" ? "Tap a wall, door, the roof, nests or run to change it. Drag a picked door to move it" : "Tap a wall, door, window or the roof to change it. Drag a picked door to move it" : view === "inside" ? "Drag to look around. Tap a stud or rafter to see its cut" : "Tap a member to see its cut"}
+                    {view === "finished" ? spec.kind === "coop" ? "Tap a wall, door, the roof, nests or run to change it. Drag a picked door to move it" : "Tap a wall, door, window or the roof to change it. Drag a picked door to move it" : view === "inside" ? `Drag to look around. Tap a stud or rafter to see ${account ? "its cut" : "what it is"}` : `Tap a member to see ${account ? "its cut" : "what it is"}`}
                   </span>
                 )}
               </div>

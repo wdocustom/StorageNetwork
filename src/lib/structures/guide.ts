@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // STRUCTURES — the 3D build guide, worked out
 //
-// The build steps (build-steps.ts) say which framing members each step
-// adds. This file turns a step number into what the guide's 3D shows:
+// The build steps (worked out on the server, handed over as guide-data)
+// say which framing members each step adds. This file turns a step number into what the guide's 3D shows:
 //   built      members put in at earlier steps: solid
 //   fresh      the members this step adds: yellow
 //   slabs      the skin that's on by now (subfloor, siding, roofing, doors…)
@@ -12,11 +12,14 @@
 // Everything still to come is hidden. Pure, so it's tested without a GPU.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import type { BuildStep } from "@/lib/structures/build-steps";
+import type { GuideStep } from "@/lib/structures/guide-data";
 import type { Member } from "@/lib/structures/members";
 import type { Slab } from "@/lib/structures/render/surfaces";
 import { wallFrame } from "@/lib/structures/framing/wall-frame";
 import type { StructureSpec, WallId } from "@/lib/structures/spec";
+
+/** What the 3D needs of a step: its id, phase and the members it adds */
+type StepLike = Pick<GuideStep, "id" | "phase" | "adds">;
 
 export type Vec3 = [number, number, number];
 
@@ -44,7 +47,7 @@ export function slabStepId(slab: Slab): string {
 }
 
 /** Index of the step each slab goes on at; a step the build doesn't have puts it at the end */
-export function slabSteps(steps: BuildStep[], slabs: Slab[]): Map<string, number> {
+export function slabSteps(steps: StepLike[], slabs: Slab[]): Map<string, number> {
   const at = new Map(steps.map((s, i) => [s.id, i]));
   const out = new Map<string, number>();
   for (const s of slabs) out.set(s.id, at.get(slabStepId(s)) ?? steps.length - 1);
@@ -74,7 +77,7 @@ const unit = (v: Vec3): Vec3 => {
  * A wall from outside it, a little to one side so its thickness reads;
  * the floor and roof from high up; anything else from the front corner.
  */
-export function stepDirection(step: BuildStep): Vec3 {
+export function stepDirection(step: StepLike): Vec3 {
   if (step.id.startsWith("wall-")) {
     const wall = step.id.slice(5);
     if (wall === "front") return unit([0.4, 0.5, 1]);
@@ -88,7 +91,7 @@ export function stepDirection(step: BuildStep): Vec3 {
 }
 
 /** What the guide shows at step `n` (0-based) */
-export function guideFrame(steps: BuildStep[], members: Member[], slabs: Slab[], n: number): GuideFrame {
+export function guideFrame(steps: StepLike[], members: Member[], slabs: Slab[], n: number): GuideFrame {
   const k = Math.max(0, Math.min(steps.length - 1, n));
   const built = new Set<string>();
   for (let i = 0; i <= k; i++) for (const id of steps[i].adds) built.add(id);
@@ -106,7 +109,7 @@ export function guideFrame(steps: BuildStep[], members: Member[], slabs: Slab[],
 }
 
 /** The members of a step that carry a cut-list mark: a tap on a part shows them */
-export function membersOfMark(step: BuildStep, mark: string, marks: Map<string, string>): string[] {
+export function membersOfMark(step: StepLike, mark: string, marks: Map<string, string>): string[] {
   return step.adds.filter((id) => marks.get(id) === mark);
 }
 
@@ -120,7 +123,7 @@ export { readProgress, stepFromParam, type GuideProgress } from "@/lib/guide-pro
 const WALLS: WallId[] = ["front", "back", "left", "right"];
 
 /** The wall a step frames and raises, or null */
-export function stepWall(step: BuildStep): WallId | null {
+export function stepWall(step: StepLike): WallId | null {
   const w = step.id.startsWith("wall-") ? (step.id.slice(5) as WallId) : null;
   return w && WALLS.includes(w) ? w : null;
 }

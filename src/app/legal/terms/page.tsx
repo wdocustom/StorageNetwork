@@ -260,9 +260,10 @@ export default function TermsPage() {
 
           <h2 id="intellectual-property" className="mt-8 text-lg font-bold text-white">8. Intellectual Property</h2>
           <p>
-            All content on the Platform, including the build configurator, 3D visualizer,
-            interactive 3D build guides, build plans and PDFs, step instructions, diagrams,
-            cut lists, cut plan algorithms, software, and brand assets, is the property of
+            All content on the Platform, including the build configurator, the shed and coop
+            designer, 3D visualizer, interactive 3D build guides, build plans and PDFs, step
+            instructions, construction drawings, nailing schedules, cut lists, framing, cut
+            plan and materials algorithms, software, and brand assets, is the property of
             Storage-Network.app and is protected by copyright and other intellectual property
             laws. You may not reproduce, distribute, or create derivative works without
             written permission.
@@ -270,10 +271,11 @@ export default function TermsPage() {
 
           <h3 id="plan-license" className="mt-6 font-bold text-white">8.1 Your plan license</h3>
           <p>
-            When you buy a build plan or 3D build guide, you get a personal, non-exclusive,
-            non-transferable license to use it to build the design you bought, for yourself
-            or for a customer you are building it for. The license is tied to your purchase:
-            your copy is marked with your email and order number. You may print it for your
+            When you buy a build plan or 3D build guide, or unlock a shed or coop design, you
+            get a personal, non-exclusive, non-transferable license to use it to build the
+            design you bought, for yourself or for a customer you are building it for. The
+            license is tied to your purchase: your copy is marked with your purchase, such as
+            your email and order number or your design&rsquo;s link. You may print it for your
             own build. You may not resell, share, publish, or give away the plan, the guide,
             its access link, or any part of them.
           </p>

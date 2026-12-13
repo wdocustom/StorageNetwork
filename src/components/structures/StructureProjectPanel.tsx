@@ -31,7 +31,6 @@ import {
   type ProjectListItem,
 } from "@/app/actions/structure-projects";
 import { PROJECT_STATUS_LABEL, projectHeadline, type ProjectStatus } from "@/lib/structures/projects";
-import { buildProgress, progressSteps } from "@/lib/structures/build-progress";
 
 interface Fields {
   name: string;
@@ -108,12 +107,8 @@ export default function StructureProjectPanel({
   picture?: () => HTMLCanvasElement | null;
 }) {
   const { project, setProject, setSaved, fields, setFields, setSavedFields, dirty } = state;
-  // The saved design's steps against the marks from the guide
-  const built = useMemo(() => {
-    if (!project || Object.keys(project.buildDone).length === 0) return null;
-    const p = buildProgress(progressSteps(project.spec), project.buildDone);
-    return p.done > 0 ? { done: p.done, total: p.total } : null;
-  }, [project]);
+  // The saved design's steps against the marks from the guide, counted on the server
+  const built = project?.built ?? null;
   const [tab, setTab] = useState<"project" | "all">("project");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -212,7 +207,6 @@ export default function StructureProjectPanel({
       }
       await downloadPlans({
         name: project.name,
-        spec: project.spec,
         source: { project: project.id },
         link: `${window.location.origin}/projects/${project.shareToken}`,
         guideLink: `${window.location.origin}/plans/structures/build/${project.id}`,

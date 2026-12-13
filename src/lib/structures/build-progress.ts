@@ -7,11 +7,10 @@
 // how far along, phase by phase, and when it last moved.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { buildSteps, PHASE_NAMES, type BuildPhase } from "@/lib/structures/build-steps";
-import { frameStructure } from "@/lib/structures/framing";
-import { takeoff } from "@/lib/structures/pricing/takeoff";
-import { buildSurfaces } from "@/lib/structures/render/surfaces";
-import type { StructureSpec } from "@/lib/structures/spec";
+// The steps themselves are worked out on the server (progressSteps in
+// lib/server/structure-guide.ts); this file only counts against them.
+
+import { PHASE_NAMES, type BuildPhase } from "@/lib/structures/guide-data";
 
 export type BuildDone = Record<string, string>;
 
@@ -19,13 +18,6 @@ export interface ProgressStep {
   id: string;
   title: string;
   phase: BuildPhase;
-}
-
-/** The guide's steps for a design, as the progress names them */
-export function progressSteps(spec: StructureSpec): ProgressStep[] {
-  const framing = frameStructure(spec);
-  const lines = takeoff(spec, framing, buildSurfaces(spec, framing)).lines;
-  return buildSteps(spec, framing, lines).map((s) => ({ id: s.id, title: s.title, phase: s.phase }));
 }
 
 const STEP_ID = /^[a-z0-9][a-z0-9-]{0,79}$/;

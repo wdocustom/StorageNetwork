@@ -9,6 +9,7 @@
 // marks, no more and no fewer; otherwise the engine's wording stands.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import "server-only";
 import { cutHow, type BuildStep } from "@/lib/structures/build-steps";
 
 export interface StepWording {

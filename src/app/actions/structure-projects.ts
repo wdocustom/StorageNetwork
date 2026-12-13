@@ -7,7 +7,8 @@ import { getDepositAmount } from "@/app/actions/fee-engine";
 import { calculateBalanceDue } from "@/utils/mathHelpers";
 import { designerAccount } from "@/lib/server/designer-access";
 import { parseSpec, type StructureSpec } from "@/lib/structures/spec";
-import { buildProgress, markStep, progressSteps, readBuildDone, type BuildDone } from "@/lib/structures/build-progress";
+import { buildProgress, markStep, readBuildDone, type BuildDone } from "@/lib/structures/build-progress";
+import { progressSteps } from "@/lib/server/structure-guide";
 import { ProjectFieldsSchema, canBook, projectHeadline, projectStatus, type ProjectFields, type ProjectStatus } from "@/lib/structures/projects";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -58,6 +59,8 @@ export interface Project {
   updatedAt: string;
   /** Steps marked done in the 3D guide: step id → when */
   buildDone: BuildDone;
+  /** How far the build is, worked out here: null until a step is marked */
+  built: { done: number; total: number } | null;
 }
 
 const PROJECT_COLUMNS =
@@ -106,6 +109,7 @@ function toProject(r: Row): Project | null {
     status: statusOf(r),
     updatedAt: r.updated_at,
     buildDone: readBuildDone(r.build_done),
+    built: progressOf(spec, r.build_done),
   };
 }
 

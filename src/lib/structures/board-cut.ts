@@ -4,9 +4,10 @@
 // the marking steps. Read from the member's own outline (members.ts), so it
 // is the piece the 3D view and the cut list show. The guide draws it.
 //
-// Pure and client-safe.
+// Server-only: the guide gets the marked boards as data.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import "server-only";
 import { formatFeetInches } from "@/lib/builder/units";
 import { convexHull } from "@/lib/structures/drawings";
 import type { Member } from "@/lib/structures/members";
