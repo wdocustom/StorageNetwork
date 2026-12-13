@@ -29,6 +29,7 @@ export const PLAN_EVENTS = {
   materials: "Opened material costs",
   tools: "Opened the tools list",
   step: "Moved to a designer step",
+  layout: "Saw the tote designer (detail: which layout)",
   size_done: "Finished sizing (went on from the size step)",
   tote_link: "Tapped the tote store link",
   sample: "Opened a sample",

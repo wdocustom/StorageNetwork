@@ -1,12 +1,10 @@
 "use client";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// The offer at the top of /plans, in three lines: what it is, what $19 buys
-// (with the sample guide right beside the price), and who bought it. Short on
-// purpose, so the first question ("Which totes do you have?") is on the first
-// screen of a phone. The full review and what's included are on the Plans
-// step. Collapses on phones once someone is past the first step
-// (.plans-intro on /plans).
+// The offer at the top of the tote designer, in two lines on a phone: what it
+// is, and what $19 buys (with the sample guide right beside the price). Short
+// on purpose, so the rack and its size controls are on the first screen. Who
+// bought it shows from tablets up; on phones it's in the buy card.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useState } from "react";
@@ -20,9 +18,9 @@ export default function PlansOffer({ price, proof }: { price: string; proof: Des
   const [sampleOpen, setSampleOpen] = useState(false);
   return (
     <div>
-      <h1 className="max-w-3xl text-[24px] font-extrabold leading-tight sm:text-[40px]">DIY tote rack plans sized to your wall</h1>
-      <p className="mt-1 max-w-2xl text-base leading-snug text-[#E1E7EF] sm:text-xl">
-        <strong className="text-white">{price} once.</strong> Yours for life. Unlimited plans for every wall.{" "}
+      <h1 className="max-w-3xl text-[20px] font-extrabold leading-tight sm:text-[40px]">Tote rack plans sized to your wall</h1>
+      <p className="mt-0.5 max-w-2xl text-base leading-snug text-[#E1E7EF] sm:mt-1 sm:text-xl">
+        <strong className="text-white">{price} once.</strong> Every size, for life.{" "}
         <button
           type="button"
           onClick={() => {
@@ -34,7 +32,7 @@ export default function PlansOffer({ price, proof }: { price: string; proof: Des
           See a sample guide
         </button>
       </p>
-      <p className="mt-1.5 text-[15px] leading-snug text-[#C3CEDD] sm:text-base">
+      <p className="mt-1.5 hidden text-base leading-snug text-[#C3CEDD] sm:block">
         <strong className="text-white">{proof.buyers} homeowners</strong> bought these plans ·{" "}
         <strong className="text-white">{proof.proInstalls} racks</strong> built by our pros
       </p>
