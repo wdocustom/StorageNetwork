@@ -18,11 +18,12 @@
 // tab at a time in a sheet over the page (StructureDesigner).
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { ChevronDown, Plus, X } from "lucide-react";
 import { newGesture, type Designer } from "@/components/structures/useStructureDesigner";
 import { formatFeetInches, formatInches } from "@/lib/builder/units";
 import CornerPosition from "@/components/structures/CornerPosition";
+import { openingName } from "@/lib/structures/opening-name";
 import { planOpenings } from "@/lib/structures/render/plan";
 import {
   COOP_OPENING_SIZES,
@@ -143,6 +144,39 @@ function Segmented<T extends string | number>({
 
 const selectClass = "min-h-[40px] min-w-0 flex-1 rounded-lg border border-slate-800 bg-slate-800/60 px-2 text-[15px]";
 
+/**
+ * A number typed in, used when it's finished: on Enter, on leaving the box,
+ * or from the box's own up/down arrows. Not on every key, so "12" isn't
+ * pulled to the minimum at the "1". Escape puts back the value in use.
+ */
+export function NumberBox({ value, onCommit, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type"> & { value: number | string; onCommit: (v: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = (text: string | null) => {
+    setDraft(null);
+    if (text === null || text.trim() === "") return;
+    const v = Number(text);
+    if (Number.isFinite(v)) onCommit(v);
+  };
+  return (
+    <input
+      inputMode="decimal"
+      {...rest}
+      type="number"
+      value={draft ?? value}
+      onChange={(e) => {
+        // The box's arrows (no typing): use it at once
+        if (!(e.nativeEvent as InputEvent).inputType) commit(e.target.value);
+        else setDraft(e.target.value);
+      }}
+      onBlur={() => commit(draft)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") commit(draft);
+        else if (e.key === "Escape") setDraft(null);
+      }}
+    />
+  );
+}
+
 /** A slider plus a number field; a drag is one gesture */
 function Slider({
   id,
@@ -176,18 +210,14 @@ function Slider({
         onKeyDown={() => (gesture.current = null)}
         onChange={(e) => onChange(Number(e.target.value), gesture.current ?? undefined)}
       />
-      <input
-        type="number"
+      <NumberBox
         aria-label={`${id} (${unit})`}
         min={min}
         max={max}
         step={step}
         value={Math.round(value * 100) / 100}
         className="w-20 rounded-lg border border-slate-800 bg-slate-800/60 px-2 py-1.5 text-[15px]"
-        onChange={(e) => {
-          const v = Number(e.target.value);
-          if (e.target.value !== "" && Number.isFinite(v)) onChange(v);
-        }}
+        onCommit={(v) => onChange(v)}
       />
     </>
   );
@@ -284,7 +314,7 @@ export function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
         </select>
         <button
           type="button"
-          aria-label={`Remove ${o.id}`}
+          aria-label={`Remove ${openingName(d.spec.openings, o.id)}`}
           onClick={() => d.change((s) => removeOpening(s, o.id))}
           className="flex h-10 w-10 flex-none items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800"
         >
@@ -357,18 +387,14 @@ export function OpeningCard({ d, o }: { d: Designer; o: Opening }) {
         ) : (
           <label className="flex items-center gap-2 text-slate-400">
             Sill
-            <input
-              type="number"
+            <NumberBox
               min={0}
               max={120}
               step={0.5}
               value={o.sill}
               aria-label="Sill height above the floor (inches)"
               className="w-20 rounded-lg border border-slate-800 bg-slate-800/60 px-2 py-1.5 text-[15px] text-white"
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                if (e.target.value !== "" && Number.isFinite(v)) d.change((s) => updateOpening(s, o.id, { sill: v }));
-              }}
+              onCommit={(v) => d.change((s) => updateOpening(s, o.id, { sill: v }))}
             />
             in above the floor
           </label>
@@ -444,16 +470,12 @@ function HaulSection({ d }: { d: Designer }) {
   const field = (key: "deckLength" | "deckWidth" | "deckHeight", label: string) => (
     <label className="flex flex-col text-xs text-slate-400">
       {label}
-      <input
-        type="number"
+      <NumberBox
         min={1}
         step={0.5}
         value={vehicle[key]}
         className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-800/60 px-2 py-1.5 text-[15px] text-white"
-        onChange={(e) => {
-          const v = Number(e.target.value);
-          if (e.target.value !== "" && Number.isFinite(v) && v > 0) setDeck((p) => ({ ...p, [key]: v }));
-        }}
+        onCommit={(v) => v > 0 && setDeck((p) => ({ ...p, [key]: v }))}
       />
     </label>
   );
@@ -656,18 +678,15 @@ function FlockSection({ d, coop }: { d: Designer; coop: CoopSpec }) {
   return (
     <Section title="Flock" aside={info ? `${r1(info.area)} sq ft inside` : undefined}>
       <Row label="Birds" htmlFor="birds">
-        <input
+        <NumberBox
           id="birds"
-          type="number"
           min={1}
           max={100}
           step={1}
+          inputMode="numeric"
           value={coop.birds}
           className="w-20 rounded-lg border border-slate-800 bg-slate-800/60 px-2 py-1.5 text-[15px]"
-          onChange={(e) => {
-            const v = Math.round(Number(e.target.value));
-            if (e.target.value !== "" && Number.isFinite(v)) put({ birds: v });
-          }}
+          onCommit={(v) => put({ birds: Math.round(v) })}
         />
         <select aria-label="Bird size" className={selectClass} value={coop.birdSize} onChange={(e) => put({ birdSize: e.target.value as CoopSpec["birdSize"] })}>
           <option value="standard">Standard hens</option>
@@ -1268,18 +1287,14 @@ export default function StructureInspector({ d, tab }: { d: Designer; tab?: Insp
         </Row>
         {heightChoice === "custom" && (
           <Row label="Height (in)" htmlFor="wall-height-custom">
-            <input
+            <NumberBox
               id="wall-height-custom"
-              type="number"
               min={48}
               max={144}
               step={0.125}
               value={spec.wallHeight}
               className="w-24 rounded-lg border border-slate-800 bg-slate-800/60 px-2 py-1.5 text-[15px]"
-              onChange={(e) => {
-                const v = numberOrUndefined(e.target.value);
-                if (v !== undefined) d.change((s) => setSize(s, { wallHeight: v }));
-              }}
+              onCommit={(v) => d.change((s) => setSize(s, { wallHeight: v }))}
             />
             <span className="text-xs text-slate-400">subfloor to top of plates</span>
           </Row>

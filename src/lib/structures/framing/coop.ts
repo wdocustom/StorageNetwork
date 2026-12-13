@@ -31,6 +31,7 @@
 // from outside, n into the building from the wall's outside framing face.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { openingName } from "@/lib/structures/opening-name";
 import { NOMINAL_DEPTH, requireStock } from "@/lib/structures/catalog";
 import { add, cross, dot, scale, type Vec2, type Vec3 } from "@/lib/structures/geometry";
 import { boxMember, membersBounds, planarMember, type Member, type MemberInfo, type MemberRole } from "@/lib/structures/members";
@@ -351,7 +352,7 @@ export function frameCoop(spec: StructureSpec, floorTop: number, grade: number, 
       for (const o of spec.openings) {
         if (o.wall !== b.id || o.sill >= top) continue;
         if (o.offset + o.width / 2 > s0 - P && o.offset - o.width / 2 < s1 + P) {
-          issues.push({ level: "error", code: "coop-fit", ref: "coop", message: `The nest boxes stand in front of "${o.id}" on the ${b.id} wall. Move one or the other.` });
+          issues.push({ level: "error", code: "coop-fit", ref: "coop", message: `The nest boxes stand in front of ${openingName(spec.openings, o.id)}. Move one or the other.` });
         }
       }
     }
@@ -511,7 +512,7 @@ export function frameCoop(spec: StructureSpec, floorTop: number, grade: number, 
     issues.push({ level: "warning", code: "mesh-predators", ref: "coop", message: `${MESH.value[mesh].label} keeps the hens in but not predators out. Use 1/4" to 1/2" hardware cloth on the vents and run (Utah State University Extension).` });
   }
   for (const v of vents) {
-    if (v.sill < ROOST_HEIGHT.value - EPS) issues.push({ level: "warning", code: "vent-low", ref: v.id, message: `"${v.id}" starts ${v.sill}" up, below the roosts (${ROOST_HEIGHT.value}"): set vents above roost height so the birds aren't in a draft.` });
+    if (v.sill < ROOST_HEIGHT.value - EPS) issues.push({ level: "warning", code: "vent-low", ref: v.id, message: `${openingName(spec.openings, v.id, true)} starts ${v.sill}" up, below the roosts (${ROOST_HEIGHT.value}"): set vents above roost height so the birds aren't in a draft.` });
   }
 
   // ── Doors: plywood leaves over the opening ────────────────────────────

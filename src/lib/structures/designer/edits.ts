@@ -14,7 +14,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { frameStructure } from "@/lib/structures/framing";
-import { NEST_BANK_ID, nestBankWidth, nestsFor, nestsMovable } from "@/lib/structures/framing/coop";
+import { NEST_BANK_ID, nestBankWidth, nestCenter, nestsFor, nestsMovable } from "@/lib/structures/framing/coop";
 import { NOMINAL_DEPTH, requireStock } from "@/lib/structures/catalog";
 import { roughOpening } from "@/lib/structures/framing/openings";
 import { PRESETS, type PresetId } from "@/lib/structures/presets";
@@ -190,6 +190,33 @@ function keepNestsOnWall(d: StructureSpec) {
     const v = half(nests.offset);
     nests.offset = v > hi ? Math.max(lo, Math.floor(hi * 2) / 2) : v < lo ? Math.min(hi, Math.ceil(lo * 2) / 2) : v;
   }
+}
+
+/**
+ * Outside nests that now land on a door, window or vent of their wall (more
+ * nests, bigger birds, another wall) slide to the nearest clear spot along
+ * it, when there is one; with none they stay, and the checks say so.
+ */
+function clearNestsOfOpenings(spec: StructureSpec): StructureSpec {
+  const coop = spec.coop;
+  if (!coop || coop.nests.count === 0 || coop.nests.access !== "exterior-lid" || !nestsMovable(spec)) return spec;
+  const side = coop.nests.side;
+  const others = frameStructure({ ...spec, coop: { ...coop, nests: { ...coop.nests, count: 0 } } }).walls.find((w) => w.id === side)?.openings ?? [];
+  if (!others.length) return spec;
+  // The bank's framing either side of its center, read at the middle of the wall
+  const mid = wallLength(spec, side) / 2;
+  const alone: StructureSpec = { ...spec, openings: [], loft: undefined, ramp: undefined, coop: { ...coop, nests: { ...coop.nests, offset: mid } } };
+  const bank = frameStructure(alone).walls.find((w) => w.id === side)?.openings.find((o) => o.id === NEST_BANK_ID);
+  if (!bank) return spec;
+  const left = mid - bank.extent[0];
+  const right = bank.extent[1] - mid;
+  const clear = (c: number) => others.every((o) => c + right <= o.extent[0] + 1e-6 || c - left >= o.extent[1] - 1e-6);
+  const now = nestCenter(spec);
+  if (clear(now)) return spec;
+  const [lo, hi] = nestRange(spec);
+  let best: number | null = null;
+  for (let c = lo; c <= hi + 1e-9; c += 0.5) if (clear(c) && (best === null || Math.abs(c - now) < Math.abs(best - now))) best = c;
+  return best === null ? spec : edit(spec, (d) => void (d.coop!.nests.offset = best!));
 }
 
 /**
@@ -503,13 +530,19 @@ export function setCoop(spec: StructureSpec, patch: Partial<Coop>): StructureSpe
     // A new count, size or access changes the bank's width and range
     keepNestsOnWall(d);
   });
-  // A tractor moves with its run: one that becomes a tractor gets a tractor's run (low, on its runners), keeping its side and top
+  const nestsChanged = JSON.stringify(spec.coop?.nests) !== JSON.stringify(next.coop?.nests) || spec.coop?.birdSize !== next.coop?.birdSize;
+  let out = next;
   if (next.coop?.style === "tractor" && spec.coop?.style !== "tractor") {
+    // A tractor moves with its run: one that becomes a tractor gets a tractor's run (low, on its runners), keeping its side and top
     const was = next.coop.run;
     const fresh = addRun(edit(next, (d) => void delete d.coop!.run));
-    return was ? setRun(fresh, { side: was.side, roof: was.roof }) : fresh;
+    out = was ? setRun(fresh, { side: was.side, roof: was.roof }) : fresh;
+  } else if (spec.coop?.style === "tractor" && next.coop && next.coop.style !== "tractor" && next.coop.run) {
+    // And one that stops being a tractor gets a run sized for its flock again, not the tractor's short one
+    const was = next.coop.run;
+    out = setRun(addRun(edit(next, (d) => void delete d.coop!.run)), { side: was.side, roof: was.roof });
   }
-  return next;
+  return nestsChanged ? clearNestsOfOpenings(out) : out;
 }
 
 /** Footprints "size for my flock" picks from, smallest first: low ones for raised coops, walk-in ones from 8 ft wide */

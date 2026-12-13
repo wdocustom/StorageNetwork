@@ -12,6 +12,7 @@
 // design": never extrapolated.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { openingName } from "@/lib/structures/opening-name";
 import { frameStructure, type FramingIssue, type FramingResult } from "@/lib/structures/framing";
 import { isCoopOpening, isDoor, isFramedType } from "@/lib/structures/framing/openings";
 import {
@@ -186,11 +187,11 @@ export function validateStructure(spec: StructureSpec, framing: FramingResult = 
         level: "warning",
         code: "window-size",
         ref: o.id,
-        message: `"${o.id}" (${o.width}" × ${o.height}") isn't a MIDCO aluminum stock size; its rough opening assumes an exact-size unit (+1/2").`,
+        message: `${openingName(spec.openings, o.id, true)} (${o.width}" × ${o.height}") isn't a MIDCO aluminum stock size; its rough opening assumes an exact-size unit (+1/2").`,
       });
     }
     if (isDoor(o.type) && o.sill !== 0) {
-      issues.push({ level: "warning", code: "door-sill", ref: o.id, message: `"${o.id}" is a door; its sill height is ignored (doors start at the floor).` });
+      issues.push({ level: "warning", code: "door-sill", ref: o.id, message: `${openingName(spec.openings, o.id, true)} is a door; its sill height is ignored (doors start at the floor).` });
     }
   }
 

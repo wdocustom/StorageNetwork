@@ -132,4 +132,18 @@ describe("chicken tractor", () => {
       expect(setRun(raised, { under: true }).coop!.run!.under).toBeUndefined();
     });
   });
+
+  it("leaving tractor gets a run sized for the flock, with a people door, on the same side", () => {
+    const s = tractor(10);
+    const before = s.coop!.run!;
+    const raised = setCoop(s, { style: "raised" });
+    const run = raised.coop!.run!;
+    // The same coop given a run from scratch: what the flock needs
+    const fresh = addRun(removeRun(raised));
+    expect(run.side).toBe(before.side);
+    expect(run.under).toBeUndefined();
+    expect(run.door).toBe(true);
+    expect(run.length).toBeGreaterThan(before.length);
+    expect(run.length).toBeCloseTo(fresh.coop!.run!.length, 6);
+  });
 });

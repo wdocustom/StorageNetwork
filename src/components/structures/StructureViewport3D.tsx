@@ -45,6 +45,7 @@ import {
   Quaternion,
   Vector3,
   type DirectionalLight,
+  type Group,
   type PerspectiveCamera,
 } from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
@@ -56,7 +57,7 @@ import { groupMembers, type MemberGroup } from "@/lib/structures/render/instance
 import type { Slab, SurfaceMaterial } from "@/lib/structures/render/surfaces";
 import type { StructureSpec } from "@/lib/structures/spec";
 import { insideCamera } from "@/lib/structures/render/inside";
-import { itemAt, type PickedItem } from "@/lib/structures/render/plan";
+import { PICK_MARGIN, PICK_MARGIN_TOUCH, pickFromHits, type PickedItem, type TapHit } from "@/lib/structures/render/plan";
 import { bearingDirection, critterSkirt, gravelPad } from "@/lib/structures/site";
 import { GRAVEL_PAD } from "@/lib/structures/rules/site";
 import { meshOf, type Mesh } from "@/lib/structures/rules/coop";
@@ -197,6 +198,8 @@ function GroupMesh({
       castShadow
       receiveShadow
       onClick={onClick}
+      // The finished view's tap reads which piece it went through (pickFromHits)
+      userData={{ tap: "member", ids: group.instances.map((i) => i.id) }}
     />
   );
 }
@@ -324,10 +327,7 @@ const DRAW_ORDER: SurfaceMaterial[] = ["subfloor", "sheathing", "roof", "siding"
 /** Draw order of a material key ("siding:front" draws with siding) */
 const drawRank = (key: string) => DRAW_ORDER.indexOf(key.split(":")[0] as SurfaceMaterial);
 
-/** Skin a tap picks with: the walls and what's in them, not the roof, floor or cloth */
-const PICKABLE_SKIN = new Set(["siding", "trim", "corner", "door", "window", "glass", "mesh"]);
-
-function Skin({ spec, slabs, view, floorTop, onPick }: { spec: StructureSpec; slabs: Slab[]; view: StructureView; floorTop: number; onPick?: ((item: PickedItem) => void) | null }) {
+function Skin({ spec, slabs, view }: { spec: StructureSpec; slabs: Slab[]; view: StructureView }) {
   const geometries = useMemo(() => slabGeometries(slabs), [slabs]);
   useEffect(() => () => geometries.forEach((g) => g.dispose()), [geometries]);
 
@@ -367,17 +367,7 @@ function Skin({ spec, slabs, view, floorTop, onPick }: { spec: StructureSpec; sl
           // Outside, the finished skin takes the tap; otherwise members do
           raycast={view === "finished" ? undefined : () => null}
           renderOrder={view === "xray" ? 2 : 0}
-          // A tap on a wall (not a drag to turn the view) picks what's there: a door, window or vent, or the wall
-          onClick={
-            onPick && view === "finished" && PICKABLE_SKIN.has(m.split(":")[0])
-              ? (e: ThreeEvent<MouseEvent>) => {
-                  if (e.delta > 6) return;
-                  e.stopPropagation();
-                  const p = e.object.worldToLocal(e.point.clone());
-                  onPick(itemAt(spec, floorTop, p.x, p.y, p.z));
-                }
-              : undefined
-          }
+          userData={{ tap: "skin", material: m.split(":")[0] }}
         />
       ))}
     </>
@@ -448,9 +438,9 @@ function panelGeometry(p: RunPanel, cell: number): BufferGeometry {
   return geo;
 }
 
-function RunSkin({ run, mesh, view, onPick }: { run: RunInfo; mesh: Mesh; view: StructureView; onPick?: ((item: PickedItem) => void) | null }) {
-  // Finished view: a tap on the run's cloth or roof picks the run
-  const pickable = !!onPick && view === "finished";
+function RunSkin({ run, mesh, view }: { run: RunInfo; mesh: Mesh; view: StructureView }) {
+  // Finished view: the run's cloth and roof take taps (pickFromHits)
+  const pickable = view === "finished";
   const texture = useMemo(() => (typeof document === "undefined" ? null : clothTexture(mesh)), [mesh]);
   // The apron is always 1/2" cloth; the rest follows the mesh chosen (1/4" drawn finer, chicken wire coarser)
   const cell = mesh === "1/4-hardware-cloth" ? 1.2 : mesh === "chicken-wire" ? 3 : 2;
@@ -461,29 +451,19 @@ function RunSkin({ run, mesh, view, onPick }: { run: RunInfo; mesh: Mesh; view: 
   const wheels = run.tractor && <TractorWheels wheels={run.tractor.wheels} />;
   if (view === "framing") return wheels || null;
   return (
-    <group
-      onClick={
-        pickable
-          ? (e: ThreeEvent<MouseEvent>) => {
-              if (e.delta > 6) return;
-              e.stopPropagation();
-              onPick!({ kind: "run" });
-            }
-          : undefined
-      }
-    >
+    <group>
       {wheels}
       {geos.map(({ kind, geo }, i) =>
         kind === "roof" ? (
-          <mesh key={i} geometry={geo} castShadow receiveShadow raycast={pickable ? undefined : noRaycast}>
+          <mesh key={i} geometry={geo} castShadow receiveShadow raycast={pickable ? undefined : noRaycast} userData={{ tap: "run" }}>
             <meshStandardMaterial color="#8b9299" metalness={0.4} roughness={0.5} side={DoubleSide} transparent={view === "xray"} opacity={view === "xray" ? 0.2 : 1} />
           </mesh>
         ) : kind === "clear" ? (
-          <mesh key={i} geometry={geo} raycast={pickable ? undefined : noRaycast} renderOrder={3}>
+          <mesh key={i} geometry={geo} raycast={pickable ? undefined : noRaycast} renderOrder={3} userData={{ tap: "run" }}>
             <meshStandardMaterial color="#dbeafe" roughness={0.15} metalness={0} side={DoubleSide} transparent opacity={view === "xray" ? 0.15 : 0.35} depthWrite={false} />
           </mesh>
         ) : (
-          <mesh key={i} geometry={geo} raycast={pickable ? undefined : noRaycast} renderOrder={3}>
+          <mesh key={i} geometry={geo} raycast={pickable ? undefined : noRaycast} renderOrder={3} userData={{ tap: "run" }}>
             <meshStandardMaterial
               map={texture}
               color={kind === "apron" ? "#4b5563" : "#9aa3ad"}
@@ -841,6 +821,27 @@ export default function StructureViewport3D(props: StructureViewportProps) {
     if (!motionIds || motionIds.size === 0) return [members, []];
     return [members.filter((m) => !motionIds.has(m.id)), members.filter((m) => motionIds.has(m.id))];
   }, [members, motionIds]);
+  // Finished view: a tap (not a drag to turn the view) picks a wall, a door, window or vent, the nests or the run, from everything its ray went through
+  const model = useRef<Group>(null);
+  const onPick = view === "finished" ? props.onPick : null;
+  const tapModel = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    if (!onPick || e.delta > TAP_PX || !model.current) return;
+    const local = (p: Vector3): [number, number, number] => {
+      const q = model.current!.worldToLocal(p.clone());
+      return [q.x, q.y, q.z];
+    };
+    const hits: TapHit[] = [];
+    for (const h of e.intersections) {
+      const tap = h.object.userData.tap;
+      if (tap === "skin") hits.push({ kind: "skin", material: h.object.userData.material, point: local(h.point) });
+      else if (tap === "run") hits.push({ kind: "run" });
+      else if (tap === "member" && h.instanceId !== undefined) hits.push({ kind: "member", id: h.object.userData.ids[h.instanceId], point: local(h.point) });
+    }
+    const coarse = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+    const item = pickFromHits(spec, floorTop, hits, coarse ? PICK_MARGIN_TOUCH : PICK_MARGIN);
+    if (item) onPick(item);
+  };
   return (
     <Canvas
       shadows
@@ -868,7 +869,7 @@ export default function StructureViewport3D(props: StructureViewportProps) {
 
       <TextureGuard />
       <CameraRig spec={spec} members={members} slabs={slabs} view={view} floorTop={floorTop} frameRequest={frameRequest} fitKey={fitKey} direction={props.direction} />
-      <group scale={S}>
+      <group ref={model} scale={S} onClick={onPick ? tapModel : undefined}>
         {props.motion && props.motion.ids.size > 0 ? (
           <>
             <Frame members={staticMembers} selectedId={selectedId} fresh={props.fresh} marked={props.marked} pickable={view !== "finished" || props.pickFrame === true} onSelect={onSelect} />
@@ -879,9 +880,9 @@ export default function StructureViewport3D(props: StructureViewportProps) {
         ) : (
           <Frame members={members} selectedId={selectedId} fresh={props.fresh} marked={props.marked} pickable={view !== "finished" || props.pickFrame === true} onSelect={onSelect} />
         )}
-        <Skin spec={spec} slabs={slabs} view={view} floorTop={floorTop} onPick={props.onPick} />
+        <Skin spec={spec} slabs={slabs} view={view} />
         <Site spec={spec} view={view} />
-        {props.run && <RunSkin run={props.run} mesh={meshOf(spec.coop)} view={view} onPick={props.onPick} />}
+        {props.run && <RunSkin run={props.run} mesh={meshOf(spec.coop)} view={view} />}
       </group>
       <Stats onStats={onStats} groups={groupCount} members={members.length} />
       {props.snapshot && <Snapshot target={props.snapshot} />}

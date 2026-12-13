@@ -110,14 +110,20 @@ export default function StructurePlan2D({
     const D = spec.depth / 2;
     const n = spec.kind === "coop" ? spec.coop?.nests : undefined;
     const box = [-W, W, -D, D];
+    // How far past each wall (left, right, back, front) something stands: outside nests, a door's outward swing
+    const out = [0, 0, 0, 0];
+    const side = (w: string) => (w === "left" ? 0 : w === "right" ? 1 : w === "back" ? 2 : 3);
     if (n && n.count > 0 && n.access === "exterior-lid") {
       // Out past the wall by about a nest's depth
-      const out = NEST_SIZE[spec.coop!.birdSize].value.depth;
-      if (n.side === "left") box[0] -= out;
-      else if (n.side === "right") box[1] += out;
-      else if (n.side === "back") box[2] -= out;
-      else box[3] += out;
+      out[side(n.side)] = NEST_SIZE[spec.coop!.birdSize].value.depth;
     }
+    // A door that swings out sweeps past its wall by a leaf's width: kept in view, clear of the badges up top
+    for (const o of spec.openings) {
+      if (!DOORS.has(o.type) || o.swing === "in") continue;
+      const i = side(o.wall);
+      out[i] = Math.max(out[i], o.type === "door-double" ? o.width / 2 : o.width);
+    }
+    out.forEach((v, i) => (box[i] += i % 2 === 0 ? -v : v));
     // The run, beside the coop
     const run = spec.kind === "coop" ? spec.coop?.run : undefined;
     if (run) {
@@ -883,7 +889,7 @@ export function PlanEditor({
           { label: "Dimensions", short: "Dims", on: showDims, set: setShowDims },
           { label: "Studs", short: "Studs", on: showStuds, set: setShowStuds },
         ].map((t) => (
-          <button key={t.label} type="button" aria-label={t.label} aria-pressed={t.on} onClick={() => t.set(!t.on)} className="min-h-11 rounded-lg border border-stone-200 bg-white px-2.5 text-[13px] font-medium shadow aria-pressed:border-blue-700 aria-pressed:bg-blue-50 aria-pressed:text-blue-800 sm:px-3">
+          <button key={t.label} type="button" aria-label={t.label} aria-pressed={t.on} onClick={() => t.set(!t.on)} className="min-h-11 rounded-lg border border-stone-200 bg-white px-2.5 text-[13px] font-medium text-stone-700 shadow aria-pressed:border-blue-700 aria-pressed:bg-blue-50 aria-pressed:text-blue-800 sm:px-3">
             <span className="sm:hidden">{t.short}</span>
             <span className="max-sm:hidden">{t.label}</span>
           </button>
