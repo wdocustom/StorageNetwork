@@ -83,6 +83,8 @@ describe("homeowner emails", () => {
     expect(sent[0].subject).toBe("Your coop design is unlocked");
     expect(sent[0].html).toContain("$29");
     expect(sent[0].html).toContain(`/designs/${TOKEN}#build`);
+    expect(sent[0].html).toContain("3D build guide");
+    expect(sent[0].html).toContain(`/plans/library?token=${TOKEN}`);
   });
   it("the confirmation says what happens next, by where it went", async () => {
     await t.sendBuildRequestConfirmation("ann@example.com", { homeownerName: "Ann", kind: "coop", designName: "Coop", to: "invite", builderName: "Sam", designUrl: null });

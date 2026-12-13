@@ -2,6 +2,7 @@ import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 import { escapeHtml } from "./giftTemplates";
 import { getAppUrl } from "@/lib/url-helper";
+import { libraryHref } from "@/lib/plan-library";
 import { DESIGNER_ADDON, dollars } from "@/lib/structures/designer-offer";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -97,7 +98,7 @@ export async function sendDesignUnlockedEmail(
     "Your design is unlocked",
     `
     ${greeting(null)}
-    ${lead(`Thanks for your order. Your ${kindWord(data.kind)} design is saved at its own link: open it in 3D, share it, and download the PDF with every view, every choice and the priced materials list. The link is yours to keep.`)}
+    ${lead(`Thanks for your order. Your ${kindWord(data.kind)} design is saved at its own link: follow the interactive 3D build guide step by step, download the printable building plans with the cut list, and shop the priced materials list. Share the link with anyone to show them the design in 3D. It&rsquo;s yours to keep.`)}
 
     ${eyebrow("Receipt")}
     <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
@@ -107,12 +108,13 @@ export async function sendDesignUnlockedEmail(
       ${detailRow("Paid", dollars(data.amountCents), { highlight: true })}
     </table>
 
-    ${panel("Open your design", "3D views, the PDF and a link to send anyone.", ctaButton(designUrl, "Open my design"))}
+    ${panel("Open your design", "The 3D build guide, the building plans and a link to send anyone.", ctaButton(designUrl, "Open my design"))}
 
     ${eyebrow("Getting it built")}
-    ${lead(`Building it yourself? Everything is in the PDF. Want a builder? Search Storage Network builders by ZIP from your design page, or send it to someone you know who builds. They get the design and a price goes back to you.`)}
+    ${lead(`Building it yourself? Everything is in the 3D build guide and the plans. Want a builder? Search Storage Network builders by ZIP from your design page, or send it to someone you know who builds. They get the design and a price goes back to you.`)}
     <div style="text-align:center;margin:0 0 28px;">${ghostButton(`${designUrl}#build`, "Find a builder")}</div>
 
+    <p style="margin:0 0 8px;color:#888;font-size:12px;text-align:center;">All your plans in one place: <a href="${getAppUrl()}${libraryHref(data.token)}" style="color:#facc15;text-decoration:none;">My Builds</a></p>
     <p style="margin:0;color:#555;font-size:12px;text-align:center;">Keep this email: it has your design&rsquo;s link.</p>
     `,
   );

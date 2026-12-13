@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // STRUCTURES — an unlocked design (/designs/<token>): what the $29 buys
 //
-//   name · 3D (turn it) · Share · Download the PDF · Building plans · Designer
+//   name · 3D (turn it) · 3D build guide · Share · Building plans · Summary · Designer
 //   every choice, section by section · the materials list, priced
 //
 // Anyone with the link sees this page; that's the share.
@@ -22,6 +22,7 @@ import { projectHeadline } from "@/lib/structures/projects";
 import type { StructureSpec } from "@/lib/structures/spec";
 import { designSummary } from "@/lib/structures/summary";
 import { downloadPlans, viewImage } from "@/components/structures/plans-download";
+import { libraryHref } from "@/lib/plan-library";
 
 const prettyDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
@@ -109,7 +110,15 @@ export default function DesignView({ token, name, spec, materials: t, justPaid }
       <main className="mx-auto max-w-[1100px] px-4 py-6 sm:px-[5vw]">
         {justPaid && (
           <p className="mb-4 flex items-center gap-2 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-emerald-100">
-            <Check className="h-4 w-4 flex-none" /> Paid. This page is yours: share the link or download the plans anytime.
+            <Check className="h-4 w-4 flex-none" />
+            <span>
+              Paid. This page is yours: share the link or download the plans anytime. It&apos;s also in{" "}
+              {/* Only on the checkout return: anyone with the share link sees this page */}
+              <a href={libraryHref(token)} className="underline decoration-emerald-300/60 underline-offset-2 hover:text-white">
+                My Builds
+              </a>
+              , with everything else you&apos;ve bought.
+            </span>
           </p>
         )}
         <p className="text-sm font-semibold text-yellow-300">Storage Network</p>
@@ -152,7 +161,7 @@ export default function DesignView({ token, name, spec, materials: t, justPaid }
             Get it built
           </h2>
           <p className="mb-4 mt-1 max-w-2xl text-sm text-slate-300">
-            Building it yourself? Everything is in the PDF. Want a builder? Find one on Storage Network near you, or send it to someone you know who builds.
+            Building it yourself? Open the 3D build guide, or download the building plans with the cut list. Want a builder? Find one on Storage Network near you, or send it to someone you know who builds.
           </p>
           <div className="max-w-xl">
             <BuilderFinder designToken={token} kind={spec.kind === "coop" ? "coop" : "shed"} />

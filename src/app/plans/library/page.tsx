@@ -5,8 +5,11 @@
 //
 //   /plans/library?token=<any of their access tokens>
 //
-// Reached from the build page header, the 3D guide's Home button, the jig
-// page and purchase emails. Each item opens with its own access link.
+// Any purchase link works: tote racks, the jig, the chair, a $29 shed or
+// coop design, a Custom Builder plan. Reached from the build page header,
+// the 3D guide's Home button, the jig page, a design's page and purchase
+// emails. Each item opens with its own access link. With no link, the
+// page offers to email the buyer their links again.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { Suspense, useEffect, useState } from "react";
@@ -16,12 +19,13 @@ import DeviceVerify from "@/components/plans/DeviceVerify";
 import { SmartInventoryCta } from "@/components/plans/SmartInventory";
 import Link from "next/link";
 import { BuildForALiving } from "@/components/plans/AllAccessOffer";
-import { AlertCircle, Armchair, Box, ChevronRight, Loader2, Mail, Plus, Wrench } from "lucide-react";
+import { AlertCircle, Armchair, Bird, Box, ChevronRight, Home, LayoutGrid, Loader2, Mail, Plus, Wrench } from "lucide-react";
 import { listMyPlans, type LibraryItem, type LibraryResult } from "@/app/actions/plan-library";
 import { CONTACT_EMAIL } from "@/lib/plan-library";
+import { ResendLinkPanel } from "@/components/plans/PlansStorefront";
 import { formatPlanPrice } from "@/lib/tote-plans";
 
-const ICONS: Record<LibraryItem["kind"], typeof Box> = { tote: Box, jig: Wrench, chair: Armchair };
+const ICONS: Record<LibraryItem["kind"], typeof Box> = { tote: Box, jig: Wrench, chair: Armchair, shed: Home, coop: Bird, custom: LayoutGrid };
 
 function ItemCard({ item }: { item: LibraryItem }) {
   const Icon = ICONS[item.kind];
@@ -55,10 +59,7 @@ function LibraryInner() {
   const [result, setResult] = useState<LibraryResult | null>(null);
 
   useEffect(() => {
-    if (!token) {
-      setResult({ ok: false, error: "Open My Builds from the link in your purchase email." });
-      return;
-    }
+    if (!token) return;
     listMyPlans(token).then(setResult);
   }, [token]);
 
@@ -92,7 +93,15 @@ function LibraryInner() {
       </header>
 
       <main className="mx-auto max-w-2xl space-y-4 px-4 py-8">
-        {!result ? (
+        {!token ? (
+          <>
+            <p className="text-sm text-stone-300">
+              Open My Builds from the link in any purchase email. No email to hand? Enter the address you bought with and
+              we&apos;ll send your links again.
+            </p>
+            <ResendLinkPanel />
+          </>
+        ) : !result ? (
           <div className="flex justify-center py-20">
             <Loader2 className="h-8 w-8 animate-spin text-yellow-400" />
           </div>
@@ -101,8 +110,8 @@ function LibraryInner() {
             <AlertCircle className="mx-auto mb-3 h-8 w-8 text-red-400" />
             <p className="mb-4 text-sm text-stone-400">{result.error}</p>
             <p className="text-xs text-stone-500">
-              Lost your email? Use &ldquo;Already purchased?&rdquo; on{" "}
-              <a href="/plans" className="text-yellow-400 underline">the plans page</a> to get your links again.
+              Lost your email?{" "}
+              <a href="/plans/library" className="text-yellow-400 underline">Get your links again</a>.
             </p>
           </div>
         ) : (
@@ -149,6 +158,16 @@ function LibraryInner() {
                   </p>
                 </div>
                 <ChevronRight className="h-5 w-5 shrink-0 text-emerald-400" />
+              </Link>
+            )}
+
+            {result.designAnotherHref && (
+              <Link
+                href={result.designAnotherHref}
+                className="flex items-center justify-center gap-2 rounded-2xl border border-slate-800 py-3 text-xs font-semibold text-stone-400 transition hover:border-slate-700 hover:text-stone-200"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Design another shed or coop
               </Link>
             )}
 

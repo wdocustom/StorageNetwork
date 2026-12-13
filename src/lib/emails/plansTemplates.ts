@@ -20,6 +20,7 @@ import {
 import { usdMoney } from "@/lib/geo/currency";
 import { DIY_INVENTORY, diyInventoryHref } from "@/lib/diy-inventory";
 import { toteRentalPitchBlock } from "./toteRentalPitch";
+import { escapeHtml } from "./giftTemplates";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // DIY plans footer for build / quote emails
@@ -360,5 +361,45 @@ export async function sendSmartInventoryAnnouncementEmail(
     to: email,
     subject: `Built your rack? Now know what's in every tote.`,
     html: masterEmailLayout(`${DIY_INVENTORY.name}`, body),
+  });
+}
+
+/**
+ * "Resend my link" for the purchases that have no email of their own to
+ * resend here: $29 shed and coop designs and Custom Builder plans. One
+ * email, every link, plus My Builds. `items` hrefs are app paths.
+ */
+export async function sendPurchaseLinksEmail(
+  email: string,
+  items: { title: string; subtitle: string; href: string }[],
+  libraryPath: string,
+): Promise<SendEmailResult> {
+  const appUrl = getAppUrl();
+  const rows = items
+    .map(
+      (i) => `
+    <div style="background:#111;border:1px solid #222;border-radius:10px;padding:16px 20px;margin-bottom:12px;">
+      <p style="margin:0 0 4px;color:#fff;font-size:15px;font-weight:800;">${escapeHtml(i.title)}</p>
+      <p style="margin:0 0 10px;color:#888;font-size:12px;">${escapeHtml(i.subtitle)}</p>
+      <a href="${appUrl}${i.href}" style="color:#facc15;font-size:13px;font-weight:800;text-decoration:none;">Open &rarr;</a>
+    </div>`,
+    )
+    .join("");
+
+  const body = `
+    <p style="margin:0 0 20px;color:#ccc;font-size:14px;line-height:1.6;">Here ${items.length === 1 ? "is the link" : "are the links"} you asked for. Each one is yours to keep.</p>
+    ${rows}
+    <div style="text-align:center;margin:24px 0 8px;">
+      <a href="${appUrl}${libraryPath}" style="display:inline-block;background:#facc15;color:#000;font-weight:800;font-size:15px;text-decoration:none;padding:14px 32px;border-radius:10px;letter-spacing:0.02em;">
+        Open My Builds →
+      </a>
+      <p style="margin:12px 0 0;color:#555;font-size:11px;">Every plan you&rsquo;ve bought with this email, in one place.</p>
+    </div>
+  `;
+
+  return sendTransactionalEmail({
+    to: email,
+    subject: items.length === 1 ? `Your link: ${items[0].title}` : "Your Storage Network plan links",
+    html: masterEmailLayout("Your plan links", body),
   });
 }
