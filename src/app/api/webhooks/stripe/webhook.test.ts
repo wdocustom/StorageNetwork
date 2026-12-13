@@ -10,17 +10,35 @@ import { vi, describe, it, expect, beforeEach } from "vitest";
 import type Stripe from "stripe";
 
 // ── Mock Supabase ─────────────────────────────────────────────────────────
-const mockUpdate = vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ select: vi.fn().mockResolvedValue({ data: [], error: null }) }) });
-const mockSelect = vi.fn();
-const mockSingle = vi.fn();
-const mockFrom = vi.fn().mockReturnValue({
-  update: mockUpdate,
-  select: mockSelect.mockReturnValue({
-    eq: vi.fn().mockReturnValue({
-      single: mockSingle.mockResolvedValue({ data: null, error: null }),
-    }),
-  }),
+// Like Supabase's query builder: every call returns the query, and awaiting
+// it (or .single() / .maybeSingle()) gives the result. Reads find nothing;
+// writes resolve to `db.writeResult`, which a test can set (an error, or no
+// row when the state guard matched nothing). Every write is recorded.
+const db = {
+  writeResult: { data: { id: "lead_test123" }, error: null } as { data: unknown; error: unknown },
+  writes: [] as { table: string; op: "update" | "insert" | "upsert"; values: Record<string, unknown> }[],
+};
+const mockFrom = vi.fn((table: string) => {
+  let write: (typeof db.writes)[number] | null = null;
+  const result = () => Promise.resolve(write ? db.writeResult : { data: null, error: null });
+  const q: Record<string, unknown> = {};
+  for (const m of ["select", "eq", "neq", "in", "is", "gte", "lte", "lt", "gt", "order", "limit", "match", "contains", "ilike", "not", "or"]) {
+    q[m] = () => q;
+  }
+  for (const op of ["update", "insert", "upsert"] as const) {
+    q[op] = (values: Record<string, unknown>) => {
+      write = { table, op, values };
+      db.writes.push(write);
+      return q;
+    };
+  }
+  q.delete = () => q;
+  q.single = result;
+  q.maybeSingle = result;
+  q.then = (ok: (v: unknown) => unknown, fail: (e: unknown) => unknown) => result().then(ok, fail);
+  return q;
 });
+const leadUpdates = () => db.writes.filter((w) => w.table === "leads" && w.op === "update").map((w) => w.values);
 const mockAuth = {
   admin: {
     getUserById: vi.fn().mockResolvedValue({ data: { user: { email: "installer@test.com" } } }),
@@ -30,6 +48,7 @@ const mockAuth = {
 vi.mock("@/lib/supabase-server", () => ({
   getServiceClient: () => ({
     from: mockFrom,
+    rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
     auth: mockAuth,
   }),
 }));
@@ -65,6 +84,8 @@ vi.mock("next/server", async (importOriginal) => {
 // ── Mock Stripe ───────────────────────────────────────────────────────────
 const mockConstructEvent = vi.fn();
 const mockTransferCreate = vi.fn().mockResolvedValue({ id: "tr_test123" });
+// The handler re-checks a final payment's PaymentIntent before marking a job paid
+const mockPiRetrieve = vi.fn();
 
 vi.mock("stripe", () => {
   const MockStripe = function() {
@@ -76,6 +97,7 @@ vi.mock("stripe", () => {
           Promise.resolve().then(() => mockConstructEvent(...args)),
       },
       transfers: { create: mockTransferCreate },
+      paymentIntents: { retrieve: (...args: unknown[]) => mockPiRetrieve(...args) },
     };
   };
   return { default: MockStripe };
@@ -107,6 +129,7 @@ function makeCheckoutEvent(overrides: Partial<{
   paymentType: string;
   amount: number;
   email: string;
+  paymentStatus: string;
 }>): Stripe.Event {
   const id = overrides.id ?? `evt_test_${Math.random().toString(36).slice(2)}`;
   return {
@@ -117,6 +140,8 @@ function makeCheckoutEvent(overrides: Partial<{
         id: "cs_test_123",
         client_reference_id: overrides.leadId ?? "lead-uuid-123",
         amount_total: (overrides.amount ?? 150) * 100,
+        // A completed card checkout: the money was collected
+        payment_status: overrides.paymentStatus ?? "paid",
         metadata: {
           type: overrides.paymentType ?? "booking",
           installerId: "installer-uuid-123",
@@ -176,14 +201,9 @@ function makePaymentIntentEvent(overrides: Partial<{
 describe("Stripe Webhook POST handler", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // Reset the DB mock chain for each test
-    const eqMock = vi.fn().mockReturnValue({
-      single: vi.fn().mockResolvedValue({ data: null, error: null }),
-    });
-    mockSelect.mockReturnValue({ eq: eqMock });
-    mockUpdate.mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ data: null, error: null }),
-    });
+    db.writeResult = { data: { id: "lead_test123" }, error: null };
+    db.writes = [];
+    mockPiRetrieve.mockResolvedValue({ status: "succeeded" });
   });
 
   // ── Signature & Config ────────────────────────────────────────────────
@@ -214,11 +234,7 @@ describe("Stripe Webhook POST handler", () => {
   it("processes checkout.session.completed booking event", async () => {
     const event = makeCheckoutEvent({});
 
-    // Mock successful DB update
     mockConstructEvent.mockReturnValue(event);
-    mockUpdate.mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
-    });
 
     const res = await POST(makeRequest());
     expect(res.status).toBe(200);
@@ -226,8 +242,8 @@ describe("Stripe Webhook POST handler", () => {
     const json = await res.json();
     expect(json.received).toBe(true);
 
-    // Verify DB update was called
-    expect(mockFrom).toHaveBeenCalledWith("leads");
+    // The deposit is recorded on the lead
+    expect(leadUpdates()).toContainEqual(expect.objectContaining({ deposit_paid: true, payout_status: "deposit_collected", status: "open" }));
   });
 
   it("returns 200 when leadId is missing from checkout session", async () => {
@@ -246,9 +262,6 @@ describe("Stripe Webhook POST handler", () => {
   it("ignores duplicate events (idempotency guard)", async () => {
     const event = makeCheckoutEvent({ id: "evt_duplicate_test" });
     mockConstructEvent.mockReturnValue(event);
-    mockUpdate.mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
-    });
 
     // First call
     const res1 = await POST(makeRequest());
@@ -258,8 +271,8 @@ describe("Stripe Webhook POST handler", () => {
     const res2 = await POST(makeRequest());
     expect(res2.status).toBe(200);
 
-    // DB update should only be called for the first event
-    // (the second is rejected by idempotency guard before DB calls)
+    // The second delivery is refused before any write: the deposit is recorded once
+    expect(leadUpdates().filter((u) => u.deposit_paid === true)).toHaveLength(1);
   });
 
   // ── checkout.session.completed (cleanout_upsell) ──────────────────────
@@ -277,13 +290,25 @@ describe("Stripe Webhook POST handler", () => {
   it("marks lead as paid for final_payment type", async () => {
     const event = makeCheckoutEvent({ paymentType: "final_payment" });
     mockConstructEvent.mockReturnValue(event);
-    mockUpdate.mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
-    });
 
     const res = await POST(makeRequest());
     expect(res.status).toBe(200);
-    expect(mockFrom).toHaveBeenCalledWith("leads");
+    expect(leadUpdates()).toContainEqual(expect.objectContaining({ status: "paid", deposit_paid: true, payout_status: "paid" }));
+  });
+
+  it("doesn't mark a lead paid when the final payment wasn't collected", async () => {
+    mockConstructEvent.mockReturnValue(makeCheckoutEvent({ paymentType: "final_payment", paymentStatus: "unpaid" }));
+    const res = await POST(makeRequest());
+    expect(res.status).toBe(200);
+    expect(leadUpdates()).toEqual([]);
+  });
+
+  it("doesn't mark a lead paid when Stripe says the PaymentIntent didn't succeed", async () => {
+    mockPiRetrieve.mockResolvedValue({ status: "canceled" });
+    mockConstructEvent.mockReturnValue(makeCheckoutEvent({ paymentType: "final_payment" }));
+    const res = await POST(makeRequest());
+    expect(res.status).toBe(200);
+    expect(leadUpdates()).toEqual([]);
   });
 
   // ── payment_intent.succeeded ──────────────────────────────────────────
@@ -291,23 +316,19 @@ describe("Stripe Webhook POST handler", () => {
   it("processes payment_intent.succeeded deposit event", async () => {
     const event = makePaymentIntentEvent({ paymentType: "deposit" });
     mockConstructEvent.mockReturnValue(event);
-    mockUpdate.mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
-    });
 
     const res = await POST(makeRequest());
     expect(res.status).toBe(200);
+    expect(leadUpdates()).toContainEqual(expect.objectContaining({ deposit_paid: true, deposit_amount: 150, payout_status: "deposit_collected" }));
   });
 
   it("processes payment_intent.succeeded final_payment event", async () => {
     const event = makePaymentIntentEvent({ paymentType: "final_payment" });
     mockConstructEvent.mockReturnValue(event);
-    mockUpdate.mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
-    });
 
     const res = await POST(makeRequest());
     expect(res.status).toBe(200);
+    expect(leadUpdates()).toContainEqual(expect.objectContaining({ status: "paid", payout_status: "paid", operational_status: "completed" }));
   });
 
   // ── DB failure on booking ─────────────────────────────────────────────
@@ -315,12 +336,15 @@ describe("Stripe Webhook POST handler", () => {
   it("returns 500 when DB update fails on booking", async () => {
     const event = makeCheckoutEvent({});
     mockConstructEvent.mockReturnValue(event);
-    mockUpdate.mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: { message: "DB error" } }),
-    });
+    db.writeResult = { data: null, error: { message: "DB error" } };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const res = await POST(makeRequest());
     expect(res.status).toBe(500);
+    // From the failed update (Stripe retries), not from the handler crashing
+    expect(logged).toHaveBeenCalledWith("[Webhook] CRITICAL: DB update failed!", expect.any(String));
+    expect(logged).not.toHaveBeenCalledWith("[Webhook] CRITICAL: DB update threw!", expect.anything());
+    logged.mockRestore();
   });
 });
 

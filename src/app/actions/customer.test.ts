@@ -37,15 +37,23 @@ const mockIlike = vi.fn();
 const mockMaybeSingle = vi.fn();
 const mockUpdate = vi.fn();
 
-// Chainable mock builder
+// Chainable mock builder, like Supabase's: every filter and sort returns the
+// query, and awaiting the query gives the result. (The query sorts three
+// times — is_pro, completed_jobs, current_month_leads — so a sort can't be
+// the end of the chain.)
 function mockQueryChain(resolvedValue: { data: unknown; error: unknown }) {
   const chain: Record<string, unknown> = {};
-  const self = () => chain;
+  let result: Promise<unknown> = Promise.resolve(resolvedValue);
   chain.select = vi.fn().mockReturnValue(chain);
   chain.contains = vi.fn().mockReturnValue(chain);
   chain.eq = vi.fn().mockReturnValue(chain);
   chain.neq = vi.fn().mockReturnValue(chain);
-  chain.order = vi.fn().mockResolvedValue(resolvedValue);
+  chain.order = vi.fn().mockReturnValue(chain);
+  chain.then = (ok: (v: unknown) => unknown, fail: (e: unknown) => unknown) => result.then(ok, fail);
+  chain.fail = (err: Error) => {
+    result = Promise.reject(err);
+    result.catch(() => {});
+  };
   chain.in = vi.fn().mockResolvedValue({ error: null });
   chain.update = vi.fn().mockReturnValue(chain);
   chain.ilike = vi.fn().mockReturnValue(chain);
@@ -216,8 +224,8 @@ describe("checkAvailability", () => {
 
   it("returns graceful error on DB exception", async () => {
     primaryChain = mockQueryChain({ data: null, error: null });
-    // Make the order() call throw
-    (primaryChain.order as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("DB down"));
+    // The query itself fails
+    (primaryChain.fail as (err: Error) => void)(new Error("DB down"));
 
     const result = await checkAvailability("78701");
     expect(result.available).toBe(false);
