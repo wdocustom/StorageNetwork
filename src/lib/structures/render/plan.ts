@@ -139,25 +139,77 @@ export function wallAt(spec: StructureSpec, x: number, z: number): WallId {
 /** What a tap in the finished 3D view picks: an opening, the run, or else a wall */
 export type PickedItem = { kind: "wall"; wall: WallId } | { kind: "opening"; id: string } | { kind: "run" };
 
-/** How far around an opening a tap still picks it (its trim and casing), inches */
-const PICK_MARGIN = 4;
+/** How far around an opening a tap still picks it (its trim and casing), inches; a finger gets more */
+export const PICK_MARGIN = 4;
+export const PICK_MARGIN_TOUCH = 8;
 
 /**
  * The item at a point on the finished skin, model coordinates (x, y, z;
- * y from grade). Outside the coop's walls is the run (its cloth); on a
- * wall, an opening when the point is within it (and its trim), else the
- * wall.
+ * y from grade). Outside the coop's walls is the run (its cloth), unless
+ * `onWall` says the point is on the coop itself; on a wall, the opening
+ * nearest the point when it's within one (and its trim), else the wall.
  */
-export function itemAt(spec: StructureSpec, floorTop: number, x: number, y: number, z: number): PickedItem {
+export function itemAt(spec: StructureSpec, floorTop: number, x: number, y: number, z: number, opts: { margin?: number; onWall?: boolean } = {}): PickedItem {
   const W = spec.width / 2;
   const D = spec.depth / 2;
-  if (spec.coop?.run && (Math.abs(x) > W + 2 || Math.abs(z) > D + 2)) return { kind: "run" };
+  const margin = opts.margin ?? PICK_MARGIN;
+  if (!opts.onWall && spec.coop?.run && (Math.abs(x) > W + 2 || Math.abs(z) > D + 2)) return { kind: "run" };
   const wall = wallAt(spec, x, z);
   // s along the wall from its left end seen from outside (wallFrame)
   const s = wall === "front" ? x + W : wall === "back" ? W - x : wall === "left" ? z + D : D - z;
   const up = y - floorTop;
-  const hit = spec.openings.find(
-    (o) => o.wall === wall && Math.abs(s - o.offset) <= o.width / 2 + PICK_MARGIN && up >= o.sill - PICK_MARGIN && up <= o.sill + o.height + PICK_MARGIN,
-  );
+  let hit: Opening | undefined;
+  let best = Infinity;
+  for (const o of spec.openings) {
+    if (o.wall !== wall) continue;
+    const ds = Math.abs(s - o.offset) - o.width / 2;
+    const dy = up < o.sill ? o.sill - up : up > o.sill + o.height ? up - o.sill - o.height : 0;
+    if (ds > margin || dy > margin) continue;
+    const d = Math.max(ds, 0) + dy;
+    if (d < best) {
+      best = d;
+      hit = o;
+    }
+  }
   return hit ? { kind: "opening", id: hit.id } : { kind: "wall", wall };
+}
+
+/** One thing a tap's ray went through, nearest first: a skin surface (by material), a framing member (by id), or the run's cloth or roof */
+export type TapHit = { kind: "skin"; material: string; point: [number, number, number] } | { kind: "member"; id: string; point: [number, number, number] } | { kind: "run" };
+
+/** Skin a tap picks with: the walls and what's in them, not the roof or floor */
+const PICKABLE_SKIN = new Set(["siding", "trim", "corner", "door", "window", "glass", "mesh"]);
+
+/**
+ * What a tap in the finished view picks, from everything its ray went
+ * through. A coop's doors, nest box and ramp are framing pieces, so they
+ * count here. The run is see-through: an opening behind its cloth wins
+ * over it, the wall behind it doesn't. Pieces a tap can see past (legs,
+ * the floor frame, framing behind a hole) are skipped; the roof stops it.
+ */
+export function pickFromHits(spec: StructureSpec, floorTop: number, hits: TapHit[], margin = PICK_MARGIN): PickedItem | null {
+  let run = false;
+  const onWall = (p: [number, number, number]): PickedItem => {
+    const item = itemAt(spec, floorTop, p[0], p[1], p[2], { margin, onWall: true });
+    return run && item.kind !== "opening" ? { kind: "run" } : item;
+  };
+  for (const h of hits) {
+    if (h.kind === "run") {
+      run = true;
+      continue;
+    }
+    if (h.kind === "skin") {
+      if (PICKABLE_SKIN.has(h.material)) return onWall(h.point);
+      break;
+    }
+    const id = h.id;
+    if (id.startsWith("run/")) run = true;
+    else if (id.startsWith("coop/coop-door/")) return onWall(h.point);
+    else if (id.startsWith("coop/nest-") && spec.coop) return { kind: "wall", wall: spec.coop.nests.side };
+    else if (id.startsWith("coop/pop-ramp")) {
+      const pop = spec.openings.find((o) => o.type === "pop-door");
+      if (pop) return { kind: "opening", id: pop.id };
+    } else if (id.startsWith("roof/")) break;
+  }
+  return run ? { kind: "run" } : null;
 }

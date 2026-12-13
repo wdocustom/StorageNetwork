@@ -35,6 +35,7 @@
 //     studs per IRC Table R602.7.5 (rules/headers.ts).
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { openingName } from "@/lib/structures/opening-name";
 import { NOMINAL_DEPTH, FRAMING_SIZES, longestLength, precutFor, requireStock, type Nominal } from "@/lib/structures/catalog";
 import type { Vec3 } from "@/lib/structures/geometry";
 import { boxMember, type Assembly, type Member, type MemberRole } from "@/lib/structures/members";
@@ -47,7 +48,7 @@ import { ridgeCenter, wallHeights } from "@/lib/structures/framing/roof-shape";
 import { NEST_BANK_ID } from "@/lib/structures/framing/coop";
 
 /** How a message names an opening: its id in quotes, or the coop's nest bank by name */
-const named = (id: string, start = false) => (id === NEST_BANK_ID ? `${start ? "The" : "the"} nest bank` : `"${id}"`);
+const named = (openings: StructureSpec["openings"], id: string, start = false) => (id === NEST_BANK_ID ? `${start ? "The" : "the"} nest bank` : openingName(openings, id, start));
 
 const PLY = 1.5;
 const EPS = 1e-6;
@@ -228,14 +229,14 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
             level: "error",
             code: "door-size",
             ref: opening.id,
-            message: `"${opening.id}" (${opening.width}" × ${opening.height}") isn't a standard MIDCO ${kind} size, so its rough opening is unknown.`,
+            message: `${openingName(spec.openings, opening.id, true)} (${opening.width}" × ${opening.height}") isn't a standard MIDCO ${kind} size, so its rough opening is unknown.`,
           });
         }
         continue;
       }
       const span = ro.s1 - ro.s0;
       if (ro.top > plateTopBottom - EPS) {
-        issues.push({ level: "error", code: "header-fit", ref: opening.id, message: `"${opening.id}" is too tall: its rough opening reaches the top plate.` });
+        issues.push({ level: "error", code: "header-fit", ref: opening.id, message: `${openingName(spec.openings, opening.id, true)} is too tall: its rough opening reaches the top plate.` });
         continue;
       }
 
@@ -271,7 +272,7 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
             level: "error",
             code: "header-span",
             ref: opening.id,
-            message: `${what} over "${opening.id}" isn't in IRC Table R602.7(1) for a ${Math.round(span * 100) / 100}" opening in this building; it needs an engineered header.`,
+            message: `${what} over ${openingName(spec.openings, opening.id)} isn't in IRC Table R602.7(1) for a ${Math.round(span * 100) / 100}" opening in this building; it needs an engineered header.`,
           });
         }
         nominal = chosen ?? HEADER_SIZES.filter((sz) => ro.top + NOMINAL_DEPTH[sz] <= plateTopBottom + EPS).pop() ?? "2x6";
@@ -285,25 +286,25 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
       const headerDepth = kind === "bearing" ? NOMINAL_DEPTH[nominal] : PLY;
       const headerTop = ro.top + headerDepth;
       if (headerTop > plateTopBottom + EPS) {
-        issues.push({ level: "error", code: "header-fit", ref: opening.id, message: `A ${nominal} header over "${opening.id}" doesn't fit under the top plate.` });
+        issues.push({ level: "error", code: "header-fit", ref: opening.id, message: `A ${nominal} header over ${openingName(spec.openings, opening.id)} doesn't fit under the top plate.` });
         continue;
       }
 
       // King studs: IRC Table R602.7.5, by the header's clear span
       const kingsTable = fullHeightStuds(span, wind ?? "under-140B-130C");
       if (kingsTable === null) {
-        issues.push({ level: "error", code: "header-span", ref: opening.id, message: `"${opening.id}" is over 18 ft wide, past IRC Table R602.7.5; it needs an engineered header.` });
+        issues.push({ level: "error", code: "header-span", ref: opening.id, message: `${openingName(spec.openings, opening.id, true)} is over 18 ft wide, past IRC Table R602.7.5; it needs an engineered header.` });
       }
       const kings = kingsTable ?? 4;
 
       const extent: [number, number] = [ro.s0 - (jacks + kings) * PLY, ro.s1 + (jacks + kings) * PLY];
       if (extent[0] < clear0 - EPS || extent[1] > clear1 + EPS) {
-        issues.push({ level: "error", code: "opening-outside", ref: opening.id, message: `${named(opening.id, true)} doesn't fit on the ${g.id} wall: its framing runs into the corner or past the end.` });
+        issues.push({ level: "error", code: "opening-outside", ref: opening.id, message: `${named(spec.openings, opening.id, true)} doesn't fit: its framing runs into the corner or past the end of the ${g.id} wall.` });
         continue;
       }
       const clash = placed.find((p) => overlaps(p.frame.extent[0], p.frame.extent[1], extent[0], extent[1]));
       if (clash) {
-        issues.push({ level: "error", code: "opening-overlap", ref: opening.id, message: `${named(opening.id, true)} overlaps ${named(clash.opening.id)} on the ${g.id} wall (king stud to king stud).` });
+        issues.push({ level: "error", code: "opening-overlap", ref: opening.id, message: `${named(spec.openings, opening.id, true)} overlaps ${named(spec.openings, clash.opening.id)} (king stud to king stud).` });
         continue;
       }
 
@@ -312,7 +313,7 @@ export function frameWalls(spec: StructureSpec, floorTop: number): { members: Me
       const sillBottom = ro.bottom - sills * PLY;
       // A rough sill may sit right on the bottom plate (a coop's pop door), with no cripples under it
       if (sills > 0 && sillBottom < PLY - EPS) {
-        issues.push({ level: "error", code: "sill-fit", ref: opening.id, message: `"${opening.id}" sits too low for a rough sill above the bottom plate.` });
+        issues.push({ level: "error", code: "sill-fit", ref: opening.id, message: `${openingName(spec.openings, opening.id, true)} sits too low for a rough sill above the bottom plate.` });
         continue;
       }
 

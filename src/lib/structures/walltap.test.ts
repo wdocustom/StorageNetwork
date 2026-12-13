@@ -69,3 +69,35 @@ describe("tapping the finished 3D view", () => {
     expect(itemAt(coop, ft, -coop.width / 2 - 30, 20, 0)).toEqual({ kind: "run" });
   });
 });
+
+describe("what a tap's ray goes through", () => {
+  it("picks a coop's doors, nest box and ramp, and openings seen through the run", async () => {
+    const { pickFromHits } = await import("@/lib/structures/render/plan");
+    const { addRun } = await import("@/lib/structures/designer/edits");
+    const coop = addRun(structuredClone(PRESETS["coop-4x8"]) as StructureSpec);
+    const ft = 30;
+    const W = coop.width / 2;
+    const D = coop.depth / 2;
+    const cleanout = coop.openings.find((o) => o.id === "cleanout")!;
+    // Right wall: s = D - z. The door leaf is framing; the siding behind it has a hole
+    const onCleanout: [number, number, number] = [W + 0.5, ft + cleanout.sill + cleanout.height / 2, D - cleanout.offset];
+    expect(pickFromHits(coop, ft, [{ kind: "member", id: "coop/coop-door/02", point: onCleanout }])).toEqual({ kind: "opening", id: "cleanout" });
+    // Legs are seen past
+    expect(pickFromHits(coop, ft, [{ kind: "member", id: "foundation/leg/01", point: [0, 0, 0] }, { kind: "member", id: "coop/coop-door/02", point: onCleanout }])).toEqual({ kind: "opening", id: "cleanout" });
+    // Through the run's cloth: the pop door behind it wins, the bare wall doesn't
+    const pop = coop.openings.find((o) => o.type === "pop-door")!;
+    expect(pop.wall).toBe("left");
+    const onPop: [number, number, number] = [-W - 0.5, ft + pop.sill + pop.height / 2, pop.offset - D];
+    expect(pickFromHits(coop, ft, [{ kind: "run" }, { kind: "member", id: "coop/coop-door/01", point: onPop }])).toEqual({ kind: "opening", id: pop.id });
+    expect(pickFromHits(coop, ft, [{ kind: "run" }, { kind: "skin", material: "siding", point: [-W - 0.3, ft + 50, D - 2] }])).toEqual({ kind: "run" });
+    // A vent's cloth, a finger's width off its edge, still picks the vent on a touch screen
+    const vent = coop.openings.find((o) => o.id === "vent-right")!;
+    const besideVent: [number, number, number] = [W + 0.3, ft + vent.sill + vent.height / 2, D - (vent.offset + vent.width / 2 + 6)];
+    expect(pickFromHits(coop, ft, [{ kind: "skin", material: "siding", point: besideVent }])).toEqual({ kind: "wall", wall: "right" });
+    expect(pickFromHits(coop, ft, [{ kind: "skin", material: "siding", point: besideVent }], 8)).toEqual({ kind: "opening", id: "vent-right" });
+    // The nest box is its wall; the ramp is its pop door; the roof stops the tap
+    expect(pickFromHits(coop, ft, [{ kind: "member", id: "coop/nest-lid/01", point: [0, 0, D + 10] }])).toEqual({ kind: "wall", wall: coop.coop!.nests.side });
+    expect(pickFromHits(coop, ft, [{ kind: "member", id: "coop/pop-ramp/01", point: [-W - 20, 10, 0] }])).toEqual({ kind: "opening", id: pop.id });
+    expect(pickFromHits(coop, ft, [{ kind: "skin", material: "roof", point: [0, 90, 0] }, { kind: "skin", material: "siding", point: onCleanout }])).toBeNull();
+  });
+});

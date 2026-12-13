@@ -92,3 +92,34 @@ describe("nests on 8 ft coops and up can be placed", () => {
     expect(hi - lo).toBeGreaterThan(100);
   });
 });
+
+describe("more nests than fit beside a vent", () => {
+  it("slide along the wall clear of it, and stay put when nothing on the wall is in the way", () => {
+    const s = structuredClone(PRESETS["coop-8x8"]) as StructureSpec;
+    const four = setCoop(s, { nests: { ...s.coop!.nests, count: 4 } });
+    const overlap = (x: StructureSpec) => validateStructure(x).errors.filter((e) => e.code === "opening-overlap");
+    expect(overlap(four)).toEqual([]);
+    expect(nestCenter(four)).not.toBe(nestCenter(s));
+    // Two nests already clear: not moved
+    const two = setCoop(s, { nests: { ...s.coop!.nests, count: 2 } });
+    expect(two.coop!.nests.offset).toBe(s.coop!.nests.offset);
+  });
+
+  it("are named plainly when they still don't fit", () => {
+    const s = structuredClone(PRESETS["coop-8x8"]) as StructureSpec;
+    const six = setCoop(s, { nests: { ...s.coop!.nests, count: 6 } });
+    const msg = validateStructure(six).errors.find((e) => e.code === "opening-overlap")!.message;
+    expect(msg).toBe("The nest bank overlaps the vent on the left wall (king stud to king stud).");
+  });
+});
+
+describe("openings by name", () => {
+  it("say which one when a wall has more than one of a kind, never the id", async () => {
+    const { openingName } = await import("@/lib/structures/opening-name");
+    const s = structuredClone(PRESETS["coop-10x12"]) as StructureSpec;
+    expect(openingName(s.openings, "vent-back-1", true)).toBe("The first vent on the back wall");
+    expect(openingName(s.openings, "vent-back-2")).toBe("the second vent on the back wall");
+    expect(openingName(s.openings, "vent-front")).toBe("the vent on the front wall");
+    expect(openingName(s.openings, "nope")).toBe("that opening");
+  });
+});

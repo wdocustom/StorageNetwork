@@ -128,10 +128,27 @@ export default function StructureDesigner({ account = null, project: initialProj
   const plan = view === "plan";
   // Its card only while the finished view shows it
   const itemCard = !plan && view === "finished" ? picked : null;
+  // Escape puts the card away
+  useEffect(() => {
+    if (!itemCard) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closePicked();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [itemCard, closePicked]);
 
   // Full screen: the browser's own where it has one for an element, else
   // the view stretched over the page (iPhone Safari has no element full screen)
   const [full, setFull] = useState(false);
+  // Phones show a card below the view, wider screens over it: one copy at a time, so each control is on the page once
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)");
+    const onChange = () => setNarrow(mq.matches);
+    onChange();
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  const cardBelow = narrow && !full;
   const toggleFull = useCallback(() => {
     if (full) {
       setFull(false);
@@ -421,21 +438,18 @@ export default function StructureDesigner({ account = null, project: initialProj
               <div className={`pointer-events-auto ${plan ? "max-w-[min(100%,34rem)]" : "max-w-[min(100%,22rem)]"}`}>
                 {plan ? (
                   // Phones edit a selection below the view instead, so the card never covers the plan
-                  <div className={planSel && !full ? "max-sm:hidden" : undefined}>
-                    <PlanEditor d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} setShowDims={setPlanDims} showStuds={planStuds} setShowStuds={setPlanStuds} />
-                  </div>
+                  !(planSel && cardBelow) && <PlanEditor d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} setShowDims={setPlanDims} showStuds={planStuds} setShowStuds={setPlanStuds} />
                 ) : itemCard ? (
                   // Phones show it below the view, so the card never covers what was tapped
-                  <div className={full ? undefined : "max-sm:hidden"}>
+                  !cardBelow && (
                     <StructureItemCard d={d} item={itemCard} onClose={closePicked} className={`w-[min(100vw-1.5rem,24rem)] overflow-y-auto ${full ? "max-h-[calc(100dvh-6rem)]" : "max-h-[calc(clamp(380px,62vh,680px)-5.5rem)]"}`} />
-                  </div>
+                  )
                 ) : selected ? (
                   <div className="rounded-xl bg-slate-950/95 px-3 py-2 text-sm shadow-lg">
                     <b className="block">{selected.label}</b>
                     <span className="text-slate-300">
                       {getStructureStock(selected.stock)?.label ?? selected.stock} · cut to {formatInches(Math.round(selected.length * 16) / 16)}
                     </span>
-                    <span className="block font-mono text-[11px] text-slate-500">{selected.id}</span>
                   </div>
                 ) : (
                   <span className="inline-block rounded-lg bg-slate-900/90 px-2.5 py-1.5 text-[13px] text-slate-300 shadow">
@@ -465,14 +479,14 @@ export default function StructureDesigner({ account = null, project: initialProj
             </div>
           </div>
 
-          {itemCard && !full && (
-            <div className="mt-2 sm:hidden">
+          {itemCard && cardBelow && (
+            <div className="mt-2">
               <StructureItemCard d={d} item={itemCard} onClose={closePicked} />
             </div>
           )}
 
-          {plan && planSel && !full && (
-            <div className="mt-2 sm:hidden">
+          {plan && planSel && cardBelow && (
+            <div className="mt-2">
               <PlanEditor d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} setShowDims={setPlanDims} showStuds={planStuds} setShowStuds={setPlanStuds} />
             </div>
           )}
