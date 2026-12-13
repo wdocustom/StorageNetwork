@@ -139,7 +139,7 @@ export default function StructureItemCard({
     return (
       <section
         aria-label={title}
-        className={`fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 flex max-h-[calc(58dvh-4rem)] flex-col rounded-t-2xl border-t border-slate-800 bg-slate-900 shadow-[0_-12px_32px_rgba(0,0,0,0.14)] ${className}`}
+        className={`fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 flex max-h-[calc(52dvh-4rem)] flex-col rounded-t-2xl border-t border-slate-800 bg-slate-900 shadow-[0_-12px_32px_rgba(0,0,0,0.14)] ${className}`}
       >
         <div
           className="touch-none border-b border-slate-800 px-4 pb-2"
