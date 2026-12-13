@@ -161,6 +161,24 @@ function LibraryInner() {
               </Link>
             )}
 
+            {/* Tote plan owners: the next build is often a coop or shed. One card
+                to the plans hub (no utm_ tags: /plans with those opens the tote designer). */}
+            {result.buildAnotherHref && !result.designAnotherHref && (
+              <Link
+                href="/plans?from=library"
+                className="flex items-center gap-4 rounded-2xl border border-slate-700 bg-slate-900 p-4 transition hover:border-yellow-400/50"
+              >
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-yellow-400/10">
+                  <Home className="h-5 w-5 text-yellow-400" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-white">Building a coop or shed next?</p>
+                  <p className="text-xs text-stone-400">Design it free in 3D. Pay only for the plans you build.</p>
+                </div>
+                <ChevronRight className="h-5 w-5 shrink-0 text-yellow-400" />
+              </Link>
+            )}
+
             {result.designAnotherHref && (
               <Link
                 href={result.designAnotherHref}

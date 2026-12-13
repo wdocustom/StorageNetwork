@@ -118,8 +118,8 @@ export async function sendPlanAccessEmail(
     <div style="background:#0a0a0a;border:1px solid #1e1e1e;border-radius:8px;padding:14px 20px;">
       <p style="margin:0;color:#555;font-size:12px;line-height:1.6;">
         <strong style="color:#888;">Lost this email?</strong> Visit
-        <a href="${appUrl}/plans" style="color:#facc15;text-decoration:none;">${appUrl.replace(/^https?:\/\//, "")}/plans</a>
-        and use &ldquo;Resend my link&rdquo; to get a new copy sent to this address.
+        <a href="${appUrl}/plans/library" style="color:#facc15;text-decoration:none;">${appUrl.replace(/^https?:\/\//, "")}/plans/library</a>
+        and enter this address to get your links sent again.
       </p>
     </div>
   `;
@@ -129,6 +129,20 @@ export async function sendPlanAccessEmail(
     subject: `Your ${plan.name} build plans`,
     html: masterEmailLayout(`${plan.name} — Build Plans`, body),
   });
+}
+
+/**
+ * "Building a coop or shed next?": one quiet card from a tote plan email to
+ * the plans hub. No utm_ tags: /plans with those opens the tote designer
+ * (config/plan-redirects), so the visit is marked with ?from= instead.
+ */
+export function nextBuildEmailBlock(appUrl: string): string {
+  return `
+    <div style="background:#0a0a0a;border:1px solid #1e1e1e;border-radius:8px;padding:16px 20px;margin-bottom:20px;">
+      <p style="margin:0 0 4px;color:#fff;font-size:14px;font-weight:800;">Building a coop or shed next?</p>
+      <p style="margin:0 0 10px;color:#999;font-size:12px;line-height:1.5;">Design it free in 3D, sized to your space. Pay only for the plans you build.</p>
+      <a href="${appUrl}/plans?from=plan-email" style="color:#facc15;font-size:13px;font-weight:800;text-decoration:none;">See every plan &rarr;</a>
+    </div>`;
 }
 
 export async function sendTotePlanAccessEmail(
@@ -181,6 +195,8 @@ export async function sendTotePlanAccessEmail(
 
     ${inventoryIncluded ? smartInventoryEmailBlock(appUrl, accessToken, true) : ""}
 
+    ${nextBuildEmailBlock(appUrl)}
+
     <div style="background:#0a0a0a;border:1px solid #1e1e1e;border-radius:8px;padding:16px 20px;margin-bottom:20px;">
       <p style="margin:0 0 4px;color:#facc15;font-size:13px;font-weight:800;">Interested in building these for a living?</p>
       <p style="margin:0 0 8px;color:#999;font-size:12px;line-height:1.5;">Neighbors pay real money for a garage like yours. Storage Network installers get customers who design and pay a deposit online, exact cut lists for every job, and instant payouts.</p>
@@ -192,8 +208,8 @@ export async function sendTotePlanAccessEmail(
     <div style="background:#0a0a0a;border:1px solid #1e1e1e;border-radius:8px;padding:14px 20px;">
       <p style="margin:0;color:#555;font-size:12px;line-height:1.6;">
         <strong style="color:#888;">Lost this email?</strong> Visit
-        <a href="${appUrl}/plans" style="color:#facc15;text-decoration:none;">${appUrl.replace(/^https?:\/\//, "")}/plans</a>
-        and use &ldquo;Resend my link&rdquo; to get a new copy sent to this address.
+        <a href="${appUrl}/plans/library" style="color:#facc15;text-decoration:none;">${appUrl.replace(/^https?:\/\//, "")}/plans/library</a>
+        and enter this address to get your links sent again.
       </p>
     </div>
   `;
