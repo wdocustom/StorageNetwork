@@ -4,7 +4,9 @@
 // STRUCTURES — the 3D build guide (/designs/<token>/build)
 //
 // Walks a paid shed or coop design one step at a time, from the same steps
-// the building plans print (build-steps.ts): the pieces a step adds show in
+// the building plans print. The steps, cut list, nailing and marked boards
+// are worked out on the server for this one design and come in as `data`
+// (lib/server/structure-guide.ts); only the 3D is drawn here: the pieces a step adds show in
 // yellow, everything built before stays, everything still to come is
 // hidden, and the camera glides to look at the step from where a builder
 // would stand. The step card says what to do, what to check, the parts by
@@ -13,8 +15,8 @@
 // Progress (the step open and the steps ticked off) is kept on the device
 // per design, so a builder can pick up on site where they left off. A link
 // to one step (?step=wall-front) opens it; the plans' step pages link here.
-// Everything is computed in the browser from the design: no network needed
-// once the page has loaded, except the optional reworded steps.
+// No network needed once the page has loaded, except the optional reworded
+// steps.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -27,15 +29,11 @@ import type { GuideMotion } from "@/components/structures/StructureViewport3D";
 import { preloadSnapshotLogo, takeSnapshot } from "@/components/structures/snapshot";
 import { PhotoViewer, StepPhotosSection, useStepPhotos } from "@/components/guide/StepPhotos";
 import { formatFeetInches } from "@/lib/builder/units";
-import { buildSteps, cutHow, materialText, PHASE_NAMES } from "@/lib/structures/build-steps";
 import { getStructureStock } from "@/lib/structures/catalog";
-import { boardCut } from "@/lib/structures/board-cut";
 import BoardCutDiagram from "@/components/structures/BoardCutDiagram";
-import { TREATED_FASTENERS } from "@/lib/structures/rules/fastening";
-import { cutList, sheetCodes, stepSheet } from "@/lib/structures/drawings";
 import { frameStructure } from "@/lib/structures/framing";
 import { explode, FLAT, guideFrame, membersOfMark, progressKey, readProgress, stepFromParam, stepWall, wallHinge, type Vec3 } from "@/lib/structures/guide";
-import { takeoff } from "@/lib/structures/pricing/takeoff";
+import { PHASE_NAMES, type StructureGuideData } from "@/lib/structures/guide-data";
 import { projectHeadline } from "@/lib/structures/projects";
 import { buildSurfaces } from "@/lib/structures/render/surfaces";
 import type { StructureSpec } from "@/lib/structures/spec";
@@ -55,12 +53,16 @@ const nominal = (s: string) => s.replace("x", "×");
 /** "2x4 Treated", from the catalog; the bare id if it isn't there */
 const stockName = (id: string) => (getStructureStock(id)?.label ?? nominal(id)).replace(/(\d)x(\d)/g, "$1×$2");
 const EMPTY = new Set<string>();
+/** On every guide: the plans are licensed for one build, not for copying */
+const GUIDE_COPYRIGHT = `© ${new Date().getFullYear()} Storage Network · Licensed for one build of this design · No copying or resale`;
 
 export interface StructureGuideProps {
   /** Whose build: a homeowner's paid design or an installer's own project */
   source: GuideSource;
   name: string;
   spec: StructureSpec;
+  /** The steps, cut list and marked boards for this design, from the server */
+  data: StructureGuideData;
   /** Where the back arrow and the last step go */
   backHref: string;
   backLabel: string;
@@ -71,30 +73,23 @@ export interface StructureGuideProps {
   sharedDone?: string[];
 }
 
-export default function StructureGuide({ source, name, spec, backHref, backLabel, sharedDone }: StructureGuideProps) {
+export default function StructureGuide({ source, name, spec, data, backHref, backLabel, sharedDone }: StructureGuideProps) {
   /** Progress and photos are kept per build on the device */
   const token = "design" in source ? source.design : `project:${source.project}`;
-  const { framing, slabs, steps, rows, markOf, codes } = useMemo(() => {
+  // The frame and skin for the 3D; the steps and cut list from the server
+  const { framing, slabs } = useMemo(() => {
     const framing = frameStructure(spec);
-    const slabs = buildSurfaces(spec, framing);
-    const lines = takeoff(spec, framing, slabs).lines;
-    const rows = cutList(framing.members);
-    const markOf = new Map<string, string>();
-    for (const r of rows) for (const id of r.ids) markOf.set(id, r.mark);
-    return { framing, slabs, steps: buildSteps(spec, framing, lines), rows, markOf, codes: sheetCodes(framing) };
+    return { framing, slabs: buildSurfaces(spec, framing) };
   }, [spec]);
+  const { steps, rows } = data;
+  const markOf = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const r of rows) for (const id of r.ids) out.set(id, r.mark);
+    return out;
+  }, [rows]);
   const rowOf = useMemo(() => new Map(rows.map((r) => [r.mark, r])), [rows]);
   // Each angled part as it's marked, by cut-list mark
-  const cutOf = useMemo(() => {
-    const byId = new Map(framing.members.map((m) => [m.id, m]));
-    const out = new Map<string, NonNullable<ReturnType<typeof boardCut>>>();
-    for (const r of rows) {
-      const m = byId.get(r.ids[0]);
-      const c = m && boardCut(m);
-      if (c) out.set(r.mark, c);
-    }
-    return out;
-  }, [rows, framing]);
+  const cutOf = useMemo(() => new Map(Object.entries(data.cuts)), [data.cuts]);
 
   // ── Where we are ───────────────────────────────────────────────────────
   const [step, setStep] = useState(0);
@@ -136,7 +131,7 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
   const current = steps[step];
   const frame = useMemo(() => guideFrame(steps, framing.members, slabs, step), [steps, framing, slabs, step]);
   const words = writing[current.id];
-  const sheet = stepSheet(current.sheet, codes);
+  const sheet = current.sheet;
   const isDone = done.includes(current.id);
 
   // ── 3D ─────────────────────────────────────────────────────────────────
@@ -295,6 +290,7 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
           />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/landing_page_logo.png" alt="" aria-hidden className="pointer-events-none absolute right-3 top-3 h-7 w-auto select-none opacity-75 sm:h-8" />
+          <p className="pointer-events-none absolute right-3 top-11 select-none text-[10px] font-medium text-slate-600 sm:top-12">{GUIDE_COPYRIGHT}</p>
           {current.adds.length > 0 && (
             <div className="absolute left-3 top-3 flex max-w-[70%] items-center gap-2 rounded-lg bg-slate-950/85 px-2.5 py-1.5 text-xs font-semibold sm:text-sm">
               <span className="inline-block h-3 w-3 flex-none rounded-sm bg-yellow-400" aria-hidden />
@@ -309,7 +305,7 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
                 <span className="block text-slate-300">
                   {stockName(picked.stock)}, cut to {ft(picked.length)}
                 </span>
-                {cutHow(picked.cut) && <span className="block text-yellow-200">Ends: {cutHow(picked.cut)}</span>}
+                {picked.ends && <span className="block text-yellow-200">Ends: {picked.ends}</span>}
                 {cutOf.has(picked.mark) && <span className="block text-xs text-slate-400">How to mark it: see {picked.mark} under Parts below.</span>}
               </span>
               <button type="button" onClick={() => setSelected(null)} aria-label="Close" className="-m-1 flex h-8 w-8 flex-none items-center justify-center rounded-lg hover:bg-slate-800">
@@ -416,7 +412,7 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
                             {p.qty} × {p.label}
                             <span className="block text-xs text-slate-400">
                               {stockName(p.stock)}
-                              {cutHow(p.cut) ? `. Ends: ${cutHow(p.cut)}` : ", square ends"}
+                              {p.ends ? `. Ends: ${p.ends}` : ", square ends"}
                             </span>
                           </span>
                           <span className="flex-none tabular-nums text-slate-300">{ft(p.length)}</span>
@@ -449,8 +445,8 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
                   ))}
                 </ul>
                 <p className="mt-1.5 text-xs text-slate-400">
-                  {current.fastenings.some((f) => f.source === "code") ? "Nailing from the 2021 IRC fastening schedule (Table R602.3(1)). " : ""}
-                  {current.treated ? TREATED_FASTENERS.text : ""}
+                  {current.fastenings.some((f) => f.source === "code") ? `${data.notes.code} ` : ""}
+                  {current.treated ? data.notes.treated : ""}
                 </p>
               </div>
             )}
@@ -461,7 +457,7 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
                 <ul className="mt-1.5 space-y-1 text-sm text-slate-200">
                   {current.materials.map((m, i) => (
                     <li key={i} className="tabular-nums">
-                      {materialText(m)}
+                      {m}
                     </li>
                   ))}
                 </ul>
@@ -507,6 +503,12 @@ export default function StructureGuide({ source, name, spec, backHref, backLabel
               </form>
               <p className="mt-1.5 text-xs text-slate-400">Answers come from this step. Measurements only ever come from your plans.</p>
             </div>
+            <p className="mt-5 text-[11px] text-slate-500">
+              {GUIDE_COPYRIGHT}.{" "}
+              <Link href="/legal/terms#plan-license" className="underline hover:text-slate-300">
+                License terms
+              </Link>
+            </p>
           </div>
 
           {/* ── Back / next ── */}

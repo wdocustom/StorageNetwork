@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildProgress, markStep, progressSteps, readBuildDone } from "@/lib/structures/build-progress";
+import { buildProgress, markStep, readBuildDone } from "@/lib/structures/build-progress";
+import { progressSteps } from "@/lib/server/structure-guide";
 import { PRESETS } from "@/lib/structures/presets";
 
 describe("build progress", () => {

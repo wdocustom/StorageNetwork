@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getStructureProject } from "@/app/actions/structure-projects";
 import StructureGuide from "@/components/structures/StructureGuide";
 import { getAuthenticatedUser } from "@/lib/auth";
+import { structureGuideData } from "@/lib/server/structure-guide";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // /plans/structures/build/<project id> — the 3D build guide for one of an
@@ -34,5 +35,5 @@ export default async function ProjectBuildGuidePage({ params }: Props) {
     );
   }
   const p = res.project;
-  return <StructureGuide source={{ project: p.id }} name={p.name} spec={p.spec} backHref={`/plans/structures?project=${p.id}`} backLabel="Back to the project" sharedDone={Object.keys(p.buildDone)} />;
+  return <StructureGuide source={{ project: p.id }} name={p.name} spec={p.spec} data={structureGuideData(p.spec)} backHref={`/plans/structures?project=${p.id}`} backLabel="Back to the project" sharedDone={Object.keys(p.buildDone)} />;
 }

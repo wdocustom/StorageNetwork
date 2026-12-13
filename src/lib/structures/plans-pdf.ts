@@ -10,9 +10,11 @@
 //   C1…     cut list: every framing piece, marked, with its length and cut
 //   M1…     materials to buy
 //
-// The drawings are the real frame (drawings.ts), fitted to each sheet and
-// dimensioned; dimensions govern, not the drawing's scale. Landscape US
-// Letter, millimeters. Runs in the browser; jsPDF only.
+// The drawings are the real frame, projected on the server along with the
+// steps and cut list (lib/server/structure-guide.ts) and handed over as
+// data for this one design; this file only lays them out, fitted to each
+// sheet and dimensioned. Dimensions govern, not the drawing's scale.
+// Landscape US Letter, millimeters. Runs in the browser; jsPDF only.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import jsPDF from "jspdf";
@@ -20,11 +22,10 @@ import { pdfText } from "@/lib/diy-pdf-generator";
 import { formatFeetInches } from "@/lib/builder/units";
 import { getStructureStock } from "@/lib/structures/catalog";
 import { drawQr } from "@/lib/pdf/qr";
-import { buildSteps, materialText } from "@/lib/structures/build-steps";
 import type { StepWritings } from "@/lib/structures/step-writer";
 import type { TakeoffLine } from "@/lib/structures/pricing/types";
-import { TREATED_FASTENERS } from "@/lib/structures/rules/fastening";
-import { CUT_GROUPS, cutList, cutText, floorFramingPlan, roofSection, sheetCodes, WALL_SHEET_ORDER, stepSheet, threeQuarter, wallElevation, type Drawing, type DrawnMember, type P2, type WallElevation } from "@/lib/structures/drawings";
+import type { Drawing, DrawnMember, P2, WallElevation } from "@/lib/structures/drawings";
+import type { StructurePlansData } from "@/lib/structures/guide-data";
 import type { FramingResult } from "@/lib/structures/framing";
 import { dimensionChain, planOpenings, planWalls, wallPoint } from "@/lib/structures/render/plan";
 import type { StructureSpec, WallId } from "@/lib/structures/spec";
@@ -56,6 +57,8 @@ export interface PlansPdfInput {
   headline: string;
   spec: StructureSpec;
   framing: FramingResult;
+  /** The steps, cut list and drawings, worked out on the server for this design */
+  data: StructurePlansData;
   /** PNG or JPEG data URL of the 3D view, or null */
   image: string | null;
   imageRatio?: number;
@@ -73,6 +76,9 @@ export interface PlansPdfInput {
   /** Checked rewordings of the build steps (step-writer.ts); the engine's words otherwise */
   writing?: StepWritings;
 }
+
+/** On every sheet: the plans are licensed for one build, not for copying */
+const PLANS_COPYRIGHT = `© ${new Date().getFullYear()} Storage Network · No copying or resale · storage-network.app/legal/terms`;
 
 const ft = (n: number) => pdfText(formatFeetInches(Math.round(n * 16) / 16));
 const nominal = (s: string) => s.replace("x", "×");
@@ -184,7 +190,7 @@ interface Sheet {
 }
 
 export function generatePlansPdf(input: PlansPdfInput): jsPDF {
-  const { spec, framing } = input;
+  const { spec, framing, data } = input;
   const doc = new jsPDF({ unit: "mm", format: "letter", orientation: "landscape" });
   const sheets: Sheet[] = [];
   const start = (code: string, title: string) => {
@@ -283,7 +289,7 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
   // ── Floor framing ──────────────────────────────────────────────────────
   start("S1", "Foundation and floor framing");
   {
-    const d = floorFramingPlan(framing);
+    const d = data.floor;
     const box = { x0: AREA.x0 + 20, y0: AREA.y0 + 14, x1: AREA.x1 - 20, y1: AREA.y1 - 22 };
     const f = fit(d.min, d.max, box, true);
     drawMembers(doc, d.members, f);
@@ -306,21 +312,20 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
 
   // ── Wall framing ───────────────────────────────────────────────────────
   // One wall a sheet, all four at one scale so they compare at a glance
-  const elevations = WALL_SHEET_ORDER.map((id) => wallElevation(spec, framing, id)).filter((e): e is WallElevation => e !== null);
+  const elevations = data.walls;
   const wallBox = { x0: AREA.x0 + 16, y0: AREA.y0 + 16, x1: AREA.x1 - 22, y1: AREA.y1 - 24 };
   const wallScale = Math.min(...elevations.map((e) => fit(e.min, e.max, { ...wallBox, y0: wallBox.y0 + 8, y1: wallBox.y1 - 14 }, true).scale));
-  // Numbered as sheetCodes says, so the 3D guide names the same sheets
-  const codes = sheetCodes(framing);
+  // Numbered as the server's sheet codes say, so the 3D guide names the same sheets
   for (const e of elevations) {
-    start(codes.walls.get(e.wall)!, `Wall framing: ${WALL_NAMES[e.wall].toLowerCase()} wall`);
+    start(e.code, `Wall framing: ${WALL_NAMES[e.wall].toLowerCase()} wall`);
     drawWall(doc, e, wallBox, `${WALL_NAMES[e.wall]} wall, seen from outside`, wallScale);
   }
 
   // ── Roof ───────────────────────────────────────────────────────────────
-  const section = roofSection(framing);
+  const section = data.roof;
   const roof = framing.roof;
   if (section && roof) {
-    start(codes.roof!, "Roof framing");
+    start(section.code, "Roof framing");
     const box = { x0: AREA.x0 + 16, y0: AREA.y0 + 4, x1: AREA.x1 - 16, y1: AREA.y0 + (AREA.y1 - AREA.y0) * 0.58 };
     const f = fit(section.min, section.max, box, true);
     drawMembers(doc, section.members, f);
@@ -363,9 +368,9 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
   }
 
   // ── Build steps ────────────────────────────────────────────────────────
-  const steps = buildSteps(spec, framing, input.materials);
+  const steps = data.steps;
   {
-    const whole = threeQuarter(framing.members);
+    const whole = data.whole;
     const byId = new Map(whole.members.map((m) => [m.id, m]));
     const box = { x0: AREA.x0, y0: AREA.y0 + 4, x1: AREA.x0 + (AREA.x1 - AREA.x0) * 0.56, y1: AREA.y1 - 4 };
     const f = fit(whole.min, whole.max, box, true);
@@ -398,7 +403,7 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
         doc.text(`${k + 1}`, tx, ty);
         para(t, 8, INK, 4);
       });
-      const sheet = stepSheet(step.sheet, codes);
+      const sheet = step.sheet;
       if (sheet) para(`Drawing: sheet ${sheet}`, 7, MUTED);
       // Straight to this step in the 3D guide
       font(doc, 7, DIM);
@@ -418,7 +423,7 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
         ty += 1.5;
         para("Fasteners", 8, INK, 0, "bold");
         for (const f of step.fastenings) para(`${f.joint}: ${f.use}, ${f.where.charAt(0).toLowerCase()}${f.where.slice(1)}${f.source === "default" ? " (our default; no code table covers it)" : ""}`, 7.5, BODY, 2);
-        if (step.treated) para(TREATED_FASTENERS.text, 7.5, MUTED, 2);
+        if (step.treated) para(data.notes.treated, 7.5, MUTED, 2);
       }
       if (step.parts.length > 0) {
         ty += 1.5;
@@ -433,7 +438,7 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
           font(doc, 7.5, INK, "bold");
           doc.text(p.mark, tx, ty);
           font(doc, 7.5, BODY);
-          doc.text(pdfText(`${p.qty} × ${p.label}, ${formatFeetInches(p.length)}${p.cut.kind === "angle" ? `, ${cutText(p.cut)}` : ""}`), tx + 8, ty);
+          doc.text(pdfText(`${p.qty} × ${p.label}, ${formatFeetInches(p.length)}${p.angle ? `, ${p.angle}` : ""}`), tx + 8, ty);
           ty += 3.6;
         }
       }
@@ -445,7 +450,7 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
             para(`and ${step.materials.length - k} more: see the materials list`, 7.5, MUTED, 2);
             break;
           }
-          para(materialText(l), 7.5, BODY, 2);
+          para(l, 7.5, BODY, 2);
         }
       } else if (step.materials.length > 0) {
         para("Materials for this step: see the materials list", 7.5, MUTED);
@@ -454,7 +459,7 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
   }
 
   // ── Cut list ───────────────────────────────────────────────────────────
-  const rows = cutList(framing.members);
+  const rows = data.rows;
   {
     const cols = [
       { t: "Mark", w: 12 },
@@ -489,11 +494,11 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
       if (r.group !== group) {
         group = r.group;
         font(doc, 8, DIM, "bold");
-        doc.text(pdfText(CUT_GROUPS.find((g) => g.id === r.group)?.label ?? r.group), AREA.x0, ty);
+        doc.text(pdfText(r.group), AREA.x0, ty);
         ty += 4.5;
       }
       font(doc, 8, INK);
-      const vals = [r.mark, String(r.qty), r.label, stockName(r.stock), ft(r.length), cutText(r.cut)];
+      const vals = [r.mark, String(r.qty), r.label, stockName(r.stock), ft(r.length), r.cut];
       let x = AREA.x0;
       vals.forEach((v, i) => {
         if (i === 0) font(doc, 8, INK, "bold");
@@ -627,6 +632,9 @@ export function generatePlansPdf(input: PlansPdfInput): jsPDF {
     doc.text(s.code, x + 4, H - M - 8);
     font(doc, 7, MUTED);
     doc.text(`Sheet ${i + 1} of ${sheets.length}`, W - M - 4, H - M - 8, { align: "right" });
+    // The license, in the margin of every sheet, with the design it's for
+    font(doc, 6, MUTED);
+    doc.text(pdfText(`${PLANS_COPYRIGHT} · Licensed for one build of ${input.link.replace(/^https?:\/\//, "")}`), W / 2, H - 4, { align: "center" });
   });
   return doc;
 }

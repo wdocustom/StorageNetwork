@@ -31,6 +31,8 @@ import { takeoff } from "@/lib/structures/pricing/takeoff";
 import { projectHeadline } from "@/lib/structures/projects";
 import { buildSurfaces } from "@/lib/structures/render/surfaces";
 import { checkAnswer, checkWritings, questionPrompt, stepWriterPrompt, type StepWritings } from "@/lib/structures/step-writer";
+import { structurePlansData } from "@/lib/server/structure-guide";
+import type { StructurePlansData } from "@/lib/structures/guide-data";
 
 const AnswerSchema = z.object({
   steps: z.array(
@@ -158,4 +160,14 @@ export async function askAboutStep(source: GuideSource, stepId: string, question
     }
   }
   return { ok: false, error: "Couldn't answer just now. Everything you need is in the step and the plans." };
+}
+
+/**
+ * What the building plans draw for a paid design or an installer's own
+ * project: the steps, cut list and construction drawings, worked out here.
+ * Null for anything else; the browser lays the PDF out from this.
+ */
+export async function getStructurePlansData(source: GuideSource): Promise<StructurePlansData | null> {
+  const spec = await specFor(source);
+  return spec ? structurePlansData(spec) : null;
 }

@@ -5,7 +5,8 @@ import { getServiceClient } from "@/lib/supabase-server";
 import { getDepositAmount } from "@/app/actions/fee-engine";
 import { parseSpec, type StructureSpec } from "@/lib/structures/spec";
 import { settledSpec } from "@/lib/structures/settle";
-import { buildProgress, progressSteps, readBuildDone, type BuildProgress } from "@/lib/structures/build-progress";
+import { buildProgress, readBuildDone, type BuildProgress } from "@/lib/structures/build-progress";
+import { progressSteps } from "@/lib/server/structure-guide";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // The customer's project page (/projects/<token>): what it may show.

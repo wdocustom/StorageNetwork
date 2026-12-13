@@ -2,24 +2,24 @@
 // STRUCTURES — download the building plans (browser)
 //
 // One way to make the plans PDF, for the homeowner's unlocked design page
-// and the installer's project panel alike: the frame and materials worked
-// out here from the design, the steps' checked wording from the server
-// when it comes back in time, and the PDF built and saved in the browser.
+// and the installer's project panel alike. The steps, cut list and
+// construction drawings come from the server, only for a paid design or
+// the installer's own project; the frame and materials are worked out here
+// from the design the server sent; the steps' checked wording from the
+// server when it comes back in time; the PDF laid out and saved here.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { writePlanSteps, type GuideSource } from "@/app/actions/structure-plans";
+import { getStructurePlansData, writePlanSteps, type GuideSource } from "@/app/actions/structure-plans";
 import { GROUPS } from "@/components/structures/StructureMaterials";
 import { frameStructure } from "@/lib/structures/framing";
 import { takeoff } from "@/lib/structures/pricing/takeoff";
 import { projectHeadline } from "@/lib/structures/projects";
 import { buildSurfaces } from "@/lib/structures/render/surfaces";
-import type { StructureSpec } from "@/lib/structures/spec";
 import type { StepWritings } from "@/lib/structures/step-writer";
 import { validateStructure } from "@/lib/structures/validate";
 
 export interface PlansDownload {
   name: string;
-  spec: StructureSpec;
   /** Whose build: the server rewords the steps only for a paid design or the installer's own project */
   source: GuideSource;
   /** The design's page, printed on the cover */
@@ -42,14 +42,16 @@ export const plansFileName = (name: string) => `${name.replace(/[^\w -]+/g, "").
 
 /** Build the plans and save them as a PDF */
 export async function downloadPlans(input: PlansDownload): Promise<void> {
-  const { spec } = input;
+  // The steps' wording, checked on the server; the engine's own words if it's slow or fails
+  const [data, writing] = await Promise.all([
+    getStructurePlansData(input.source),
+    Promise.race<StepWritings>([writePlanSteps(input.source).catch(() => ({})), new Promise((done) => setTimeout(() => done({}), 30_000))]),
+  ]);
+  if (!data) throw new Error("These plans aren't open to you");
+  // The design the server worked from, so the drawings and the frame agree
+  const { spec } = data;
   const framing = frameStructure(spec);
   const lines = takeoff(spec, framing, buildSurfaces(spec, framing)).lines;
-  // The steps' wording, checked on the server; the engine's own words if it's slow or fails
-  const writing = await Promise.race<StepWritings>([
-    writePlanSteps(input.source).catch(() => ({})),
-    new Promise((done) => setTimeout(() => done({}), 30_000)),
-  ]);
   const { generatePlansPdf } = await import("@/lib/structures/plans-pdf");
   const unverified = validateStructure(spec, framing)
     .errors.filter((e) => e.code === "unsourced-rule")
@@ -59,6 +61,7 @@ export async function downloadPlans(input: PlansDownload): Promise<void> {
     headline: projectHeadline(spec),
     spec,
     framing,
+    data,
     image: input.image ?? null,
     imageRatio: input.imageRatio,
     materials: lines,

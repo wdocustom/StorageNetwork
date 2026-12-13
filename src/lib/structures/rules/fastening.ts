@@ -9,8 +9,10 @@
 // Item 4's heel joint nailing points to Table R802.5.2(1): see
 // rules/rafter-ties.ts.
 //
-// Client-safe.
+// Server-only: steps carry the rows they use, as data.
 // ═══════════════════════════════════════════════════════════════════════════
+
+import "server-only";
 
 export const IRC_2021_T602_3_1 = "2021 IRC Table R602.3(1) Fastening schedule";
 
