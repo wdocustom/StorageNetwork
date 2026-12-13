@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { RAIL_2X4_H, railCenterFromBottom, railTopFromBottom, railTops2x4 } from "./rails2x4";
-import { frameGeometry } from "@/components/visualizer/AssemblyGuide";
+import { frameGeometry } from "@/lib/server/guide-scene";
 
 const PLY_H = 1.875;
 const topsOf = (centers: number[], h: number) => centers.map((c) => +(c + h / 2).toFixed(4));

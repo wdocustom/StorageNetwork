@@ -29,7 +29,14 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { BESTSELLER_PRESETS } from "@/lib/presets";
-import { RAILS_2X4, RAILS_2X4_DEPTH, rails2x4Geometry, upright2x4 } from "@/components/visualizer/assemblySteps";
+import {
+  RAIL_2X4_BAY,
+  RAIL_2X4_DEPTH_UPRIGHT,
+  RAIL_2X4_MAX_ROWS,
+  rails2x4Bay,
+  rails2x4Depth,
+  upright2x4Length,
+} from "@/lib/rails2x4";
 import { MAX_MODULE_COLS, MAX_MODULE_COLS_SIDEWAYS } from "@/lib/module-split";
 import {
   MINI,
@@ -394,7 +401,7 @@ export const MODULE_MAX_COLS = MAX_MODULE_COLS;
 /** Sideways bays are 30-1/4" (32" Greenmade-size): 2 wide is a 65" / 68-1/2"
  *  plate, 3 wide would no longer come out of an 8' board. */
 export const MODULE_MAX_COLS_SIDEWAYS = MAX_MODULE_COLS_SIDEWAYS;
-export const MODULE_MAX_ROWS = RAILS_2X4.maxRows;
+export const MODULE_MAX_ROWS = RAIL_2X4_MAX_ROWS;
 
 const MAX_NAME_LENGTH = 40;
 
@@ -613,21 +620,21 @@ function safeDecode(value: string): string | null {
 // ═══════════════════════════════════════════════════════════════════════════
 
 /** Universal 21" bay between uprights — fits HDX and Greenmade 27-gal totes */
-export const BAY_OPENING_IN = RAILS_2X4.opening;
+export const BAY_OPENING_IN = RAIL_2X4_BAY;
 /**
  * Sideways bay: the tote's long side spans it, so it depends on the brand —
  * 30-1/4" for HDX-size totes, 32" for Greenmade-size (@/lib/rails2x4).
  */
 export function bayOpeningSidewaysIn(toteType?: string | null): number {
-  return rails2x4Geometry(true, toteType).opening;
+  return rails2x4Bay(true, toteType);
 }
 export const POST_IN = 1.5;
 /** Bottom plate + top plate, 1-1/2" each */
 export const PLATES_H_IN = 3;
 export const CASTER_IN = 2.75;
-export const UNIT_DEPTH_IN = RAILS_2X4_DEPTH;
+export const UNIT_DEPTH_IN = RAIL_2X4_DEPTH_UPRIGHT;
 /** Sideways racks are shallower: 20" rails */
-export const UNIT_DEPTH_SIDEWAYS_IN = rails2x4Geometry(true).depth;
+export const UNIT_DEPTH_SIDEWAYS_IN = rails2x4Depth(true);
 
 // Every geometry helper takes `mini` last: Mini Tote Racks (@/lib/mini-rack)
 // have 8-1/4" bays (13" sideways), 12-3/4" depth (8" sideways), 2×3 frames,
@@ -691,7 +698,7 @@ export function moduleWidthIn(cols: number, sideways = false, mini = false, tote
 /** Frame height of one module (plates + upright), without casters. */
 export function moduleFrameHeightIn(rows: number, mini = false): number {
   if (mini) return miniFrameHeight(rows);
-  return PLATES_H_IN + upright2x4(rows);
+  return PLATES_H_IN + upright2x4Length(rows);
 }
 
 export function unitOuterSize(unit: TotePlanUnit): { widthIn: number; heightIn: number; depthIn: number } {

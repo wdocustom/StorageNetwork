@@ -121,17 +121,11 @@ function PlanSnapshots({
     [type, typeIndex, types.length, onComplete],
   );
 
-  if (!type) return null;
+  if (!type?.guide) return null;
   return (
     <AssemblyStepSnapshots
       key={type.letter}
-      cols={type.cols}
-      rows={type.rows}
-      toteType={type.toteType}
-      hasWheels={type.hasWheels}
-      hasTop={type.hasTop}
-      rails="2x4"
-      sideways={type.sideways}
+      scene={type.guide}
       onProgress={handleProgress}
       onComplete={handleComplete}
     />

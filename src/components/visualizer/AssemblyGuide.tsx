@@ -9,24 +9,9 @@ import { createPlywoodMaterial, createPlywoodTopMaterial, createStudioPineMateri
 import { lumberGeometry, lumberVariant } from "./lumberGeometry";
 import { StudioFloor, StudioStage, studioDpr, useStudioQuality } from "./StudioStage";
 import ConstructionScrew from "./ConstructionScrew";
-import {
-  RAILS_2X4,
-  braceLayout2x4,
-  rails2x4Geometry,
-  getStepsForConfig,
-  computeMaterials,
-  resolveTokens,
-  upright2x4,
-  type AssemblyStep,
-  type PartGroup,
-  type PartVisibility,
-  type BuildConfig,
-  type RailStyle,
-} from "./assemblySteps";
+import type { GuideScene, GuideStep, PartGroup, PartVisibility, ScenePart } from "@/lib/guide-scene";
 import { toFraction } from "@/lib/utils";
-import { railCenterFromBottom, railTopFromBottom } from "@/lib/rails2x4";
 import { useMeasure } from "@/lib/measure-units";
-import { MINI, miniDepth, miniOpening, miniPlateLength, miniRailTops, miniUpright } from "@/lib/mini-rack";
 import {
   ChevronRight,
   ChevronLeft,
@@ -41,119 +26,18 @@ import {
 } from "lucide-react";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// CONSTANTS — mirrors Rack3D.tsx exactly
+// The guide draws a GuideScene computed on the server (lib/server/guide-scene.ts):
+// no build rules (dimensions, rail heights, screw layouts, step text) live in
+// this browser code. Units in the scene are inches.
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** "MINI" = Mini Tote Rack (HDX 6.5 qt, 2×3 frame, 1-1/4" plywood rails — @/lib/mini-rack) */
+/** For the title badges: "MINI" = Mini Tote Rack */
 type ToteType = "HDX" | "GM" | "MINI";
-
-const POST_W = 1.5;
-const POST_D = 3.5;
-const RAIL_THICKNESS = 0.75;
-const RAIL_HEIGHT = 1.875;
-const BIN_LIP_WIDTH = 1.0;
-const BIN_GAP = 0.25;
-const PLATE_H = 1.5;
-const RACK_DEPTH = 30;
-const PLY_TOP_H = 0.75;
-
-const TOTE_FULL_W_HDX = 19.75;
-const TOTE_FULL_W_GM = 20.75;
 
 const S = 1 / 48; // Inches-to-scene scale factor
 
-/** Rail screws: inches in from the rail end (= the upright's outside face). Text: assemblySteps.ts */
-const RAIL_SCREW_INSET = 1;
-const RAIL_SCREW_INSET_MINI = 0.75;
-
-function getBayWidth(toteType: ToteType): number {
-  const toteW = toteType === "HDX" ? TOTE_FULL_W_HDX : TOTE_FULL_W_GM;
-  return toteW - 2 * BIN_LIP_WIDTH + 2 * BIN_GAP;
-}
-
-function getPostX(i: number, bayW: number): number {
-  return i * (bayW + POST_W) + POST_W / 2;
-}
-
-
-/** Frame dimensions for either rail style (inches). */
-interface FrameGeometry {
-  bayW: number;
-  totalW: number;
-  /** Structural plate length */
-  plateLen: number;
-  /** Rail CENTER heights above the bottom of the upright */
-  railCenters: number[];
-  postH: number;
-  /** Bottom plate + upright + top plate */
-  frameH: number;
-  /** Rail thickness off the upright face × rail height */
-  railW: number;
-  railH: number;
-  /** Front to back = rail length */
-  depth: number;
-  /** Upright and plate depth front to back: 3-1/2" (2×4), 2-1/2" (mini 2×3) */
-  postD: number;
-}
-
-export function frameGeometry(cols: number, rows: number, toteType: ToteType, rails: RailStyle, sideways = false): FrameGeometry {
-  if (toteType === "MINI") {
-    // Mini Tote Rack: 2×3 frame, plywood strips ripped to 1-1/4", rails by top edge
-    const bayW = miniOpening(sideways);
-    const postH = miniUpright(rows);
-    return {
-      bayW,
-      totalW: miniPlateLength(cols, sideways),
-      plateLen: miniPlateLength(cols, sideways),
-      railCenters: miniRailTops(rows).map((t) => t - MINI.railH / 2),
-      postH,
-      frameH: PLATE_H + postH + PLATE_H,
-      railW: MINI.railT,
-      railH: MINI.railH,
-      depth: miniDepth(sideways),
-      postD: MINI.postD,
-    };
-  }
-  if (rails === "2x4") {
-    // Ripped 2×4 rails: universal 21" bays; sideways bays follow the tote brand (@/lib/rails2x4)
-    const geo = rails2x4Geometry(sideways, toteType);
-    const bayW = geo.opening;
-    const totalW = cols * bayW + (cols + 1) * POST_W;
-    const postH = upright2x4(rows);
-    return {
-      bayW,
-      totalW,
-      plateLen: totalW,
-      railCenters: RAILS_2X4.positions.slice(0, Math.min(rows, RAILS_2X4.maxRows)),
-      postH,
-      frameH: PLATE_H + postH + PLATE_H,
-      railW: RAILS_2X4.railW,
-      railH: RAILS_2X4.railH,
-      depth: geo.depth,
-      postD: POST_D,
-    };
-  }
-  const bayW = getBayWidth(toteType);
-  // Correct structural plate length (uses actual tote opening, not visual bay width)
-  const opening = toteType === "HDX" ? TOTE_FULL_W_HDX : TOTE_FULL_W_GM;
-  // Plywood rails sit at the same TOP-edge heights as 2×4 rails (13", then
-  // every 16" from the bottom of the upright); the center is only for drawing.
-  const lastRailTop = railTopFromBottom(rows - 1);
-  // Upright = top rail's top edge + 3" (unchanged: rows × 16", as buildEngine cuts them)
-  const frameH = PLATE_H + lastRailTop + 3 + PLATE_H;
-  return {
-    bayW,
-    totalW: cols * bayW + (cols + 1) * POST_W,
-    plateLen: cols * opening + (cols + 1) * POST_W,
-    railCenters: Array.from({ length: rows }, (_, r) => railCenterFromBottom(r, RAIL_HEIGHT)),
-    postH: frameH - PLATE_H * 2,
-    frameH,
-    railW: RAIL_THICKNESS,
-    railH: RAIL_HEIGHT,
-    depth: RACK_DEPTH,
-    postD: POST_D,
-  };
-}
+/** Shown in the guide (terms: /legal/terms#plan-license) */
+const GUIDE_COPYRIGHT = `© ${new Date().getFullYear()} Storage Network · Licensed for your personal build · No copying or resale`;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // MATERIALS
@@ -586,71 +470,6 @@ function SquareCheckTapes({
 // PART PRIMITIVES — with visibility/ghost support + hover labels
 // ═══════════════════════════════════════════════════════════════════════════
 
-function Lumber({
-  position,
-  size,
-  vis,
-  label,
-}: {
-  position: [number, number, number];
-  size: [number, number, number];
-  vis: PartVisibility;
-  label?: string;
-}) {
-  if (vis === "hidden") return null;
-  const mat = vis === "ghosted" ? PINE_GHOST : PINE_MAT;
-  const geo = lumberGeometry(size, lumberVariant(position));
-  const mesh = (
-    <mesh position={position} geometry={geo} material={mat} castShadow={vis === "visible"} receiveShadow={vis === "visible"} />
-  );
-
-  if (label && vis === "visible") {
-    return (
-      <HoverablePart label={label} position={position}>
-        <mesh geometry={geo} material={mat} castShadow receiveShadow />
-      </HoverablePart>
-    );
-  }
-
-  return mesh;
-}
-
-function PlywoodStrip({
-  position,
-  length,
-  vis,
-  label,
-  height = RAIL_HEIGHT,
-}: {
-  position: [number, number, number];
-  length: number;
-  vis: PartVisibility;
-  label?: string;
-  /** Strip height: 1-7/8" (installer plywood rails), 1-1/4" (mini) */
-  height?: number;
-}) {
-  if (vis === "hidden") return null;
-  const mat = vis === "ghosted" ? PLYWOOD_GHOST : PLYWOOD_MAT;
-  const geo = lumberGeometry([RAIL_THICKNESS, height, length], lumberVariant(position), 0.03);
-  const mesh = (
-    <mesh position={position} geometry={geo} material={mat} castShadow={vis === "visible"} receiveShadow={vis === "visible"} />
-  );
-
-  if (label && vis === "visible") {
-    return (
-      <HoverablePart label={label} position={position}>
-        <mesh geometry={geo} material={mat} castShadow receiveShadow />
-      </HoverablePart>
-    );
-  }
-
-  return mesh;
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// FADE MANAGER — handles opacity transitions between steps
-// ═══════════════════════════════════════════════════════════════════════════
-
 function FadeGroup({
   vis,
   children,
@@ -682,322 +501,97 @@ function FadeGroup({
 // ═══════════════════════════════════════════════════════════════════════════
 
 interface ExplodedAssemblyProps {
-  cols: number;
-  rows: number;
-  toteType: ToteType;
+  scene: GuideScene;
   mode: "exploded" | "step";
   stepIndex: number;
-  steps: AssemblyStep[];
-  hasWheels: boolean;
-  hasTop: boolean;
-  rails: RailStyle;
-  sideways?: boolean;
   /** Square-check tape measures: shown while on; a new runKey replays the pull */
   squareTapes?: { on: boolean; runKey: number; onLanded?: (n: number) => void };
   /** Studio floor under the model: follows it as it tips over */
   floor?: boolean;
 }
 
-function ExplodedAssembly({
-  cols,
-  rows,
-  toteType,
-  mode,
-  stepIndex,
-  steps,
-  hasWheels,
-  hasTop,
-  rails,
-  sideways = false,
-  squareTapes,
-  floor = false,
-}: ExplodedAssemblyProps) {
-  const isMini = toteType === "MINI";
-  const is2x4 = rails === "2x4" && !isMini;
-  /** Frame lumber in labels */
-  const stud = isMini ? "2×3" : "2×4";
-  const { bayW, totalW, plateLen, railCenters, postH, frameH, railW, railH, depth, postD } = useMemo(
-    () => frameGeometry(cols, rows, toteType, rails, sideways),
-    [cols, rows, toteType, rails, sideways],
-  );
-  // Rack depth for this frame (20" sideways) — shadows the 30" default below
-  const RACK_DEPTH = depth;
-  const lift = hasWheels ? CASTER_HEIGHT : 0;
-  const overallH = frameH + lift;
+const ZERO: [number, number, number] = [0, 0, 0];
+const LAID_DOWN: [number, number, number] = [-Math.PI / 2, 0, 0];
+const UPRIGHT: [number, number, number] = [0, 0, 0];
 
+/** Bevel radius for a board kind (lumberGeometry) */
+const RADIUS: Record<ScenePart["kind"], number> = { pine: 0.12, plywood: 0.03, plytop: 0.06, caster: 0 };
+
+function boardMaterial(kind: ScenePart["kind"], ghost: boolean): Material[] {
+  if (kind === "plywood") return ghost ? PLYWOOD_GHOST : PLYWOOD_MAT;
+  if (kind === "plytop") return ghost ? PLYTOP_GHOST : PLYTOP_MAT;
+  return ghost ? PINE_GHOST : PINE_MAT;
+}
+
+/** One board, caster or brace of the scene, as the server laid it out. */
+function ScenePiece({ part, vis }: { part: ScenePart; vis: PartVisibility }) {
+  if (vis === "hidden") return null;
+  if (part.kind === "caster") {
+    if (vis === "ghosted") {
+      return (
+        <mesh position={[part.pos[0], CASTER_HEIGHT / 2, part.pos[2]]}>
+          <boxGeometry args={[3, CASTER_HEIGHT, 3]} />
+          <meshStandardMaterial color="#888" transparent opacity={0.15} depthWrite={false} />
+        </mesh>
+      );
+    }
+    return (
+      <HoverablePart label={part.label ?? ""} position={part.pos}>
+        <IndustrialCaster position={[0, 0, 0]} />
+      </HoverablePart>
+    );
+  }
+  const size = part.size ?? [1, 1, 1];
+  const geo = lumberGeometry(size, lumberVariant(part.pos), RADIUS[part.kind]);
+  const mat = boardMaterial(part.kind, vis === "ghosted");
+  const solid = vis === "visible";
+  if (part.rz != null) {
+    // Braces: rotated in the plane of the back face, screws in their own frame
+    return (
+      <group position={part.pos} rotation={[0, 0, part.rz]}>
+        <mesh geometry={geo} material={mat} castShadow={solid} receiveShadow={solid} />
+        {solid &&
+          part.screws?.map((s, k) => (
+            <ConstructionScrew key={k} position={s.pos} rotation={s.rot} length={s.len} label={s.label} visible />
+          ))}
+      </group>
+    );
+  }
+  if (part.label && solid) {
+    return (
+      <HoverablePart label={part.label} position={part.pos}>
+        <mesh geometry={geo} material={mat} castShadow receiveShadow />
+      </HoverablePart>
+    );
+  }
+  return <mesh position={part.pos} geometry={geo} material={mat} castShadow={solid} receiveShadow={solid} />;
+}
+
+function ExplodedAssembly({ scene, mode, stepIndex, squareTapes, floor = false }: ExplodedAssemblyProps) {
+  const { totalW, frameH, overallH, depth, lift } = scene;
   const cx = totalW / 2;
   const cy = overallH / 2;
-  const cz = RACK_DEPTH / 2;
+  const cz = depth / 2;
+  const exploded = mode === "exploded";
+  const step = scene.steps[stepIndex] ?? scene.steps[0];
 
-  const railLen = RACK_DEPTH;
-  const railScrewLen = isMini ? MINI.railScrewLength : is2x4 ? 3.0 : 1.625;
-  const railScrewLabel = isMini
-    ? '#8 × 1-1/4" Star Drive — through plywood rail into 2×3 upright'
-    : is2x4
-    ? '#9 × 3" Star Drive — through 2×4 rail into upright'
-    : '#9 × 1-5/8" Star Drive — through rail into post';
+  // The exploded view shows every part this build has (the scene holds only those)
+  const vis = (group: PartGroup): PartVisibility => (exploded ? "visible" : step.partStates[group]);
 
-  // Current step data
-  const step = steps[stepIndex] ?? steps[0];
+  const assemblyRotation = !exploded && step.laid ? LAID_DOWN : UPRIGHT;
 
-  function vis(group: PartGroup): PartVisibility {
-    if (mode === "exploded") {
-      // Exploded view shows every part this build has — and only those
-      if (group === "casters" || group === "casterScrews") return hasWheels ? "visible" : "hidden";
-      if (group === "plyTop") return hasTop ? "visible" : "hidden";
-      return "visible";
-    }
-    return step.partStates[group];
-  }
-
-  // Explosion offsets (inches) — only active in exploded mode
-  const EX = mode === "exploded" ? 1 : 0;
-
-  // Post explosion: spread outward on X
-  const postExpX = 6 * EX;
-  // Rail explosion: float away from posts on X
-  const railExpX = 10 * EX;
-  // Plate explosion: float up/down on Y
-  const bottomPlateExpY = -8 * EX;
-  const topPlateExpY = 8 * EX;
-  // Caster explosion: drop below
-  const casterExpY = -10 * EX;
-  // PlyTop explosion: float above
-  const plyTopExpY = 12 * EX;
-
-  // ── Assembly rotation — tip unit on its front for plate/caster steps ──
-  const LAID_DOWN: [number, number, number] = [-Math.PI / 2, 0, 0];
-  const UPRIGHT: [number, number, number] = [0, 0, 0];
-
-  const assemblyRotation = useMemo((): [number, number, number] => {
-    if (mode !== "step") return UPRIGHT;
-    switch (step.id) {
-      case "attach-bottom-plates":
-      case "attach-top-plates":
-      case "install-back-supports":
-      case "attach-casters":
-      case "attach-top":
-        return LAID_DOWN;
-      default:
-        return UPRIGHT;
-    }
-  }, [mode, step.id]);
-
-  // Step-specific positional offsets for dramatic reveals
-  const stepAnim = useMemo(() => {
-    if (mode !== "step")
-      return { posts: [0, 0, 0], rails: [0, 0, 0], bp: [0, 0, 0], tp: [0, 0, 0] };
-
-    switch (step.id) {
-      case "cut-uprights":
-        // Lay uprights flat and spread apart slightly
-        return {
-          posts: [0, -lift - PLATE_H, 0],
-          rails: [0, 0, 0],
-          bp: [0, 0, 0],
-          tp: [0, 0, 0],
-        };
-      case "cut-plates":
-        // Show plates spread out
-        return {
-          posts: [0, 0, 0],
-          rails: [0, 0, 0],
-          bp: [0, -6, 0],
-          tp: [0, 6, 0],
-        };
-      case "rip-rails":
-        // Rails centered — only visible part
-        return {
-          posts: [0, 0, 0],
-          rails: [0, 0, 0],
-          bp: [0, 0, 0],
-          tp: [0, 0, 0],
-        };
-      case "mark-posts":
-        // Posts back in vertical position, rails ghosted in place
-        return {
-          posts: [0, 0, 0],
-          rails: [0, 0, 0],
-          bp: [0, 0, 0],
-          tp: [0, 0, 0],
-        };
-      case "build-ladders":
-        // Everything snaps together
-        return {
-          posts: [0, 0, 0],
-          rails: [0, 0, 0],
-          bp: [0, 0, 0],
-          tp: [0, 0, 0],
-        };
-      case "attach-bottom-plates":
-        // Bottom plates arrive from below
-        return {
-          posts: [0, 0, 0],
-          rails: [0, 0, 0],
-          bp: [0, 0, 0],
-          tp: [0, 0, 0],
-        };
-      case "attach-top-plates":
-        // Top plates settle from above
-        return {
-          posts: [0, 0, 0],
-          rails: [0, 0, 0],
-          bp: [0, 0, 0],
-          tp: [0, 0, 0],
-        };
-      case "attach-casters":
-        return {
-          posts: [0, 0, 0],
-          rails: [0, 0, 0],
-          bp: [0, 0, 0],
-          tp: [0, 0, 0],
-        };
-      case "attach-top":
-        return {
-          posts: [0, 0, 0],
-          rails: [0, 0, 0],
-          bp: [0, 0, 0],
-          tp: [0, 0, 0],
-        };
-      default:
-        return {
-          posts: [0, 0, 0],
-          rails: [0, 0, 0],
-          bp: [0, 0, 0],
-          tp: [0, 0, 0],
-        };
-    }
-  }, [mode, step.id, lift]);
-
-  // ── Screw positions ──────────────────────────────────────────────────
-  const railScrewPositions = useMemo(() => {
-    if (vis("screws") !== "visible") return [];
-    const screws: {
-      pos: [number, number, number];
-      rot: [number, number, number];
-      len: number;
-      label: string;
-    }[] = [];
-
-    if (step.id === "build-ladders" || mode === "exploded") {
-      // Two screws per rail end, staggered DIAGONALLY across the upright the
-      // rail laps — one high near the rail end, one low toward the middle of
-      // the rack — and both inset from the upright's edges, so each visibly
-      // bites the upright behind the rail (never the open bay beside it).
-      // The rail end is flush with the upright's outside face, so "in from the
-      // rail end" is "in from the upright's outside face".
-      const inset = isMini ? RAIL_SCREW_INSET_MINI : RAIL_SCREW_INSET;
-      const dy = railH * 0.25; // ± from the rail's centreline
-      // Heads seated on the rail face (head is 0.12" tall, centred on its origin)
-      const seat = 0.06;
-      // [outer z, inner z] for the front and back uprights
-      const ends: [number, number][] = [
-        [inset, postD - inset],
-        [RACK_DEPTH - inset, RACK_DEPTH - postD + inset],
-      ];
-      const push = (x: number, y: number, z: number, rotZ: number) =>
-        screws.push({ pos: [x, y + lift, z], rot: [0, 0, rotZ], len: railScrewLen, label: railScrewLabel });
-
-      for (let i = 0; i <= cols; i++) {
-        const px = getPostX(i, bayW);
-        for (let r = 0; r < railCenters.length; r++) {
-          const railY = PLATE_H + railCenters[r];
-          for (const [outerZ, innerZ] of ends) {
-            // Rail on the upright's right face: high-outer, low-inner
-            if (i < cols) {
-              const sx = px + POST_W / 2 + railW + seat;
-              push(sx, railY + dy, outerZ, -Math.PI / 2);
-              push(sx, railY - dy, innerZ, -Math.PI / 2);
-            }
-            // Rail on the left face: the opposite diagonal, so on a middle
-            // upright (rails on both faces) the two sets of screws miss each other
-            if (i > 0) {
-              const sx = px - POST_W / 2 - railW - seat;
-              push(sx, railY - dy, outerZ, Math.PI / 2);
-              push(sx, railY + dy, innerZ, Math.PI / 2);
-            }
-          }
-        }
-      }
-    }
-
-    return screws;
-  }, [cols, bayW, railCenters, railW, railH, postD, isMini, RACK_DEPTH, railScrewLen, railScrewLabel, lift, mode, step.id]);
-
-  // Plate screws (separate group for step-level control)
-  const plateScrewPositions = useMemo(() => {
-    if (vis("plateScrews") !== "visible") return [];
-    const screws: {
-      pos: [number, number, number];
-      rot: [number, number, number];
-      len: number;
-      label: string;
-    }[] = [];
-
-    const showBottom = step.id === "attach-bottom-plates" || step.id === "attach-top-plates" || mode === "exploded";
-    const showTop = step.id === "attach-top-plates" || mode === "exploded";
-    // Spread screws along Z axis (parallel with the 3.5" face of the post)
-    const screwSpreadZ = 0.6;
-
-    // Plate screws drive VERTICALLY through the plate into the post end grain.
-    // ConstructionScrew default: head at origin, tip extends in -Y direction.
-    // Bottom plate: tip drives UP into post above → rotate [Math.PI, 0, 0] to flip tip to +Y
-    // Top plate: tip drives DOWN into post below → default [0, 0, 0] (tip already -Y)
-
-    for (let i = 0; i <= cols; i++) {
-      const px = getPostX(i, bayW);
-
-      if (showBottom) {
-        // Bottom plate screws — 2 screws per post, spread along Z (parallel with post)
-        for (const zCenter of [postD / 2, RACK_DEPTH - postD / 2]) {
-          screws.push({
-            pos: [px, lift, zCenter - screwSpreadZ],
-            rot: [Math.PI, 0, 0],
-            len: 3.0,
-            label: '#9 × 3" Star Drive — through bottom plate into post end grain',
-          });
-          screws.push({
-            pos: [px, lift, zCenter + screwSpreadZ],
-            rot: [Math.PI, 0, 0],
-            len: 3.0,
-            label: '#9 × 3" Star Drive — through bottom plate into post end grain',
-          });
-        }
-      }
-
-      if (showTop) {
-        // Top plate screws — 2 screws per post, spread along Z (parallel with post)
-        for (const zCenter of [postD / 2, RACK_DEPTH - postD / 2]) {
-          screws.push({
-            pos: [px, frameH + lift, zCenter - screwSpreadZ],
-            rot: [0, 0, 0],
-            len: 3.0,
-            label: '#9 × 3" Star Drive — through top plate into post end grain',
-          });
-          screws.push({
-            pos: [px, frameH + lift, zCenter + screwSpreadZ],
-            rot: [0, 0, 0],
-            len: 3.0,
-            label: '#9 × 3" Star Drive — through top plate into post end grain',
-          });
-        }
-      }
-    }
-
-    return screws;
-  }, [cols, bayW, lift, frameH, mode, step.id]);
+  /** Where a part's channel sits right now: exploded offset, or this step's move. */
+  const target = (part: ScenePart): [number, number, number] => {
+    if (!part.ch) return ZERO;
+    if (exploded) return part.exp ?? ZERO;
+    return step.offsets?.[part.ch] ?? ZERO;
+  };
 
   // Floor: the model's lowest point, tracked with the same easing the tip
   // (AnimatedRotation) and the exploded drop (AnimatedGroup) use.
   const floorState = useRef({ rot: assemblyRotation[0], drop: 0 });
   const floorTarget = useRef({ rot: 0, drop: 0, cy, cz });
-  floorTarget.current = {
-    rot: assemblyRotation[0],
-    // Exploded: casters drop 10", bottom plates 8"
-    drop: mode === "exploded" ? (hasWheels ? -casterExpY : -bottomPlateExpY) : 0,
-    cy,
-    cz,
-  };
+  floorTarget.current = { rot: assemblyRotation[0], drop: exploded ? scene.explodeDrop : 0, cy, cz };
   const getFloorY = useCallback(() => {
     const f = floorState.current;
     const t = floorTarget.current;
@@ -1007,408 +601,59 @@ function ExplodedAssembly({
     return -(t.cy * Math.abs(Math.cos(f.rot)) + t.cz * Math.abs(Math.sin(f.rot))) - f.drop - 0.05;
   }, []);
 
+  const stepKey = exploded ? "exploded" : step.id;
+
   return (
     <group scale={[S, S, S]}>
       {floor && <StudioFloor getY={getFloorY} size={4000} />}
       <AnimatedRotation targetRot={assemblyRotation}>
-      <group position={[-cx, -cy, -cz]}>
-        {/* ── WOOD FRAME ── */}
-        <group position={[0, lift, 0]}>
-          {/* Bottom plates */}
-          <FadeGroup vis={vis("bottomPlates")}>
-            <AnimatedGroup
-              targetPos={[0, bottomPlateExpY + (stepAnim.bp[1] as number), 0]}
-            >
-              <Lumber
-                position={[totalW / 2, PLATE_H / 2, postD / 2]}
-                size={[totalW, PLATE_H, postD]}
-                vis={vis("bottomPlates")}
-                label={`${stud} Bottom Plate (front) — ${toFraction(plateLen)}" long, cut from ${stud}×8' stock`}
-              />
-              <Lumber
-                position={[totalW / 2, PLATE_H / 2, RACK_DEPTH - postD / 2]}
-                size={[totalW, PLATE_H, postD]}
-                vis={vis("bottomPlates")}
-                label={`${stud} Bottom Plate (back) — ${toFraction(plateLen)}" long, cut from ${stud}×8' stock`}
-              />
-            </AnimatedGroup>
-          </FadeGroup>
-
-          {/* Top plates */}
-          <FadeGroup vis={vis("topPlates")}>
-            <AnimatedGroup
-              targetPos={[0, topPlateExpY + (stepAnim.tp[1] as number), 0]}
-            >
-              <Lumber
-                position={[totalW / 2, frameH - PLATE_H / 2, postD / 2]}
-                size={[totalW, PLATE_H, postD]}
-                vis={vis("topPlates")}
-                label={`${stud} Top Plate (front) — ${toFraction(plateLen)}" long, cut from ${stud}×8' stock`}
-              />
-              <Lumber
-                position={[
-                  totalW / 2,
-                  frameH - PLATE_H / 2,
-                  RACK_DEPTH - postD / 2,
-                ]}
-                size={[totalW, PLATE_H, postD]}
-                vis={vis("topPlates")}
-                label={`${stud} Top Plate (back) — ${toFraction(plateLen)}" long, cut from ${stud}×8' stock`}
-              />
-            </AnimatedGroup>
-          </FadeGroup>
-
-          {/* Plywood top */}
-          <FadeGroup vis={vis("plyTop")}>
-            <AnimatedGroup targetPos={[0, plyTopExpY, 0]}>
-              {vis("plyTop") !== "hidden" && (
-                <HoverablePart
-                  label={`3/4" Plywood Top — ${toFraction(plateLen)}" × 30", flush on top plates`}
-                  position={[
-                    totalW / 2,
-                    frameH + PLY_TOP_H / 2,
-                    RACK_DEPTH / 2,
-                  ]}
-                  visible={vis("plyTop") === "visible"}
-                >
-                  <mesh
-                    castShadow
-                    receiveShadow
-                    geometry={lumberGeometry([totalW, PLY_TOP_H, RACK_DEPTH], 0, 0.06)}
-                    material={vis("plyTop") === "ghosted" ? PLYTOP_GHOST : PLYTOP_MAT}
-                  />
-                </HoverablePart>
-              )}
-            </AnimatedGroup>
-          </FadeGroup>
-
-          {/* Ladder frames: posts + rails */}
-          {Array.from({ length: cols + 1 }).map((_, i) => {
-            const px = getPostX(i, bayW);
-            const isLeft = i === 0;
-            const isRight = i === cols;
-            const expDir = isLeft ? -1 : isRight ? 1 : 0;
-
+        <group position={[-cx, -cy, -cz]}>
+          {scene.parts.map((part, i) => {
+            const pv = vis(part.group);
+            if (pv === "hidden") return null;
             return (
-              <group key={`ladder-${i}`}>
-                {/* Posts */}
-                <FadeGroup vis={vis("posts")}>
-                  <AnimatedGroup
-                    targetPos={[
-                      postExpX * expDir + (stepAnim.posts[0] as number),
-                      stepAnim.posts[1] as number,
-                      0,
-                    ]}
-                  >
-                    <Lumber
-                      position={[px, PLATE_H + postH / 2, postD / 2]}
-                      size={[POST_W, postH, postD]}
-                      vis={vis("posts")}
-                      label={`${stud} Upright (front) — ${toFraction(postH)}" tall, ${postH >= 96 ? `full ${stud}×8', no cut` : `cut from ${stud}×8'`}`}
-                    />
-                    <Lumber
-                      position={[
-                        px,
-                        PLATE_H + postH / 2,
-                        RACK_DEPTH - postD / 2,
-                      ]}
-                      size={[POST_W, postH, postD]}
-                      vis={vis("posts")}
-                      label={`${stud} Upright (back) — ${toFraction(postH)}" tall, ${postH >= 96 ? `full ${stud}×8', no cut` : `cut from ${stud}×8'`}`}
-                    />
+              <FadeGroup key={i} vis={pv}>
+                {part.ch ? (
+                  <AnimatedGroup targetPos={target(part)}>
+                    <ScenePiece part={part} vis={pv} />
                   </AnimatedGroup>
-                </FadeGroup>
-
-                {/* Right-face rails */}
-                {i < cols &&
-                  railCenters.map((railFromBottom, r) => {
-                    const railY = PLATE_H + railFromBottom;
-                    const railX = px + POST_W / 2 + railW / 2;
-                    return (
-                      <FadeGroup key={`rr-${i}-${r}`} vis={vis("rails")}>
-                        <AnimatedGroup
-                          targetPos={[
-                            railExpX + (stepAnim.rails[0] as number),
-                            stepAnim.rails[1] as number,
-                            0,
-                          ]}
-                        >
-                          {is2x4 ? (
-                            <Lumber
-                              position={[railX, railY, RACK_DEPTH / 2]}
-                              size={[railW, railH, railLen]}
-                              vis={vis("rails")}
-                              label={`2×4 Rail (ripped) — 1-1/2" × 1-9/16" × ${railLen}" long, top edge ${toFraction(railFromBottom + railH / 2)}" from bottom of upright`}
-                            />
-                          ) : (
-                            <PlywoodStrip
-                              position={[railX, railY, RACK_DEPTH / 2]}
-                              length={railLen}
-                              height={railH}
-                              vis={vis("rails")}
-                              label={`3/4" Plywood Rail — ${isMini ? "1-1/4" : "1-7/8"}" × ${toFraction(railLen)}" long, top edge ${toFraction(railFromBottom + railH / 2)}" from bottom of upright`}
-                            />
-                          )}
-                        </AnimatedGroup>
-                      </FadeGroup>
-                    );
-                  })}
-
-                {/* Left-face rails */}
-                {i > 0 &&
-                  railCenters.map((railFromBottom, r) => {
-                    const railY = PLATE_H + railFromBottom;
-                    const railX = px - POST_W / 2 - railW / 2;
-                    return (
-                      <FadeGroup key={`rl-${i}-${r}`} vis={vis("rails")}>
-                        <AnimatedGroup
-                          targetPos={[
-                            -railExpX + (stepAnim.rails[0] as number),
-                            stepAnim.rails[1] as number,
-                            0,
-                          ]}
-                        >
-                          {is2x4 ? (
-                            <Lumber
-                              position={[railX, railY, RACK_DEPTH / 2]}
-                              size={[railW, railH, railLen]}
-                              vis={vis("rails")}
-                              label={`2×4 Rail (ripped) — 1-1/2" × 1-9/16" × ${railLen}" long, top edge ${toFraction(railFromBottom + railH / 2)}" from bottom of upright`}
-                            />
-                          ) : (
-                            <PlywoodStrip
-                              position={[railX, railY, RACK_DEPTH / 2]}
-                              length={railLen}
-                              height={railH}
-                              vis={vis("rails")}
-                              label={`3/4" Plywood Rail — ${isMini ? "1-1/4" : "1-7/8"}" × ${toFraction(railLen)}" long, top edge ${toFraction(railFromBottom + railH / 2)}" from bottom of upright`}
-                            />
-                          )}
-                        </AnimatedGroup>
-                      </FadeGroup>
-                    );
-                  })}
-              </group>
+                ) : (
+                  <ScenePiece part={part} vis={pv} />
+                )}
+              </FadeGroup>
             );
           })}
-        </group>
 
-        {/* ── CASTERS ── */}
-        {(() => {
-          const casterVis = vis("casters");
-          if (casterVis === "hidden") return null;
-          const firstPostX = getPostX(0, bayW);
-          const lastPostX = getPostX(cols, bayW);
-          const opacity = casterVis === "ghosted" ? 0.15 : 1;
-          return (
-            <FadeGroup vis={casterVis}>
-              <AnimatedGroup targetPos={[0, casterExpY, 0]}>
-                <group>
-                  {opacity < 1 ? (
-                    <>
-                      {(
-                        [
-                          [firstPostX, postD / 2],
-                          [lastPostX, postD / 2],
-                          [firstPostX, RACK_DEPTH - postD / 2],
-                          [lastPostX, RACK_DEPTH - postD / 2],
-                        ] as [number, number][]
-                      ).map(([x, z], i) => (
-                        <mesh
-                          key={`ghost-caster-${i}`}
-                          position={[x, CASTER_HEIGHT / 2, z]}
-                        >
-                          <boxGeometry args={[3, CASTER_HEIGHT, 3]} />
-                          <meshStandardMaterial
-                            color="#888"
-                            transparent
-                            opacity={opacity}
-                            depthWrite={false}
-                          />
-                        </mesh>
-                      ))}
-                    </>
-                  ) : (
-                    <>
-                      <HoverablePart
-                        label='5" Heavy-Duty Swivel Caster — 4 lag screws per mount plate'
-                        position={[firstPostX, 0, postD / 2]}
-                      >
-                        <IndustrialCaster position={[0, 0, 0]} />
-                      </HoverablePart>
-                      <HoverablePart
-                        label='5" Heavy-Duty Swivel Caster — 4 lag screws per mount plate'
-                        position={[lastPostX, 0, postD / 2]}
-                      >
-                        <IndustrialCaster position={[0, 0, 0]} />
-                      </HoverablePart>
-                      <HoverablePart
-                        label='5" Heavy-Duty Swivel Caster — 4 lag screws per mount plate'
-                        position={[firstPostX, 0, RACK_DEPTH - postD / 2]}
-                      >
-                        <IndustrialCaster position={[0, 0, 0]} />
-                      </HoverablePart>
-                      <HoverablePart
-                        label='5" Heavy-Duty Swivel Caster — 4 lag screws per mount plate'
-                        position={[lastPostX, 0, RACK_DEPTH - postD / 2]}
-                      >
-                        <IndustrialCaster position={[0, 0, 0]} />
-                      </HoverablePart>
-                    </>
-                  )}
-                </group>
-              </AnimatedGroup>
-            </FadeGroup>
-          );
-        })()}
-
-        {/* ── BACK SUPPORTS — 30" strips laid flat diagonally on back face
-             (plywood strips, or ripped 2×4 braces on 2×4-rail frames) ── */}
-        {(() => {
-          const bsVis = vis("backSupports");
-          if (bsVis === "hidden") return null;
-          const firstPostX = getPostX(0, bayW);
-          const lastPostX = getPostX(cols, bayW);
-          const bottomY = lift + PLATE_H;
-          const topY = lift + frameH - PLATE_H;
-          const braceLen = RACK_DEPTH; // 30" — same strips as tote rails
-          const bsMat = is2x4
-            ? bsVis === "ghosted" ? PINE_GHOST : PINE_MAT
-            : bsVis === "ghosted" ? PLYWOOD_GHOST : PLYWOOD_MAT;
-          // Plywood: 1-7/8" face × 3/4" thick. 2×4: 1-9/16" face × 1-1/2" thick.
-          const braceFace = isMini ? MINI.railH : is2x4 ? RAILS_2X4.railH : RAIL_HEIGHT;
-          const braceThick = is2x4 ? RAILS_2X4.railW : RAIL_THICKNESS;
-          const braceScrewLen = isMini ? MINI.railScrewLength : is2x4 ? 3.0 : 1.625;
-          const braceScrewLabel = isMini
-            ? '#8 × 1-1/4" — through plywood brace into 2×3 plate/upright'
-            : is2x4
-            ? '#9 × 3" — through 2×4 brace into plate/upright'
-            : '#9 × 1-5/8" — through brace into plate/post';
-          const braceAngle = Math.PI / 4; // 45°
-          // Sits ON the back face: 1-7/8" wide face flat against unit, 3/4" thick sticking out
-          const backZ = RACK_DEPTH + braceThick / 2;
-          // Half-span of a 30" brace at 45°
-          const halfSpan = braceLen / (2 * Math.SQRT2);
-
-          // 4 diagonal braces at the corners of the back face
-          const braces: { pos: [number, number, number]; rot: number }[] = [
-            // Bottom-left: from bottom plate corner, angled up-right
-            { pos: [firstPostX + halfSpan, bottomY + halfSpan, backZ], rot: braceAngle },
-            // Bottom-right: from bottom plate corner, angled up-left
-            { pos: [lastPostX - halfSpan, bottomY + halfSpan, backZ], rot: -braceAngle },
-            // Top-left: from top plate corner, angled down-right
-            { pos: [firstPostX + halfSpan, topY - halfSpan, backZ], rot: -braceAngle },
-            // Top-right: from top plate corner, angled down-left
-            { pos: [lastPostX - halfSpan, topY - halfSpan, backZ], rot: braceAngle },
-          ];
-          // 2×4 frames: braces sized to the frame (short frames can't fit
-          // 30" corner braces) — same layout the step text and counts use
-          // Minis: the same sized layout, from 1-1/4" plywood strips
-          const layout2x4 = is2x4 || isMini ? braceLayout2x4(cols, rows, sideways, isMini, toteType) : null;
-          if (layout2x4) {
-            const ox = firstPostX;
-            const oy = lift + PLATE_H / 2; // bottom plate centerline
-            braces.length = 0;
-            for (const seg of layout2x4.segments) {
-              const dx = seg.x2 - seg.x1;
-              const dy = seg.y2 - seg.y1;
-              braces.push({
-                pos: [ox + (seg.x1 + seg.x2) / 2, oy + (seg.y1 + seg.y2) / 2, backZ],
-                // Box runs along Y; rotate Y onto the segment direction
-                rot: Math.atan2(-dx, dy),
-              });
-            }
-          }
-          const braceLength = layout2x4?.length ?? braceLen;
-
-          return (
-            <FadeGroup vis={bsVis}>
-              {braces.map((b, i) => (
-                <group key={`bs-${i}`} position={b.pos} rotation={[0, 0, b.rot]}>
-                  {/* Plywood strip: 1-7/8" wide (X) × 30" long (Y) × 3/4" thick (Z) */}
-                  <mesh
-                    geometry={lumberGeometry([braceFace, braceLength, braceThick], i % 6, is2x4 ? 0.12 : 0.03)}
-                    material={bsMat}
-                    castShadow={bsVis === "visible"}
-                    receiveShadow={bsVis === "visible"}
+          {scene.screwSets.map((set, k) =>
+            vis(set.group) === "visible" && (!set.when || set.when.includes(stepKey))
+              ? set.screws.map((s, i) => (
+                  <ConstructionScrew
+                    key={`${k}-${i}`}
+                    position={s.pos}
+                    rotation={s.rot}
+                    length={s.len}
+                    label={s.label}
+                    visible
                   />
-                  {/* Screws at each end — 2 per end, through brace face into plate/post beneath */}
-                  {bsVis === "visible" && (
-                    <>
-                      <ConstructionScrew
-                        position={[0, braceLength / 2 - 1.5, 0]}
-                        rotation={[-Math.PI / 2, 0, 0]}
-                        length={braceScrewLen}
-                        label={braceScrewLabel}
-                        visible
-                      />
-                      <ConstructionScrew
-                        position={[0, braceLength / 2 - 3.5, 0]}
-                        rotation={[-Math.PI / 2, 0, 0]}
-                        length={braceScrewLen}
-                        label={braceScrewLabel}
-                        visible
-                      />
-                      <ConstructionScrew
-                        position={[0, -braceLength / 2 + 1.5, 0]}
-                        rotation={[-Math.PI / 2, 0, 0]}
-                        length={braceScrewLen}
-                        label={braceScrewLabel}
-                        visible
-                      />
-                      <ConstructionScrew
-                        position={[0, -braceLength / 2 + 3.5, 0]}
-                        rotation={[-Math.PI / 2, 0, 0]}
-                        length={braceScrewLen}
-                        label={braceScrewLabel}
-                        visible
-                      />
-                    </>
-                  )}
-                </group>
-              ))}
-            </FadeGroup>
-          );
-        })()}
+                ))
+              : null,
+          )}
 
-        {/* ── RAIL SCREWS ── */}
-        {railScrewPositions.map((s, i) => (
-          <ConstructionScrew
-            key={`rail-screw-${i}`}
-            position={s.pos}
-            rotation={s.rot}
-            length={s.len}
-            label={s.label}
-            visible={true}
-          />
-        ))}
-
-        {/* ── PLATE SCREWS ── */}
-        {plateScrewPositions.map((s, i) => (
-          <ConstructionScrew
-            key={`plate-screw-${i}`}
-            position={s.pos}
-            rotation={s.rot}
-            length={s.len}
-            label={s.label}
-            visible={true}
-          />
-        ))}
-        {/* Square check: tapes across the back face (it faces up, laid on its front) */}
-        {mode === "step" && step.squareCheck && squareTapes?.on && (
-          <SquareCheckTapes
-            key={squareTapes.runKey}
-            width={totalW}
-            height={frameH}
-            y0={lift}
-            // Over the corner braces once they're on (step 8), else on the bare face
-            z={RACK_DEPTH + (vis("backSupports") !== "hidden" ? (is2x4 ? RAILS_2X4.railW : RAIL_THICKNESS) : 0)}
-            realWidth={plateLen}
-            runKey={squareTapes.runKey}
-            onLanded={squareTapes.onLanded}
-          />
-        )}
-      </group>
+          {/* Square check: tapes across the back face (it faces up, laid on its front) */}
+          {!exploded && step.squareCheck && squareTapes?.on && (
+            <SquareCheckTapes
+              key={squareTapes.runKey}
+              width={totalW}
+              height={frameH}
+              y0={lift}
+              // Over the corner braces once they're on, else on the bare face
+              z={depth + (vis("backSupports") !== "hidden" ? scene.braceThick : 0)}
+              realWidth={scene.plateLen}
+              runKey={squareTapes.runKey}
+              onLanded={squareTapes.onLanded}
+            />
+          )}
+        </group>
       </AnimatedRotation>
     </group>
   );
@@ -1419,24 +664,14 @@ function ExplodedAssembly({
 // ═══════════════════════════════════════════════════════════════════════════
 
 function GuideCameraRig({
-  cols,
-  rows,
-  toteType,
+  scene,
   cameraHint,
-  hasWheels,
   distanceScale = 1,
-  rails,
-  sideways = false,
 }: {
-  cols: number;
-  rows: number;
-  toteType: ToteType;
+  scene: GuideScene;
   cameraHint?: string;
-  hasWheels: boolean;
   /** < 1 frames the unit tighter (print renders have no zoom control) */
   distanceScale?: number;
-  rails: RailStyle;
-  sideways?: boolean;
 }) {
   const { camera } = useThree();
   const controlsRef = useRef<any>(null);
@@ -1444,12 +679,10 @@ function GuideCameraRig({
   const isFirstRender = useRef(true);
   const isAnimating = useRef(false);
 
-  const { totalW, frameH } = frameGeometry(cols, rows, toteType, rails, sideways);
-  const overallH = frameH + (hasWheels ? CASTER_HEIGHT : 0);
-
-  const sw = totalW * S;
-  const sh = overallH * S;
-  const sd = RACK_DEPTH * S;
+  const sw = scene.totalW * S;
+  const sh = scene.overallH * S;
+  // Framed for a 30"-deep unit whatever its depth, so every module sits the same
+  const sd = 30 * S;
   const maxDim = Math.max(sw, sh, sd);
   const dist = maxDim * 2.8 * distanceScale;
 
@@ -1564,9 +797,6 @@ function StepCard({
   step,
   stepIndex,
   totalSteps,
-  cols,
-  rows,
-  config,
   onNext,
   onPrev,
   onReset,
@@ -1575,12 +805,9 @@ function StepCard({
   squareTapesOn = false,
   onToggleSquareTapes,
 }: {
-  step: AssemblyStep;
+  step: GuideStep;
   stepIndex: number;
   totalSteps: number;
-  cols: number;
-  rows: number;
-  config: BuildConfig;
   onNext: () => void;
   onPrev: () => void;
   onReset: () => void;
@@ -1591,12 +818,11 @@ function StepCard({
   squareTapesOn?: boolean;
   onToggleSquareTapes?: () => void;
 }) {
-  const materials = computeMaterials(step, cols, rows, config);
+  // Step text and quantities come resolved from the server (lib/server/guide-scene.ts)
+  const materials = step.materials;
   const isLast = stepIndex === totalSteps - 1;
-
-  // Resolve token placeholders in instruction text
   const measure = useMeasure();
-  const resolvedInstruction = measure(resolveTokens(step.instruction, cols, rows, config));
+  const resolvedInstruction = measure(step.instruction);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -1685,11 +911,11 @@ function StepCard({
                 <span
                   key={i}
                   className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2 py-1 text-[11px] font-medium text-stone-300"
-                  title={tool.detail ? measure(resolveTokens(tool.detail, cols, rows, config)) : undefined}
+                  title={tool.detail ? measure(tool.detail) : undefined}
                 >
                   {measure(tool.name)}
                   {tool.detail && (
-                    <span className="text-stone-600">({measure(resolveTokens(tool.detail, cols, rows, config))})</span>
+                    <span className="text-stone-600">({measure(tool.detail)})</span>
                   )}
                 </span>
               ))}
@@ -1846,6 +1072,9 @@ function StepCard({
 // ═══════════════════════════════════════════════════════════════════════════
 
 interface AssemblyGuideProps {
+  /** The finished guide for this module, built on the server (lib/server/guide-scene.ts) */
+  scene: GuideScene;
+  /** For the title badges only */
   cols: number;
   rows: number;
   toteType: ToteType;
@@ -1856,15 +1085,12 @@ interface AssemblyGuideProps {
   label?: string;
   /** Extra panel stacked under the top-left badge (e.g. a module map) */
   hud?: React.ReactNode;
-  /** Rail construction — installers default to plywood; DIY plans use 2×4 */
-  rails?: RailStyle;
-  /** 2×4 rails only: totes turned 90° (30-1/4" bays, 32" for Greenmade-size; 20" deep) */
-  sideways?: boolean;
   /** Called with the step shown (1-based) and the step count, in step mode */
   onStep?: (step: number, total: number) => void;
 }
 
 export default function AssemblyGuide({
+  scene,
   cols,
   rows,
   toteType,
@@ -1873,14 +1099,11 @@ export default function AssemblyGuide({
   onClose,
   label,
   hud,
-  rails = "plywood",
-  sideways = false,
   onStep,
 }: AssemblyGuideProps) {
   // Mini racks never roll (a 2×3 plate is narrower than a caster plate)
   const hasWheels = toteType === "MINI" ? false : hasWheelsProp;
-  const config: BuildConfig = { hasWheels, hasTop, toteType, rails, sideways };
-  const steps = useMemo(() => getStepsForConfig(config), [hasWheels, hasTop, toteType, rails, sideways]); // eslint-disable-line react-hooks/exhaustive-deps
+  const steps = scene.steps;
 
   const [mode, setMode] = useState<"exploded" | "step">("exploded");
   // Phones start with the compact step bar so the 3D view stays usable;
@@ -1944,10 +1167,7 @@ export default function AssemblyGuide({
   }, [squareTapes]);
 
   const quality = useStudioQuality();
-  const stageExtent = useMemo(() => {
-    const g = frameGeometry(cols, rows, toteType, rails, sideways);
-    return Math.max(g.totalW, g.frameH + (hasWheels ? CASTER_HEIGHT : 0), g.depth) * S;
-  }, [cols, rows, toteType, rails, sideways, hasWheels]);
+  const stageExtent = Math.max(scene.totalW, scene.overallH, scene.depth) * S;
 
   return (
     <div className="relative h-full w-full bg-slate-950">
@@ -1965,32 +1185,9 @@ export default function AssemblyGuide({
         {/* Studio look: soft light, AO, gray seamless floor (tone mapping is a post effect) */}
         <StudioStage extent={stageExtent} quality={quality} />
 
-        <GuideCameraRig
-          cols={cols}
-          rows={rows}
-          toteType={toteType}
-          cameraHint={
-            mode === "step" ? currentStep?.cameraHint : "overview"
-          }
-          hasWheels={hasWheels}
-          rails={rails}
-          sideways={sideways}
-        />
+        <GuideCameraRig scene={scene} cameraHint={mode === "step" ? currentStep?.cameraHint : "overview"} />
 
-        <ExplodedAssembly
-          cols={cols}
-          rows={rows}
-          toteType={toteType}
-          mode={mode}
-          stepIndex={stepIndex}
-          steps={steps}
-          hasWheels={hasWheels}
-          hasTop={hasTop}
-          rails={rails}
-          sideways={sideways}
-          squareTapes={tapeProps}
-          floor
-        />
+        <ExplodedAssembly scene={scene} mode={mode} stepIndex={stepIndex} squareTapes={tapeProps} floor />
       </Canvas>
       </PartLabelContext.Provider>
 
@@ -2034,6 +1231,7 @@ export default function AssemblyGuide({
                   {hasWheels ? " — with casters" : ""}
                   {hasTop ? " — with top" : ""}
                 </p>
+                <p className="mt-1.5 text-[10px] text-stone-500">{GUIDE_COPYRIGHT}</p>
               </div>
               {hud && <div className="pointer-events-auto mt-2">{hud}</div>}
             </div>
@@ -2070,6 +1268,7 @@ export default function AssemblyGuide({
                   {hasWheels ? " + Wheels" : ""}
                   {hasTop ? " + Top" : ""}
                 </p>
+                <p className="text-[9px] text-stone-500">{GUIDE_COPYRIGHT}</p>
               </div>
               {hud && <div className="pointer-events-auto mt-2">{hud}</div>}
             </div>
@@ -2086,9 +1285,6 @@ export default function AssemblyGuide({
                   step={currentStep}
                   stepIndex={stepIndex}
                   totalSteps={steps.length}
-                  cols={cols}
-                  rows={rows}
-                  config={config}
                   onNext={handleNext}
                   onPrev={handlePrev}
                   onReset={handleReset}
@@ -2140,35 +1336,20 @@ function FrameCapture({ onCapture }: { onCapture: (dataUrl: string) => void }) {
 }
 
 export function AssemblyStepSnapshots({
-  cols,
-  rows,
-  toteType,
-  hasWheels: hasWheelsProp = true,
-  hasTop = false,
+  scene,
   width = 1400,
   height = 1050,
-  rails = "plywood",
-  sideways = false,
   onProgress,
   onComplete,
 }: {
-  cols: number;
-  rows: number;
-  toteType: ToteType;
-  hasWheels?: boolean;
-  hasTop?: boolean;
+  /** The module's guide, built on the server (lib/server/guide-scene.ts) */
+  scene: GuideScene;
   width?: number;
   height?: number;
-  rails?: RailStyle;
-  sideways?: boolean;
   onProgress?: (done: number, total: number) => void;
   onComplete: (snapshots: AssemblyStepSnapshot[]) => void;
 }) {
-  const hasWheels = toteType === "MINI" ? false : hasWheelsProp;
-  const steps = useMemo(
-    () => getStepsForConfig({ hasWheels, hasTop, toteType, rails }),
-    [hasWheels, hasTop, toteType, rails],
-  );
+  const steps = scene.steps;
   const [index, setIndex] = useState(0);
   const results = useRef<AssemblyStepSnapshot[]>([]);
 
@@ -2227,27 +1408,11 @@ export function AssemblyStepSnapshots({
           <directionalLight position={[0, 6, -12]} intensity={0.3} />
           <hemisphereLight args={["#ffffff", "#f5ead6", 0.5]} />
           {/* No ContactShadows: its plane captures as a solid gray wedge. */}
-          <GuideCameraRig
-            cols={cols}
-            rows={rows}
-            toteType={toteType}
-            cameraHint={step.cameraHint}
-            hasWheels={hasWheels}
-            distanceScale={0.62}
-            rails={rails}
-            sideways={sideways}
-          />
+          <GuideCameraRig scene={scene} cameraHint={step.cameraHint} distanceScale={0.62} />
           <ExplodedAssembly
-            cols={cols}
-            rows={rows}
-            toteType={toteType}
+            scene={scene}
             mode="step"
             stepIndex={index}
-            steps={steps}
-            hasWheels={hasWheels}
-            hasTop={hasTop}
-            rails={rails}
-            sideways={sideways}
             // Square-check steps print with the tapes laid across the diagonals
             squareTapes={{ on: true, runKey: 0 }}
           />

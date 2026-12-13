@@ -26,7 +26,7 @@ import {
 import LadderJigGuide, { JigDiagram, JigPdfCard } from "@/components/plans/LadderJigGuide";
 import { LADDER_JIG_NAME, LADDER_JIG_TAGLINE } from "@/lib/ladder-jig";
 import { formatPlanPrice } from "@/lib/tote-plans";
-import { railTopMarks2x4 } from "@/components/visualizer/assemblySteps";
+import { railTops2x4 } from "@/lib/rails2x4";
 import { CONTACT_EMAIL, libraryHref } from "@/lib/plan-library";
 import DeviceVerify from "@/components/plans/DeviceVerify";
 
@@ -55,7 +55,7 @@ function Header({ homeToken }: { homeToken?: string | null }) {
   );
 }
 
-const PREVIEW_MARKS = railTopMarks2x4(6);
+const PREVIEW_MARKS = railTops2x4(6);
 
 function Offer({ ownerToken }: { ownerToken: string | null }) {
   const [offer, setOffer] = useState<LadderJigOffer | null>(null);
