@@ -3,10 +3,15 @@ import "server-only";
 // ═══════════════════════════════════════════════════════════════════════════
 // Plan purchase fulfilment — record a paid plan checkout and email the link
 //
-// One place for a tote plan (type "diy_plan") or ladder jig ("ladder_jig")
-// session to become a purchase row + access email. Three callers, so a sale
-// is never lost to a closed tab:
-//   • the buyer's return to /plans/build or /plans/ladder-jig (session_id)
+// One place for a paid plan session to become a purchase row + access email:
+//   "diy_plan"     tote plan          "mini_plan"  Mini Tote Rack Plans
+//   "ladder_jig"   the ladder jig     "public_plan" any fixed plan in
+//                                     PUBLIC_PLANS (the chair, and every
+//                                     fixed plan added to the catalog)
+// Every DIY plan is a row in public_plan_purchases (plan_id = the plan), so
+// a new fixed plan needs no table, no checkout type and no webhook branch.
+// Three callers, so a sale is never lost to a closed tab:
+//   • the buyer's return to /plans/build, the jig page or /plans/access
 //   • the Stripe webhook (checkout.session.completed)
 //   • the hourly reconcile job, for anything both of those missed
 // Idempotent on stripe_session_id: whoever comes second gets the same row
@@ -15,7 +20,9 @@ import "server-only";
 
 import type Stripe from "stripe";
 import { getServiceClient } from "@/lib/supabase-server";
-import { sendLadderJigAccessEmail, sendTotePlanAccessEmail } from "@/lib/emails/plansTemplates";
+import { sendLadderJigAccessEmail, sendPlanAccessEmail, sendTotePlanAccessEmail } from "@/lib/emails/plansTemplates";
+import { getPlanById } from "@/lib/plans-config";
+import { FULFILLED_PLAN_TYPES } from "@/lib/plan-checkout-types";
 import { LADDER_JIG_PLAN_ID } from "@/lib/ladder-jig";
 import { grantDiyInventory } from "@/lib/server/diy-inventory";
 import { queueSmartInventoryFollowUp } from "@/lib/server/smart-inventory-follow-up";
@@ -31,8 +38,7 @@ import {
   type TotePlanTier,
 } from "@/lib/tote-plans";
 
-/** "mini_plan": Mini Tote Rack Plans (TOTE_PLAN_MINI), recorded like a tote plan. */
-export const FULFILLED_PLAN_TYPES = new Set(["diy_plan", "ladder_jig", "mini_plan"]);
+export { FULFILLED_PLAN_TYPES } from "@/lib/plan-checkout-types";
 
 export const PLAN_ROW_COLUMNS =
   "access_token, email, tier, build_config, plan_id, customer_name, included_from, purchased_at";
@@ -85,6 +91,12 @@ export async function fulfilPlanSession(session: Stripe.Checkout.Session): Promi
   const isMini = type === "mini_plan";
   const isTote = type === "diy_plan" || isMini;
   const design = isTote ? designFromSessionMetadata(metadata) : null;
+  // A fixed plan: the one the checkout was for (/api/plans/checkout)
+  const fixed = type === "public_plan" ? getPlanById(metadata.plan_id ?? "") : undefined;
+  if (type === "public_plan" && !fixed) {
+    console.error("[PlanFulfilment] Paid session for an unknown plan:", session.id, metadata.plan_id);
+    return { ok: false, error: "Your payment went through but the order is incomplete. Reply to your receipt and we'll sort it out." };
+  }
   // Sessions created before tiers existed carry no tier: they bought the PDF.
   const tier: TotePlanTier = isTotePlanTier(metadata.tier) ? metadata.tier : "pdf";
   if (!email || (isTote && !design)) {
@@ -115,7 +127,18 @@ export async function fulfilPlanSession(session: Stripe.Checkout.Session): Promi
             ...(metadata.friend_code ? { friend_code: metadata.friend_code.slice(0, 12) } : {}),
             purchased_at: purchasedAt,
           }
-        : { email, plan_id: LADDER_JIG_PLAN_ID, stripe_session_id: session.id, email_sent: false, purchased_at: purchasedAt },
+        : fixed
+          ? {
+              email,
+              plan_id: fixed.id,
+              stripe_session_id: session.id,
+              customer_name: session.customer_details?.name?.trim() || null,
+              email_sent: false,
+              referred_by_promoter_id: metadata.promoter_id || null,
+              promoter_referral_code_snapshot: metadata.promoter_referral_code || null,
+              purchased_at: purchasedAt,
+            }
+          : { email, plan_id: LADDER_JIG_PLAN_ID, stripe_session_id: session.id, email_sent: false, purchased_at: purchasedAt },
     )
     .select(PLAN_ROW_COLUMNS)
     .single();
@@ -144,7 +167,9 @@ export async function fulfilPlanSession(session: Stripe.Checkout.Session): Promi
   // serverless runtime, and email_sent must only be true when it went out.
   const sent = await (isTote
     ? sendTotePlanAccessEmail(email, design!, tier, row.access_token, offerIncludesInventory(metadata.offer))
-    : sendLadderJigAccessEmail(email, row.access_token)
+    : fixed
+      ? sendPlanAccessEmail(email, fixed, row.access_token)
+      : sendLadderJigAccessEmail(email, row.access_token)
   ).catch((err) => {
     console.error("[PlanFulfilment] Email error:", err);
     return null;
