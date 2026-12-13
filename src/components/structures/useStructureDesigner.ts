@@ -63,6 +63,9 @@ export function useStructureDesigner(initial?: StructureSpec | null, { inAddress
   // ?kind=coop|shed the last design of that kind here, or the chooser on it.
   // Both are read once and dropped from the address.
   useEffect(() => {
+    // Once: it drops ?start / ?kind from the address, so a second run (React
+    // runs effects twice in development) would no longer see them
+    if (loaded.current) return;
     if (!initial) {
       const q = new URLSearchParams(window.location.search);
       const start = q.get("start");

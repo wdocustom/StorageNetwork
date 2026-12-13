@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import { legible } from "@/app/fonts/legible";
 import { PlansFooter, PlansHeader, ui } from "@/components/plans/catalog/chrome";
 import { PlanGrid } from "@/components/plans/catalog/PlanGrid";
 import { ZipCostsProvider } from "@/components/plans/catalog/ZipCosts";
-import { categoryPath, getItem, hubLayout, itemsInCategory, PLANS_HUB_PATH, publishedItems, visibleCategories, type CatalogItem, type HubRowCandidate } from "@/lib/catalog";
+import { categoryPath, getItem, hubLayout, itemPath, itemsInCategory, offerFor, PLANS_HUB_PATH, publishedItems, visibleCategories, type CatalogItem, type HubRowCandidate } from "@/lib/catalog";
+import { priceLabel } from "@/lib/catalog/format";
+import { HUB_CHOICES } from "@/content/plans/hub";
 import { catalogListJsonLd } from "@/lib/schema/catalog";
 import { generateBreadcrumbJsonLd } from "@/lib/schema/breadcrumb";
 import { PRO_PATH } from "@/lib/schema/structures";
@@ -13,7 +16,12 @@ import { PRO_PATH } from "@/lib/schema/structures";
 // ═══════════════════════════════════════════════════════════════════════════
 // THE PLANS HUB — /plans
 //
-// Every DIY plan, by category. While the catalog is small it's one grid,
+// First screen: "What do you want to build?" — one big tile per thing we
+// sell, each one tap into where it's designed or bought (content/plans/hub).
+// It fits a phone screen: 90% of visitors are on phones, and a choice has
+// to be visible without scrolling. Tote racks lead: most of the sales.
+//
+// Below it, every DIY plan, by category. While the catalog is small it's one grid,
 // most built first: curated rows ("Most built", one per category…) would
 // show the same few cards again and again, so hubLayout() keeps them
 // collapsed until there are enough plans for each row to show mostly new
@@ -37,16 +45,53 @@ export const metadata: Metadata = {
 };
 
 const STEPS = [
-  { title: "Pick a plan", text: "Start from a tote rack, shed, coop or one of the finished plans above." },
+  { title: "Pick what you're building", text: "A tote rack, shed or coop, or a finished plan like the Adirondack chair." },
   { title: "Make it fit, free", text: "Most plans open in a 3D designer: change the size and options and see what the materials cost as you go." },
   { title: "Get the plans and build", text: "Pay once for the cut list, the shopping list, every step in 3D and a printable PDF." },
 ];
+
+function Choices() {
+  return (
+    <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
+      {HUB_CHOICES.map((c, i) => {
+        const item = getItem(c.slug);
+        if (!item?.media.thumb) return null;
+        const offer = offerFor(item);
+        return (
+          <li key={c.slug}>
+            <Link
+              href={c.href ?? itemPath(item)}
+              className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[#2A3D5E] bg-[#13233A] hover:border-[#FFC42E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC42E]"
+            >
+              <span className="relative block aspect-[16/10] bg-[#EEF1F5] sm:aspect-[3/2]">
+                <Image src={item.media.thumb} alt="" fill sizes="(min-width: 1024px) 280px, 50vw" className="object-cover" priority={i < 4} />
+              </span>
+              <span className="flex flex-1 items-start justify-between gap-1 px-3 py-2">
+                <span className="min-w-0">
+                  <b className="block text-[17px] font-extrabold leading-tight text-white sm:text-lg">{c.title}</b>
+                  <span className={`block text-[15px] leading-snug sm:text-base ${ui.muted}`}>
+                    <b className="font-bold text-[#FFC42E]">{priceLabel(offer)}</b> {c.note}
+                  </span>
+                </span>
+                <ChevronRight aria-hidden className="mt-0.5 h-5 w-5 flex-none text-[#8FA0B8] group-hover:text-[#FFC42E]" />
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 const byPopularity = (a: CatalogItem, b: CatalogItem) => (b.popularity ?? 0) - (a.popularity ?? 0);
 
 export default function PlansHubPage() {
   const items = publishedItems().sort(byPopularity);
   const categories = visibleCategories();
+  // The hub's pills: categories that are some plan's main home. One that only
+  // repeats plans from another ("Garage & Storage" is the tote racks again)
+  // keeps its page, for search, but isn't a choice here.
+  const pills = categories.filter((c) => items.some((i) => i.primaryCategory === c.slug));
   const candidates: HubRowCandidate[] = [
     { id: "most-built", title: "Most built", slugs: items.slice(0, 8).map((i) => i.slug) },
     ...categories.map((c) => ({ id: c.slug, title: c.name, slugs: itemsInCategory(c.slug).map((i) => i.slug) })),
@@ -64,16 +109,28 @@ export default function PlansHubPage() {
       ))}
       <PlansHeader />
       <main className={ui.wrap}>
-        <section className="pb-8 pt-4 sm:pt-8">
-          <p className="text-base font-bold uppercase tracking-wide text-[#FFC42E]">DIY build plans</p>
-          <h1 className={`${ui.h1} mt-2 max-w-[20ch]`}>Build it yourself, sized to fit your space</h1>
-          <p className={`mt-4 max-w-[52ch] text-xl ${ui.muted}`}>
-            Tote racks, sheds, chicken coops and more. Design most plans free in 3D, see what the materials cost, and pay only for the plans you build.
+        <section aria-labelledby="choose" className="pb-10 pt-1 sm:pt-6">
+          <h1 id="choose" className="text-[clamp(26px,4.5vw,48px)] font-extrabold leading-[1.1]">
+            What do you want to build?
+          </h1>
+          <p className={`mb-3 mt-1 sm:mb-6 sm:mt-3 sm:text-xl ${ui.muted}`}>Design it free in 3D. Pay only for the plans.</p>
+          <Choices />
+          <p className={`mt-4 text-base ${ui.muted}`}>
+            Already bought plans?{" "}
+            <Link href="/plans/library" className="font-semibold text-[#FFC42E] underline underline-offset-4">
+              Open my plans
+            </Link>
           </p>
-          <nav aria-label="Plan categories" className="mt-6">
+        </section>
+
+        <section aria-labelledby="browse" className="border-t border-[#2A3D5E] pt-10">
+          <h2 id="browse" className={ui.h2}>
+            Every plan
+          </h2>
+          <nav aria-label="Plan categories" className="mb-6 mt-4">
             {/* One scrolling row on phones, wrapped on wider screens */}
             <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
-              {categories.map((c) => (
+              {pills.map((c) => (
                 <li key={c.slug} className="flex-none">
                   <Link
                     href={categoryPath(c)}
@@ -94,7 +151,7 @@ export default function PlansHubPage() {
               <h2 id="all-plans" className="sr-only">
                 All plans
               </h2>
-              <PlanGrid items={layout.slugs.map((s) => getItem(s)!)} firstPriority />
+              <PlanGrid items={layout.slugs.map((s) => getItem(s)!)} />
             </section>
           ) : (
             layout.rows.map((row, i) => (
@@ -102,7 +159,7 @@ export default function PlansHubPage() {
                 <h2 id={`row-${row.id}`} className={`${ui.h2} mb-5`}>
                   {row.title}
                 </h2>
-                <PlanGrid items={row.slugs.map((s) => getItem(s)!)} zip={i === 0} firstPriority={i === 0} />
+                <PlanGrid items={row.slugs.map((s) => getItem(s)!)} zip={i === 0} />
               </section>
             ))
           )}
