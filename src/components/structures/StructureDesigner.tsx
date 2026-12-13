@@ -429,7 +429,7 @@ export default function StructureDesigner({ account = null, project: initialProj
         <div className="min-w-0">
           <div
             ref={viewBox}
-            className={`${full ? "fixed inset-0 z-50 h-[100dvh] w-screen" : `relative scroll-mt-[4.5rem] rounded-2xl ${openTab || itemPlace === "sheet" ? "h-[38dvh] lg:h-[clamp(380px,62vh,680px)]" : "h-[clamp(380px,62vh,680px)]"}`} overflow-hidden bg-gradient-to-b from-[#1f2d40] to-[#0f172a] ring-1 ring-white/5`}
+            className={`${full ? "fixed inset-0 z-50 h-[100dvh] w-screen" : `relative scroll-mt-[4.5rem] rounded-2xl ${openTab || itemPlace === "sheet" ? "h-[calc(48dvh-5rem-env(safe-area-inset-bottom))] lg:h-[clamp(380px,62vh,680px)]" : "h-[clamp(380px,62vh,680px)]"}`} overflow-hidden bg-gradient-to-b from-[#1f2d40] to-[#0f172a] ring-1 ring-white/5`}
           >
             <StructureViewport3D
               spec={spec}
@@ -452,9 +452,9 @@ export default function StructureDesigner({ account = null, project: initialProj
             />
             {!plan && (
               // The watermark: on screen here, and stamped on every saved picture.
-              // Phones: small, in the bottom corner beside the toolbar, clear of the view and the buttons up top
+              // Wider screens: top right, under the view buttons. Phones: in the toolbar's row (below), so the buttons never cover it
               // eslint-disable-next-line @next/next/no-img-element -- a fixed small logo over the canvas
-              <img src="/landing_page_logo.png" alt="" aria-hidden width={512} height={196} className="pointer-events-none absolute bottom-[1.4rem] right-3 h-5 w-auto select-none opacity-60 sm:bottom-auto sm:top-[4.25rem] sm:h-8 sm:opacity-75" />
+              <img src="/landing_page_logo.png" alt="" aria-hidden width={512} height={196} className="pointer-events-none absolute right-3 top-[4.25rem] hidden h-8 w-auto select-none opacity-75 sm:block" />
             )}
             {plan && <StructurePlan2D d={d} selection={planSel} onSelect={setPlanSel} showDims={planDims} showStuds={planStuds} />}
 
@@ -501,6 +501,10 @@ export default function StructureDesigner({ account = null, project: initialProj
                 )}
               </div>
               <div className="pointer-events-auto flex gap-1.5">
+                {!plan && (
+                  // eslint-disable-next-line @next/next/no-img-element -- the phone's watermark, beside the buttons
+                  <img src="/landing_page_logo.png" alt="" aria-hidden width={512} height={196} className="pointer-events-none mr-0.5 h-5 w-auto select-none self-center opacity-60 sm:hidden" />
+                )}
                 <button type="button" onClick={d.undo} disabled={!d.canUndo} aria-label="Undo" className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 shadow disabled:opacity-40">
                   <Undo2 className="h-5 w-5" />
                 </button>
@@ -547,7 +551,7 @@ export default function StructureDesigner({ account = null, project: initialProj
       {openTab && (
         <section
           aria-labelledby="sheet-title"
-          className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 flex max-h-[calc(58dvh-4rem)] flex-col rounded-t-2xl border-t border-slate-800 bg-slate-900 shadow-[0_-12px_32px_rgba(0,0,0,0.14)] lg:hidden"
+          className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 flex max-h-[calc(52dvh-4rem)] flex-col rounded-t-2xl border-t border-slate-800 bg-slate-900 shadow-[0_-12px_32px_rgba(0,0,0,0.14)] lg:hidden"
         >
           <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-2">
             <h2 id="sheet-title" ref={sheetTitle} tabIndex={-1} className="text-base font-bold outline-none">
