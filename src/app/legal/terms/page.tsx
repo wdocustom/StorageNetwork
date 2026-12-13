@@ -33,7 +33,7 @@ export default function TermsPage() {
       <main className="mx-auto max-w-2xl px-4 py-8">
         <div className="prose prose-invert prose-sm max-w-none">
           <p className="text-xs text-stone-500">
-            Last updated: {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+            Last updated: December 13, 2026
           </p>
 
           <h2 className="mt-8 text-lg font-bold text-white">1. Nature of Service</h2>
@@ -258,12 +258,46 @@ export default function TermsPage() {
             <li>You will honor the 30-day workmanship warranty described in Section 5.</li>
           </ul>
 
-          <h2 className="mt-8 text-lg font-bold text-white">8. Intellectual Property</h2>
+          <h2 id="intellectual-property" className="mt-8 text-lg font-bold text-white">8. Intellectual Property</h2>
           <p>
             All content on the Platform, including the build configurator, 3D visualizer,
-            cut plan algorithms, and brand assets, is the property of Storage-Network.app and
-            is protected by applicable intellectual property laws. You may not reproduce,
-            distribute, or create derivative works without written permission.
+            interactive 3D build guides, build plans and PDFs, step instructions, diagrams,
+            cut lists, cut plan algorithms, software, and brand assets, is the property of
+            Storage-Network.app and is protected by copyright and other intellectual property
+            laws. You may not reproduce, distribute, or create derivative works without
+            written permission.
+          </p>
+
+          <h3 id="plan-license" className="mt-6 font-bold text-white">8.1 Your plan license</h3>
+          <p>
+            When you buy a build plan or 3D build guide, you get a personal, non-exclusive,
+            non-transferable license to use it to build the design you bought, for yourself
+            or for a customer you are building it for. The license is tied to your purchase:
+            your copy is marked with your email and order number. You may print it for your
+            own build. You may not resell, share, publish, or give away the plan, the guide,
+            its access link, or any part of them.
+          </p>
+
+          <h3 id="prohibited-uses" className="mt-6 font-bold text-white">8.2 Prohibited uses</h3>
+          <p>Without our written permission, you may not:</p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>copy, reproduce, or redistribute plans, guides, instructions, diagrams, or cut lists, in whole or in part;</li>
+            <li>use them, or anything derived from them, to create, sell, or offer competing plans, guides, kits, or software;</li>
+            <li>reverse engineer, decompile, or disassemble the Platform&rsquo;s software, or try to extract its source code, formulas, or build rules;</li>
+            <li>scrape, crawl, or harvest content or data from the Platform with bots, scripts, or other automated means, or buy plans in order to collect their contents;</li>
+            <li>feed Platform content into artificial intelligence or machine learning systems to train them, or to reproduce or imitate the Platform&rsquo;s plans, guides, or software;</li>
+            <li>remove or hide copyright notices, license marks, or the purchaser information on any copy.</li>
+          </ul>
+
+          <h3 id="enforcement" className="mt-6 font-bold text-white">8.3 Enforcement</h3>
+          <p>
+            If you break these terms, we may end your access to your plans and account
+            without refund, ask marketplaces and hosts to take infringing copies down, and
+            pursue any other remedy the law allows. To report a copy of our plans or guides,
+            email{" "}
+            <a href="mailto:support@storage-network.app" className="text-yellow-400 hover:underline">
+              support@storage-network.app
+            </a>.
           </p>
 
           <h2 className="mt-8 text-lg font-bold text-white">9. Dispute Resolution</h2>

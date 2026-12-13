@@ -289,17 +289,23 @@ export default function ModularBuildGuide({
   }
 
   const t = section.type;
+  if (!t.guide) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-slate-950 p-6 text-center text-sm text-stone-300">
+        This guide didn&rsquo;t load. Close it and open your plan again.
+      </div>
+    );
+  }
   return (
     <AssemblyGuide
       // Remount per module so the step sequence and camera start fresh
       key={t.letter}
+      scene={t.guide}
       cols={t.cols}
       rows={t.rows}
       toteType={t.toteType}
       hasWheels={t.hasWheels}
       hasTop={t.hasTop}
-      rails="2x4"
-      sideways={t.sideways}
       onClose={onClose}
       onStep={handleStep}
       label={multi ? moduleTypeTitle(t) : undefined}

@@ -28,6 +28,7 @@
 // included_from pointing at the paid purchase.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { buildGuideScene } from "@/lib/server/guide-scene";
 import Stripe from "stripe";
 import { stripeConfig } from "@/lib/stripe/http";
 import { getServiceClient } from "@/lib/supabase-server";
@@ -175,10 +176,15 @@ async function findByToken(token: string): Promise<PurchaseRow | null> {
 
 export async function openTotePlan(input: OpenTotePlanInput): Promise<OpenTotePlanResult> {
   try {
-    if ("proDesign" in input) return await openForPro(input.proDesign);
-    if ("leadId" in input) return await openForLeadInstaller(input.leadId);
-    if ("sessionId" in input) return await openFromCheckout(input.sessionId);
-    return await openFromToken(input.token, input.upgradeSessionId);
+    const result =
+      "proDesign" in input
+        ? await openForPro(input.proDesign)
+        : "leadId" in input
+          ? await openForLeadInstaller(input.leadId)
+          : "sessionId" in input
+            ? await openFromCheckout(input.sessionId)
+            : await openFromToken(input.token, input.upgradeSessionId);
+    return result.ok ? withGuideScenes(result) : result;
   } catch (err) {
     console.error("[TotePlanAccess]", err);
     return { ok: false, error: "We couldn't load your plan. Please try again." };
@@ -464,4 +470,31 @@ export async function createIncludedPlan(token: string, rawDesign: unknown): Pro
     console.error("[TotePlanAccess] createIncludedPlan:", err);
     return { ok: false, error: "We couldn't create that plan. Please try again." };
   }
+}
+
+/**
+ * Attach each module type's 3D build guide, computed here on the server, now
+ * that access is confirmed. The browser renders it as given: the build rules
+ * behind it never ship to the client (lib/server/guide-scene.ts).
+ */
+function withGuideScenes<T extends Extract<OpenTotePlanResult, { ok: true }>>(result: T): T {
+  if (!result.plan.moduleTypes?.length) return result;
+  return {
+    ...result,
+    plan: {
+      ...result.plan,
+      moduleTypes: result.plan.moduleTypes.map((t) => ({
+        ...t,
+        guide: buildGuideScene({
+          cols: t.cols,
+          rows: t.rows,
+          toteType: t.toteType,
+          hasWheels: t.hasWheels,
+          hasTop: t.hasTop,
+          sideways: t.sideways,
+          rails: "2x4",
+        }),
+      })),
+    },
+  };
 }

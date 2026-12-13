@@ -122,48 +122,29 @@ export function generateHowToJsonLd(config: HowToConfig): HowToJsonLd {
     const materials = computeMaterials(step, cols, rows, buildConfig);
     for (const m of materials) {
       if (!supplySet.has(m.name)) {
-        supplySet.set(m.name, {
-          "@type": "HowToSupply",
-          name: m.name,
-          requiredQuantity: m.qty,
-        });
+        // Names only — quantities come from the paid plan
+        supplySet.set(m.name, { "@type": "HowToSupply", name: m.name });
       }
     }
     for (const t of step.tools) {
       if (!toolSet.has(t.name)) {
         toolSet.set(t.name, {
           "@type": "HowToTool",
-          name: t.detail ? `${t.name} (${t.detail})` : t.name,
+          name: t.name,
         });
       }
     }
   }
 
-  // Map assembly steps to HowToStep schema
-  const howToSteps: HowToStep[] = steps.map((step, i) => {
-    const howToStep: HowToStep = {
-      "@type": "HowToStep",
-      position: i + 1,
-      name: step.title,
-      text: step.instruction,
-    };
-
-    // Add pro tip as a sub-direction if present
-    if (step.proTip) {
-      howToStep.itemListElement = [
-        {
-          "@type": "HowToDirection",
-          text: step.instruction,
-        },
-        {
-          "@type": "HowToDirection",
-          text: `Pro Tip: ${step.proTip}`,
-        },
-      ];
-    }
-
-    return howToStep;
-  });
+  // Map assembly steps to HowToStep schema. Step names only: the full
+  // instructions, measurements and pro tips are the paid plan, so they stay
+  // out of public page markup.
+  const howToSteps: HowToStep[] = steps.map((step, i) => ({
+    "@type": "HowToStep",
+    position: i + 1,
+    name: step.title,
+    text: step.title,
+  }));
 
   // Build unit descriptor for the name
   const toteCount = cols * rows;

@@ -66,6 +66,7 @@ import {
   isMiniDesign,
 } from "@/lib/tote-plans";
 import { generateMiniPlan } from "@/app/actions/generate-mini-plan";
+import type { GuideScene } from "@/lib/guide-scene";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Output Types
@@ -108,6 +109,12 @@ export interface PlanModuleTypeBuild extends PlanModuleType {
   parts: PlanCutPart[];
   /** Build steps for ONE module of this type */
   steps: PlanAssemblyStep[];
+  /**
+   * The interactive 3D guide for this module type, built on the server
+   * (lib/server/guide-scene.ts). Attached only when a buyer opens the plan
+   * (openTotePlan), not on every plan generation.
+   */
+  guide?: GuideScene;
 }
 
 export interface PlanUnit {

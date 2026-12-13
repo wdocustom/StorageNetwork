@@ -1,3 +1,5 @@
+import "server-only";
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Assembly Guide — Step Data Structure v2
 //

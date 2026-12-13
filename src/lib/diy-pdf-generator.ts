@@ -41,15 +41,14 @@ import {
   type DesignLayout,
   type LayoutModule,
 } from "@/lib/tote-plans";
-import { railTopMarks2x4 } from "@/components/visualizer/assemblySteps";
-import { RAIL_2X4_H, RAIL_2X4_PLATE_H, RAIL_2X4_BAY, rails2x4Bay } from "@/lib/rails2x4";
+import { RAIL_2X4_H, RAIL_2X4_PLATE_H, RAIL_2X4_BAY, rails2x4Bay, railTops2x4 } from "@/lib/rails2x4";
 import { MINI, miniRailTops } from "@/lib/mini-rack";
 
 /** Rail top edges (from the bottom of the upright), post depth, rail and tote sizes for a unit. */
 function frameSpec(mini: boolean | undefined) {
   return mini
     ? { railTops: miniRailTops, postD: MINI.postD, railH: MINI.railH, toteBody: MINI.tote.lipFromBottom, toteLid: MINI.tote.height - MINI.tote.lipFromBottom, toteInset: 0.6 }
-    : { railTops: railTopMarks2x4, postD: 3.5, railH: RAIL_2X4_H, toteBody: 13.5, toteLid: 1.4, toteInset: 1.9 };
+    : { railTops: railTops2x4, postD: 3.5, railH: RAIL_2X4_H, toteBody: 13.5, toteLid: 1.4, toteInset: 1.9 };
 }
 
 // ── Layout constants (mm) ──────────────────────────────────────────────
@@ -60,6 +59,8 @@ const MARGIN = 16;
 const CONTENT_W = PAGE_W - 2 * MARGIN;
 const BODY_TOP = 26; // below running header
 const BODY_BOTTOM = PAGE_H - 18; // above footer
+/** Every page: who owns the plan and what the buyer may do with it (/legal/terms#plan-license). */
+const PDF_COPYRIGHT = `© ${new Date().getFullYear()} Storage Network · Personal-use license · No copying or resale · storage-network.app/legal/terms`;
 const DEPTH_IN = 30;
 
 type RGB = [number, number, number];
@@ -794,6 +795,8 @@ function renderCover(doc: jsPDF, input: DIYPDFInput, layout: DesignLayout) {
   doc.setDrawColor(60, 60, 60);
   doc.setLineWidth(0.3);
   doc.line(MARGIN, PAGE_H - 16, PAGE_W - MARGIN, PAGE_H - 16);
+  setText(doc, 6.5, COLORS.coverMuted);
+  doc.text(pdfText(PDF_COPYRIGHT), PAGE_W / 2, PAGE_H - 12.5, { align: "center" });
   setText(doc, 8.5, COLORS.accent, "bold");
   doc.text("STORAGE-NETWORK.APP", MARGIN, PAGE_H - 9.5);
   setText(doc, 8, COLORS.coverMuted);
@@ -1650,6 +1653,9 @@ function stampPages(doc: jsPDF, plan: CompleteDIYPlan, licensedTo?: string) {
       doc.text(pdfText(plan.name), MARGIN, PAGE_H - 9);
       doc.text(`Page ${p} of ${total}`, PAGE_W - MARGIN, PAGE_H - 9, { align: "right" });
     }
+    // Copyright line, between the page body and the footer
+    setText(doc, 6.5, COLORS.muted);
+    doc.text(pdfText(PDF_COPYRIGHT), PAGE_W / 2, PAGE_H - 13, { align: "center" });
   }
 }
 
