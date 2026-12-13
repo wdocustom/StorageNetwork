@@ -15,7 +15,7 @@
 // the basics, the price and the deposit, and lets them book.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Box, Check, Copy, ExternalLink, FileText, FolderOpen, Loader2, Mail, MessageSquare, Plus, X } from "lucide-react";
 import { downloadPlans } from "@/components/structures/plans-download";
 import type { Designer } from "@/components/structures/useStructureDesigner";
