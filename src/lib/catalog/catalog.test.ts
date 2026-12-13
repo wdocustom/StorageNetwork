@@ -23,7 +23,7 @@ import { getPlanPage, planPageHref } from "@/lib/plan-pages";
 import { skillLabel, timeLabel } from "@/lib/catalog/types";
 import { feetInches } from "@/lib/catalog/format";
 // @ts-expect-error — plain JavaScript, read by next.config.mjs
-import { PLAN_PAGE_REDIRECTS, planRedirects } from "../../config/plan-redirects.mjs";
+import { AD_CLICK_PARAMS, PLAN_PAGE_REDIRECTS, TOTE_RACKS, planRedirects } from "../../config/plan-redirects.mjs";
 
 const APP_PLANS = path.join(process.cwd(), "src/app/plans");
 
@@ -94,6 +94,13 @@ describe("catalog entries", () => {
     for (const r of legacyRedirects()) expect(all).toContainEqual({ ...r, permanent: true });
     // Bare /plans is the hub now: only /plans with a tote link's params goes to the designer
     expect(all.filter((r) => r.source === "/plans" && !r.has)).toEqual([]);
+    // An ad from any network (its click id on the link) opens the tote designer, not the hub
+    for (const key of ["fbclid", "gclid", "ttclid", "msclkid", "twclid", "li_fat_id", "epik", "utm_source"]) {
+      expect(all, key).toContainEqual({ source: "/plans", has: [{ type: "query", key }], destination: TOTE_RACKS, permanent: false });
+    }
+    expect(AD_CLICK_PARAMS).toContain("ttclid");
+    // Our own email and library links tag the hub with ?from=, which must stay on the hub
+    expect(all.some((r) => r.source === "/plans" && JSON.stringify(r.has).includes('"from"'))).toBe(false);
     expect(all).toContainEqual({ source: "/sheds-and-coops", destination: "/plans/sheds-and-coops", permanent: true });
   });
 

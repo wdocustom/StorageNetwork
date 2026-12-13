@@ -68,7 +68,7 @@ export const SKILL_LABEL: Record<Skill, string> = { 1: "Beginner", 2: "Intermedi
 export interface PlanFacts {
   /** Overall size in inches: width × depth × height */
   footprintIn?: { w: number; d: number; h: number };
-  /** Typical material cost at the store, whole dollars (national average) */
+  /** Typical material cost at the store, whole dollars (the designers' default store prices) */
   materialsUsd?: number;
   /** One level, or a range ([1, 2] is "Beginner–Intermediate") */
   skill?: Skill | [Skill, Skill];

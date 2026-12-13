@@ -11,10 +11,24 @@
 /** The tote rack designer (was /plans) */
 export const TOTE_RACKS = "/plans/tote-racks";
 
-/** Query params the tote designer reads, and ad click ids: /plans with any of them opens the designer */
+/** Click ids ad networks add to an ad's link: an ad to /plans opens the tote designer */
+export const AD_CLICK_PARAMS = [
+  "fbclid", // Meta (Facebook, Instagram)
+  "gclid", "gbraid", "wbraid", "dclid", // Google Ads, Google iOS app campaigns, Display & Video
+  "ttclid", // TikTok
+  "msclkid", // Microsoft (Bing)
+  "twclid", // X (Twitter)
+  "li_fat_id", // LinkedIn
+  "epik", // Pinterest
+  "ScCid", // Snapchat
+  "rdt_cid", // Reddit
+];
+
+/** Query params the tote designer reads, ad click ids and campaign tags: /plans with any of them opens the designer */
 export const TOTE_LINK_PARAMS = [
   "design", "name", "config", "member", "ref", "promo", "offer", "pay", "cancelled", "pemail", "friend",
-  "fbclid", "gclid", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term",
+  ...AD_CLICK_PARAMS,
+  "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term",
 ];
 
 /** A plan's old page → its catalog page (permanent) */

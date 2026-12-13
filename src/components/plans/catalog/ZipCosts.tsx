@@ -95,14 +95,14 @@ export function ZipCostsProvider({ children }: { children: ReactNode }) {
 
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
 
-/** "~$2,365 materials" — near the ZIP when there are prices for it, else the national average. */
+/** "~$2,365 materials" — near the ZIP when there are prices for it, else our standard store prices ("est."; one store's list, not a US average). */
 export function MaterialCost({ slug, national, className = "" }: { slug: string; national: number; className?: string }) {
   const ctx = useContext(Ctx);
   const local = ctx?.zip ? ctx.costs[slug] : undefined;
   return (
     <span className={className}>
       <b className="font-bold text-white">~{usd(local ?? national)}</b> in materials
-      <span className="text-[#8FA0B8]">{local !== undefined ? ` near ${ctx!.zip}` : " (US avg.)"}</span>
+      <span className="text-[#8FA0B8]">{local !== undefined ? ` near ${ctx!.zip}` : " (est.)"}</span>
     </span>
   );
 }
