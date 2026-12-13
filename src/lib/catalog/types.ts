@@ -31,6 +31,20 @@ export type PurchaseScope = "single_item" | "engine_all_access" | "site_all_acce
 
 export type OfferId = "tote-all-access" | "mini-all-access" | "structure-design" | "ladder-jig" | "adirondack-chair";
 
+/**
+ * Where buying an offer is recorded. Every DIY plan is a row in
+ * public_plan_purchases, made by lib/server/plan-fulfilment from a paid
+ * checkout of `checkoutType` (lib/plan-checkout-types): a new plan needs no
+ * new table and no webhook branch. A new fixed plan is a "public_plan": a
+ * PUBLIC_PLANS entry (lib/plans-config) plus its HTML in private/.
+ *
+ * $29 shed and coop designs stay in structure_designs (one row per design,
+ * which is also the design's page); My Builds lists both (lib/server/plan-buyer).
+ */
+export type OfferPurchase =
+  | { table: "public_plan_purchases"; planId: string; checkoutType: "diy_plan" | "mini_plan" | "ladder_jig" | "public_plan" }
+  | { table: "structure_designs"; checkoutType: "structure_design" };
+
 export interface Offer {
   id: OfferId;
   name: string;
@@ -39,8 +53,8 @@ export interface Offer {
   scope: PurchaseScope;
   /** For engine_all_access: the family it covers */
   family?: string;
-  /** The `plan_id` existing purchases of this offer carry (public_plan_purchases), if any */
-  legacyPlanId?: string;
+  /** Where a purchase of it is recorded (see OfferPurchase) */
+  purchase: OfferPurchase;
   /** One line under the price */
   tagline: string;
   /** What buying gets you, from the product's own copy */

@@ -21,6 +21,7 @@ vi.mock("@/lib/emails/plansTemplates", () => ({
     state.emails.push(`tote:${email}${included ? ":inventory" : ""}`), { success: true }
   ),
   sendLadderJigAccessEmail: async (email: string) => (state.emails.push(`jig:${email}`), { success: true }),
+  sendPlanAccessEmail: async (email: string, plan: { id: string }) => (state.emails.push(`${plan.id}:${email}`), { success: true }),
 }));
 vi.mock("@/lib/supabase-server", () => ({
   getServiceClient: () => ({
@@ -112,6 +113,28 @@ describe("fulfilPlanSession", () => {
     const r = await fulfilPlanSession(session({ id: "cs_j", metadata: { type: "ladder_jig" } }));
     expect(r).toMatchObject({ ok: true, created: true });
     expect(state.emails).toEqual(["jig:buyer@example.com"]);
+  });
+
+  it("records a fixed plan (the chair) like any other plan, once", async () => {
+    const meta = { type: "public_plan", plan_id: "adirondack-chair", promoter_id: "p1", promoter_referral_code: "SAM" };
+    const r = await fulfilPlanSession(session({ id: "cs_c", metadata: meta }));
+    expect(r).toMatchObject({ ok: true, created: true });
+    await fulfilPlanSession(session({ id: "cs_c", metadata: meta })); // webhook + return page
+    expect(state.rows).toHaveLength(1);
+    expect(state.rows[0]).toMatchObject({
+      email: "buyer@example.com",
+      plan_id: "adirondack-chair",
+      customer_name: "Pat Lee",
+      referred_by_promoter_id: "p1",
+      promoter_referral_code_snapshot: "SAM",
+    });
+    expect(state.emails).toEqual(["adirondack-chair:buyer@example.com"]);
+  });
+
+  it("won't record a fixed plan that doesn't exist", async () => {
+    const r = await fulfilPlanSession(session({ id: "cs_x", metadata: { type: "public_plan", plan_id: "nope" } }));
+    expect(r.ok).toBe(false);
+    expect(state.rows).toHaveLength(0);
   });
 
   it("refuses unpaid sessions and other purchase types", async () => {
