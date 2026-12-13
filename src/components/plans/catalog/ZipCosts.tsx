@@ -8,6 +8,11 @@
 // prices; every <MaterialCost> on the page switches over. The ZIP is the
 // one the shed designer remembers on this device (useZipPrices), so either
 // place sets it.
+//
+// Off for now (LOCAL_COSTS_ON): prices are stored for very few areas, so
+// nearly every ZIP came back "no local prices yet". While off, cards show
+// the US average, there's no ZIP box and a remembered ZIP isn't looked up.
+// Turn it back on once the shed designer has priced enough areas.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
@@ -23,6 +28,9 @@ interface ZipCostsState {
   lookUp: (zip: string) => void;
   useNational: () => void;
 }
+
+/** The ZIP box and local prices on plan cards and pages (see above) */
+export const LOCAL_COSTS_ON = false;
 
 const Ctx = createContext<ZipCostsState | null>(null);
 
@@ -71,6 +79,7 @@ export function ZipCostsProvider({ children }: { children: ReactNode }) {
 
   // A ZIP remembered on this device applies straight away
   useEffect(() => {
+    if (!LOCAL_COSTS_ON) return;
     let saved: string | null = null;
     try {
       saved = localStorage.getItem(ZIP_KEY);
@@ -103,7 +112,7 @@ export function ZipCostsControl() {
   const ctx = useContext(Ctx);
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
-  if (!ctx) return null;
+  if (!ctx || !LOCAL_COSTS_ON) return null;
 
   if (ctx.zip && !editing) {
     const priced = Object.keys(ctx.costs).length > 0;

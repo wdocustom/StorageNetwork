@@ -1,5 +1,5 @@
 import PlanCard from "@/components/plans/catalog/PlanCard";
-import { ZipCostsControl } from "@/components/plans/catalog/ZipCosts";
+import { LOCAL_COSTS_ON, ZipCostsControl } from "@/components/plans/catalog/ZipCosts";
 import type { CatalogItem } from "@/lib/catalog";
 import type { PlanFacts } from "@/lib/catalog/types";
 import { catalogFactsFor } from "@/lib/server/catalog-facts";
@@ -10,7 +10,7 @@ import { catalogFactsFor } from "@/lib/server/catalog-facts";
 
 export async function PlanGrid({ items, showCategory = true, zip = true, firstPriority = false }: { items: readonly CatalogItem[]; showCategory?: boolean; zip?: boolean; firstPriority?: boolean }) {
   const facts: Record<string, PlanFacts> = await catalogFactsFor(items);
-  const local = zip && items.some((i) => i.engine === "structure");
+  const local = LOCAL_COSTS_ON && zip && items.some((i) => i.engine === "structure");
   return (
     <>
       {local && (

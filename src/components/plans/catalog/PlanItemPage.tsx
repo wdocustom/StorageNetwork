@@ -7,7 +7,7 @@ import { legible } from "@/app/fonts/legible";
 import { GetItBuilt } from "@/app/plans/sheds-and-coops/parts";
 import { Breadcrumbs, PlansFooter, PlansHeader, ui } from "@/components/plans/catalog/chrome";
 import PlanCard from "@/components/plans/catalog/PlanCard";
-import { MaterialCost, ZipCostsControl, ZipCostsProvider } from "@/components/plans/catalog/ZipCosts";
+import { LOCAL_COSTS_ON, MaterialCost, ZipCostsControl, ZipCostsProvider } from "@/components/plans/catalog/ZipCosts";
 import { categoryPath, designerHref, getCategory, getItem, isInstallable, itemPath, itemsInCategory, offerFor, PLANS_HUB_PATH, type CatalogItem } from "@/lib/catalog";
 import { priceLabel, scopeNote, sizeLabel } from "@/lib/catalog/format";
 import { skillLabel, timeLabel } from "@/lib/catalog/types";
@@ -131,7 +131,7 @@ export default async function PlanItemPage({ item }: { item: CatalogItem | null 
                   </div>
                 )}
               </dl>
-              {isStructure && (
+              {isStructure && LOCAL_COSTS_ON && (
                 <div className="mt-4">
                   <ZipCostsControl />
                 </div>
