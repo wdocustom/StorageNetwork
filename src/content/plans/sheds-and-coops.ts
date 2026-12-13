@@ -28,9 +28,9 @@ const shed = (
     description: `${summary} Change the size, doors and windows free in 3D with every board priced, then unlock the 3D build guide, cut list and PDF.`,
     keywords,
   },
-  media: { alt: `3D design of a ${title.toLowerCase()}` },
+  media: { thumb: `/images/catalog/${slug}.webp`, alt: `${title}, as the 3D designer draws it` },
   offer: "structure-design",
-  facts: {},
+  facts: { skill: [2, 3], hours: [16, 40], time: "2–4 weekends" },
   popularity,
   added: "2026-12-13",
 });
@@ -45,6 +45,7 @@ const coop = (
 ): CatalogItem => ({
   ...shed(slug, start, title, summary, keywords, popularity),
   tags: ["chicken coop", "nesting boxes", "roosts"],
+  facts: { skill: 2, hours: [8, 16], time: "1–2 weekends" },
 });
 
 export const SHED_AND_COOP_ITEMS: CatalogItem[] = [

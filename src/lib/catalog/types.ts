@@ -43,6 +43,8 @@ export interface Offer {
   legacyPlanId?: string;
   /** One line under the price */
   tagline: string;
+  /** What buying gets you, from the product's own copy */
+  includes: readonly string[];
 }
 
 export type Skill = 1 | 2 | 3;
@@ -54,9 +56,26 @@ export interface PlanFacts {
   footprintIn?: { w: number; d: number; h: number };
   /** Typical material cost at the store, whole dollars (national average) */
   materialsUsd?: number;
-  skill?: Skill;
+  /** One level, or a range ([1, 2] is "Beginner–Intermediate") */
+  skill?: Skill | [Skill, Skill];
   /** Build time in hours, [low, high] */
   hours?: [number, number];
+  /** How the time reads to a builder when hours alone don't ("1–2 weekends") */
+  time?: string;
+}
+
+/** "Beginner", "Beginner–Intermediate" */
+export function skillLabel(skill: PlanFacts["skill"]): string | null {
+  if (!skill) return null;
+  const [lo, hi] = Array.isArray(skill) ? skill : [skill, skill];
+  return lo === hi ? SKILL_LABEL[lo] : `${SKILL_LABEL[lo]}–${SKILL_LABEL[hi]}`;
+}
+
+/** "2–4 hrs", "1–2 weekends (8–16 hrs)" */
+export function timeLabel(facts: Pick<PlanFacts, "hours" | "time">): string | null {
+  const hrs = facts.hours ? (facts.hours[0] === facts.hours[1] ? `${facts.hours[0]} hrs` : `${facts.hours[0]}–${facts.hours[1]} hrs`) : null;
+  if (facts.time) return hrs ? `${facts.time} (${hrs})` : facts.time;
+  return hrs;
 }
 
 export interface Category {
@@ -108,12 +127,10 @@ export interface ConfigurableItem extends ItemBase {
   preset: unknown;
 }
 
-/** A finished plan, sold as is. */
+/** A finished plan, sold as is, on its own page (/plans/<category>/<slug>). */
 export interface FixedItem extends ItemBase {
   kind: "fixed";
   engine: "fixed";
-  /** Where the plan's page lives today (until it moves under /plans/<category>/<slug>) */
-  currentHref: string;
 }
 
 export type CatalogItem = ConfigurableItem | FixedItem;

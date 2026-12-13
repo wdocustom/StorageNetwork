@@ -5,7 +5,7 @@
 // installer split payouts); the server action in
 // src/app/actions/plans-analytics.ts fetches them behind the admin check.
 //
-// Funnel: storefront visitors (/plans, /plans/jig, /plans/<slug>) → designer
+// Funnel: storefront visitors (the /plans hub, category and plan pages) → designer
 // visitors (/plans/checkout) → tote plan buyers. Visitors, not views: the
 // designer rewrites its URL on every edit, so views overstate interest.
 // Revenue is at list price — purchases don't store the amount charged. The
@@ -283,10 +283,18 @@ export function summarizeDeviceSharing(
  */
 export const PLANS_IS_DESIGNER_SINCE = "2026-12-02T06:00:00Z";
 
+/**
+ * When the designer moved to /plans/tote-racks and /plans became the plans
+ * hub (a storefront again). Set to the deploy that shipped the hub: a /plans
+ * view between PLANS_IS_DESIGNER_SINCE and this was the designer.
+ */
+export const PLANS_IS_HUB_SINCE = "2026-12-14T00:00:00Z";
+
 /** Did this page view open the designer? */
 export function isDesignerView(path: string, createdAt: string = ""): boolean {
   const p = path.split("?")[0].replace(/\/+$/, "") || "/";
-  return p === "/plans/checkout" || p === TOTE_RACKS_PATH || (p === "/plans" && createdAt >= PLANS_IS_DESIGNER_SINCE);
+  if (p === "/plans/checkout" || p === TOTE_RACKS_PATH) return true;
+  return p === "/plans" && createdAt >= PLANS_IS_DESIGNER_SINCE && createdAt < PLANS_IS_HUB_SINCE;
 }
 
 /** Which part of the plans area a path belongs to (`createdAt`: when it was viewed). */

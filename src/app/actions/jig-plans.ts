@@ -58,7 +58,7 @@ export async function checkJigPlanAccess(): Promise<{
 }
 
 /**
- * Bought the same jig plan on the public plans store (/plans/jig) before
+ * Bought the same jig plan on the public plans store (/plans/tote-racks/ladder-jig) before
  * becoming an installer? Those purchases live in public_plan_purchases by
  * email. Match on the account's confirmed email, then record it on the
  * profile so the installer side shows it as purchased from now on.

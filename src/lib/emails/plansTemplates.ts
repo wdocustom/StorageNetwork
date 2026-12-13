@@ -2,7 +2,7 @@ import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 import { getAppUrl } from "@/lib/url-helper";
 import type { PublicPlan } from "@/lib/plans-config";
-import { LADDER_JIG_NAME, LADDER_JIG_TAGLINE } from "@/lib/ladder-jig";
+import { LADDER_JIG_NAME, LADDER_JIG_TAGLINE, LADDER_JIG_PATH } from "@/lib/ladder-jig";
 import {
   TOTE_PLAN_ALL_ACCESS,
   TOTE_PLAN_MINI,
@@ -206,7 +206,7 @@ export async function sendTotePlanAccessEmail(
 
 export async function sendLadderJigAccessEmail(email: string, accessToken: string): Promise<SendEmailResult> {
   const appUrl = getAppUrl();
-  const accessUrl = `${appUrl}/plans/jig?token=${accessToken}`;
+  const accessUrl = `${appUrl}${LADDER_JIG_PATH}?token=${accessToken}`;
   const libraryUrl = `${appUrl}/plans/library?token=${accessToken}`;
 
   const body = `

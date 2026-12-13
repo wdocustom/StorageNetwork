@@ -31,6 +31,7 @@ import {
   LADDER_JIG_PLAN_ID,
   LADDER_JIG_PRICE,
   LADDER_JIG_TAGLINE,
+  LADDER_JIG_PATH,
 } from "@/lib/ladder-jig";
 import { TOTE_PLAN_ID } from "@/lib/tote-plans";
 
@@ -116,7 +117,7 @@ export async function createLadderJigCheckout(
 
   try {
     const baseUrl = siteConfig.baseUrl;
-    const back = isOwner ? `${baseUrl}/plans/jig?owner=${owner!.access_token}` : `${baseUrl}/plans/jig`;
+    const back = isOwner ? `${baseUrl}${LADDER_JIG_PATH}?owner=${owner!.access_token}` : `${baseUrl}${LADDER_JIG_PATH}`;
     const session = await createEmbeddedCheckoutSession(getStripe(), {
       mode: "payment",
       custom_text: FINAL_SALE_TEXT,
@@ -134,7 +135,7 @@ export async function createLadderJigCheckout(
           quantity: 1,
         },
       ],
-      success_url: `${baseUrl}/plans/jig?session_id={CHECKOUT_SESSION_ID}`,
+      success_url: `${baseUrl}${LADDER_JIG_PATH}?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${back}${back.includes("?") ? "&" : "?"}cancelled=1`,
       metadata: {
         type: "ladder_jig",

@@ -25,6 +25,7 @@ import {
   LADDER_JIG_OWNER_PRICE,
   LADDER_JIG_PRICE,
   LADDER_JIG_TAGLINE,
+  LADDER_JIG_PATH,
 } from "@/lib/ladder-jig";
 
 const BASE = "https://storage-network.app";
@@ -186,13 +187,13 @@ export function ladderJigProductJsonLd() {
   return {
     "@context": "https://schema.org",
     "@type": "Product",
-    "@id": `${BASE}/plans/jig#product`,
+    "@id": `${BASE}${LADDER_JIG_PATH}#product`,
     name: `${LADDER_JIG_NAME} Plans`,
     description: `${LADDER_JIG_TAGLINE} Plans for an OSB ladder jig with every 2×4 rail line marked, for building tote rack ladder frames. ${PLANS_PRICES.jigOwner} for tote organizer plan owners.`,
     category: "DIY Woodworking Plans",
     brand: { "@id": ORGANIZATION_ID },
-    url: `${BASE}/plans/jig`,
-    offers: offer(`${LADDER_JIG_NAME} Plans`, LADDER_JIG_PRICE, `${BASE}/plans/jig`),
+    url: `${BASE}${LADDER_JIG_PATH}`,
+    offers: offer(`${LADDER_JIG_NAME} Plans`, LADDER_JIG_PRICE, `${BASE}${LADDER_JIG_PATH}`),
   };
 }
 
@@ -251,7 +252,7 @@ export function plansWebPageJsonLd(description: string) {
       "@type": "ItemList",
       itemListElement: [
         `${BASE}${TOTE_RACKS_PATH}#tote-organizer-plans`,
-        `${BASE}/plans/jig#product`,
+        `${BASE}${LADDER_JIG_PATH}#product`,
         ...PUBLIC_PLANS.map((plan) => `${BASE}${planPageHref(plan.id) ?? TOTE_RACKS_PATH}#product`),
       ].map((id, i) => ({ "@type": "ListItem", position: i + 1, item: { "@id": id } })),
     },

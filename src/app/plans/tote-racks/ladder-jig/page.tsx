@@ -3,11 +3,11 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // LADDER JIG PLANS — retail offer + gated guide
 //
-//   /plans/jig                  offer at the regular price
-//   /plans/jig?owner=<token>    offer at the plan-owner price ($5) — the
+//   /plans/tote-racks/ladder-jig                  offer at the regular price
+//   /plans/tote-racks/ladder-jig?owner=<token>    offer at the plan-owner price ($5) — the
 //                               server verifies the tote plan token
-//   /plans/jig?session_id=…     back from Stripe: verify, record, email
-//   /plans/jig?token=<token>    the purchased guide (permanent link)
+//   /plans/tote-racks/ladder-jig?session_id=…     back from Stripe: verify, record, email
+//   /plans/tote-racks/ladder-jig?token=<token>    the purchased guide (permanent link)
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -24,7 +24,7 @@ import {
   type OpenLadderJigResult,
 } from "@/app/actions/ladder-jig-retail";
 import LadderJigGuide, { JigDiagram, JigPdfCard } from "@/components/plans/LadderJigGuide";
-import { LADDER_JIG_NAME, LADDER_JIG_TAGLINE } from "@/lib/ladder-jig";
+import { LADDER_JIG_INCLUDES, LADDER_JIG_NAME, LADDER_JIG_PATH, LADDER_JIG_TAGLINE } from "@/lib/ladder-jig";
 import { formatPlanPrice } from "@/lib/tote-plans";
 import { railTops2x4 } from "@/lib/rails2x4";
 import { CONTACT_EMAIL, libraryHref } from "@/lib/plan-library";
@@ -97,11 +97,7 @@ function Offer({ ownerToken }: { ownerToken: string | null }) {
           holding, no drift. Every ladder frame comes out identical, so your whole unit goes together square.
         </p>
         <ul className="mb-5 space-y-1.5">
-          {[
-            "Cut list and materials for a 37\" × 96\" OSB jig — one sheet of OSB and three 2×4s",
-            "Rail lines marked for the 2×4-rail plans — 16\" between rail tops",
-            "Step-by-step build, plus how to use it on every ladder",
-          ].map((t) => (
+          {LADDER_JIG_INCLUDES.map((t) => (
             <li key={t} className="flex items-start gap-2 text-xs text-stone-300">
               <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
               {t}
@@ -118,7 +114,7 @@ function Offer({ ownerToken }: { ownerToken: string | null }) {
           </div>
         ) : offer.ownedJigToken ? (
           <Link
-            href={`/plans/jig?token=${offer.ownedJigToken}`}
+            href={`${LADDER_JIG_PATH}?token=${offer.ownedJigToken}`}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 py-3.5 text-sm font-black uppercase tracking-wider text-gray-950 transition hover:bg-yellow-300"
           >
             You own these — open my jig plans
@@ -171,7 +167,7 @@ function JigInner() {
     started.current = true;
     openLadderJig(token ? { token } : { sessionId: sessionId! }).then((res) => {
       setResult(res);
-      if (res.ok && sessionId) router.replace(`/plans/jig?token=${res.token}`);
+      if (res.ok && sessionId) router.replace(`${LADDER_JIG_PATH}?token=${res.token}`);
     });
   }, [wantsGuide, token, sessionId, router]);
 

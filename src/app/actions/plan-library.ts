@@ -26,7 +26,7 @@ import {
   totePlanSummary,
   TOTE_RACKS_PATH,
 } from "@/lib/tote-plans";
-import { LADDER_JIG_NAME, LADDER_JIG_OWNER_PRICE, LADDER_JIG_PLAN_ID, LADDER_JIG_TAGLINE } from "@/lib/ladder-jig";
+import { LADDER_JIG_NAME, LADDER_JIG_OWNER_PRICE, LADDER_JIG_PLAN_ID, LADDER_JIG_TAGLINE, LADDER_JIG_PATH } from "@/lib/ladder-jig";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -122,7 +122,7 @@ export async function listMyPlans(token: string): Promise<LibraryResult> {
           subtitle: LADDER_JIG_TAGLINE,
           badge: "Plans",
           purchasedAt: row.purchased_at,
-          href: `/plans/jig?token=${row.access_token}`,
+          href: `${LADDER_JIG_PATH}?token=${row.access_token}`,
         });
       } else {
         const plan = getPlanById(row.plan_id);
@@ -143,7 +143,7 @@ export async function listMyPlans(token: string): Promise<LibraryResult> {
       emailHint: maskEmail(me.email),
       items,
       ...(firstToteToken && !ownsJig
-        ? { jigOffer: { href: `/plans/jig?owner=${firstToteToken}`, price: LADDER_JIG_OWNER_PRICE } }
+        ? { jigOffer: { href: `${LADDER_JIG_PATH}?owner=${firstToteToken}`, price: LADDER_JIG_OWNER_PRICE } }
         : {}),
       ...(firstToteToken ? { buildAnotherHref: `${TOTE_RACKS_PATH}?member=${firstToteToken}` } : {}),
     };

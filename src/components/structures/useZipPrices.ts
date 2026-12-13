@@ -11,7 +11,7 @@ import { baselineBook, withLocalPrices, type PriceBook } from "@/lib/structures/
 import { BASELINE_ZIP } from "@/lib/structures/pricing/home-depot-baseline";
 import type { PriceItem } from "@/lib/structures/pricing/types";
 
-const ZIP_KEY = "structures:zip";
+export const ZIP_KEY = "structures:zip";
 
 export type ZipStatus = { state: "idle" } | { state: "loading"; zip: string } | { state: "done"; zip: string } | { state: "error"; zip: string; message: string };
 

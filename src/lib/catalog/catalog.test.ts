@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CATEGORIES } from "@/content/plans/categories";
@@ -7,8 +7,10 @@ import {
   RESERVED_PLAN_SLUGS,
   hubLayout,
   isInstallable,
-  itemHref,
+  CATEGORIES_WITH_OWN_PAGES,
+  designerHref,
   itemPath,
+  publishedItems,
   legacyRedirects,
   offerFor,
   visibleCategories,
@@ -17,6 +19,13 @@ import {
 import { ENGINES, isMiniPreset } from "@/lib/catalog/engines";
 import { OFFERS } from "@/lib/catalog/offers";
 import { catalogFacts } from "@/lib/server/catalog-facts";
+import { getPlanPage, planPageHref } from "@/lib/plan-pages";
+import { skillLabel, timeLabel } from "@/lib/catalog/types";
+import { feetInches } from "@/lib/catalog/format";
+// @ts-expect-error — plain JavaScript, read by next.config.mjs
+import { PLAN_PAGE_REDIRECTS, planRedirects } from "../../config/plan-redirects.mjs";
+
+const APP_PLANS = path.join(process.cwd(), "src/app/plans");
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -79,12 +88,57 @@ describe("catalog entries", () => {
     expect(redirects).toContainEqual({ source: "/plans/adirondack-chair", destination: "/plans/outdoor/adirondack-chair" });
   });
 
-  it("links point at today's pages until the new ones ship", () => {
+  it("next.config redirects every old path, permanently, to the plan's page", () => {
+    expect(PLAN_PAGE_REDIRECTS).toEqual(legacyRedirects());
+    const all = planRedirects() as { source: string; destination: string; permanent: boolean; has?: unknown }[];
+    for (const r of legacyRedirects()) expect(all).toContainEqual({ ...r, permanent: true });
+    // Bare /plans is the hub now: only /plans with a tote link's params goes to the designer
+    expect(all.filter((r) => r.source === "/plans" && !r.has)).toEqual([]);
+    expect(all).toContainEqual({ source: "/sheds-and-coops", destination: "/plans/sheds-and-coops", permanent: true });
+  });
+
+  it("every published plan has a page at its URL", () => {
+    for (const item of publishedItems()) {
+      const own = existsSync(path.join(APP_PLANS, item.primaryCategory, item.slug, "page.tsx"));
+      if (item.kind === "fixed") expect(own || !!getPlanPage(item.slug), item.slug).toBe(true);
+      // A configurable plan uses the [item] route: nothing of the same name may shadow it
+      else expect(own, item.slug).toBe(false);
+    }
+    for (const slug of CATEGORIES_WITH_OWN_PAGES) {
+      expect(existsSync(path.join(APP_PLANS, slug, "page.tsx")), slug).toBe(true);
+      expect(existsSync(path.join(APP_PLANS, slug, "[item]", "page.tsx")), slug).toBe(true);
+    }
+    // Folders beside an [item] route are pages of their own, never a plan's slug by accident
+    for (const slug of CATEGORIES_WITH_OWN_PAGES) {
+      const folders = readdirSync(path.join(APP_PLANS, slug), { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith("["));
+      for (const f of folders) {
+        const item = ALL_ITEMS.find((i) => i.slug === f.name);
+        if (item) expect(item.kind, `${slug}/${f.name}`).toBe("fixed");
+      }
+    }
+    expect(planPageHref("adirondack-chair")).toBe("/plans/outdoor/adirondack-chair");
+  });
+
+  it("configurable plans open their designer pre-loaded; fixed plans are bought on their page", () => {
     const by = (slug: string) => ALL_ITEMS.find((i) => i.slug === slug)!;
-    expect(itemHref(by("ladder-jig"))).toBe("/plans/jig");
-    expect(itemHref(by("8x10-garden-shed"))).toBe("/plans/structures?start=shed-8x10");
-    expect(itemHref(by("mini-tote-rack"))).toMatch(/^\/plans\/tote-racks\?design=M4x4t/);
+    expect(designerHref(by("ladder-jig"))).toBeNull();
+    expect(designerHref(by("8x10-garden-shed"))).toBe("/plans/structures?start=shed-8x10");
+    expect(designerHref(by("mini-tote-rack"))).toMatch(/^\/plans\/tote-racks\?design=M4x4t/);
     expect(itemPath(by("mini-tote-rack"))).toBe("/plans/tote-racks/mini-tote-rack");
+  });
+
+  it("every published plan says its skill and build time", () => {
+    for (const item of publishedItems()) {
+      expect(skillLabel(item.facts.skill), item.slug).toBeTruthy();
+      expect(timeLabel(item.facts), item.slug).toBeTruthy();
+    }
+    const by = (slug: string) => ALL_ITEMS.find((i) => i.slug === slug)!;
+    expect(skillLabel(by("10x12-storage-shed").facts.skill)).toBe("Intermediate–Advanced");
+    expect(timeLabel(by("4x8-raised-chicken-coop").facts)).toBe("1–2 weekends (8–16 hrs)");
+    expect(timeLabel(by("ladder-jig").facts)).toBe("1–2 hrs");
+    expect(skillLabel(by("adirondack-chair").facts.skill)).toBe("Beginner–Intermediate");
+    expect(feetInches(78)).toBe("6′6″");
+    expect(feetInches(96)).toBe("8′");
   });
 
   it("Get it built shows only where it's built: tote racks and sheds, not chairs or jigs", () => {

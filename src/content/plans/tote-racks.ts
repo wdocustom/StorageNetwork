@@ -3,7 +3,9 @@
 // Presets are the designer's compact design strings (lib/tote-plans).
 // ═══════════════════════════════════════════════════════════════════════════
 
-import type { CatalogItem } from "@/lib/catalog/types";
+import type { CatalogItem, PlanFacts } from "@/lib/catalog/types";
+
+const TOTE_RACK_FACTS: PlanFacts = { skill: 1, hours: [2, 4] };
 
 export const TOTE_RACK_ITEMS: CatalogItem[] = [
   {
@@ -24,7 +26,7 @@ export const TOTE_RACK_ITEMS: CatalogItem[] = [
     },
     media: { thumb: "/images/tote-rack-3d-design-12-totes.webp", alt: "3D design of a 2×4 tote rack holding 27-gallon totes" },
     offer: "tote-all-access",
-    facts: {},
+    facts: TOTE_RACK_FACTS,
     popularity: 100,
     added: "2026-06-01",
   },
@@ -44,9 +46,9 @@ export const TOTE_RACK_ITEMS: CatalogItem[] = [
       description: "Plans for a rolling 2×4 tote rack on casters with a plywood worktop. Resize it free in 3D, see the material cost, and get the cut list, 3D guide and PDF.",
       keywords: ["rolling tote rack plans", "tote rack on wheels", "tote rack with worktop"],
     },
-    media: { alt: "Rolling tote rack on casters with a plywood worktop" },
+    media: { thumb: "/images/catalog/rolling-tote-rack.webp", alt: "Rolling tote rack on casters with a plywood worktop" },
     offer: "tote-all-access",
-    facts: {},
+    facts: TOTE_RACK_FACTS,
     popularity: 60,
     added: "2026-12-13",
   },
@@ -66,9 +68,9 @@ export const TOTE_RACK_ITEMS: CatalogItem[] = [
       description: "Plans for the Indiana Joe: two 8-tote towers with a 4-tote bench between, for 27-gallon totes. Resize it free in 3D and get the cut list, 3D guide and PDF.",
       keywords: ["tote rack with bench", "tote storage wall plans", "garage tote wall"],
     },
-    media: { alt: "Indiana Joe tote rack: two tall towers with a low rack between" },
+    media: { thumb: "/images/catalog/indiana-joe-tote-rack.webp", alt: "Indiana Joe tote rack: two tall towers with a low rack between" },
     offer: "tote-all-access",
-    facts: {},
+    facts: TOTE_RACK_FACTS,
     popularity: 80,
     added: "2026-12-13",
   },
@@ -88,9 +90,9 @@ export const TOTE_RACK_ITEMS: CatalogItem[] = [
       description: "Plans for a shallow tote rack with 27-gallon totes turned sideways, about 20 inches deep. Design it free in 3D and get the cut list, 3D guide and PDF.",
       keywords: ["sideways tote rack", "shallow tote rack plans", "narrow tote rack"],
     },
-    media: { alt: "Shallow tote rack with totes turned sideways" },
+    media: { thumb: "/images/catalog/sideways-tote-rack.webp", alt: "Shallow tote rack with totes turned sideways" },
     offer: "tote-all-access",
-    facts: {},
+    facts: TOTE_RACK_FACTS,
     popularity: 40,
     added: "2026-12-13",
   },
@@ -100,7 +102,6 @@ export const TOTE_RACK_ITEMS: CatalogItem[] = [
     kind: "configurable",
     engine: "tote-rack",
     preset: "M4x4t",
-    legacyPaths: ["/plans/mini"],
     categories: ["tote-racks", "garage-storage"],
     primaryCategory: "tote-racks",
     tags: ["6.5 qt", "HDX", "mini", "closet", "craft room"],
@@ -111,9 +112,9 @@ export const TOTE_RACK_ITEMS: CatalogItem[] = [
       description: "Mini tote rack plans for HDX 6.5 qt totes: a 2×3 and plywood frame. Design any size free in 3D, then get the cut list, 3D build guide and PDF.",
       keywords: ["mini tote rack plans", "6.5 qt tote rack", "shoebox tote storage rack"],
     },
-    media: { alt: "Mini tote rack for 6.5 qt totes" },
+    media: { thumb: "/images/catalog/mini-tote-rack.webp", alt: "Mini tote rack for 6.5 qt totes" },
     offer: "mini-all-access",
-    facts: {},
+    facts: TOTE_RACK_FACTS,
     popularity: 70,
     added: "2026-11-01",
   },
@@ -122,7 +123,6 @@ export const TOTE_RACK_ITEMS: CatalogItem[] = [
     status: "published",
     kind: "fixed",
     engine: "fixed",
-    currentHref: "/plans/jig",
     legacyPaths: ["/plans/jig"],
     categories: ["tote-racks", "workbenches-and-shop"],
     primaryCategory: "tote-racks",
@@ -134,10 +134,10 @@ export const TOTE_RACK_ITEMS: CatalogItem[] = [
       description: "Plans for a ladder building jig that makes every 2×4 tote rack ladder frame square and identical, from one sheet of OSB and three 2×4s.",
       keywords: ["tote rack jig", "ladder jig plans", "2x4 ladder jig"],
     },
-    media: { alt: "Ladder building jig for 2×4 tote rack frames" },
+    media: { thumb: "/images/catalog/ladder-jig.webp", alt: "Ladder building jig for 2×4 tote rack frames" },
     offer: "ladder-jig",
     installable: false,
-    facts: {},
+    facts: { skill: 1, hours: [1, 2] },
     popularity: 30,
     added: "2026-10-01",
   },

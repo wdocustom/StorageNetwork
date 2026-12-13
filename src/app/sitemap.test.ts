@@ -36,9 +36,15 @@ describe("sitemap lastmod", () => {
     const byUrl = Object.fromEntries(entries.map((e) => [e.url.replace("https://storage-network.app", "") || "/", e.lastModified]));
     expect(byUrl["/"]).toBe(PAGE_UPDATED["/"]);
     expect(byUrl["/plans/tote-racks"]).toBe(PAGE_UPDATED["/plans/tote-racks"]);
-    // Forwards to /plans/tote-racks until the hub ships
-    expect(byUrl["/plans"]).toBeUndefined();
-    expect(byUrl["/plans/adirondack-chair"]).toBe(PAGE_UPDATED["/plans/[slug]"]);
+    expect(byUrl["/plans"]).toBe(PAGE_UPDATED["/plans"]);
+    expect(byUrl["/plans/outdoor"]).toBe(PAGE_UPDATED["/plans/[category]"]);
+    expect(byUrl["/plans/outdoor/adirondack-chair"]).toBe(PAGE_UPDATED["/plans/[category]/[item]"]);
+    expect(byUrl["/plans/tote-racks/ladder-jig"]).toBe(PAGE_UPDATED["/plans/[category]/[item]"]);
+    expect(byUrl["/plans/sheds-and-coops/10x12-storage-shed"]).toBe(PAGE_UPDATED["/plans/[category]/[item]"]);
+    // Moved pages are listed at their new address only
+    expect(byUrl["/plans/adirondack-chair"]).toBeUndefined();
+    expect(byUrl["/plans/jig"]).toBeUndefined();
+    expect(byUrl["/sheds-and-coops"]).toBeUndefined();
     expect(byUrl["/installers/omaha-ne"]).toBeUndefined();
     expect(byUrl["/p/elite"]).toBe("2026-09-01T12:00:00Z");
     expect(byUrl["/p/nodate"]).toBeUndefined();

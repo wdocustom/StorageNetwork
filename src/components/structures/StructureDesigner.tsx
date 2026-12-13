@@ -297,7 +297,7 @@ export default function StructureDesigner({ account = null, project: initialProj
       <header className="border-b border-slate-800 bg-slate-900 px-4 py-3 sm:px-[5vw]">
         <div className="mx-auto flex min-h-10 max-w-[1400px] items-center gap-3">
           <a
-            href={account ? "/dashboard" : "/sheds-and-coops"}
+            href={account ? "/dashboard" : "/plans/sheds-and-coops"}
             aria-label={account ? "Back to your dashboard" : "Back to sheds and coops"}
             className="-ml-1.5 rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
           >

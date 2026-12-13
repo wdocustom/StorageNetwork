@@ -1,11 +1,12 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // DIY PLANS CATALOG — lookups, URLs and the hub's rows (client-safe)
 //
-// URLs once the hub ships:
+// URLs:
 //   /plans                         the hub
-//   /plans/<category>              a category (e.g. /plans/tote-racks)
+//   /plans/<category>              a category (/plans/tote-racks is the tote designer itself)
 //   /plans/<category>/<item>       a plan (e.g. /plans/outdoor/adirondack-chair)
-// Until each page moves, `itemHref` points at the page that exists today.
+// A plan has one URL, under its primary category; other categories list it
+// and link there.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { CATEGORIES } from "@/content/plans/categories";
@@ -52,8 +53,11 @@ export function visibleCategories(): Category[] {
   return [...CATEGORIES].filter((c) => used.has(c.slug)).sort((a, b) => a.order - b.order);
 }
 
+/** Every published item listed in a category, most built first. */
 export function itemsInCategory(slug: string): CatalogItem[] {
-  return publishedItems().filter((i) => i.categories.includes(slug));
+  return publishedItems()
+    .filter((i) => i.categories.includes(slug))
+    .sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
 }
 
 /** Whether "Get it built" shows: the item's own flag, else its primary category's. */
@@ -70,13 +74,34 @@ export function categoryPath(category: Category | string): string {
   return `/plans/${typeof category === "string" ? category : category.slug}`;
 }
 
-/** Where to send someone today: the designer pre-loaded with the preset, or a fixed plan's page. */
-export function itemHref(item: CatalogItem): string {
-  if (item.kind === "fixed") return item.currentHref;
-  return ENGINES[item.engine].designerHref(item.preset) ?? categoryPath(item.primaryCategory);
+export const PLANS_HUB_PATH = "/plans";
+
+/** When the hub, category and plan pages' content last changed (sitemap lastmod) */
+export const CATALOG_UPDATED = "2026-12-13";
+
+/** Every plan page's URL */
+export function planPagePathsAll(): string[] {
+  return publishedItems().map(itemPath);
 }
 
-/** Old path → new plan page, for permanent redirects once plan pages ship. */
+/**
+ * Categories with a page of their own under src/app/plans/<slug>/ (and an
+ * [item] route beside it): the tote rack designer and the sheds & coops
+ * page. The rest share /plans/[category].
+ */
+export const CATEGORIES_WITH_OWN_PAGES: readonly string[] = ["tote-racks", "sheds-and-coops"];
+
+/** The designer pre-loaded with the preset (null for fixed plans, which are bought on their page). */
+export function designerHref(item: CatalogItem): string | null {
+  return item.kind === "fixed" ? null : ENGINES[item.engine].designerHref(item.preset);
+}
+
+/** Published items whose primary category is this one: the plans that live under its URL. */
+export function itemsUnder(categorySlug: string): CatalogItem[] {
+  return publishedItems().filter((i) => i.primaryCategory === categorySlug);
+}
+
+/** Old path → new plan page: next.config.mjs redirects each permanently (a test keeps them in step). */
 export function legacyRedirects(): { source: string; destination: string }[] {
   return publishedItems().flatMap((item) => (item.legacyPaths ?? []).map((source) => ({ source, destination: itemPath(item) })));
 }

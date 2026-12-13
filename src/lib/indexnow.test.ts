@@ -8,10 +8,13 @@ const day = (d: string) => new Date(`${d}T13:00:00Z`);
 
 describe("recentlyUpdatedPaths", () => {
   it("picks pages whose content date is inside the window and expands plan pages", () => {
-    const paths = recentlyUpdatedPaths(day(PAGE_UPDATED["/plans/tote-racks"]), 3);
-    expect(paths).toContain("/plans/tote-racks");
-    expect(paths).toContain("/plans/adirondack-chair");
-    expect(paths).not.toContain("/plans/[slug]");
+    const paths = recentlyUpdatedPaths(day(PAGE_UPDATED["/plans/[category]/[item]"]), 3);
+    expect(paths).toContain("/plans");
+    expect(paths).toContain("/plans/outdoor");
+    expect(paths).toContain("/plans/outdoor/adirondack-chair");
+    expect(paths).toContain("/plans/sheds-and-coops/8x10-garden-shed");
+    expect(paths).not.toContain("/plans/[category]");
+    expect(paths).not.toContain("/plans/[category]/[item]");
     expect(paths).not.toContain("/become-installer");
     expect(paths).not.toContain("/legal/terms"); // dated months earlier
   });

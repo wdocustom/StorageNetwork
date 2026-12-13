@@ -5,7 +5,7 @@
 // scripts/indexnow.mjs uses the same key for manual pings.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { planPageSlugs } from "@/lib/plan-pages";
+import { CATEGORIES_WITH_OWN_PAGES, categoryPath, planPagePathsAll, visibleCategories } from "@/lib/catalog";
 import { PAGE_UPDATED } from "@/lib/sitemap-dates";
 
 export const INDEXNOW_HOST = "storage-network.app";
@@ -15,7 +15,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Pages whose content date (sitemap-dates.ts) falls within the last `days`
- * days, as site paths. "/plans/[slug]" expands to every plan page; the
+ * days, as site paths. "/plans/[category]/[item]" expands to every plan page
+ * and "/plans/[category]" to the shared category pages; the
  * become-installer template is left out (58 near-identical pages).
  */
 export function recentlyUpdatedPaths(now: Date, days: number): string[] {
@@ -23,7 +24,8 @@ export function recentlyUpdatedPaths(now: Date, days: number): string[] {
   const paths: string[] = [];
   for (const [page, date] of Object.entries(PAGE_UPDATED)) {
     if (Date.parse(`${date}T00:00:00Z`) < since) continue;
-    if (page === "/plans/[slug]") paths.push(...planPageSlugs().map((s) => `/plans/${s}`));
+    if (page === "/plans/[category]/[item]") paths.push(...planPagePathsAll());
+    else if (page === "/plans/[category]") paths.push(...visibleCategories().filter((c) => !CATEGORIES_WITH_OWN_PAGES.includes(c.slug)).map(categoryPath));
     else if (page !== "/become-installer") paths.push(page);
   }
   return paths;

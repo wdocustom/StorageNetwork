@@ -1,10 +1,4 @@
-// The tote rack designer (was /plans; see redirects)
-const TOTE_RACKS = "/plans/tote-racks";
-/** Query params the tote designer reads, and ad click ids: /plans with any of them opens the designer */
-const TOTE_LINK_PARAMS = [
-  "design", "name", "config", "member", "ref", "promo", "offer", "pay", "cancelled", "pemail", "friend",
-  "fbclid", "gclid", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term",
-];
+import { planRedirects } from "./src/config/plan-redirects.mjs";
 
 // Only optimize images from this app's own Supabase project. A wildcard
 // (**.supabase.co) would let anyone's public bucket feed the image optimizer.
@@ -65,15 +59,8 @@ const nextConfig = {
   },
 
   async redirects() {
-    return [
-      { source: "/plans/checkout", destination: TOTE_RACKS, permanent: true },
-      // /plans was the tote rack designer: links to it with a design, an offer
-      // or an ad's click id still open the designer (temporary: ad URLs move
-      // to /plans/tote-racks). The query string goes along.
-      ...TOTE_LINK_PARAMS.map((key) => ({ source: "/plans", has: [{ type: "query", key }], destination: TOTE_RACKS, permanent: false })),
-      // Until the plans hub ships, /plans is the tote rack page
-      { source: "/plans", destination: TOTE_RACKS, permanent: false },
-    ];
+    // DIY plans' old URLs (src/config/plan-redirects.mjs)
+    return planRedirects();
   },
 
   // Security + caching headers

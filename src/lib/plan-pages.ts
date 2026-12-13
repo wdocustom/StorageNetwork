@@ -1,5 +1,6 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// PUBLIC PLAN PAGES — /plans/[slug] content for fixed-price plans
+// PUBLIC PLAN PAGES — page content for fixed-price plans, served at the
+// plan's catalog URL (/plans/<category>/<slug>; components/plans/catalog)
 //
 // Facts come from the plan itself (private/<htmlFile>): lumber, hardware,
 // tools, parts and step names. Part dimensions and the point-to-point cut
@@ -7,6 +8,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { getPlanById, type PublicPlan } from "@/lib/plans-config";
+import { getItem, itemPath } from "@/lib/catalog";
 
 export interface PlanPageStep {
   title: string;
@@ -151,11 +153,13 @@ export function getPlanPage(slug: string): { page: PlanPageContent; plan: Public
   return page && plan ? { page, plan } : null;
 }
 
-export function planPageSlugs(): string[] {
-  return PLAN_PAGES.filter((p) => getPlanById(p.planId)).map((p) => p.slug);
+/** Where a plan page lives: its catalog item's URL (every plan page has one; catalog.test checks) */
+function pagePath(page: PlanPageContent): string | null {
+  const item = getItem(page.slug);
+  return item ? itemPath(item) : null;
 }
 
 export function planPageHref(planId: string): string | null {
   const page = PLAN_PAGES.find((p) => p.planId === planId);
-  return page ? `/plans/${page.slug}` : null;
+  return page ? pagePath(page) : null;
 }

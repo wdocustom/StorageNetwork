@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { createClient } from "@supabase/supabase-js";
-import { planPageSlugs } from "@/lib/plan-pages";
+import { CATEGORIES_WITH_OWN_PAGES, categoryPath, planPagePathsAll, visibleCategories } from "@/lib/catalog";
 import { liveStorefronts, toteRentalCitySlugs } from "@/lib/server/tote-rental-cities";
 import { PAGE_UPDATED, type DatedPage } from "@/lib/sitemap-dates";
 import {
@@ -104,23 +104,27 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${BASE}/invite`, lastModified: updated("/invite"), changeFrequency: "monthly", priority: 0.7 },
     { url: `${BASE}/veterans-day`, lastModified: updated("/veterans-day"), changeFrequency: "yearly", priority: 0.6 },
 
-    // Tote rack plans (build / library / access are token-gated + noindex). /plans
-    // forwards here until the plans hub ships, so it isn't listed yet.
+    // DIY plans: the hub, its categories and every plan's page (build / library /
+    // access are token-gated + noindex)
+    { url: `${BASE}/plans`, lastModified: updated("/plans"), changeFrequency: "weekly", priority: 0.9 },
     { url: `${BASE}/plans/tote-racks`, lastModified: updated("/plans/tote-racks"), changeFrequency: "weekly", priority: 0.9 },
-    // Recruiting tote rental businesses
-    { url: `${BASE}/rentals`, lastModified: updated("/rentals"), changeFrequency: "monthly", priority: 0.8 },
-    { url: `${BASE}/blueprint`, changeFrequency: "monthly", priority: 0.7 },
-    // The shed and coop designer (the designer itself is noindex)
-    { url: `${BASE}/sheds-and-coops`, lastModified: updated("/sheds-and-coops"), changeFrequency: "monthly", priority: 0.8 },
-    { url: `${BASE}/sheds-and-coops/chicken-coops`, lastModified: updated("/sheds-and-coops/chicken-coops"), changeFrequency: "monthly", priority: 0.8 },
-    { url: `${BASE}/sheds-and-coops/sheds`, lastModified: updated("/sheds-and-coops/sheds"), changeFrequency: "monthly", priority: 0.8 },
-    { url: `${BASE}/plans/jig`, lastModified: updated("/plans/jig"), changeFrequency: "monthly", priority: 0.6 },
-    ...planPageSlugs().map((slug) => ({
-      url: `${BASE}/plans/${slug}`,
-      lastModified: updated("/plans/[slug]"),
+    { url: `${BASE}/plans/sheds-and-coops`, lastModified: updated("/plans/sheds-and-coops"), changeFrequency: "monthly", priority: 0.8 },
+    { url: `${BASE}/plans/sheds-and-coops/chicken-coops`, lastModified: updated("/plans/sheds-and-coops/chicken-coops"), changeFrequency: "monthly", priority: 0.8 },
+    { url: `${BASE}/plans/sheds-and-coops/sheds`, lastModified: updated("/plans/sheds-and-coops/sheds"), changeFrequency: "monthly", priority: 0.8 },
+    ...visibleCategories()
+      .filter((c) => !CATEGORIES_WITH_OWN_PAGES.includes(c.slug))
+      .map((c) => ({ url: `${BASE}${categoryPath(c)}`, lastModified: updated("/plans/[category]"), changeFrequency: "monthly" as const, priority: 0.7 })),
+    ...planPagePathsAll().map((path) => ({
+      url: `${BASE}${path}`,
+      lastModified: updated("/plans/[category]/[item]"),
       changeFrequency: "monthly" as const,
       priority: 0.7,
     })),
+    // The shed and coop designer for installers
+    { url: `${BASE}/pro`, lastModified: updated("/pro"), changeFrequency: "monthly", priority: 0.7 },
+    // Recruiting tote rental businesses
+    { url: `${BASE}/rentals`, lastModified: updated("/rentals"), changeFrequency: "monthly", priority: 0.8 },
+    { url: `${BASE}/blueprint`, changeFrequency: "monthly", priority: 0.7 },
 
     // About / E-E-A-T cluster
     { url: `${BASE}/about`, lastModified: updated("/about"), changeFrequency: "monthly", priority: 0.8 },

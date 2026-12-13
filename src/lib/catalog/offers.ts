@@ -8,8 +8,8 @@
 
 import type { Offer, OfferId } from "@/lib/catalog/types";
 import { TOTE_PLAN_ALL_ACCESS, TOTE_PLAN_ID, TOTE_PLAN_MINI } from "@/lib/tote-plans";
-import { DESIGN_UNLOCK_CENTS } from "@/lib/structures/design-unlock";
-import { LADDER_JIG_PLAN_ID, LADDER_JIG_PRICE } from "@/lib/ladder-jig";
+import { DESIGN_UNLOCK_CENTS, DESIGN_UNLOCK_INCLUDES } from "@/lib/structures/design-unlock";
+import { LADDER_JIG_INCLUDES, LADDER_JIG_PLAN_ID, LADDER_JIG_PRICE } from "@/lib/ladder-jig";
 import { getPlanById } from "@/lib/plans-config";
 
 const chair = getPlanById("adirondack-chair");
@@ -23,6 +23,7 @@ export const OFFERS: Record<OfferId, Offer> = {
     family: "tote-rack",
     legacyPlanId: TOTE_PLAN_ID,
     tagline: TOTE_PLAN_ALL_ACCESS.tagline,
+    includes: TOTE_PLAN_ALL_ACCESS.includes,
   },
   "mini-all-access": {
     id: "mini-all-access",
@@ -32,13 +33,15 @@ export const OFFERS: Record<OfferId, Offer> = {
     family: "mini-tote-rack",
     legacyPlanId: TOTE_PLAN_MINI.id,
     tagline: TOTE_PLAN_MINI.tagline,
+    includes: TOTE_PLAN_MINI.includes,
   },
   "structure-design": {
     id: "structure-design",
     name: "Shed or coop design",
     priceCents: DESIGN_UNLOCK_CENTS,
     scope: "single_item",
-    tagline: "The design you made: 3D build guide, cut list and PDF.",
+    tagline: "That design, unlocked for good: a 3D link to share and its PDF.",
+    includes: DESIGN_UNLOCK_INCLUDES,
   },
   "ladder-jig": {
     id: "ladder-jig",
@@ -47,6 +50,7 @@ export const OFFERS: Record<OfferId, Offer> = {
     scope: "single_item",
     legacyPlanId: LADDER_JIG_PLAN_ID,
     tagline: "Every tote rack ladder frame square and identical.",
+    includes: LADDER_JIG_INCLUDES,
   },
   "adirondack-chair": {
     id: "adirondack-chair",
@@ -55,5 +59,6 @@ export const OFFERS: Record<OfferId, Offer> = {
     scope: "single_item",
     legacyPlanId: "adirondack-chair",
     tagline: chair?.tagline ?? "Complete DIY build plans.",
+    includes: chair?.includes ?? [],
   },
 };

@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// /sheds-and-coops/chicken-coops and /sheds-and-coops/sheds — the DIY pages
+// /plans/sheds-and-coops/chicken-coops and /plans/sheds-and-coops/sheds — the DIY pages
 // for each kind: their words, the sizes they start from, their questions and
 // their JSON-LD. One source, so what search engines read is what visitors
 // read. The coop numbers are the designer's own rules (rules/coop.ts).
@@ -183,8 +183,10 @@ export function kindJsonLd(page: KindPage) {
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
       itemListElement: [
-        { "@type": "ListItem", position: 1, name: "Sheds and coops", item: `${BASE}${STRUCTURES_PATH}` },
-        { "@type": "ListItem", position: 2, name: page.tab, item: url },
+        { "@type": "ListItem", position: 1, name: "Home", item: BASE },
+        { "@type": "ListItem", position: 2, name: "DIY Plans", item: `${BASE}/plans` },
+        { "@type": "ListItem", position: 3, name: "Sheds & Coops", item: `${BASE}${STRUCTURES_PATH}` },
+        { "@type": "ListItem", position: 4, name: page.tab, item: url },
       ],
     },
     {

@@ -9,12 +9,11 @@ import PlansDesignerSection, { type DesignerProof } from "@/components/plans/Pla
 import PlansOffer from "@/components/plans/PlansOffer";
 import { planProofCounts } from "@/lib/server/plan-proof";
 import { unstable_cache } from "next/cache";
-import { PUBLIC_PLANS } from "@/lib/plans-config";
 import { BAY_OPENING_IN, MODULE_MAX_COLS, MODULE_MAX_ROWS, TOTE_PLAN_LIMITS, TOTE_RACKS_PATH, UNIT_DEPTH_IN } from "@/lib/tote-plans";
 import { MINI } from "@/lib/mini-rack";
-import { LADDER_JIG_NAME } from "@/lib/ladder-jig";
 import { generateBreadcrumbJsonLd } from "@/lib/schema/breadcrumb";
-import { planPageHref } from "@/lib/plan-pages";
+import { itemPath, itemsUnder, PLANS_HUB_PATH, publishedItems } from "@/lib/catalog";
+import { STRUCTURES_PATH } from "@/lib/schema/structures";
 import {
   PLANS_FAQS,
   PLANS_PRICES,
@@ -143,8 +142,10 @@ export default async function PlansPage() {
   ]);
   const jsonLd = [
     plansWebPageJsonLd(DESCRIPTION),
-    // The hub (/plans) joins the trail when it ships; until then /plans forwards here
-    generateBreadcrumbJsonLd([{ name: "Tote Rack Plans", path: TOTE_RACKS_PATH }]),
+    generateBreadcrumbJsonLd([
+      { name: "DIY Plans", path: PLANS_HUB_PATH },
+      { name: "Tote Rack Plans", path: TOTE_RACKS_PATH },
+    ]),
     totePlansProductJsonLd(toteReviews),
     miniPlansProductJsonLd(miniReviews),
     ladderJigProductJsonLd(),
@@ -152,9 +153,15 @@ export default async function PlansPage() {
     plansFaqJsonLd(),
   ];
 
+  // Every other plan in the catalog, by its page: the tote rack layouts, the jig, the chair…
   const otherPlans = [
-    { href: "/plans/jig", title: `${LADDER_JIG_NAME} Plans` },
-    ...PUBLIC_PLANS.map((plan) => ({ href: planPageHref(plan.id) ?? TOTE_RACKS_PATH, title: `${plan.name} Plans` })),
+    { href: PLANS_HUB_PATH, title: "All DIY plans" },
+    ...itemsUnder("tote-racks").map((item) => ({ href: itemPath(item), title: `${item.title} Plans` })),
+    ...publishedItems()
+      .filter((item) => item.primaryCategory !== "tote-racks")
+      .filter((item) => item.kind === "fixed")
+      .map((item) => ({ href: itemPath(item), title: `${item.title} Plans` })),
+    { href: STRUCTURES_PATH, title: "Shed & Chicken Coop Plans" },
   ];
   const topFaqs = TOP_FAQ_QUESTIONS.map((q) => PLANS_FAQS.find((f) => f.question === q)).filter(
     (f): f is (typeof PLANS_FAQS)[number] => !!f
@@ -184,6 +191,7 @@ export default async function PlansPage() {
         <nav aria-label="Breadcrumb" className="sr-only">
           <ol>
             <li><Link href="/">Home</Link></li>
+            <li><Link href={PLANS_HUB_PATH}>DIY Plans</Link></li>
             <li aria-current="page">Tote Rack Plans</li>
           </ol>
         </nav>

@@ -2,8 +2,11 @@ import { PUBLIC_PLANS } from "@/lib/plans-config";
 import { TOTE_RACKS_PATH } from "@/lib/tote-plans";
 import { getPlanPage, planPageHref } from "@/lib/plan-pages";
 import { BAY_OPENING_IN, MODULE_MAX_COLS, MODULE_MAX_ROWS, TOTE_PLAN_ALL_ACCESS, TOTE_PLAN_LIMITS, UNIT_DEPTH_IN, formatPlanPrice } from "@/lib/tote-plans";
-import { LADDER_JIG_NAME, LADDER_JIG_TAGLINE } from "@/lib/ladder-jig";
+import { LADDER_JIG_NAME, LADDER_JIG_TAGLINE, LADDER_JIG_PATH } from "@/lib/ladder-jig";
 import { PLANS_FAQS, PLANS_PRICES } from "@/lib/schema/plans";
+import { PRO_PATH, STRUCTURES_PATH } from "@/lib/schema/structures";
+import { DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
+import { categoryPath, itemsInCategory, PLANS_HUB_PATH, visibleCategories } from "@/lib/catalog";
 import { PER_BOOKING_FEE_PERCENT, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, formatCents } from "@/lib/tote-business";
 import { liveStorefronts, type LiveStorefront } from "@/lib/server/tote-rental-cities";
 
@@ -63,13 +66,20 @@ function body(stores: LiveStorefront[]): string {
 
 > Storage Network (storage-network.app) sells DIY build plans for tote storage racks and other woodworking projects, connects homeowners with local pros who build and install custom 2×4 tote storage systems for garages, basements, sheds and pantries, and runs a network of local moving tote rental businesses (reusable totes delivered for a move and picked up after).
 
+## DIY plans
+
+- [All DIY build plans](${BASE}${PLANS_HUB_PATH}): every plan by category, with size, skill level, build time, typical material cost and the plans price
+${visibleCategories()
+  .map((c) => `- [${c.name} plans](${BASE}${categoryPath(c)}): ${c.blurb} (${itemsInCategory(c.slug).length} plans)`)
+  .join("\n")}
+
 ## DIY tote rack plans
 
 Custom-size build plans for a 2×4 tote storage rack (tote organizer / tote shelf) that holds 27-gallon totes. Customers size the rack in a free 3D designer, then buy a plan generated for exactly that build.
 
 - [DIY Tote Rack Plans](${BASE}${TOTE_RACKS_PATH}): overview, pricing, what's included, FAQ
 - [Design your tote rack and get plans](${BASE}${TOTE_RACKS_PATH}): free 3D sizing, then the plans with the 3D guide and PDF
-- [${LADDER_JIG_NAME} Plans](${BASE}/plans/jig): ${LADDER_JIG_TAGLINE} ${PLANS_PRICES.jig}, or ${PLANS_PRICES.jigOwner} for tote plan owners
+- [${LADDER_JIG_NAME} Plans](${BASE}${LADDER_JIG_PATH}): ${LADDER_JIG_TAGLINE} ${PLANS_PRICES.jig}, or ${PLANS_PRICES.jigOwner} for tote plan owners
 
 Key facts:
 - Fits 27-gallon HDX totes (Home Depot) and 27-gallon Greenmade totes (Costco): every bay is a ${BAY_OPENING_IN}" opening; each tote hangs by its rim on two 2×4 rails and slides out like a drawer.
@@ -78,6 +88,15 @@ Key facts:
 - Options: swivel casters (rolling tote rack) and a plywood worktop.
 - ${TOTE_PLAN_ALL_ACCESS.name}: ${PLANS_PRICES.allAccess} once, lifetime. ${TOTE_PLAN_ALL_ACCESS.includes.join("; ")}.
 - After the first plan, buyers generate a plan for any other size they design at no charge ("Build another plan"). A permanent access link is emailed.
+
+## Shed and chicken coop plans
+
+Garden sheds, workshops and chicken coops designed in a free 3D designer that draws every stud and rafter and prices the materials list. ${DESIGN_UNLOCK_PRICE} per design for the share link and PDF.
+
+- [DIY shed and chicken coop plans](${BASE}${STRUCTURES_PATH})
+- [DIY chicken coop plans](${BASE}${STRUCTURES_PATH}/chicken-coops)
+- [DIY shed plans](${BASE}${STRUCTURES_PATH}/sheds)
+- [Shed and coop designer for installers](${BASE}${PRO_PATH}): a monthly add-on for Storage Network installers to design with customers and get booked
 
 ## Other DIY plans
 

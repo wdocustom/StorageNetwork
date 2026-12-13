@@ -3,32 +3,32 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, CheckCircle, ChevronDown, Hammer, Ruler, Wrench } from "lucide-react";
-import { formatPlanPrice } from "@/lib/tote-plans";
-import { getPlanPage, planPageSlugs } from "@/lib/plan-pages";
+import { formatPlanPrice, TOTE_RACKS_PATH } from "@/lib/tote-plans";
+import { getPlanPage } from "@/lib/plan-pages";
+import { categoryPath, getCategory, getItem, itemPath, PLANS_HUB_PATH } from "@/lib/catalog";
 import { generateBreadcrumbJsonLd } from "@/lib/schema/breadcrumb";
 import { PLANS_PRICES, planPageJsonLd } from "@/lib/schema/plans";
 import { BuyPlanButton, ResendLinkPanel } from "@/components/plans/PlansStorefront";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// PUBLIC PLAN PAGE — /plans/[slug] (e.g. /plans/adirondack-chair)
-//
-// One server-rendered page per fixed-price plan in PLAN_PAGES. Unknown
-// slugs 404 (dynamicParams = false). Checkout is the same /api/plans/checkout
-// flow the /plans card uses.
+// A FIXED-PRICE PLAN'S PAGE — /plans/<category>/<item> for plans in
+// PLAN_PAGES (e.g. /plans/outdoor/adirondack-chair, which was
+// /plans/adirondack-chair). Checkout is the same /api/plans/checkout flow
+// the plan cards use. The ladder jig has its own page (checkout and guide
+// in one): /plans/tote-racks/ladder-jig.
 // ═══════════════════════════════════════════════════════════════════════════
 
-export const dynamicParams = false;
-
-export function generateStaticParams() {
-  return planPageSlugs().map((slug) => ({ slug }));
+/** A fixed plan with page content, under this category; null otherwise. */
+export function fixedPlanAt(categorySlug: string, slug: string) {
+  const item = getItem(slug);
+  if (!item || item.status !== "published" || item.kind !== "fixed" || item.primaryCategory !== categorySlug) return null;
+  const found = getPlanPage(slug);
+  return found ? { item, ...found } : null;
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const { slug } = await params;
-  const found = getPlanPage(slug);
-  if (!found) return {};
-  const { page, plan } = found;
-  const path = `/plans/${page.slug}`;
+export function fixedPlanMetadata(found: NonNullable<ReturnType<typeof fixedPlanAt>>): Metadata {
+  const { page, plan, item } = found;
+  const path = itemPath(item);
   return {
     title: page.seoTitle,
     description: page.metaDescription,
@@ -52,17 +52,17 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   };
 }
 
-export default async function PlanPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  const found = getPlanPage(slug);
+export default function FixedPlanPage({ found }: { found: ReturnType<typeof fixedPlanAt> }) {
   if (!found) notFound();
-  const { page, plan } = found;
+  const { page, plan, item } = found;
+  const category = getCategory(item.primaryCategory)!;
   const priceDisplay = formatPlanPrice(plan.price);
 
   const jsonLd = [
     generateBreadcrumbJsonLd([
-      { name: "DIY Build Plans", path: "/plans" },
-      { name: page.h1, path: `/plans/${page.slug}` },
+      { name: "DIY Plans", path: PLANS_HUB_PATH },
+      { name: category.name, path: categoryPath(category) },
+      { name: page.h1, path: itemPath(item) },
     ]),
     ...planPageJsonLd(page, plan),
   ];
@@ -75,7 +75,7 @@ export default async function PlanPage({ params }: { params: Promise<{ slug: str
 
       <header className="border-b border-slate-800 bg-slate-900 px-4 py-4">
         <div className="mx-auto flex max-w-2xl items-center gap-3">
-          <Link href="/plans">
+          <Link href={PLANS_HUB_PATH}>
             <Image src="/landing_page_logo.png" alt="Storage Network DIY plans" width={36} height={36} className="rounded" />
           </Link>
           <div className="flex-1">
@@ -93,7 +93,11 @@ export default async function PlanPage({ params }: { params: Promise<{ slug: str
             </li>
             <li aria-hidden>›</li>
             <li>
-              <Link href="/plans" className="hover:text-stone-300">DIY Build Plans</Link>
+              <Link href={PLANS_HUB_PATH} className="hover:text-stone-300">DIY Plans</Link>
+            </li>
+            <li aria-hidden>›</li>
+            <li>
+              <Link href={categoryPath(category)} className="hover:text-stone-300">{category.name}</Link>
             </li>
             <li aria-hidden>›</li>
             <li aria-current="page" className="text-stone-400">{plan.name}</li>
@@ -242,7 +246,7 @@ export default async function PlanPage({ params }: { params: Promise<{ slug: str
             design, with the 3D guide and a PDF.
           </p>
           <Link
-            href="/plans"
+            href={TOTE_RACKS_PATH}
             className="mt-3 inline-flex items-center gap-1.5 text-sm font-bold text-yellow-400 hover:text-yellow-300"
           >
             See the DIY tote rack plans
