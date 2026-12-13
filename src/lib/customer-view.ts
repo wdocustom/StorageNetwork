@@ -7,7 +7,8 @@
 //
 //   ?view=installer   the dashboard and plan pages as an installer sees them
 //   ?view=customer    the plan pages as a paying owner sees them (plans only;
-//                     the dashboard keeps its admin items)
+//                     the dashboard keeps its admin items); the tote and shed
+//                     designers as a visitor who hasn't bought sees them
 //   ?view=admin       back to normal
 //
 // Works on any page. The choice is a cookie (sn_view) so server-rendered
