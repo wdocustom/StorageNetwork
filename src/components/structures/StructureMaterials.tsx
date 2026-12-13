@@ -401,8 +401,8 @@ export default function StructureMaterials({ d, pricing, fixCount }: { d: Design
             <Loader2 className="h-4 w-4 animate-spin" /> Loading prices for {status.zip}.
           </span>
         )}
-        {status.state === "error" && <span className="text-red-300">{status.message} Showing the {book.baseline.zip} prices.</span>}
-        {status.state === "done" && priced.localCount === 0 && storeCount > 0 && <span className="text-slate-300">No saved prices for {status.zip}; showing the {book.baseline.zip} prices.</span>}
+        {status.state === "error" && <span className="text-red-300">{status.message} Showing our standard Home Depot prices.</span>}
+        {status.state === "done" && priced.localCount === 0 && storeCount > 0 && <span className="text-slate-300">No local prices for {status.zip} yet; showing our standard Home Depot prices.</span>}
       </p>
 
       {d.materialsError && <p className="mt-1 text-sm text-red-300">{d.materialsError}</p>}

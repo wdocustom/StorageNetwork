@@ -3,11 +3,12 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // Plan cards' material cost near a ZIP
 //
-// Cards show the national average (the designers' default prices) so pages
+// Cards show the designers' default prices (one Home Depot's list, labelled
+// "est.", not a US average) so pages
 // can be cached and read the same to everyone. A visitor who enters a ZIP
 // gets the shed and coop costs at the Home Depot prices stored for that
 // area (lookup.server: read only, no web search). Tote racks have no
-// area prices yet, so they keep the national figure. Only totals leave
+// area prices yet, so they keep the default figure. Only totals leave
 // the server.
 // ═══════════════════════════════════════════════════════════════════════════
 
