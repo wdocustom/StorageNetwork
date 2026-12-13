@@ -62,7 +62,7 @@ export default function DesignUnlockDialog({ spec, reason, onClose }: { spec: St
           </button>
         </div>
         <p className="mt-1 text-slate-200">
-          Designing is free. To share it or take it with you, unlock this design for <b className="text-white">{DESIGN_UNLOCK_PRICE}</b>, once.
+          Designing is free. To build it, unlock this design for <b className="text-white">{DESIGN_UNLOCK_PRICE}</b>, once.
         </p>
         <ul className="mt-4 space-y-2 text-[15px] text-slate-100">
           {DESIGN_UNLOCK_INCLUDES.map((line) => (

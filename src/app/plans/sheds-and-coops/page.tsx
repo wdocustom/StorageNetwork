@@ -23,7 +23,7 @@ import { GetItBuilt, Questions } from "./parts";
 // ═══════════════════════════════════════════════════════════════════════════
 
 const TITLE = "DIY Shed & Chicken Coop Plans: Design in 3D, Free | Storage Network";
-const DESCRIPTION = `Shed and chicken coop plans you size yourself in 3D. Every stud and rafter is drawn as you go and the materials are priced. ${DESIGN_UNLOCK_PRICE} to share a design or get its PDF.`;
+const DESCRIPTION = `Shed and chicken coop plans you size yourself in 3D. Every stud and rafter is drawn as you go and the materials are priced. ${DESIGN_UNLOCK_PRICE} per design for the 3D build guide, cut list and printable plans.`;
 
 export const metadata: Metadata = {
   title: TITLE,

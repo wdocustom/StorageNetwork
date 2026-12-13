@@ -40,7 +40,7 @@ export const OFFERS: Record<OfferId, Offer> = {
     name: "Shed or coop design",
     priceCents: DESIGN_UNLOCK_CENTS,
     scope: "single_item",
-    tagline: "That design, unlocked for good: a 3D link to share and its PDF.",
+    tagline: "The design you made: 3D build guide, cut list and printable plans.",
     includes: DESIGN_UNLOCK_INCLUDES,
   },
   "ladder-jig": {

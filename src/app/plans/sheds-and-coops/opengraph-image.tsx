@@ -50,7 +50,7 @@ export default function OgImage() {
         <div style={{ display: "flex", flexDirection: "column", gap: 22, maxWidth: 600 }}>
           <div style={{ display: "flex", fontSize: 26, fontWeight: 700, color: "#FFC42E" }}>Storage Network</div>
           <div style={{ display: "flex", fontSize: 66, fontWeight: 900, color: INK, lineHeight: 1.03, letterSpacing: -1 }}>Design your shed or coop in 3D, free</div>
-          <div style={{ display: "flex", fontSize: 28, color: "#cbd5e1", lineHeight: 1.3 }}>Every stud and rafter drawn as you go, the materials priced. {DESIGN_UNLOCK_PRICE} to share it or get the PDF.</div>
+          <div style={{ display: "flex", fontSize: 28, color: "#cbd5e1", lineHeight: 1.3 }}>Every stud and rafter drawn as you go, the materials priced. {DESIGN_UNLOCK_PRICE} for the build guide and plans.</div>
         </div>
         <Frame />
       </div>

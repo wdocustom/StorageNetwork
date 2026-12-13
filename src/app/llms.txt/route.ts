@@ -91,7 +91,7 @@ Key facts:
 
 ## Shed and chicken coop plans
 
-Garden sheds, workshops and chicken coops designed in a free 3D designer that draws every stud and rafter and prices the materials list. ${DESIGN_UNLOCK_PRICE} per design for the share link and PDF.
+Garden sheds, workshops and chicken coops designed in a free 3D designer that draws every stud and rafter and prices the materials list. ${DESIGN_UNLOCK_PRICE} per design unlocks the interactive 3D build guide, printable building plans with the cut list, and a link to share it.
 
 - [DIY shed and chicken coop plans](${BASE}${STRUCTURES_PATH})
 - [DIY chicken coop plans](${BASE}${STRUCTURES_PATH}/chicken-coops)

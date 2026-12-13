@@ -175,7 +175,7 @@ export function kindJsonLd(page: KindPage) {
         operatingSystem: "Any (web browser)",
         offers: [
           { "@type": "Offer", name: "Design in 3D", price: "0", priceCurrency: "USD" },
-          { "@type": "Offer", name: "Unlock a design: share link and PDF", price: (DESIGN_UNLOCK_CENTS / 100).toFixed(2), priceCurrency: "USD" },
+          { "@type": "Offer", name: "Unlock a design: 3D build guide, plans and share link", price: (DESIGN_UNLOCK_CENTS / 100).toFixed(2), priceCurrency: "USD" },
         ],
       },
     },

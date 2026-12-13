@@ -306,7 +306,7 @@ export default function StructureDesigner({ account = null, project: initialProj
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-bold text-white">Shed and coop designer</h1>
             <p className="truncate text-xs text-slate-400">
-              {account ? account.name : `Free to design. ${DESIGN_UNLOCK_PRICE} to share it or get the PDF.`}
+              {account ? account.name : `Free to design. ${DESIGN_UNLOCK_PRICE} for the build guide and plans.`}
             </p>
           </div>
           {!account && (
