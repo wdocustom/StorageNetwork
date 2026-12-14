@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { homeFor } from "./account-home";
+import { homeFor, isStructureBuilder } from "./account-home";
 
 describe("homeFor", () => {
   it("sends tote-only businesses to the tote rental dashboard", () => {
@@ -21,5 +21,15 @@ describe("homeFor", () => {
   it("falls back to the installer dashboard", () => {
     expect(homeFor(null)).toBe("/dashboard");
     expect(homeFor({ slug: "  ", is_tote_business: true })).toBe("/rentals/dashboard");
+  });
+});
+
+describe("isStructureBuilder", () => {
+  it("is a shed and coop builder until they join the tote rack network", () => {
+    expect(isStructureBuilder({ structure_only: true })).toBe(true);
+    expect(homeFor({ structure_only: true })).toBe("/dashboard");
+    expect(isStructureBuilder({ structure_only: true, service_zip: "68102" })).toBe(false);
+    expect(isStructureBuilder({ slug: "omaha-racks" })).toBe(false);
+    expect(isStructureBuilder(null)).toBe(false);
   });
 });

@@ -40,7 +40,7 @@ import {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DESIGNER_OPEN = "(active,trialing,past_due)";
-const BUILDER_COLUMNS = "id, business_name, first_name, last_name, service_zip, logo_url, avatar_url, completed_jobs, email, designer_access, designer_subscription_status";
+const BUILDER_COLUMNS = "id, business_name, first_name, last_name, service_zip, structure_zip, logo_url, avatar_url, completed_jobs, email, designer_access, designer_subscription_status";
 
 type Db = ReturnType<typeof getServiceClient>;
 type BuilderRow = {
@@ -49,6 +49,8 @@ type BuilderRow = {
   first_name: string | null;
   last_name: string | null;
   service_zip: string | null;
+  /** Shed and coop builders (not in the tote rack network): their home ZIP */
+  structure_zip: string | null;
   logo_url: string | null;
   avatar_url: string | null;
   completed_jobs: number | null;
@@ -69,7 +71,7 @@ function placeOf(zip: string | null): string | null {
 }
 
 function toCard(b: BuilderRow): BuilderCard {
-  return { id: b.id, name: builderName(b), place: placeOf(b.service_zip), logoUrl: b.logo_url || b.avatar_url || null, completedJobs: b.completed_jobs ?? 0 };
+  return { id: b.id, name: builderName(b), place: placeOf(b.service_zip || b.structure_zip), logoUrl: b.logo_url || b.avatar_url || null, completedJobs: b.completed_jobs ?? 0 };
 }
 
 /** Builders who cover this ZIP and have the designer, most jobs first */
@@ -85,14 +87,20 @@ export async function findBuilders(zipInput: string, db: Db = getServiceClient()
       .or(`designer_access.eq.true,designer_subscription_status.in.${DESIGNER_OPEN}`)
       .order("completed_jobs", { ascending: false, nullsFirst: false })
       .limit(6);
-  const { data: covering, error } = await base().contains("service_zips", [zip]);
+  // Installers whose territory has the ZIP, and shed and coop builders who build there
+  const [{ data: covering, error }, { data: builders }] = await Promise.all([base().contains("service_zips", [zip]), base().contains("structure_zips", [zip])]);
   if (error) console.error("[BuildRequests] search failed:", error.message);
-  let rows = (covering ?? []) as BuilderRow[];
+  let rows = [...((covering ?? []) as BuilderRow[]), ...((builders ?? []) as BuilderRow[])];
   if (!rows.length) {
-    const { data: home } = await base().eq("service_zip", zip);
+    const { data: home } = await base().or(`service_zip.eq.${zip},structure_zip.eq.${zip}`);
     rows = (home ?? []) as BuilderRow[];
   }
-  return rows.map(toCard);
+  const seen = new Set<string>();
+  return rows
+    .filter((r) => !seen.has(r.id) && !!seen.add(r.id))
+    .sort((a, b) => (b.completed_jobs ?? 0) - (a.completed_jobs ?? 0))
+    .slice(0, 6)
+    .map(toCard);
 }
 
 export type CreateResult = { ok: true; to: "network" | "invite"; builderName: string } | { ok: false; error: string };
@@ -115,9 +123,9 @@ async function loadBuilder(db: Db, q: { id: string } | { email: string }): Promi
   let query = db.from("profiles").select(BUILDER_COLUMNS).neq("active", false).neq("is_suspended", true);
   query = "id" in q ? query.eq("id", q.id) : query.ilike("email", exactly(q.email));
   const { data } = await query.limit(1).maybeSingle();
-  // An installer's account: they have a home ZIP (the same test as account-home's isInstaller)
-  const row = data as (BuilderRow & { service_zip: string | null }) | null;
-  return row && row.service_zip ? row : null;
+  // An installer's account: they have a home ZIP (a service ZIP, or a shed and coop builder's)
+  const row = data as BuilderRow | null;
+  return row && (row.service_zip || row.structure_zip) ? row : null;
 }
 
 /** A project in the builder's designer with the homeowner's details */

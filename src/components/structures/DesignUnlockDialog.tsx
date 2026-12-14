@@ -15,9 +15,10 @@ import { checkDesignPromo, startDesignUnlock } from "@/app/actions/design-unlock
 import { DESIGN_UNLOCK_CENTS, DESIGN_UNLOCK_INCLUDES, DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
 import type { StructureSpec } from "@/lib/structures/spec";
 
-export type UnlockReason = "share" | "pdf";
+export type UnlockReason = "buy" | "share" | "pdf";
 
 const HEADING: Record<UnlockReason, string> = {
+  buy: "Get the plans for this design",
   share: "Share this design",
   pdf: "Download the PDF",
 };

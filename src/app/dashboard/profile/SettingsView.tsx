@@ -113,6 +113,8 @@ interface DepositConfig {
 
 export interface Profile {
   id: string;
+  /** A shed and coop builder: settings without the tote rack sections */
+  structure_only?: boolean | null;
   email: string;
   first_name: string | null;
   last_name: string | null;
@@ -773,6 +775,9 @@ function ProfilePageInner({
 
   // Import icons for quick-access tiles
   const portfolioUrl = profile?.slug ? `/p/${profile.slug}` : null;
+  // Shed and coop builders (not in the tote rack network): no service area,
+  // delivery, rack pricing, portfolio or referral programs
+  const builder = profile?.structure_only === true && !profile.slug?.trim() && !profile.service_zip?.trim();
 
   return (
     <div className="min-h-screen bg-slate-950">
@@ -780,7 +785,7 @@ function ProfilePageInner({
       <PageHeader
         title="Settings"
         subtitle={profile?.business_name || profile?.first_name || "Manage your account"}
-        back="/dashboard/more"
+        back={builder ? "/dashboard" : "/dashboard/more"}
       />
 
       <main className="mx-auto max-w-lg space-y-4 p-4 md:max-w-3xl lg:max-w-4xl">
@@ -850,7 +855,7 @@ function ProfilePageInner({
         )}
         {/* ── Tab Navigation ─────────────────────────────────────────── */}
         <nav className="flex gap-1 overflow-x-auto rounded-xl border border-slate-800 bg-slate-900 p-1">
-          {(["business", "pricing", "portfolio", "account"] as const).map((tab) => {
+          {(builder ? (["business", "pricing", "account"] as const) : (["business", "pricing", "portfolio", "account"] as const)).map((tab) => {
             const labels = { business: "Business", pricing: "Pricing", portfolio: "Portfolio", account: "Account" };
             return (
               <button key={tab} data-tour={`settings-tab-${tab}`} onClick={() => selectTab(tab)} className={`flex-1 whitespace-nowrap rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wider transition-colors ${activeTab === tab ? "bg-yellow-400 text-gray-950" : "text-stone-500 hover:text-white"}`}>
@@ -1084,6 +1089,7 @@ function ProfilePageInner({
         </div>
 
         {/* ── Service Area ─────────────────────────────────────────────── */}
+        {!builder && (
         <div data-tour="service-area" className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
           <div className="mb-4 flex items-center gap-2">
             <Target className="h-4 w-4 text-yellow-400" />
@@ -1278,6 +1284,7 @@ function ProfilePageInner({
             </div>
           )}
         </div>
+        )}
         </>)}
 
         {/* ═══════════════════════════════════════════════════════════════
@@ -1286,6 +1293,7 @@ function ProfilePageInner({
         {activeTab === "pricing" && profile && (<div className="space-y-3">
 
         {/* ── Delivery Fee Tiers ───────────────────────────────────── */}
+        {!builder && (<>
         <CollapsibleSection
           isOpen={activeSection === "delivery"}
           onToggle={toggleSection("delivery")}
@@ -1507,6 +1515,8 @@ function ProfilePageInner({
           <MaterialCostSettings userId={profile.id} embedded />
         </CollapsibleSection>
 
+        </>)}
+
         {/* ── Customer Deposit ────────────────────────────────────── */}
         <CollapsibleSection
           isOpen={activeSection === "deposit"}
@@ -1660,6 +1670,7 @@ function ProfilePageInner({
             </div>
 
             {/* ── Discount Codes ───────────────────────────────────── */}
+            {!builder && (
             <CollapsibleSection
               isOpen={activeSection === "discounts"}
               onToggle={toggleSection("discounts")}
@@ -1669,6 +1680,7 @@ function ProfilePageInner({
             >
               <DiscountCodesCard userId={profile.id} embedded />
             </CollapsibleSection>
+            )}
         </div>)}
 
         {/* ═══════════════════════════════════════════════════════════════
@@ -1911,7 +1923,7 @@ function ProfilePageInner({
                 them. For everyone else: render one of three states based
                 on whether they have an agreement on file (active OR
                 proposed) and the latest application status. */}
-            {!profile?.is_partner && (
+            {!profile?.is_partner && !builder && (
               <section className="overflow-hidden rounded-2xl border border-yellow-400/20 bg-gradient-to-br from-yellow-400/5 to-slate-900">
                 <div className="p-5">
                   <div className="mb-3 flex items-center gap-2">
@@ -2012,6 +2024,7 @@ function ProfilePageInner({
                 account. Renders one of three states based on whether the
                 installer has an agreement on file (active/proposed) or an
                 application in flight — same shape as the affiliate CTA. */}
+            {!builder && (
             <section className="overflow-hidden rounded-2xl border border-yellow-400/20 bg-gradient-to-br from-yellow-400/5 to-slate-900">
               <div className="p-5">
                 <div className="mb-3 flex items-center gap-2">
@@ -2101,6 +2114,7 @@ function ProfilePageInner({
                   )}
               </div>
             </section>
+            )}
 
             {/* ── Partner Portal (legacy partners — Elite Storage Systems) ── */}
             {profile?.is_partner && (

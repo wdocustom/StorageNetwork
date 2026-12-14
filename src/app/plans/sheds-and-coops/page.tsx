@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Check } from "lucide-react";
+import { Check } from "lucide-react";
 import { legible } from "@/app/fonts/legible";
 import StructurePreview3D from "@/components/structures/StructurePreview3D";
 import { Breadcrumbs, PlansFooter, PlansHeader, ui } from "@/components/plans/catalog/chrome";
@@ -9,11 +9,12 @@ import { ZipCostsProvider } from "@/components/plans/catalog/ZipCosts";
 import { getCategory, itemsInCategory, PLANS_HUB_PATH } from "@/lib/catalog";
 import { catalogListJsonLd } from "@/lib/schema/catalog";
 import { ldJson } from "@/lib/schema/tote-rentals";
-import { HOMEOWNER_FAQ, PRO_PATH, STRUCTURES_PATH, structuresJsonLd } from "@/lib/schema/structures";
+import { HOMEOWNER_FAQ, STRUCTURES_PATH, structuresJsonLd } from "@/lib/schema/structures";
 import { KIND_PAGES } from "@/lib/schema/structure-kinds";
 import { DESIGN_UNLOCK_INCLUDES, DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
 import { PRESETS } from "@/lib/structures/presets";
 import { GetItBuilt, Questions } from "./parts";
+import BuilderPitch from "@/components/structures/BuilderPitch";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // /plans/sheds-and-coops — the Sheds & Coops category: design a shed or
@@ -160,13 +161,9 @@ export default function ShedsAndCoopsPage() {
         </div>
         <Questions faq={HOMEOWNER_FAQ} />
 
-        <p className={`${ui.wrap} text-lg ${ui.muted}`}>
-          Build sheds and coops for a living?{" "}
-          <Link href={PRO_PATH} className="inline-flex items-center gap-1 font-semibold text-[#FFC42E] underline underline-offset-4">
-            The designer for installers
-            <ArrowRight className="h-4 w-4" aria-hidden />
-          </Link>
-        </p>
+        <div className={ui.wrap}>
+          <BuilderPitch className="mt-4" />
+        </div>
       </main>
       <PlansFooter />
     </div>

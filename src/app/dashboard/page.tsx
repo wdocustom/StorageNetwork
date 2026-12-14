@@ -21,6 +21,8 @@ import PageHeader from "@/components/dashboard/PageHeader";
 import ToteRentalsTile from "@/components/dashboard/ToteRentalsTile";
 import DesignerTile from "@/components/dashboard/DesignerTile";
 import { PushPrompt } from "@/components/dashboard/PushNotifications";
+import BuilderToday from "@/components/dashboard/builder/BuilderToday";
+import { ACCOUNT_ROLE_COLUMNS, isStructureBuilder } from "@/lib/account-home";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Today — the dashboard home. Rendered on the server from one parallel load
@@ -42,9 +44,21 @@ interface Alert {
   tone: "red" | "amber";
 }
 
-export default async function TodayPage() {
+export default async function TodayPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await getAuthenticatedUser();
   if (!user) redirect("/login");
+
+  // Shed and coop builders: their own Today (components/dashboard/builder)
+  const { data: roles } = await getServiceClient().from("profiles").select(ACCOUNT_ROLE_COLUMNS).eq("id", user.id).maybeSingle();
+  if (isStructureBuilder(roles)) {
+    const { billing, sent } = await searchParams;
+    after(async () => {
+      await getServiceClient().from("profiles").update({ last_login_at: new Date().toISOString() }).eq("id", user.id);
+    });
+    return <BuilderToday userId={user.id} banner={billing === "success" ? "billing" : sent === "1" ? "sent" : null} />;
+  }
+  // Just opted into tote racks from the builder dashboard
+  const racksOn = (await searchParams).racks === "1";
 
   // Last-login stamp after the response is sent — it never delays the page.
   after(async () => {
@@ -132,6 +146,12 @@ export default async function TodayPage() {
           )}
 
           {/* ── Turn on push notifications (until on or dismissed) ── */}
+          {racksOn && (
+            <p className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+              Tote racks are on. Your shed and coop designer is still here on Today, and tote rack jobs near you come in under Jobs.
+            </p>
+          )}
+
           <PushPrompt />
 
           {/* ── Launch pricing (only for installers who aren't Pro yet) ── */}

@@ -29,9 +29,11 @@ export async function startDesignerAddon(): Promise<Result<{ url: string }>> {
   if (!stripe) return { ok: false, error: "Billing isn't set up yet. Please contact support." };
 
   // The add-on is for members of the Storage Network installer network
-  const { data: p } = await getServiceClient().from("profiles").select("email, slug, service_zip, is_suspended").eq("id", me.userId).maybeSingle();
-  if (!p?.slug?.trim() && !p?.service_zip?.trim()) return { ok: false, error: "The designer is for Storage Network installers. Join the installer network first, then add the designer." };
-  if (p.is_suspended === true) return { ok: false, error: "Your installer account is paused. Contact Storage Network support to reopen it, then add the designer." };
+  // (or shed and coop builders, who joined from /pro/join)
+  const { data: p } = await getServiceClient().from("profiles").select("email, slug, service_zip, is_suspended, structure_only").eq("id", me.userId).maybeSingle();
+  const builder = p?.structure_only === true && !p?.slug?.trim() && !p?.service_zip?.trim();
+  if (!builder && !p?.slug?.trim() && !p?.service_zip?.trim()) return { ok: false, error: "The designer is for Storage Network installers. Join the installer network first, then add the designer." };
+  if (p?.is_suspended === true) return { ok: false, error: "Your installer account is paused. Contact Storage Network support to reopen it, then add the designer." };
 
   const { getAppUrl } = await import("@/lib/url-helper");
   const base = getAppUrl();
@@ -65,8 +67,9 @@ export async function startDesignerAddon(): Promise<Result<{ url: string }>> {
     ],
     metadata: { type: "designer_subscription", designerInstallerId: me.userId },
     subscription_data: { metadata: { designerInstallerId: me.userId } },
-    success_url: `${base}/dashboard/designer?billing=success`,
-    cancel_url: `${base}/dashboard/designer`,
+    // A builder's dashboard is the designer's home: back to it
+    success_url: builder ? `${base}/dashboard?billing=success` : `${base}/dashboard/designer?billing=success`,
+    cancel_url: builder ? `${base}/dashboard` : `${base}/dashboard/designer`,
   });
   if (!session.url) return { ok: false, error: "Couldn't open checkout. Try again." };
   return { ok: true, url: session.url };

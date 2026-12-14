@@ -48,8 +48,8 @@ export const HOMEOWNER_FAQ: Faq[] = [
 
 export const INSTALLER_FAQ: Faq[] = [
   {
-    q: "Who can add the designer?",
-    a: "Storage Network installers. If you aren't in the installer network yet, joining is the first step: you get a profile customers can find and book, scheduling and payments, and then the designer on top.",
+    q: "Who can sign up?",
+    a: "Anyone who builds sheds or chicken coops. Sign up as a builder and you get a dashboard for it: the designer, your quotes, jobs, schedule and payouts. Already a Storage Network installer? Add the designer from your dashboard.",
   },
   {
     q: "What does it cost?",

@@ -4,6 +4,7 @@
 // Dashboard shell — the installer's persistent navigation:
 //
 //   Today · Jobs · Quote · Marketing · More
+//   (shed and coop builders: Today · Jobs · Design · Schedule · Settings)
 //
 // A bottom tab bar on phones (Today raised in the center: it's the
 // installer's starting point), a sidebar on desktop. Every tab is a <Link>,
@@ -14,7 +15,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Briefcase, HardHat, House, LayoutGrid, Megaphone } from "lucide-react";
+import { Briefcase, CalendarDays, HardHat, House, LayoutGrid, Megaphone, PencilRuler, Settings } from "lucide-react";
 import { siteConfig } from "@/config/site";
 import DashboardTour from "@/components/dashboard/tour/DashboardTour";
 
@@ -37,23 +38,36 @@ const TABS = [
   },
 ] as const;
 
+// Shed and coop builders (not in the tote rack network): only what that
+// business runs on. Design opens the designer, outside the dashboard.
+const BUILDER_TABS = [
+  { href: "/dashboard", label: "Today", icon: House, tour: undefined, match: (p: string) => p === "/dashboard" },
+  { href: "/dashboard/leads", label: "Jobs", icon: Briefcase, tour: undefined, match: (p: string) => p.startsWith("/dashboard/leads") || p.startsWith("/dashboard/sales") },
+  { href: "/plans/structures", label: "Design", icon: PencilRuler, tour: undefined, match: () => false },
+  { href: "/dashboard/schedule", label: "Schedule", icon: CalendarDays, tour: undefined, match: (p: string) => p.startsWith("/dashboard/schedule") },
+  { href: "/dashboard/profile", label: "Settings", icon: Settings, tour: undefined, match: (p: string) => p.startsWith("/dashboard/profile") || p.startsWith("/dashboard/designer") },
+];
+
 const NO_SHELL = ["/dashboard/affiliate", "/dashboard/promoter"];
 
-export default function DashboardShell({ children, autoStartTour = false }: { children: React.ReactNode; autoStartTour?: boolean }) {
+export default function DashboardShell({ children, autoStartTour = false, builder = false }: { children: React.ReactNode; autoStartTour?: boolean; builder?: boolean }) {
   const pathname = usePathname() ?? "";
   if (NO_SHELL.some((p) => pathname.startsWith(p))) return <>{children}</>;
 
-  const activeTab = TABS.find((t) => t.match(pathname));
-  const tabs = [
-    ...TABS.map((t) => ({ ...t, active: t === activeTab })),
-    { href: "/dashboard/more", label: "More", icon: LayoutGrid, tour: "nav-more", active: !activeTab },
-  ];
+  const activeTab = (builder ? BUILDER_TABS : TABS).find((t) => t.match(pathname));
+  // Today first: the phone bar raises it in the middle
+  const tabs: { href: string; label: string; icon: typeof House; tour: string | undefined; active: boolean }[] = builder
+    ? BUILDER_TABS.map((t) => ({ ...t, active: t === activeTab }))
+    : [
+        ...TABS.map((t) => ({ ...t, active: t === activeTab })),
+        { href: "/dashboard/more", label: "More", icon: LayoutGrid, tour: "nav-more", active: !activeTab },
+      ];
 
   return (
     <div className="min-h-screen bg-slate-950 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-56">
       {children}
 
-      <DashboardTour autoStart={autoStartTour} />
+      {!builder && <DashboardTour autoStart={autoStartTour} />}
 
       {/* ── Desktop sidebar ── */}
       <nav
