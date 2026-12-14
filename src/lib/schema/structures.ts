@@ -5,7 +5,7 @@
 // what search engines read is what visitors read.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { DESIGN_UNLOCK_CENTS, DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
+import { DESIGN_UNLOCK_CENTS, DESIGN_UNLOCK_PRICE, DESIGN_UNLOCK_PRICE_TEXT } from "@/lib/structures/design-unlock";
 import { DESIGNER_ADDON, designerIntroPriceCents, dollars } from "@/lib/structures/designer-offer";
 
 const BASE = "https://storage-network.app";
@@ -26,7 +26,7 @@ export interface Faq {
 export const HOMEOWNER_FAQ: Faq[] = [
   {
     q: "Is designing really free?",
-    a: `Yes. Design as many sheds and coops as you like, turn them in 3D and see the materials list priced, without an account. You pay ${DESIGN_UNLOCK_PRICE} only when you want to build it: the 3D build guide, the plans and a link to share it.`,
+    a: `Yes. Design as many sheds and coops as you like, turn them in 3D and see the materials list priced, without an account. You pay ${DESIGN_UNLOCK_PRICE_TEXT} only when you want to build it: the 3D build guide, the plans and a link to share it.`,
   },
   {
     q: `What do I get for ${DESIGN_UNLOCK_PRICE}?`,

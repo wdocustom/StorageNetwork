@@ -5,7 +5,7 @@ import { BAY_OPENING_IN, MODULE_MAX_COLS, MODULE_MAX_ROWS, TOTE_PLAN_ALL_ACCESS,
 import { LADDER_JIG_NAME, LADDER_JIG_TAGLINE, LADDER_JIG_PATH } from "@/lib/ladder-jig";
 import { PLANS_FAQS, PLANS_PRICES } from "@/lib/schema/plans";
 import { PRO_PATH, STRUCTURES_PATH } from "@/lib/schema/structures";
-import { DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
+import { DESIGN_UNLOCK_PRICE_TEXT } from "@/lib/structures/design-unlock";
 import { categoryPath, itemsInCategory, PLANS_HUB_PATH, visibleCategories } from "@/lib/catalog";
 import { PER_BOOKING_FEE_PERCENT, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, formatCents } from "@/lib/tote-business";
 import { liveStorefronts, type LiveStorefront } from "@/lib/server/tote-rental-cities";
@@ -91,7 +91,7 @@ Key facts:
 
 ## Shed and chicken coop plans
 
-Garden sheds, workshops and chicken coops designed in a free 3D designer that draws every stud and rafter and prices the materials list. ${DESIGN_UNLOCK_PRICE} per design unlocks the interactive 3D build guide, printable building plans with the cut list, and a link to share it.
+Garden sheds, workshops and chicken coops designed in a free 3D designer that draws every stud and rafter and prices the materials list. ${DESIGN_UNLOCK_PRICE_TEXT} per design unlocks the interactive 3D build guide, printable building plans with the cut list, and a link to share it.
 
 - [DIY shed and chicken coop plans](${BASE}${STRUCTURES_PATH})
 - [DIY chicken coop plans](${BASE}${STRUCTURES_PATH}/chicken-coops)

@@ -11,7 +11,8 @@ import { catalogListJsonLd } from "@/lib/schema/catalog";
 import { ldJson } from "@/lib/schema/tote-rentals";
 import { HOMEOWNER_FAQ, STRUCTURES_PATH, structuresJsonLd } from "@/lib/schema/structures";
 import { KIND_PAGES } from "@/lib/schema/structure-kinds";
-import { DESIGN_UNLOCK_INCLUDES, DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
+import { DESIGN_UNLOCK_INCLUDES, DESIGN_UNLOCK_PRICE_TEXT, DESIGN_UNLOCK_SALE_ON, DESIGN_UNLOCK_SALE_TAG } from "@/lib/structures/design-unlock";
+import { DesignPrice } from "@/components/structures/DesignPrice";
 import { PRESETS } from "@/lib/structures/presets";
 import { GetItBuilt, Questions } from "./parts";
 import BuilderPitch from "@/components/structures/BuilderPitch";
@@ -24,7 +25,7 @@ import BuilderPitch from "@/components/structures/BuilderPitch";
 // ═══════════════════════════════════════════════════════════════════════════
 
 const TITLE = "DIY Shed & Chicken Coop Plans: Design in 3D, Free | Storage Network";
-const DESCRIPTION = `Shed and chicken coop plans you size yourself in 3D. Every stud and rafter is drawn as you go and the materials are priced. ${DESIGN_UNLOCK_PRICE} per design for the 3D build guide, cut list and printable plans.`;
+const DESCRIPTION = `Shed and chicken coop plans you size yourself in 3D. Every stud and rafter is drawn as you go and the materials are priced. ${DESIGN_UNLOCK_PRICE_TEXT} per design for the 3D build guide, cut list and printable plans.`;
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -110,7 +111,7 @@ export default function ShedsAndCoopsPage() {
 
           <section aria-labelledby="price" className="mt-16">
             <h2 id="price" className={`${ui.h2} max-w-[30ch]`}>
-              Free to design. {DESIGN_UNLOCK_PRICE} when you&apos;re ready to take it with you.
+              Free to design. <DesignPrice /> when you&apos;re ready to take it with you.
             </h2>
             <div className="mt-6 grid gap-4 md:grid-cols-2">
               <div className={`p-6 ${ui.panel}`}>
@@ -126,8 +127,11 @@ export default function ShedsAndCoopsPage() {
               </div>
               <div className="rounded-2xl border-2 border-[#FFC42E]/60 bg-[#13233A] p-6">
                 <p className="text-xl font-extrabold">
-                  {DESIGN_UNLOCK_PRICE} <span className={`text-lg font-semibold ${ui.muted}`}>per design, once</span>
+                  <DesignPrice strikeClass="text-slate-400" /> <span className={`text-lg font-semibold ${ui.muted}`}>per design, once</span>
                 </p>
+                {DESIGN_UNLOCK_SALE_ON && (
+                  <p className="mt-2 inline-block rounded-full bg-[#FFC42E]/15 px-2.5 py-1 text-xs font-bold text-[#FFC42E]">{DESIGN_UNLOCK_SALE_TAG}</p>
+                )}
                 <ul className="mt-3 space-y-2">
                   {DESIGN_UNLOCK_INCLUDES.map((line) => (
                     <li key={line} className={`flex gap-2 ${ui.muted}`}>

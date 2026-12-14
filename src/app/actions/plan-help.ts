@@ -8,6 +8,10 @@
 //   sendPlanHelp     ask a question: the AI answers from their plan, or the
 //                    question goes to the owner (text + email)
 //   askForBuilder    skip the AI and go straight to the owner
+// Shed & coop buyers (the design's link, from the 3D build guide):
+//   getDesignHelp / sendDesignHelp   "Message a builder": straight to the
+//                    owner, no AI (the guide's "Ask about this step" is the
+//                    instant answer there)
 // Owner side (admins):
 //   listPlanHelpThreads / getPlanHelpThread / replyPlanHelp / closePlanHelp
 // ═══════════════════════════════════════════════════════════════════════════
@@ -51,7 +55,7 @@ interface Purchase {
 
 interface ThreadRow {
   id: string;
-  access_token: string;
+  access_token: string | null;
   email: string;
   status: PlanHelpStatus;
   owner_alerted_at: string | null;
@@ -167,6 +171,95 @@ async function alertOwner(thread: ThreadRow, planName: string, question: string,
     (e) => ({ success: false, error: String(e) }),
   );
   if (!mail.success) console.error("[PlanHelp] owner email failed:", mail.error);
+}
+
+// ── Shed & coop designs: "Message a builder" ───────────────────────────
+
+interface DesignRow {
+  token: string;
+  name: string;
+  email: string | null;
+  status: string;
+}
+
+/** An unlocked (paid) shed or coop design, by its link token. */
+async function paidDesign(token: unknown): Promise<DesignRow | null> {
+  if (typeof token !== "string" || !UUID_RE.test(token)) return null;
+  const { data } = await db().from("structure_designs").select("token, name, email, status").eq("token", token).maybeSingle();
+  const row = data as DesignRow | null;
+  return row && row.status === "paid" ? row : null;
+}
+
+const THREAD_COLS = "id, access_token, email, status, owner_alerted_at, last_message_at";
+
+async function findDesignThread(token: string): Promise<ThreadRow | null> {
+  const { data } = await db().from("plan_help_threads").select(THREAD_COLS).eq("design_token", token).maybeSingle();
+  return (data as ThreadRow | null) ?? null;
+}
+
+async function ensureDesignThread(d: DesignRow): Promise<ThreadRow | null> {
+  const found = await findDesignThread(d.token);
+  if (found) return found;
+  const { data, error } = await db()
+    .from("plan_help_threads")
+    .insert({ design_token: d.token, email: d.email ?? "", status: "waiting_owner" })
+    .select(THREAD_COLS)
+    .single();
+  if (error) return findDesignThread(d.token);
+  return data as ThreadRow;
+}
+
+const designAck = (hasEmail: boolean) =>
+  `Got it. Your message went to a Storage Network builder, and we'll get back to you right here as soon as we can${
+    hasEmail ? ". We'll email you when we do" : ""
+  }. Keep building in the meantime.`;
+
+const NO_DESIGN = "This design isn't unlocked, so there's no one to message yet.";
+
+export async function getDesignHelp(token: string): Promise<PlanHelpView> {
+  const d = await paidDesign(token);
+  if (!d) return { ok: false, error: NO_DESIGN };
+  const thread = await findDesignThread(d.token);
+  if (!thread) return { ok: true, status: "ai", messages: [] };
+  return { ok: true, status: thread.status, messages: await threadMessages(thread.id) };
+}
+
+export async function sendDesignHelp(token: string, rawText: string, rawContext?: string | null): Promise<PlanHelpView> {
+  const text = cleanHelpText(rawText);
+  const context = cleanHelpContext(rawContext);
+  if (!text) return { ok: false, error: "Type your message first." };
+  try {
+    await enforceActionRateLimit({ action: "design-help-send", limit: 10, window: "10 m", identify: "ip" });
+  } catch (e) {
+    if (e instanceof RateLimitError) return { ok: false, error: e.message };
+    throw e;
+  }
+  const d = await paidDesign(token);
+  if (!d) return { ok: false, error: NO_DESIGN };
+  const thread = await ensureDesignThread(d);
+  if (!thread) return { ok: false, error: "We couldn't send that. Please try again." };
+
+  const since = new Date(Date.now() - 24 * 3600_000).toISOString();
+  const { count } = await db()
+    .from("plan_help_messages")
+    .select("id", { count: "exact", head: true })
+    .eq("thread_id", thread.id)
+    .eq("role", "buyer")
+    .gte("created_at", since);
+  if ((count ?? 0) >= PLAN_HELP_DAILY_LIMIT) {
+    return { ok: false, error: `That's a lot of messages for one day. Email ${OWNER_EMAIL} and we'll help directly.` };
+  }
+
+  await addMessage(thread.id, "buyer", text, context);
+  // One acknowledgement per wait, not one per message.
+  if (thread.status !== "waiting_owner" || (await threadMessages(thread.id)).length === 1) {
+    await addMessage(thread.id, "ai", designAck(!!d.email?.includes("@")));
+  }
+  await setStatus(thread.id, "waiting_owner");
+  await alertOwner(thread, d.name, text, context);
+
+  const fresh = await findDesignThread(d.token);
+  return { ok: true, status: fresh?.status ?? "waiting_owner", messages: await threadMessages(thread.id) };
 }
 
 const HANDOFF_REPLY =
@@ -291,6 +384,8 @@ async function requireAdmin(): Promise<boolean> {
 
 export interface PlanHelpThreadSummary {
   id: string;
+  /** "plan" = tote rack plan buyer, "design" = shed or coop design */
+  kind: "plan" | "design";
   email: string;
   status: PlanHelpStatus;
   lastMessageAt: string;
@@ -302,10 +397,11 @@ export async function listPlanHelpThreads(): Promise<{ ok: true; threads: PlanHe
   if (!(await requireAdmin())) return { ok: false, error: "Admins only." };
   const { data } = await db()
     .from("plan_help_threads")
-    .select("id, email, status, last_message_at")
+    .select("id, email, status, last_message_at, design_token")
     .order("last_message_at", { ascending: false })
     .limit(100);
-  const rows = (data as { id: string; email: string; status: PlanHelpStatus; last_message_at: string }[] | null) ?? [];
+  const rows =
+    (data as { id: string; email: string; status: PlanHelpStatus; last_message_at: string; design_token: string | null }[] | null) ?? [];
   const threads: PlanHelpThreadSummary[] = [];
   for (const r of rows) {
     const { data: last } = await db()
@@ -316,7 +412,7 @@ export async function listPlanHelpThreads(): Promise<{ ok: true; threads: PlanHe
       .limit(1)
       .maybeSingle();
     const l = last as { role: PlanHelpRole; body: string } | null;
-    threads.push({ id: r.id, email: r.email, status: r.status, lastMessageAt: r.last_message_at, lastBody: l?.body ?? "", lastRole: l?.role ?? null });
+    threads.push({ id: r.id, kind: r.design_token ? "design" : "plan", email: r.email || "(no email)", status: r.status, lastMessageAt: r.last_message_at, lastBody: l?.body ?? "", lastRole: l?.role ?? null });
   }
   // Waiting on the owner first, then newest.
   threads.sort((a, b) => Number(b.status === "waiting_owner") - Number(a.status === "waiting_owner"));
@@ -335,9 +431,23 @@ export interface PlanHelpThreadDetail {
 export async function getPlanHelpThread(id: string): Promise<{ ok: true; thread: PlanHelpThreadDetail } | { ok: false; error: string }> {
   if (!(await requireAdmin())) return { ok: false, error: "Admins only." };
   if (!UUID_RE.test(id)) return { ok: false, error: "Not found." };
-  const { data } = await db().from("plan_help_threads").select("id, access_token, email, status").eq("id", id).maybeSingle();
-  const t = data as { id: string; access_token: string; email: string; status: PlanHelpStatus } | null;
+  const { data } = await db().from("plan_help_threads").select("id, access_token, design_token, email, status").eq("id", id).maybeSingle();
+  const t = data as { id: string; access_token: string | null; design_token: string | null; email: string; status: PlanHelpStatus } | null;
   if (!t) return { ok: false, error: "Not found." };
+  if (t.design_token) {
+    const { data: d } = await db().from("structure_designs").select("name").eq("token", t.design_token).maybeSingle();
+    return {
+      ok: true,
+      thread: {
+        id: t.id,
+        email: t.email || "(no email on the order)",
+        status: t.status,
+        planName: `Shed/coop: ${(d as { name?: string } | null)?.name ?? "design"}`,
+        buildHref: `/designs/${t.design_token}/build`,
+        messages: await threadMessages(t.id),
+      },
+    };
+  }
   const { data: purchase } = await db().from("public_plan_purchases").select("build_config").eq("access_token", t.access_token).maybeSingle();
   const design = parseTotePlanDesign((purchase as { build_config?: unknown } | null)?.build_config);
   const plan = design ? await generateDIYPlan(design).catch(() => null) : null;
@@ -360,11 +470,25 @@ export async function replyPlanHelp(id: string, rawText: string): Promise<{ ok: 
   const text = cleanHelpText(rawText);
   if (!text) return { ok: false, error: "Type a reply first." };
   if (!UUID_RE.test(id)) return { ok: false, error: "Not found." };
-  const { data } = await db().from("plan_help_threads").select("id, access_token, email").eq("id", id).maybeSingle();
-  const t = data as { id: string; access_token: string; email: string } | null;
+  const { data } = await db().from("plan_help_threads").select("id, access_token, design_token, email").eq("id", id).maybeSingle();
+  const t = data as { id: string; access_token: string | null; design_token: string | null; email: string } | null;
   if (!t) return { ok: false, error: "Not found." };
   await addMessage(t.id, "owner", text);
   await setStatus(t.id, "owner_replied");
+  if (t.design_token) {
+    if (t.email.includes("@")) {
+      const { data: d } = await db().from("structure_designs").select("name").eq("token", t.design_token).maybeSingle();
+      const mail = await sendPlanHelpReplyEmail({
+        to: t.email,
+        designToken: t.design_token,
+        planName: (d as { name?: string } | null)?.name ?? "Your shed or coop design",
+        reply: text,
+      }).catch((e) => ({ success: false, error: String(e) }));
+      if (!mail.success) console.error("[PlanHelp] reply email failed:", mail.error);
+    }
+    return { ok: true };
+  }
+  if (!t.access_token) return { ok: true };
   const { data: purchase } = await db().from("public_plan_purchases").select("build_config").eq("access_token", t.access_token).maybeSingle();
   const design = parseTotePlanDesign((purchase as { build_config?: unknown } | null)?.build_config);
   const plan = design ? await generateDIYPlan(design).catch(() => null) : null;

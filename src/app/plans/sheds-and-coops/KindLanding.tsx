@@ -4,7 +4,7 @@ import { legible } from "@/app/fonts/legible";
 import StructurePreview3D from "@/components/structures/StructurePreview3D";
 import { ldJson } from "@/lib/schema/tote-rentals";
 import { kindJsonLd, type KindPage } from "@/lib/schema/structure-kinds";
-import { DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
+import { DesignPrice } from "@/components/structures/DesignPrice";
 import { PRESETS } from "@/lib/structures/presets";
 import { GetItBuilt, Questions, SiteFooter, SiteHeader, primary } from "./parts";
 import BuilderPitch from "@/components/structures/BuilderPitch";
@@ -46,7 +46,7 @@ export default function KindLanding({ page }: { page: KindPage }) {
                   Design your {word}
                 </Link>
                 <span className="text-sm text-slate-200">
-                  Free to design. {DESIGN_UNLOCK_PRICE} for the build guide and plans.
+                  Free to design. <DesignPrice /> for the build guide and plans.
                 </span>
               </div>
             </div>

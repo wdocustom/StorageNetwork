@@ -44,7 +44,8 @@ import { updateOpening } from "@/lib/structures/designer/edits";
 import DesignUnlockDialog, { type UnlockReason } from "@/components/structures/DesignUnlockDialog";
 import BuilderPitch from "@/components/structures/BuilderPitch";
 import { GetItBuiltDialog } from "@/components/structures/BuilderFinder";
-import { DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
+import { DESIGN_UNLOCK_LIST_PRICE, DESIGN_UNLOCK_PRICE, DESIGN_UNLOCK_SALE_ON } from "@/lib/structures/design-unlock";
+import { DesignPrice } from "@/components/structures/DesignPrice";
 import { hashFor } from "@/lib/structures/designer/storage";
 import { formatFeetInches, formatInches } from "@/lib/builder/units";
 import { getStructureStock } from "@/lib/structures/catalog";
@@ -307,7 +308,7 @@ export default function StructureDesigner({ account = null, project: initialProj
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-bold text-white">Shed and coop designer</h1>
             <p className="truncate text-xs text-slate-400">
-              {account ? account.name : `Free to design. ${DESIGN_UNLOCK_PRICE} for the build guide and plans.`}
+              {account ? account.name : <>Free to design. <DesignPrice /> for the build guide and plans.</>}
             </p>
           </div>
           {!account && (
@@ -383,7 +384,7 @@ export default function StructureDesigner({ account = null, project: initialProj
             >
               <FileDown className="h-4 w-4" aria-hidden />
               Get the plans
-              <span className="rounded-md bg-slate-950/10 px-1.5 py-0.5 tabular-nums">{DESIGN_UNLOCK_PRICE}</span>
+              <span className="rounded-md bg-slate-950/10 px-1.5 py-0.5 tabular-nums"><DesignPrice /></span>
             </button>
           )}
           <button type="button" onClick={() => (account ? void share() : setUnlock("share"))} aria-label="Share this design" className={`${account ? "max-sm:hidden" : ""} flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-slate-200 hover:bg-slate-800`}>
@@ -616,11 +617,11 @@ export default function StructureDesigner({ account = null, project: initialProj
                 type="button"
                 onClick={() => setUnlock("buy")}
                 aria-haspopup="dialog"
-                aria-label={`Get the plans, ${DESIGN_UNLOCK_PRICE}`}
+                aria-label={`Get the plans, ${DESIGN_UNLOCK_PRICE}${DESIGN_UNLOCK_SALE_ON ? `, on sale from ${DESIGN_UNLOCK_LIST_PRICE}` : ""}`}
                 className="flex h-12 flex-col items-center justify-center rounded-xl bg-yellow-400 px-3 leading-tight text-slate-950 shadow-[0_6px_20px_-6px_rgba(250,204,21,0.6)] active:scale-[0.97]"
               >
                 <span className="text-[13px] font-extrabold">Get plans</span>
-                <span className="text-[11px] font-bold tabular-nums opacity-80">{DESIGN_UNLOCK_PRICE}</span>
+                <span className="text-[11px] font-bold tabular-nums opacity-80"><DesignPrice /></span>
               </button>
             </li>
           )}

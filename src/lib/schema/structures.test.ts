@@ -5,7 +5,7 @@ describe("sheds and coops JSON-LD", () => {
   it("lists each page's offers and every question on it", () => {
     const [app, faq] = structuresJsonLd();
     expect(app).toMatchObject({ "@type": "WebApplication", url: "https://storage-network.app/plans/sheds-and-coops" });
-    expect((app.offers as { price: string }[]).map((o) => o.price)).toEqual(["0", "29.00"]);
+    expect((app.offers as { price: string }[]).map((o) => o.price)).toEqual(["0", "25.00"]);
     expect(faq.mainEntity).toHaveLength(HOMEOWNER_FAQ.length);
     const [pro, proFaq] = installerDesignerJsonLd();
     expect(pro).toMatchObject({ url: "https://storage-network.app/pro" });
@@ -14,7 +14,7 @@ describe("sheds and coops JSON-LD", () => {
   });
   it("says the prices the offer uses", () => {
     const text = [...HOMEOWNER_FAQ, ...INSTALLER_FAQ].map((f) => f.a).join(" ");
-    expect(text).toContain("$29");
+    expect(text).toContain("$39");
     expect(text).toContain("$79/month");
     expect(text).toContain("50% off their first 3 months, $39.50/month");
   });
