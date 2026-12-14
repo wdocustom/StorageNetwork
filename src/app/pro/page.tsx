@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { Check, ExternalLink } from "lucide-react";
 import { legible } from "@/app/fonts/legible";
@@ -36,27 +37,27 @@ const { months, percentOff } = DESIGNER_ADDON.intro;
 
 export default function ProPage() {
   return (
-    <div className={`${legible.className} min-h-screen bg-slate-950 text-white`}>
+    <div className={`${legible.className} min-h-screen bg-[#0E1A2B] text-white`}>
       {installerDesignerJsonLd().map((schema, i) => (
         <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(schema) }} />
       ))}
-      <header className="bg-slate-900 px-4 pt-4 sm:px-[5vw]">
+      <header className="bg-[#13233A] px-4 pt-4 sm:px-[5vw]">
         <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-4">
-          <Link href="/" className="font-extrabold text-white">
-            Storage Network
+          <Link href="/" aria-label="Storage Network home" className="flex min-h-12 items-center">
+            <Image src="/landing_page_logo.png" alt="Storage Network" width={512} height={196} className="h-9 w-auto sm:h-10" priority />
           </Link>
-          <Link href="/dashboard/designer" className="text-sm font-semibold text-slate-100 underline underline-offset-2">
-            Installer sign in
+          <Link href="/login?redirect=/dashboard" className="text-sm font-semibold text-[#F4F6F9] underline underline-offset-2">
+            Sign in
           </Link>
         </div>
       </header>
       <main>
-        <section className="bg-slate-900 px-4 pb-10 pt-6 sm:px-[5vw] lg:pb-14">
+        <section className="bg-[#13233A] px-4 pb-10 pt-6 sm:px-[5vw] lg:pb-14">
           <div className="mx-auto grid max-w-[1200px] items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
             <div>
-              <p className="text-sm font-bold uppercase tracking-wide text-yellow-300">For shed and coop builders</p>
+              <p className="text-sm font-bold uppercase tracking-wide text-[#FFC42E]">For shed and coop builders</p>
               <h1 className="mt-3 max-w-[18ch] text-[clamp(32px,5vw,56px)] font-extrabold leading-[1.03] text-white">Sell sheds and coops with a design your customer can turn in 3D</h1>
-              <p className="mt-4 max-w-[48ch] text-lg text-slate-100">A dashboard made for builders. Design it together, send one link with your price, and get booked with your deposit.</p>
+              <p className="mt-4 max-w-[48ch] text-lg text-[#F4F6F9]">A dashboard made for builders. Design it together, send one link with your price, and get booked with your deposit.</p>
               <p className="mt-4 text-white">
                 <b className="text-2xl font-extrabold">{intro}/month</b> for your first {months} months, then {full}/month.
               </p>
@@ -71,7 +72,7 @@ export default function ProPage() {
             </div>
             <figure>
               <StructurePreview3D spec={SAMPLE_SPEC} className="h-[clamp(280px,48vh,500px)] ring-1 ring-white/10" />
-              <figcaption className="mt-2 text-center text-sm text-slate-200">The sample coop an installer sends. Drag to turn it.</figcaption>
+              <figcaption className="mt-2 text-center text-sm text-[#DCE4EE]">The sample coop a builder sends. Drag to turn it.</figcaption>
             </figure>
           </div>
         </section>
@@ -83,12 +84,12 @@ export default function ProPage() {
             </h2>
             <ol className="mt-5 grid gap-x-8 gap-y-6 md:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]">
               {DESIGNER_STEPS.map((s, i) => (
-                <li key={s.title} className="border-t-4 border-yellow-400/70 pt-3">
-                  <span aria-hidden className="text-sm font-bold text-yellow-300">
+                <li key={s.title} className="border-t-4 border-[#FFC42E]/70 pt-3">
+                  <span aria-hidden className="text-sm font-bold text-[#FFC42E]">
                     Step {i + 1}
                   </span>
                   <b className="mt-0.5 block text-lg font-extrabold text-white">{s.title}</b>
-                  <p className="mt-1 text-slate-200">{s.text}</p>
+                  <p className="mt-1 text-[#DCE4EE]">{s.text}</p>
                 </li>
               ))}
             </ol>
@@ -98,32 +99,32 @@ export default function ProPage() {
           </div>
         </section>
 
-        <section className="bg-slate-900 px-4 py-12 sm:px-[5vw]" aria-labelledby="network-pro">
+        <section className="bg-[#13233A] px-4 py-12 sm:px-[5vw]" aria-labelledby="network-pro">
           <div className="mx-auto grid max-w-[1200px] gap-8 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
             <div>
               <h2 id="network-pro" className="text-2xl font-extrabold text-white sm:text-3xl">
                 Run your shed and coop business on it
               </h2>
-              <p className="mt-2 max-w-[56ch] text-slate-200">
+              <p className="mt-2 max-w-[56ch] text-[#DCE4EE]">
                 Sign up as a builder and you get a dashboard for sheds and coops: your designs, quotes, jobs and payouts. Build tote racks too? Add them from your dashboard anytime.
               </p>
-              <ul className="mt-3 max-w-[56ch] list-disc space-y-1.5 pl-5 text-slate-100">
+              <ul className="mt-3 max-w-[56ch] list-disc space-y-1.5 pl-5 text-[#F4F6F9]">
                 <li>Customers book and pay your deposit through Storage Network.</li>
                 <li>With Stripe connected, deposits go to your account, less the same 3% platform fee as bookings from your own link.</li>
                 <li>The job shows up in your jobs and schedule, with the customer&apos;s details.</li>
                 <li>Homeowners near you who design on Storage Network can send their designs to you.</li>
               </ul>
             </div>
-            <div className="self-start rounded-2xl border-2 border-yellow-400/60 bg-slate-950 p-6">
-              <p className="font-bold text-yellow-300">
+            <div className="self-start rounded-2xl border-2 border-[#FFC42E]/60 bg-[#0E1A2B] p-6">
+              <p className="font-bold text-[#FFC42E]">
                 New builders: {percentOff}% off your first {months} months
               </p>
               <p className="mt-1 text-4xl font-extrabold text-white">
                 {intro}
-                <span className="text-lg font-semibold text-slate-300">/month</span>
+                <span className="text-lg font-semibold text-[#C3CEDD]">/month</span>
               </p>
-              <p className="text-slate-200">Then {full}/month. Cancel anytime.</p>
-              <ul className="mt-4 space-y-2 text-slate-100">
+              <p className="text-[#DCE4EE]">Then {full}/month. Cancel anytime.</p>
+              <ul className="mt-4 space-y-2 text-[#F4F6F9]">
                 {["Unlimited designs and projects", "A link for each customer, with your price and deposit", "Materials lists priced at Home Depot", "Bookings and deposits through your account"].map((line) => (
                   <li key={line} className="flex gap-2">
                     <Check className="mt-1 h-4 w-4 flex-none text-emerald-400" aria-hidden />
@@ -134,7 +135,7 @@ export default function ProPage() {
               <Link href="/pro/join" className={`${primary} mt-5 w-full`}>
                 Start as a builder
               </Link>
-              <Link href="/dashboard/designer" className="mt-3 block text-center font-semibold text-yellow-300 underline underline-offset-2">
+              <Link href="/dashboard/designer" className="mt-3 block text-center font-semibold text-[#FFC42E] underline underline-offset-2">
                 Already an installer? Add the designer
               </Link>
             </div>
@@ -143,7 +144,7 @@ export default function ProPage() {
 
         <Questions faq={INSTALLER_FAQ} />
       </main>
-      <footer className="border-t border-slate-800 px-4 py-8 text-sm text-slate-300 sm:px-[5vw]">
+      <footer className="border-t border-[#2A3D5E] px-4 py-8 text-sm text-[#C3CEDD] sm:px-[5vw]">
         <div className="mx-auto flex max-w-[1200px] flex-wrap gap-x-6 gap-y-2">
           <span>Storage Network</span>
           <Link href={STRUCTURES_PATH} className="hover:underline">
