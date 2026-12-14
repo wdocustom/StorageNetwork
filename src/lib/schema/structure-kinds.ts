@@ -5,7 +5,7 @@
 // read. The coop numbers are the designer's own rules (rules/coop.ts).
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { DESIGN_UNLOCK_CENTS, DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
+import { DESIGN_UNLOCK_CENTS, DESIGN_UNLOCK_PRICE_TEXT } from "@/lib/structures/design-unlock";
 import { COOP_SPACE, HENS_PER_NEST, ROOST_PER_BIRD, RUN_SPACE } from "@/lib/structures/rules/coop";
 import type { PresetId } from "@/lib/structures/presets";
 import type { Faq } from "./structures";
@@ -85,7 +85,7 @@ export const KIND_PAGES: Record<KindSlug, KindPage> = {
       },
       {
         q: "Are these real chicken coop plans I can build from?",
-        a: `You see the whole frame in 3D, every stud, rafter and nest box, and a materials list priced at Home Depot. For ${DESIGN_UNLOCK_PRICE} you get a PDF with 3D views, every size and the full list to build from. It isn't a stamped plan for a permit; check with your town before you build.`,
+        a: `You see the whole frame in 3D, every stud, rafter and nest box, and a materials list priced at Home Depot. For ${DESIGN_UNLOCK_PRICE_TEXT} you get a PDF with 3D views, every size and the full list to build from. It isn't a stamped plan for a permit; check with your town before you build.`,
       },
       {
         q: "How much does it cost to build a chicken coop?",
@@ -138,7 +138,7 @@ export const KIND_PAGES: Record<KindSlug, KindPage> = {
       },
       {
         q: "Are these shed plans I can build from?",
-        a: `You see the whole frame in 3D and a materials list priced at Home Depot, free. For ${DESIGN_UNLOCK_PRICE} you get a PDF with 3D views, every size and choice, and the full list to build from. It isn't a stamped plan for a permit; check with your town before you build.`,
+        a: `You see the whole frame in 3D and a materials list priced at Home Depot, free. For ${DESIGN_UNLOCK_PRICE_TEXT} you get a PDF with 3D views, every size and choice, and the full list to build from. It isn't a stamped plan for a permit; check with your town before you build.`,
       },
       {
         q: "How much does it cost to build a shed?",
