@@ -13,7 +13,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 // subscription. If checkout can't open, the dashboard has the button.
 
 const field =
-  "mt-1 block min-h-12 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 text-base text-white placeholder:text-slate-500 focus:border-yellow-400 focus:outline-none focus:ring-2 focus:ring-yellow-400/30";
+  "mt-1 block min-h-12 w-full rounded-xl border border-[#2A3D5E] bg-[#0E1A2B] px-3.5 text-base text-white placeholder:text-[#6B7D96] focus:border-[#FFC42E] focus:outline-none focus:ring-2 focus:ring-[#FFC42E]/30";
 
 export default function BuilderJoinForm({ buildInvite, intro }: { buildInvite: string | null; intro: string }) {
   const [name, setName] = useState("");
@@ -46,26 +46,26 @@ export default function BuilderJoinForm({ buildInvite, intro }: { buildInvite: s
 
   return (
     <form onSubmit={(e) => void submit(e)} noValidate={false}>
-      <p className="text-sm font-bold text-yellow-300 md:hidden">Shed and coop builders</p>
+      <p className="text-sm font-bold text-[#FFC42E] md:hidden">Shed and coop builders</p>
       <h2 className="text-xl font-extrabold">Create your builder account</h2>
       <div className="mt-4 space-y-3">
-        <label className="block text-sm font-semibold text-slate-200">
+        <label className="block text-sm font-semibold text-[#DCE4EE]">
           Your name
           <input className={field} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required maxLength={120} />
         </label>
-        <label className="block text-sm font-semibold text-slate-200">
-          Business name <span className="font-normal text-slate-400">(what customers see)</span>
+        <label className="block text-sm font-semibold text-[#DCE4EE]">
+          Business name <span className="font-normal text-[#8FA0B8]">(what customers see)</span>
           <input className={field} value={business} onChange={(e) => setBusiness(e.target.value)} autoComplete="organization" maxLength={120} placeholder="e.g. Prairie Sheds & Coops" />
         </label>
-        <label className="block text-sm font-semibold text-slate-200">
+        <label className="block text-sm font-semibold text-[#DCE4EE]">
           Email
           <input className={field} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required maxLength={200} />
         </label>
-        <label className="block text-sm font-semibold text-slate-200">
+        <label className="block text-sm font-semibold text-[#DCE4EE]">
           Password
           <input className={field} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required minLength={6} />
         </label>
-        <label className="block text-sm font-semibold text-slate-200">
+        <label className="block text-sm font-semibold text-[#DCE4EE]">
           ZIP code where you build
           <input className={field} value={zip} onChange={(e) => setZip(e.target.value)} autoComplete="postal-code" inputMode="text" required maxLength={10} placeholder="e.g. 68102" />
         </label>
@@ -78,15 +78,15 @@ export default function BuilderJoinForm({ buildInvite, intro }: { buildInvite: s
       <button
         type="submit"
         disabled={busy !== null}
-        className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 px-5 text-base font-extrabold text-slate-950 shadow-[0_8px_24px_-8px_rgba(250,204,21,0.7)] transition hover:bg-yellow-300 active:scale-[0.98] disabled:opacity-70"
+        className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#FFC42E] px-5 text-base font-extrabold text-[#0E1A2B] shadow-[0_8px_24px_-8px_rgba(255,196,46,0.7)] transition hover:bg-[#FFD35C] active:scale-[0.98] disabled:opacity-70"
       >
         {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
         {busy === "account" ? "Creating your account…" : busy === "checkout" ? "Opening checkout…" : `Continue to payment · ${intro}/mo`}
       </button>
-      <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-slate-400">
+      <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-[#8FA0B8]">
         <Lock className="h-3.5 w-3.5" aria-hidden /> Paid securely with Stripe. Cancel anytime.
       </p>
-      <p className="mt-3 text-center text-xs text-slate-400">
+      <p className="mt-3 text-center text-xs text-[#8FA0B8]">
         By signing up you agree to the{" "}
         <Link href="/legal/terms" className="underline underline-offset-2">
           terms

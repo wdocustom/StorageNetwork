@@ -30,29 +30,29 @@ export default function KindLanding({ page }: { page: KindPage }) {
   const design = `/plans/structures?kind=${page.kind}`;
   const word = page.kind === "coop" ? "coop" : "shed";
   return (
-    <div className={`${legible.className} min-h-screen bg-slate-950 text-white`}>
+    <div className={`${legible.className} min-h-screen bg-[#0E1A2B] text-white`}>
       {kindJsonLd(page).map((schema, i) => (
         <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(schema) }} />
       ))}
       <SiteHeader current={page.path} designHref={design} />
       <main>
-        <section className="bg-slate-900 px-4 pb-10 pt-6 sm:px-[5vw] lg:pb-14">
+        <section className="bg-[#13233A] px-4 pb-10 pt-6 sm:px-[5vw] lg:pb-14">
           <div className="mx-auto grid max-w-[1200px] items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <div>
               <h1 className="max-w-[18ch] text-[clamp(32px,5vw,56px)] font-extrabold leading-[1.03] text-white">{page.h1}</h1>
-              <p className="mt-4 max-w-[48ch] text-lg text-slate-100">{page.intro}</p>
+              <p className="mt-4 max-w-[48ch] text-lg text-[#F4F6F9]">{page.intro}</p>
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <Link href={design} className={primary}>
                   Design your {word}
                 </Link>
-                <span className="text-sm text-slate-200">
+                <span className="text-sm text-[#DCE4EE]">
                   Free to design. {DESIGN_UNLOCK_PRICE} for the build guide and plans.
                 </span>
               </div>
             </div>
             <div>
               <StructurePreview3D spec={PRESETS[page.sizes[0].preset]} className="h-[clamp(260px,40vh,420px)]" />
-              <p className="mt-2 text-center text-xs text-slate-400">{page.sizes[0].name}. Drag to turn it.</p>
+              <p className="mt-2 text-center text-xs text-[#8FA0B8]">{page.sizes[0].name}. Drag to turn it.</p>
             </div>
           </div>
         </section>
@@ -62,14 +62,14 @@ export default function KindLanding({ page }: { page: KindPage }) {
             <h2 id="sizes" className="text-2xl font-extrabold text-white sm:text-3xl">
               Start from a size
             </h2>
-            <p className="mt-2 max-w-[60ch] text-slate-200">Each opens in the designer. Change the size, roof, doors and colors from there.</p>
+            <p className="mt-2 max-w-[60ch] text-[#DCE4EE]">Each opens in the designer. Change the size, roof, doors and colors from there.</p>
             <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {page.sizes.map((s) => (
                 <li key={s.preset}>
-                  <Link href={`/plans/structures?start=${s.preset}`} className="group flex h-full flex-col rounded-2xl border border-slate-800 bg-slate-900 p-4 hover:border-yellow-400/60">
-                    <b className="text-lg font-extrabold text-white group-hover:text-yellow-300">{s.name}</b>
-                    <span className="mt-1 flex-1 text-slate-200">{s.text}</span>
-                    <span className="mt-3 text-sm font-bold text-yellow-300">Open in the designer</span>
+                  <Link href={`/plans/structures?start=${s.preset}`} className="group flex h-full flex-col rounded-2xl border border-[#2A3D5E] bg-[#13233A] p-4 hover:border-[#FFC42E]/60">
+                    <b className="text-lg font-extrabold text-white group-hover:text-[#FFC42E]">{s.name}</b>
+                    <span className="mt-1 flex-1 text-[#DCE4EE]">{s.text}</span>
+                    <span className="mt-3 text-sm font-bold text-[#FFC42E]">Open in the designer</span>
                   </Link>
                 </li>
               ))}
@@ -77,20 +77,20 @@ export default function KindLanding({ page }: { page: KindPage }) {
           </div>
         </section>
 
-        <section className="bg-slate-900 px-4 py-12 sm:px-[5vw]" aria-labelledby="know">
+        <section className="bg-[#13233A] px-4 py-12 sm:px-[5vw]" aria-labelledby="know">
           <div className="mx-auto max-w-[1200px]">
             <h2 id="know" className="text-2xl font-extrabold text-white sm:text-3xl">
               Before you build
             </h2>
             <dl className="mt-5 grid gap-x-8 gap-y-6 md:grid-cols-2">
               {page.know.map((k) => (
-                <div key={k.title} className="border-t-4 border-yellow-400/70 pt-3">
+                <div key={k.title} className="border-t-4 border-[#FFC42E]/70 pt-3">
                   <dt className="text-lg font-extrabold text-white">{k.title}</dt>
-                  <dd className="mt-1 text-slate-200">{k.text}</dd>
+                  <dd className="mt-1 text-[#DCE4EE]">{k.text}</dd>
                 </div>
               ))}
             </dl>
-            <p className="mt-6 max-w-[62ch] text-slate-200">The designer checks all of this as you go and tells you what to change.</p>
+            <p className="mt-6 max-w-[62ch] text-[#DCE4EE]">The designer checks all of this as you go and tells you what to change.</p>
             <Link href={design} className={`${primary} mt-5`}>
               Design your {word}
             </Link>
