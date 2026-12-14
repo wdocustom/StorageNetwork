@@ -18,6 +18,11 @@ export function planHelpBuyerUrl(accessToken: string): string {
   return `${getAppUrl()}/plans/build?token=${encodeURIComponent(accessToken)}&help=1`;
 }
 
+/** A shed or coop design's 3D build guide, with the builder chat open */
+export function designHelpBuyerUrl(designToken: string): string {
+  return `${getAppUrl()}/designs/${encodeURIComponent(designToken)}/build?help=1`;
+}
+
 const quote = (text: string) =>
   `<div style="background:#111;border-radius:12px;padding:18px 20px;margin-bottom:20px;border:1px solid #222;">
      <p style="margin:0;color:#e5e5e5;font-size:14px;line-height:1.6;white-space:pre-line;">${esc(text)}</p>
@@ -43,7 +48,7 @@ export async function sendPlanHelpOwnerEmail(data: {
   `;
   return sendTransactionalEmail({
     to: CONTACT_EMAIL,
-    replyTo: data.email,
+    replyTo: data.email.includes("@") ? data.email : undefined,
     subject: `Build help: ${data.question.slice(0, 60)}${data.question.length > 60 ? "…" : ""}`,
     html: masterEmailLayout("Build help", body),
   });
@@ -51,18 +56,23 @@ export async function sendPlanHelpOwnerEmail(data: {
 
 export async function sendPlanHelpReplyEmail(data: {
   to: string;
-  accessToken: string;
+  /** Tote plan purchase token, or… */
+  accessToken?: string;
+  /** …a shed or coop design's token */
+  designToken?: string;
   planName: string;
   reply: string;
 }): Promise<SendEmailResult> {
+  const href = data.designToken ? designHelpBuyerUrl(data.designToken) : planHelpBuyerUrl(data.accessToken ?? "");
+  const where = data.designToken ? "build guide" : "build plan";
   const body = `
     <p style="margin:0 0 6px;color:#fff;font-size:16px;font-weight:700;">A builder answered your question.</p>
     <p style="margin:0 0 16px;color:#a3a3a3;font-size:13px;">${esc(data.planName)}</p>
     ${quote(data.reply)}
     <p style="margin:0 0 20px;color:#a3a3a3;font-size:14px;line-height:1.6;">
-      Reply right in your build plan, under &ldquo;Text a builder&rdquo;, and we&rsquo;ll keep helping until it&rsquo;s built.
+      Reply right in your ${where} and we&rsquo;ll keep helping until it&rsquo;s built.
     </p>
-    ${button(planHelpBuyerUrl(data.accessToken), "Open my build plan")}
+    ${button(href, `Open my ${where}`)}
   `;
   return sendTransactionalEmail({
     to: data.to,
