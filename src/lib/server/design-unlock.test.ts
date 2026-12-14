@@ -78,7 +78,7 @@ beforeEach(() => {
   sessionsCreate.mockClear();
   promoList.mockClear();
   promoCodes = [promo()];
-  session = { id: "cs_1", payment_status: "paid", amount_total: 2900, metadata: { type: "structure_design", designId: "d1" }, customer_details: { email: "Ann@Example.com" } };
+  session = { id: "cs_1", payment_status: "paid", amount_total: 3900, metadata: { type: "structure_design", designId: "d1" }, customer_details: { email: "Ann@Example.com" } };
   row = { id: "d1", token: "tok-1", status: "pending", name: "Backyard coop", spec: PRESETS["coop-4x8"], email: null };
 });
 
@@ -89,7 +89,7 @@ describe("unlocking a design", () => {
     expect(inserts[0]).toMatchObject({ email: "ann@example.com" });
     const args = sessionsCreate.mock.calls[0][0] as { mode: string; line_items: { price_data: { unit_amount: number } }[]; metadata: Record<string, string>; success_url: string };
     expect(args.mode).toBe("payment");
-    expect(args.line_items[0].price_data.unit_amount).toBe(2900);
+    expect(args.line_items[0].price_data.unit_amount).toBe(3900);
     expect(args.metadata).toEqual({ type: "structure_design", designId: "d1" });
     expect(args.success_url).toBe("https://storage-network.app/designs/tok-1?session_id={CHECKOUT_SESSION_ID}");
     expect(updates[0]).toEqual({ stripe_session_id: "cs_new" });
@@ -104,12 +104,12 @@ describe("unlocking a design", () => {
 describe("fulfilling the checkout", () => {
   it("marks the design paid when Stripe says it was", async () => {
     expect(await fulfilDesignCheckout("cs_1", "tok-1")).toBe(true);
-    expect(updates[0]).toMatchObject({ status: "paid", amount_cents: 2900, stripe_session_id: "cs_1", email: "ann@example.com" });
+    expect(updates[0]).toMatchObject({ status: "paid", amount_cents: 3900, stripe_session_id: "cs_1", email: "ann@example.com" });
   });
   it("emails one receipt, from the call that turned it paid", async () => {
     await fulfilDesignCheckout("cs_1");
     expect(receipts).toHaveLength(1);
-    expect(receipts[0]).toMatchObject({ to: "ann@example.com", token: "tok-1", kind: "coop", amountCents: 2900, name: "Backyard coop" });
+    expect(receipts[0]).toMatchObject({ to: "ann@example.com", token: "tok-1", kind: "coop", amountCents: 3900, name: "Backyard coop" });
     // The webhook and the return from checkout racing: the second one finds it already paid
     turned = false;
     await fulfilDesignCheckout("cs_1");
@@ -137,12 +137,12 @@ describe("fulfilling the checkout", () => {
 
 describe("discount codes", () => {
   it("prices a tagged code, dollars or percent off, any letter case", async () => {
-    expect(await checkDesignPromo("spring10")).toEqual({ ok: true, code: "SPRING10", priceCents: 1900, off: "$10 off" });
+    expect(await checkDesignPromo("spring10")).toEqual({ ok: true, code: "SPRING10", priceCents: 2900, off: "$10 off" });
     promoCodes = [promo({}, { amount_off: null, percent_off: 25 })];
-    expect(await checkDesignPromo("SPRING10")).toEqual({ ok: true, code: "SPRING10", priceCents: 2175, off: "25% off" });
+    expect(await checkDesignPromo("SPRING10")).toEqual({ ok: true, code: "SPRING10", priceCents: 2925, off: "25% off" });
     // Tagged on the coupon instead of the code also counts
     promoCodes = [promo({ metadata: {} }, { metadata: { plans: "sheds-coops" } })];
-    expect(await checkDesignPromo("SPRING10")).toMatchObject({ ok: true, priceCents: 1900 });
+    expect(await checkDesignPromo("SPRING10")).toMatchObject({ ok: true, priceCents: 2900 });
   });
   it("refuses codes made for anything else, used up, expired or unknown", async () => {
     promoCodes = [promo({ metadata: {} })];
@@ -163,7 +163,7 @@ describe("discount codes", () => {
     expect(args.discounts).toEqual([{ promotion_code: "promo_1" }]);
     expect(args.metadata).toEqual({ type: "structure_design", designId: "d1", promo_code: "SPRING10" });
     // The full price goes to Stripe; the discount is Stripe's to take off
-    expect(args.line_items[0].price_data.unit_amount).toBe(2900);
+    expect(args.line_items[0].price_data.unit_amount).toBe(3900);
     sessionsCreate.mockClear();
     expect(await startDesignUnlock({ spec: PRESETS["shed-10x12"], promo: "NOPE" })).toMatchObject({ ok: false });
     expect(sessionsCreate).not.toHaveBeenCalled();

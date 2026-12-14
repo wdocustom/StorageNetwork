@@ -160,5 +160,5 @@ The rule from the tote-rack engine holds: **the engine owns every number; the mo
 
 ## Open questions for the product
 
-- Is the guide part of the $29 unlock (like the plans), or a step up? Today the plans come with the unlock.
+- Is the guide part of the $39 unlock (like the plans), or a step up? Today the plans come with the unlock.
 - Should the step pages in the PDF carry the per-step tip only when Gemini wrote one? They do today: no tip, no "Tip" heading.
