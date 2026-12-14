@@ -22,8 +22,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowLeft, ArrowUpFromLine, Camera, Check, ChevronLeft, ChevronRight, Expand, Lightbulb, ListChecks, Loader2, Maximize, MessageCircleQuestion, Shrink, X } from "lucide-react";
+import { ArrowLeft, ArrowUpFromLine, Camera, Check, ChevronLeft, ChevronRight, Expand, Lightbulb, ListChecks, Loader2, Maximize, MessageCircle, MessageCircleQuestion, Shrink, X } from "lucide-react";
 import { askAboutStep, writePlanSteps, type GuideSource } from "@/app/actions/structure-plans";
+import PlanHelpChat from "@/components/plans/PlanHelpChat";
 import { setProjectStepDone } from "@/app/actions/structure-projects";
 import type { GuideMotion } from "@/components/structures/StructureViewport3D";
 import { preloadSnapshotLogo, takeSnapshot } from "@/components/structures/snapshot";
@@ -167,6 +168,13 @@ export default function StructureGuide({ source, name, spec, data, backHref, bac
   // ── Progress photos, kept on this device ──────────────────────────────
   const stepNumber = (id: string) => steps.findIndex((s) => s.id === id) + 1;
   const photos = useStepPhotos(token, name, stepNumber);
+
+  // ── Message a builder (buyers of an unlocked design; ?help=1 opens it) ──
+  const designToken = "design" in source ? source.design : null;
+  const [helpOpen, setHelpOpen] = useState(false);
+  useEffect(() => {
+    if (designToken && new URLSearchParams(window.location.search).get("help") === "1") setHelpOpen(true);
+  }, [designToken]);
 
   // ── Questions ──────────────────────────────────────────────────────────
   const [question, setQuestion] = useState("");
@@ -502,7 +510,26 @@ export default function StructureGuide({ source, name, spec, data, backHref, bac
                 </button>
               </form>
               <p className="mt-1.5 text-xs text-slate-400">Answers come from this step. Measurements only ever come from your plans.</p>
+              {designToken && (
+                <button
+                  type="button"
+                  onClick={() => setHelpOpen(true)}
+                  className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-yellow-400/40 text-sm font-semibold text-yellow-300 hover:bg-yellow-400/10"
+                >
+                  <MessageCircle className="h-4 w-4" /> Need a person? Message a builder
+                </button>
+              )}
             </div>
+            {designToken && (
+              <PlanHelpChat
+                kind="design"
+                token={designToken}
+                context={`Step ${step + 1}: ${current.title}`}
+                open={helpOpen}
+                onOpenChange={setHelpOpen}
+                hideLauncher
+              />
+            )}
             <p className="mt-5 text-[11px] text-slate-500">
               {GUIDE_COPYRIGHT}.{" "}
               <Link href="/legal/terms#plan-license" className="underline hover:text-slate-300">

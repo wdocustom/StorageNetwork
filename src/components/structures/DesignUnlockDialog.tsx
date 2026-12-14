@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, Tag, X } from "lucide-react";
 import { checkDesignPromo, startDesignUnlock } from "@/app/actions/design-unlock";
-import { DESIGN_UNLOCK_CENTS, DESIGN_UNLOCK_INCLUDES, DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
+import { DESIGN_UNLOCK_CENTS, DESIGN_UNLOCK_INCLUDES, DESIGN_UNLOCK_LIST_PRICE, DESIGN_UNLOCK_PRICE, DESIGN_UNLOCK_SALE_ON, DESIGN_UNLOCK_SALE_TAG } from "@/lib/structures/design-unlock";
 import type { StructureSpec } from "@/lib/structures/spec";
 
 export type UnlockReason = "buy" | "share" | "pdf";
@@ -110,13 +110,21 @@ export default function DesignUnlockDialog({ spec, reason, onClose }: { spec: St
           Designing is free. To build it, unlock this design for{" "}
           {applied ? (
             <>
-              <s className="text-slate-400">{DESIGN_UNLOCK_PRICE}</s> <b className="text-white">{dollars(priceCents)}</b>
+              <s className="text-slate-400">{DESIGN_UNLOCK_SALE_ON ? DESIGN_UNLOCK_LIST_PRICE : DESIGN_UNLOCK_PRICE}</s> <b className="text-white">{dollars(priceCents)}</b>
             </>
           ) : (
-            <b className="text-white">{DESIGN_UNLOCK_PRICE}</b>
+            <>
+              {DESIGN_UNLOCK_SALE_ON && <s className="text-slate-400">{DESIGN_UNLOCK_LIST_PRICE}</s>}{" "}
+              <b className="text-white">{DESIGN_UNLOCK_PRICE}</b>
+            </>
           )}
           , once.
         </p>
+        {DESIGN_UNLOCK_SALE_ON && (
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-yellow-400/15 px-2.5 py-1 text-xs font-bold text-yellow-300">
+            <Tag className="h-3.5 w-3.5" aria-hidden /> {DESIGN_UNLOCK_SALE_TAG}
+          </p>
+        )}
         <ul className="mt-4 space-y-2 text-[15px] text-slate-100">
           {DESIGN_UNLOCK_INCLUDES.map((line) => (
             <li key={line} className="flex gap-2">
