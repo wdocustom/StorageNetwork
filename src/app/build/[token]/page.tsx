@@ -14,7 +14,7 @@ import { DESIGNER_ADDON, dollars } from "@/lib/structures/designer-offer";
 // builds
 //
 // The design in 3D, every choice, the homeowner's note, and the invitation:
-// join Storage Network free and the design lands in your projects to price
+// join as a shed and coop builder (/pro/join) and the design lands in your projects to price
 // and send back. Already an installer: sign in and take it. Opening the page
 // marks the invitation viewed. Private to whoever holds the link: never
 // indexed.
@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 const WHY = [
-  { title: "Free to join", text: "Your account, your service area and your own booking page in a few minutes." },
+  { title: "Made for shed and coop builders", text: "Your account and a dashboard for the business, with your projects, jobs and payouts, in a few minutes." },
   { title: "Price it, send it, get booked", text: "Set your price on this design and send the homeowner a link. They book and pay the deposit through Stripe." },
   { title: "More jobs like this one", text: "Homeowners near you find builders by ZIP and send their designs straight to your projects." },
   {
@@ -48,7 +48,7 @@ export default async function BuildInvitePage({ params }: Props) {
   if (!invite) notFound();
   const kind = invite.spec.kind === "coop" ? "coop" : "shed";
   const sections = designSummary(invite.spec, frameStructure(invite.spec));
-  const join = `/join?build=${invite.token}&next=designer`;
+  const join = `/pro/join?build=${invite.token}`;
   const claim = `/build/${invite.token}/claim`;
 
   return (
@@ -86,10 +86,10 @@ export default async function BuildInvitePage({ params }: Props) {
                 )}
                 <h2 className="text-lg font-extrabold">Price it on Storage Network</h2>
                 <p className="mt-1 text-sm text-slate-300">
-                  Join free and this design lands in your projects with {invite.homeownerName}&apos;s details, ready for your price.
+                  Join as a builder and this design lands in your projects with {invite.homeownerName}&apos;s details, ready for your price.
                 </p>
                 <Link href={join} className="mt-4 flex min-h-11 items-center justify-center rounded-xl bg-yellow-400 px-5 font-extrabold text-slate-950 hover:bg-yellow-300">
-                  Join free and price it
+                  Join and price it
                 </Link>
                 <Link href={claim} className="mt-2 flex min-h-11 items-center justify-center rounded-xl border border-slate-700 px-4 text-sm font-bold hover:bg-slate-800">
                   I already have an account
@@ -139,7 +139,7 @@ export default async function BuildInvitePage({ params }: Props) {
               ))}
             </dl>
             <Link href={join} className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-yellow-400 px-5 font-extrabold text-slate-950 hover:bg-yellow-300">
-              Join free and price it
+              Join and price it
             </Link>
           </section>
         )}

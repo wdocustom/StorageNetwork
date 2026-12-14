@@ -5,7 +5,7 @@ import PageHeader from "@/components/dashboard/PageHeader";
 import { getServiceClient } from "@/lib/supabase-server";
 import { designerStanding } from "@/lib/server/designer-access";
 import { designsSentTo } from "@/lib/server/build-requests";
-import { ACCOUNT_ROLE_COLUMNS, isInstaller } from "@/lib/account-home";
+import { ACCOUNT_ROLE_COLUMNS, isInstaller, isStructureBuilder } from "@/lib/account-home";
 import DesignerOffer from "./DesignerOffer";
 import { ManageBillingButton } from "./DesignerOfferActions";
 
@@ -29,7 +29,7 @@ export default async function DesignerAddonPage({ searchParams }: { searchParams
   const { billing, sent } = await searchParams;
   const db = getServiceClient();
   const { data: p } = await db.from("profiles").select(ACCOUNT_ROLE_COLUMNS).eq("id", standing.userId).maybeSingle();
-  const member = !!p && isInstaller(p);
+  const member = !!p && (isInstaller(p) || isStructureBuilder(p));
 
   if (standing.access) {
     const { count } = await db.from("structure_projects").select("id", { count: "exact", head: true }).eq("installer_id", standing.userId).is("archived_at", null);

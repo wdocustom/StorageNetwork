@@ -105,6 +105,19 @@ describe("finding builders", () => {
       ]),
     );
   });
+  it("finds shed and coop builders by the ZIPs they build in, once each", async () => {
+    const shedOnly = { ...builderRow, id: "b2", service_zip: null, structure_zip: "78702", completed_jobs: 9, business_name: "Coops by Dana" };
+    const prev = answer;
+    answer = (q, end) => {
+      const has = (k: string, c: string) => q.filters.some(([kind, col]) => kind === k && col === c);
+      if (q.table === "profiles" && end === "then") return { data: has("contains", "structure_zips") ? [shedOnly, builderRow] : [builderRow], error: null };
+      return prev(q, end);
+    };
+    const found = await findBuilders("78701");
+    expect(found?.map((b) => b.id)).toEqual(["b2", INSTALLER]);
+    expect(found?.[0].place).toBe("Austin, TX");
+    expect(log.some((x) => x.table === "profiles" && x.filters.some(([k, c, v]) => k === "contains" && c === "structure_zips" && JSON.stringify(v) === '["78701"]'))).toBe(true);
+  });
   it("refuses a ZIP it can't read", async () => {
     expect(await findBuilders("hello")).toBeNull();
   });

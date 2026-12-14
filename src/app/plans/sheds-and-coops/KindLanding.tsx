@@ -7,6 +7,7 @@ import { kindJsonLd, type KindPage } from "@/lib/schema/structure-kinds";
 import { DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
 import { PRESETS } from "@/lib/structures/presets";
 import { GetItBuilt, Questions, SiteFooter, SiteHeader, primary } from "./parts";
+import BuilderPitch from "@/components/structures/BuilderPitch";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // The DIY page for one kind (chicken coops, sheds): what to know, sizes to
@@ -99,6 +100,10 @@ export default function KindLanding({ page }: { page: KindPage }) {
         <GetItBuilt kind={page.kind} startHref={design} heading={`Know someone who can build your ${word}?`} />
 
         <Questions faq={page.faq} />
+
+        <div className="mx-auto max-w-[1200px] px-4 pb-12 sm:px-[5vw]">
+          <BuilderPitch />
+        </div>
       </main>
       <SiteFooter />
     </div>

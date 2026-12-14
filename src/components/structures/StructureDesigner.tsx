@@ -42,6 +42,7 @@ import type { CheckTab } from "@/lib/structures/checks";
 import { newGesture, useStructureDesigner, type DesignerView } from "@/components/structures/useStructureDesigner";
 import { updateOpening } from "@/lib/structures/designer/edits";
 import DesignUnlockDialog, { type UnlockReason } from "@/components/structures/DesignUnlockDialog";
+import BuilderPitch from "@/components/structures/BuilderPitch";
 import { GetItBuiltDialog } from "@/components/structures/BuilderFinder";
 import { DESIGN_UNLOCK_PRICE } from "@/lib/structures/design-unlock";
 import { hashFor } from "@/lib/structures/designer/storage";
@@ -544,6 +545,7 @@ export default function StructureDesigner({ account = null, project: initialProj
           <StructureChecks d={d} onChange={changeFromCheck} />
           <StructureMaterials d={d} pricing={pricing} fixCount={checks.counts.fix} />
           <StructureSummary d={d} onChange={changeFromCheck} />
+          {!account && <BuilderPitch variant="line" className="px-1 pb-2" />}
         </div>
 
         <aside aria-label="Design controls" className="hidden rounded-2xl border border-slate-800 bg-slate-900 lg:max-h-[calc(100vh-6rem)] lg:overflow-auto lg:sticky lg:top-[4.5rem] lg:block lg:self-start">

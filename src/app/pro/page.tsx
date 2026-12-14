@@ -54,15 +54,15 @@ export default function ProPage() {
         <section className="bg-slate-900 px-4 pb-10 pt-6 sm:px-[5vw] lg:pb-14">
           <div className="mx-auto grid max-w-[1200px] items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
             <div>
-              <p className="text-sm font-bold uppercase tracking-wide text-yellow-300">For installers</p>
+              <p className="text-sm font-bold uppercase tracking-wide text-yellow-300">For shed and coop builders</p>
               <h1 className="mt-3 max-w-[18ch] text-[clamp(32px,5vw,56px)] font-extrabold leading-[1.03] text-white">Sell sheds and coops with a design your customer can turn in 3D</h1>
-              <p className="mt-4 max-w-[48ch] text-lg text-slate-100">For Storage Network installers. Design it together, send one link with your price, and get booked with your deposit.</p>
+              <p className="mt-4 max-w-[48ch] text-lg text-slate-100">A dashboard made for builders. Design it together, send one link with your price, and get booked with your deposit.</p>
               <p className="mt-4 text-white">
                 <b className="text-2xl font-extrabold">{intro}/month</b> for your first {months} months, then {full}/month.
               </p>
               <div className="mt-5 flex flex-wrap gap-3">
-                <Link href="/join?next=designer" className={primary}>
-                  Join the installer network
+                <Link href="/pro/join" className={primary}>
+                  Start as a builder
                 </Link>
                 <Link href="/dashboard/designer" className={secondary}>
                   I&apos;m already an installer
@@ -102,22 +102,21 @@ export default function ProPage() {
           <div className="mx-auto grid max-w-[1200px] gap-8 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
             <div>
               <h2 id="network-pro" className="text-2xl font-extrabold text-white sm:text-3xl">
-                For Storage Network installers
+                Run your shed and coop business on it
               </h2>
               <p className="mt-2 max-w-[56ch] text-slate-200">
-                The designer is an add-on for installers in the Storage Network installer network. Signing up for it means joining the network, if you haven&apos;t already. Designer jobs run through
-                your installer account like your other jobs:
+                Sign up as a builder and you get a dashboard for sheds and coops: your designs, quotes, jobs and payouts. Build tote racks too? Add them from your dashboard anytime.
               </p>
               <ul className="mt-3 max-w-[56ch] list-disc space-y-1.5 pl-5 text-slate-100">
                 <li>Customers book and pay your deposit through Storage Network.</li>
                 <li>With Stripe connected, deposits go to your account, less the same 3% platform fee as bookings from your own link.</li>
                 <li>The job shows up in your jobs and schedule, with the customer&apos;s details.</li>
-                <li>You get an installer page and booking link customers can find.</li>
+                <li>Homeowners near you who design on Storage Network can send their designs to you.</li>
               </ul>
             </div>
             <div className="self-start rounded-2xl border-2 border-yellow-400/60 bg-slate-950 p-6">
               <p className="font-bold text-yellow-300">
-                New installers: {percentOff}% off your first {months} months
+                New builders: {percentOff}% off your first {months} months
               </p>
               <p className="mt-1 text-4xl font-extrabold text-white">
                 {intro}
@@ -132,8 +131,8 @@ export default function ProPage() {
                   </li>
                 ))}
               </ul>
-              <Link href="/join?next=designer" className={`${primary} mt-5 w-full`}>
-                Join the installer network
+              <Link href="/pro/join" className={`${primary} mt-5 w-full`}>
+                Start as a builder
               </Link>
               <Link href="/dashboard/designer" className="mt-3 block text-center font-semibold text-yellow-300 underline underline-offset-2">
                 Already an installer? Add the designer
