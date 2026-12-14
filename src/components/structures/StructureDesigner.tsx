@@ -374,8 +374,15 @@ export default function StructureDesigner({ account = null, project: initialProj
             </button>
           )}
           {!account && (
-            <button type="button" onClick={() => setUnlock("pdf")} aria-label="Download the PDF" className="flex max-sm:hidden h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-slate-200 hover:bg-slate-800">
-              <FileDown className="h-5 w-5" /> <span className="hidden sm:inline">PDF</span>
+            <button
+              type="button"
+              onClick={() => setUnlock("buy")}
+              aria-haspopup="dialog"
+              className="mr-1 hidden h-11 flex-none items-center gap-2 rounded-xl bg-yellow-400 px-4 text-sm font-extrabold text-slate-950 shadow-[0_6px_20px_-6px_rgba(250,204,21,0.6)] transition hover:bg-yellow-300 active:scale-[0.98] sm:flex"
+            >
+              <FileDown className="h-4 w-4" aria-hidden />
+              Get the plans
+              <span className="rounded-md bg-slate-950/10 px-1.5 py-0.5 tabular-nums">{DESIGN_UNLOCK_PRICE}</span>
             </button>
           )}
           <button type="button" onClick={() => (account ? void share() : setUnlock("share"))} aria-label="Share this design" className={`${account ? "max-sm:hidden" : ""} flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-slate-200 hover:bg-slate-800`}>
@@ -600,6 +607,21 @@ export default function StructureDesigner({ account = null, project: initialProj
               </li>
             );
           })}
+          {/* The way to buy, always in reach on a phone */}
+          {!account && (
+            <li className="flex flex-none items-center pl-1 pr-2 sm:hidden">
+              <button
+                type="button"
+                onClick={() => setUnlock("buy")}
+                aria-haspopup="dialog"
+                aria-label={`Get the plans, ${DESIGN_UNLOCK_PRICE}`}
+                className="flex h-12 flex-col items-center justify-center rounded-xl bg-yellow-400 px-3 leading-tight text-slate-950 shadow-[0_6px_20px_-6px_rgba(250,204,21,0.6)] active:scale-[0.97]"
+              >
+                <span className="text-[13px] font-extrabold">Get plans</span>
+                <span className="text-[11px] font-bold tabular-nums opacity-80">{DESIGN_UNLOCK_PRICE}</span>
+              </button>
+            </li>
+          )}
         </ul>
       </nav>
       <StructureStart d={d} />
