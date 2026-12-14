@@ -7,6 +7,23 @@ const receipts: Record<string, unknown>[] = [];
 const updates: Record<string, unknown>[] = [];
 const inserts: Record<string, unknown>[] = [];
 const sessionsCreate = vi.fn(async (_args: Record<string, unknown>) => ({ id: "cs_new", url: "https://checkout.stripe.test/s" }));
+// Stripe's promotion codes, by code (Stripe matches them case-insensitively)
+let promoCodes: Record<string, unknown>[] = [];
+const promoList = vi.fn(async ({ code }: { code: string }) => ({
+  data: promoCodes.filter((p) => String(p.code).toLowerCase() === code.toLowerCase()),
+}));
+const promo = (over: Record<string, unknown> = {}, coupon: Record<string, unknown> = {}) => ({
+  id: "promo_1",
+  code: "SPRING10",
+  active: true,
+  expires_at: null,
+  max_redemptions: null,
+  times_redeemed: 0,
+  metadata: { plans: "sheds-coops" },
+  restrictions: { first_time_transaction: false, minimum_amount: null },
+  promotion: { type: "coupon", coupon: { valid: true, percent_off: null, amount_off: 1000, currency: "usd", metadata: {}, ...coupon } },
+  ...over,
+});
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/emails/structureTemplates", () => ({
@@ -20,7 +37,12 @@ vi.mock("@/lib/stripe/http", () => ({ stripeConfig: () => ({}) }));
 vi.mock("stripe", () => ({
   default: class {
     checkout = { sessions: { retrieve: async () => session, create: sessionsCreate } };
+    promotionCodes = { list: promoList };
   },
+}));
+vi.mock("@/lib/server/action-rate-limit", () => ({
+  enforceActionRateLimit: async () => {},
+  RateLimitError: class extends Error {},
 }));
 vi.mock("@/lib/supabase-server", () => ({
   getServiceClient: () => ({
@@ -45,7 +67,7 @@ vi.mock("@/lib/supabase-server", () => ({
 
 process.env.STRIPE_SECRET_KEY = "sk_test_x";
 const { fulfilDesignCheckout } = await import("@/lib/server/design-unlock");
-const { startDesignUnlock } = await import("@/app/actions/design-unlock");
+const { startDesignUnlock, checkDesignPromo } = await import("@/app/actions/design-unlock");
 const { PRESETS } = await import("@/lib/structures/presets");
 
 beforeEach(() => {
@@ -54,6 +76,8 @@ beforeEach(() => {
   receipts.length = 0;
   turned = true;
   sessionsCreate.mockClear();
+  promoList.mockClear();
+  promoCodes = [promo()];
   session = { id: "cs_1", payment_status: "paid", amount_total: 2900, metadata: { type: "structure_design", designId: "d1" }, customer_details: { email: "Ann@Example.com" } };
   row = { id: "d1", token: "tok-1", status: "pending", name: "Backyard coop", spec: PRESETS["coop-4x8"], email: null };
 });
@@ -108,5 +132,50 @@ describe("fulfilling the checkout", () => {
     row = { id: "d1", token: "tok-1", status: "paid" };
     expect(await fulfilDesignCheckout("cs_1")).toBe(true);
     expect(updates).toHaveLength(0);
+  });
+});
+
+describe("discount codes", () => {
+  it("prices a tagged code, dollars or percent off, any letter case", async () => {
+    expect(await checkDesignPromo("spring10")).toEqual({ ok: true, code: "SPRING10", priceCents: 1900, off: "$10 off" });
+    promoCodes = [promo({}, { amount_off: null, percent_off: 25 })];
+    expect(await checkDesignPromo("SPRING10")).toEqual({ ok: true, code: "SPRING10", priceCents: 2175, off: "25% off" });
+    // Tagged on the coupon instead of the code also counts
+    promoCodes = [promo({ metadata: {} }, { metadata: { plans: "sheds-coops" } })];
+    expect(await checkDesignPromo("SPRING10")).toMatchObject({ ok: true, priceCents: 1900 });
+  });
+  it("refuses codes made for anything else, used up, expired or unknown", async () => {
+    promoCodes = [promo({ metadata: {} })];
+    expect(await checkDesignPromo("SPRING10")).toEqual({ ok: false, error: "That code isn't valid." });
+    promoCodes = [promo({ max_redemptions: 5, times_redeemed: 5 })];
+    expect(await checkDesignPromo("SPRING10")).toEqual({ ok: false, error: "That code has been used up." });
+    promoCodes = [promo({ expires_at: Math.floor(Date.now() / 1000) - 60 })];
+    expect(await checkDesignPromo("SPRING10")).toEqual({ ok: false, error: "That code has expired." });
+    promoCodes = [promo({}, { valid: false })];
+    expect(await checkDesignPromo("SPRING10")).toMatchObject({ ok: false });
+    expect(await checkDesignPromo("NOPE")).toEqual({ ok: false, error: "That code isn't valid." });
+    expect(await checkDesignPromo("  ")).toEqual({ ok: false, error: "Enter a code." });
+  });
+  it("puts the code on the checkout, priced by Stripe, and refuses a bad one", async () => {
+    const r = await startDesignUnlock({ spec: PRESETS["shed-10x12"], promo: "spring10" });
+    expect(r).toMatchObject({ ok: true });
+    const args = sessionsCreate.mock.calls[0][0] as { discounts: unknown; metadata: Record<string, string>; line_items: { price_data: { unit_amount: number } }[] };
+    expect(args.discounts).toEqual([{ promotion_code: "promo_1" }]);
+    expect(args.metadata).toEqual({ type: "structure_design", designId: "d1", promo_code: "SPRING10" });
+    // The full price goes to Stripe; the discount is Stripe's to take off
+    expect(args.line_items[0].price_data.unit_amount).toBe(2900);
+    sessionsCreate.mockClear();
+    expect(await startDesignUnlock({ spec: PRESETS["shed-10x12"], promo: "NOPE" })).toMatchObject({ ok: false });
+    expect(sessionsCreate).not.toHaveBeenCalled();
+  });
+  it("a 100%-off code unlocks the design with nothing collected", async () => {
+    session = { ...session, payment_status: "no_payment_required", status: "complete", amount_total: 0 };
+    expect(await fulfilDesignCheckout("cs_1")).toBe(true);
+    expect(updates[0]).toMatchObject({ status: "paid", amount_cents: 0 });
+    // Not before the checkout is finished
+    session = { ...session, status: "open" };
+    updates.length = 0;
+    row = { id: "d1", token: "tok-1", status: "pending", name: "Backyard coop", spec: PRESETS["coop-4x8"], email: null };
+    expect(await fulfilDesignCheckout("cs_1")).toBe(false);
   });
 });
