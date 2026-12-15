@@ -410,3 +410,17 @@ describe("sideways bays follow the tote brand (2×4 rails)", () => {
   });
 });
 
+
+describe("the final offer (after the $3-off offer is turned down)", () => {
+  it("is $16 with the Ladder Building Jig plans free, and honored like any retention offer", async () => {
+    const t = await import("./tote-plans");
+    expect(t.TOTE_PLAN_FINAL_OFFER.code).toBe("final3jig");
+    expect(t.totePlanOfferPrice("final3jig")).toBe(1600);
+    expect(t.offerIncludesLadderJig("final3jig")).toBe(true);
+    expect(t.offerIncludesInventory("final3jig")).toBe(false);
+    expect(t.isRetentionOffer("final3jig")).toBe(true);
+    // The old last-chance code still works for anyone holding it
+    expect(t.isRetentionOffer("save3inv")).toBe(true);
+    expect(t.totePlanOfferPrice("save3inv")).toBe(1600);
+  });
+});
