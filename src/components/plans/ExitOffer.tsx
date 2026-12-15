@@ -43,7 +43,7 @@ export default function ExitOffer({
   eyebrow?: string;
   /** Defaults to "Take {off} your plans" */
   headline?: string;
-  /** Extra value shown under the price (the last-chance Smart Inventory bonus) */
+  /** Extra value shown under the price (the final offer's guide, builder help and free jig) */
   bonus?: React.ReactNode;
   badge?: string;
 }) {
@@ -81,7 +81,7 @@ export default function ExitOffer({
       className="fixed inset-0 z-[90] flex items-end justify-center bg-black/75 backdrop-blur-sm sm:items-center sm:p-6"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="relative w-full max-w-md overflow-hidden rounded-t-3xl border border-yellow-400/40 bg-slate-900 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl">
+      <div className="relative max-h-[100dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-3xl border border-yellow-400/40 bg-slate-900 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl">
         <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-400 to-yellow-500" />
         <button
           type="button"
@@ -103,7 +103,8 @@ export default function ExitOffer({
         </div>
         {bonus}
 
-        <div className="mt-5 space-y-3">
+        {/* Short phones: the buy button stays in sight while the offer scrolls */}
+        <div className="sticky bottom-0 z-10 -mx-6 mt-2 space-y-3 bg-slate-900/95 px-6 pb-1 pt-3 backdrop-blur">
           <button
             type="button"
             onClick={onBuy}

@@ -31,10 +31,11 @@ import {
 import { useSearchParams } from "next/navigation";
 import { useState, useMemo, useEffect, useCallback, useRef, Suspense } from "react";
 import Link from "next/link";
-import { Check, Crown, Gift, Loader2, Minus, Plus, Ruler, Star, Trash2 } from "lucide-react";
+import { Box, Check, Crown, Gift, Loader2, MessageCircle, Minus, Plus, Ruler, Star, Trash2 } from "lucide-react";
 import { useCustomerView } from "@/lib/customer-view";
 import Stars from "@/components/reviews/Stars";
 import { DIY_INVENTORY } from "@/lib/diy-inventory";
+import { LADDER_JIG_NAME, LADDER_JIG_PRICE } from "@/lib/ladder-jig";
 import { createDIYPlanCheckout, checkDIYPlanAccess, checkPlanPromo, checkFriendCode, getMiniPlanPrice } from "@/app/actions/diy-plan-checkout";
 import SystemMap from "@/components/plans/SystemMap";
 import UnitsToggle from "@/components/plans/UnitsToggle";
@@ -91,7 +92,7 @@ import {
   TOTE_PLAN_EXIT_OFFER,
   TOTE_PLAN_FLASH_SALE,
   planFlashSaleOn,
-  TOTE_PLAN_LAST_CHANCE,
+  TOTE_PLAN_FINAL_OFFER,
   isRetentionOffer,
   normalizePromoCode,
   offerIncludesInventory,
@@ -607,18 +608,19 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
     setExitOpen(true);
     trackPlanEvent("exit_offer_shown", trigger);
   };
-  // ── The last-chance offer ─────────────────────────────────────────────
-  // Right after "No thanks" on the $3-off offer: same $16, plus Smart
-  // Inventory free. Once per browser. Never for anyone with a promo code,
-  // or holding an older, better offer (a $5-off link).
+  // ── The final offer ───────────────────────────────────────────────────
+  // Right after the $3-off offer is turned down (No thanks, the X, Escape or
+  // the backdrop): same $16, plus the Ladder Building Jig plans free, sold on
+  // the 3D build guide and asking a builder. Once per browser. Never for
+  // anyone with a promo code, or holding an older, better offer (a $5-off link).
   const showLastChance = () => {
     if (!canOffer || lastChanceSeen()) return;
     const current = readOffer();
-    if (current && totePlanOfferPrice(current.code) < TOTE_PLAN_LAST_CHANCE.price) return;
-    // A come-back link's free jig plans beat the last-chance add-on: keep it.
+    if (current && totePlanOfferPrice(current.code) < TOTE_PLAN_FINAL_OFFER.price) return;
+    // Already holding free jig plans (a come-back link): nothing new to offer.
     if (current && offerIncludesLadderJig(current.code)) return;
     markLastChanceSeen();
-    setOffer(activateOffer(TOTE_PLAN_LAST_CHANCE.code));
+    setOffer(activateOffer(TOTE_PLAN_FINAL_OFFER.code));
     // A beat between the two, so it reads as a new offer, not the same one.
     window.setTimeout(() => setLastChanceOpen(true), 350);
     trackPlanEvent("last_chance_shown");
@@ -1186,11 +1188,12 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
               return r;
             }}
             onClose={() => {
-              trackPlanEvent("exit_offer_dismiss");
+              trackPlanEvent("exit_offer_dismiss", "close");
               setExitOpen(false);
+              showLastChance();
             }}
             onDecline={() => {
-              trackPlanEvent("exit_offer_dismiss");
+              trackPlanEvent("exit_offer_dismiss", "no_thanks");
               setExitOpen(false);
               showLastChance();
             }}
@@ -1199,26 +1202,46 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
         {lastChanceOpen && (
           <ExitOffer
             designName={totePlanName(design)}
-            price={formatPlanPrice(TOTE_PLAN_LAST_CHANCE.price)}
+            price={formatPlanPrice(TOTE_PLAN_FINAL_OFFER.price)}
             wasPrice={formatPlanPrice(TOTE_PLAN_ALL_ACCESS.price)}
-            off={offerOffLabel(TOTE_PLAN_LAST_CHANCE.price)}
+            off={offerOffLabel(TOTE_PLAN_FINAL_OFFER.price)}
             eyebrow="Okay, one last thing"
-            headline={`${offerOffLabel(TOTE_PLAN_LAST_CHANCE.price)} + ${DIY_INVENTORY.name}, free`}
-            badge="Last chance"
+            headline={`${offerOffLabel(TOTE_PLAN_FINAL_OFFER.price)}, plus the jig plans free`}
+            badge="Final offer"
             bonus={
-              <div className="mt-4 flex items-start gap-3 rounded-2xl border border-emerald-400/30 bg-emerald-400/[0.07] p-3.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-400/15">
-                  <Gift className="h-5 w-5 text-emerald-300" aria-hidden />
-                </span>
-                <span className="min-w-0 text-sm leading-snug text-stone-300">
-                  <span className="flex flex-wrap items-baseline gap-x-2 font-bold text-white">
-                    {DIY_INVENTORY.name} included
-                    <span className="text-xs font-semibold text-stone-500 line-through">{formatPlanPrice(DIY_INVENTORY.price)}</span>
-                    <span className="text-xs font-bold text-emerald-300">Free</span>
+              <ul className="mt-3 space-y-2 [@media(min-height:700px)]:mt-4 [@media(min-height:700px)]:space-y-2.5">
+                <li className="flex items-start gap-3 rounded-2xl border border-yellow-400/30 bg-yellow-400/[0.06] p-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-yellow-400/15">
+                    <Box className="h-5 w-5 text-yellow-300" aria-hidden />
                   </span>
-                  Snap a photo of each tote and search &ldquo;camping stove&rdquo; to find it. Yours for life, for every rack.
-                </span>
-              </div>
+                  <span className="min-w-0 text-sm leading-snug text-stone-300">
+                    <b className="block text-white">The only tote rack plans with a 3D build guide</b>
+                    Turn, zoom and step through every cut. Made for first-timers and pros alike.
+                  </span>
+                </li>
+                <li className="flex items-start gap-3 rounded-2xl border border-slate-700 bg-slate-800/40 p-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-400/15">
+                    <MessageCircle className="h-5 w-5 text-sky-300" aria-hidden />
+                  </span>
+                  <span className="min-w-0 text-sm leading-snug text-stone-300">
+                    <b className="block text-white">Ask a builder</b>
+                    Stuck on a step? Ask from your plan, and a real builder answers when you need one.
+                  </span>
+                </li>
+                <li className="flex items-start gap-3 rounded-2xl border border-emerald-400/30 bg-emerald-400/[0.07] p-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-400/15">
+                    <Gift className="h-5 w-5 text-emerald-300" aria-hidden />
+                  </span>
+                  <span className="min-w-0 text-sm leading-snug text-stone-300">
+                    <span className="flex flex-wrap items-baseline gap-x-2 font-bold text-white">
+                      {LADDER_JIG_NAME} plans
+                      <span className="text-xs font-semibold text-stone-500 line-through">{formatPlanPrice(LADDER_JIG_PRICE)}</span>
+                      <span className="text-xs font-bold text-emerald-300">Free</span>
+                    </span>
+                    Every ladder square and identical, faster. Only with this offer.
+                  </span>
+                </li>
+              </ul>
             }
             wallet={inApp && inApp.os !== "other" ? <WalletEscape inApp={inApp} buildUrl={escapeUrl} /> : undefined}
             buying={buying}
@@ -1234,7 +1257,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
               } catch {
                 /* storage blocked */
               }
-              const r = await emailMyDesign({ email, design, offer: TOTE_PLAN_LAST_CHANCE.code, visitorId });
+              const r = await emailMyDesign({ email, design, offer: TOTE_PLAN_FINAL_OFFER.code, visitorId });
               if (r.ok) trackPlanEvent("exit_offer_email", "last_chance");
               return r;
             }}

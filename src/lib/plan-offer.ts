@@ -43,7 +43,9 @@ export function activateOffer(code: string = TOTE_PLAN_EXIT_OFFER.code, now = Da
 }
 
 // The last-chance offer (after "No thanks" on the first): at most once per browser.
-const LAST_CHANCE_SEEN_KEY = "sn_plan_last_chance_seen";
+// The final offer (Ladder Jig free) took the last-chance slot in Dec 2026: a new key, so
+// the few who saw the old Smart Inventory one still get this one once.
+const LAST_CHANCE_SEEN_KEY = "sn_plan_final_offer_seen";
 
 export function lastChanceSeen(): boolean {
   try {

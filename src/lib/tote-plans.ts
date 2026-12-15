@@ -137,6 +137,20 @@ export const TOTE_PLAN_COMEBACK_OFFERS: Readonly<Record<string, number>> = {
   save3jig: 1600,
 };
 
+/**
+ * The final offer: shown once, after a visitor turns down the $3-off offer
+ * (No thanks, the X, Escape or the backdrop). Same $16, plus the Ladder
+ * Building Jig plans free, granted to the buyer's email when the purchase is
+ * recorded, like a come-back offer. Its own code so the funnel can tell it
+ * apart. Replaced the Smart Inventory last-chance offer (save3inv, still
+ * honored) in Dec 2026. Never combined with a promo code.
+ */
+export const TOTE_PLAN_FINAL_OFFER = {
+  code: "final3jig",
+  /** In cents */
+  price: 1600,
+} as const;
+
 /** The come-back offer for a design lead, from the offer they saved it with. */
 export function comebackOfferFor(savedOffer: string | null | undefined): string {
   return totePlanOfferPrice(savedOffer) <= TOTE_PLAN_COMEBACK_OFFERS.save5jig ? "save5jig" : "save3jig";
@@ -144,7 +158,7 @@ export function comebackOfferFor(savedOffer: string | null | undefined): string 
 
 /** Does this offer code include the Ladder Building Jig plans free? */
 export function offerIncludesLadderJig(code: unknown): boolean {
-  return typeof code === "string" && Object.prototype.hasOwnProperty.call(TOTE_PLAN_COMEBACK_OFFERS, code);
+  return code === TOTE_PLAN_FINAL_OFFER.code || (typeof code === "string" && Object.prototype.hasOwnProperty.call(TOTE_PLAN_COMEBACK_OFFERS, code));
 }
 
 /** A retention offer code we still honor (current, last-chance, come-back or legacy). */
@@ -224,6 +238,7 @@ export function normalizePromoCode(raw: unknown): string {
 export function totePlanOfferPrice(code: unknown): number {
   if (code === TOTE_PLAN_EXIT_OFFER.code) return TOTE_PLAN_EXIT_OFFER.price;
   if (code === TOTE_PLAN_LAST_CHANCE.code) return TOTE_PLAN_LAST_CHANCE.price;
+  if (code === TOTE_PLAN_FINAL_OFFER.code) return TOTE_PLAN_FINAL_OFFER.price;
   if (offerIncludesLadderJig(code)) return TOTE_PLAN_COMEBACK_OFFERS[code as string];
   if (typeof code === "string" && Object.prototype.hasOwnProperty.call(TOTE_PLAN_LEGACY_OFFERS, code)) return TOTE_PLAN_LEGACY_OFFERS[code];
   return TOTE_PLAN_ALL_ACCESS.price;
