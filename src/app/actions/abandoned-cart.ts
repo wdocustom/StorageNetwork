@@ -36,6 +36,8 @@ export interface PendingLeadDetails {
   sales_tax_amount: number;
   /** State code derived from quote ZIP at creation time (overridden at checkout) */
   billing_state: string | null;
+  /** How far the customer got on the pay link ("payment": they reached the card form) */
+  last_step_reached: string | null;
   /** Installer's available services (for cleanout upsell on pay page) */
   installer_services?: Array<{ id: string; name: string; description: string; price: number }>;
 }
@@ -76,7 +78,8 @@ export async function fetchPendingLead(leadId: string): Promise<FetchPendingLead
         discount_code,
         delivery_fee,
         sales_tax_amount,
-        billing_state
+        billing_state,
+        last_step_reached
       `)
       .eq("id", leadId)
       .single();
@@ -187,7 +190,8 @@ export async function processAbandonedCarts(): Promise<{
         deposit_amount,
         installer_id,
         created_at,
-        quote_data
+        quote_data,
+        last_step_reached
       `)
       .eq("status", "pending_payment")
       .lt("created_at", eighteenHoursAgo)
@@ -283,7 +287,9 @@ export async function processAbandonedCarts(): Promise<{
           depositAmount: lead.deposit_amount,
           resumeUrl,
           installerName,
-          diyPlansUrl: diyPlansEmailUrl(lead.quote_data, "abandoned_cart_email"),
+          // DIY plans never undercut an installer's job: only when there's no
+          // installer, or the customer reached the card form and left
+          diyPlansUrl: !lead.installer_id || lead.last_step_reached === "payment" ? diyPlansEmailUrl(lead.quote_data, "abandoned_cart_email") : null,
         }, await currencyForInstaller(lead.installer_id));
 
         // Mark as sent

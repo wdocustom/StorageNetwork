@@ -1273,9 +1273,11 @@ export default function ResumePaymentPage() {
         )}
 
         {/* ═══════════════════════════════════════════════════════════════════
-            DIY PLANS — small alternative to installation (never mid-payment)
+            DIY PLANS — an exit option only: shown when the customer reached the
+            card form on an earlier visit and left without paying. Never on a
+            first visit, never mid-payment, so it never undercuts the build.
         ═══════════════════════════════════════════════════════════════════ */}
-        {diyDesign && step !== "payment" && (
+        {diyDesign && lead.last_step_reached === "payment" && step !== "payment" && (
           <a
             href={totePlanDesignHref(diyDesign, "quote_page", lead.installer_id)}
             className="group mt-8 flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3 transition hover:border-yellow-400/40"
