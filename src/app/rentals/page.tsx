@@ -116,6 +116,10 @@ const FAQ: [string, string][] = [
     "Is it tax deductible?",
     "Yes. Your plan, the tote manager and the per-booking fee are business expenses, with no yearly cap. A deduction lowers your taxes rather than refunding the cost: at a 22% bracket plus self-employment tax, about a third comes back. Ask your tax pro what applies to you.",
   ],
+  [
+    "I run several locations. Can they share one brand?",
+    "Yes. Start a network: invite each location with its own link, and each gets its own booking site and dashboard under your name and logo. You set your cut of each booking (a percent or a flat fee) and choose, per location, whether you pay its plan or it pays its own.",
+  ],
   ["Can I set it up before paying?", "Yes. Build your site and preview it, then pick monthly or per-booking pricing when you're ready for bookings."],
 ];
 
@@ -500,6 +504,18 @@ export default async function RentalsSalesPage() {
                 <strong className="text-[#0E1A2B]">Rather not pay monthly?</strong> Pick per-booking pricing on either plan. No monthly fee: our cut comes out of the
                 customer&apos;s card payment instead. You can switch between monthly and per booking once every 3 months.
               </p>
+            </div>
+            <div className="mt-8 flex flex-col gap-3 rounded-2xl border border-[#DCE3EC] bg-[#F4F6F9] p-5 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-lg leading-relaxed text-[#3F5068]">
+                <strong className="text-[#0E1A2B]">Several locations or affiliates?</strong> Run them as one network: each gets its own booking site under your brand, and
+                your cut of every booking is paid to you.
+              </p>
+              <Link
+                href="/rentals/network"
+                className="inline-flex shrink-0 items-center justify-center rounded-xl bg-[#0E1A2B] px-5 py-3 font-bold text-white hover:bg-[#13233A]"
+              >
+                Start a network
+              </Link>
             </div>
             <p className="mt-5 text-lg text-[#3F5068]">
               <strong className="text-[#0E1A2B]">{TOTE_RACK_ADDON}.</strong>{" "}

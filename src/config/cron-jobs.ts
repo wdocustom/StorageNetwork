@@ -34,6 +34,8 @@ export const CRON_JOBS: CronJob[] = [
   { path: "/api/cron/plan-check-ins", schedule: "0 16 * * *" },
   // Referral partner payouts: pays cuts whose deposit has cleared (3+ days).
   { path: "/api/cron/referral-payouts", schedule: "0 16 * * *" },
+  // Tote rental networks: pays each parent its cut of cleared card bookings.
+  { path: "/api/cron/tote-network-payouts", schedule: "0 16 * * *" },
   // Scheduled moves to the $59 installer rate (tote_businesses.installer_rate_from).
   { path: "/api/cron/tote-installer-rate-switch", schedule: "0 16 * * *" },
   // One reminder to tote rental customers who booked but haven't added their move details.

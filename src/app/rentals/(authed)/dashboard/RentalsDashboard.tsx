@@ -53,6 +53,7 @@ import DiscountsCard from "./DiscountsCard";
 import RentalsTour, { tourSeen } from "./RentalsTour";
 import DispatchScanner from "./DispatchScanner";
 import { getOrderScanCounts } from "@/app/actions/tote-manager";
+import { leaveToteNetwork, type MyNetworkMembership } from "@/app/actions/tote-network";
 import type { CityPageLink } from "@/lib/server/tote-rental-cities";
 import {
   openToteBusinessBillingPortal,
@@ -149,6 +150,7 @@ export default function RentalsDashboard({
   builderArea,
   initialCityPages,
   installer = false,
+  network = null,
 }: {
   initialBusiness: ToteBusiness;
   initialPackages: ToteBusinessPackage[];
@@ -161,6 +163,8 @@ export default function RentalsDashboard({
   initialCityPages: CityPageLink[];
   /** Also an installer: show the way back to the installer dashboard */
   installer?: boolean;
+  /** A location in a parent company's network */
+  network?: MyNetworkMembership | null;
 }) {
   const [biz, setBiz] = useState(initialBusiness);
   const [cityPages, setCityPages] = useState(initialCityPages);
@@ -243,7 +247,11 @@ export default function RentalsDashboard({
   const checklist: { done: boolean; label: string; fix: () => void }[] = [
     {
       done: paidUp,
-      label: biz.billing === "per_booking" && !subscriptionAllowsLive(biz.subscription_status) ? "Card payments on" : "Monthly plan active",
+      label: biz.network_covers_plan
+        ? paidUpLabel(network?.name)
+        : biz.billing === "per_booking" && !subscriptionAllowsLive(biz.subscription_status)
+          ? "Card payments on"
+          : "Monthly plan active",
       fix: () => document.getElementById("billing")?.scrollIntoView({ behavior: "smooth", block: "start" }),
     },
     { done: !!biz.contact_email, label: "Contact email for booking requests", fix: () => go("settings", "profile") },
@@ -296,7 +304,9 @@ export default function RentalsDashboard({
     <div className="min-h-screen bg-slate-950 text-white">
       <header className="border-b border-slate-800 bg-slate-950/90">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
-          {biz.plan === "own_brand" ? (
+          {biz.network_id ? (
+            <NetworkLogo biz={biz} />
+          ) : biz.plan === "own_brand" ? (
             <HeaderLogo biz={biz} setBiz={setBiz} />
           ) : (
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-lg font-black" style={{ background: NETWORK_BRAND.color, color: NETWORK_BRAND.navy }}>
@@ -388,12 +398,17 @@ export default function RentalsDashboard({
                 </section>
                 {!paidUp && (
                   <div id="billing" className="scroll-mt-4">
-                    <BillingCard biz={biz} setBiz={setBiz} onOpenPayments={() => go("settings", "payments")} />
+                    {biz.network_covers_plan ? (
+                      <CoveredPlanCard biz={biz} network={network} />
+                    ) : (
+                      <BillingCard biz={biz} setBiz={setBiz} onOpenPayments={() => go("settings", "payments")} />
+                    )}
                   </div>
                 )}
               </>
             )}
             {liveError && <p className="text-sm text-red-400" role="alert">{liveError}</p>}
+            {network && <NetworkCard network={network} />}
 
             {/* Until the first real booking: a 15-minute launch call with us */}
             <LaunchCallCard show={!bookings.some((b) => b.status !== "cancelled")} />
@@ -497,6 +512,7 @@ export default function RentalsDashboard({
                       ["google", "Google"],
                       ["profile", "Profile"],
                       ["notifications", "Notifications"],
+                      ...(network ? ([["network", "Network"]] as const) : []),
                     ] as const
                   ).map(([id, label]) => (
                     <button
@@ -517,7 +533,11 @@ export default function RentalsDashboard({
                   <CityPagesCard pages={cityPages} listed={live && paidUp} onSetArea={() => document.getElementById("service-area")?.scrollIntoView({ behavior: "smooth" })} />
                 </SettingsSection>
                 <SettingsSection id="billing" title="Billing">
-                  <BillingCard biz={biz} setBiz={setBiz} onOpenPayments={() => document.getElementById("payments")?.scrollIntoView({ behavior: "smooth" })} />
+                  {biz.network_covers_plan ? (
+                    <CoveredPlanCard biz={biz} network={network} />
+                  ) : (
+                    <BillingCard biz={biz} setBiz={setBiz} onOpenPayments={() => document.getElementById("payments")?.scrollIntoView({ behavior: "smooth" })} />
+                  )}
                 </SettingsSection>
                 <SettingsSection id="payments" title="Payments">
                   <PaymentsCard biz={biz} setBiz={setBiz} />
@@ -545,6 +565,11 @@ export default function RentalsDashboard({
                 <SettingsSection id="notifications" title="Notifications">
                   <NotificationsCard />
                 </SettingsSection>
+                {network && (
+                  <SettingsSection id="network" title="Network">
+                    <NetworkCard network={network} leave />
+                  </SettingsSection>
+                )}
               </div>
             )}
           </div>
@@ -702,6 +727,71 @@ function HeaderLogo({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBusine
         </p>
       )}
     </div>
+  );
+}
+
+// ── Network locations ────────────────────────────────────────────────────
+
+function paidUpLabel(name: string | undefined): string {
+  return `Plan paid by ${name ?? "your network"}`;
+}
+
+/** A network location's logo: the parent's, not changeable here. */
+function NetworkLogo({ biz }: { biz: ToteBusiness }) {
+  return biz.logo_url ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={biz.logo_url} alt="" className="h-10 w-10 shrink-0 rounded-lg bg-white object-contain" />
+  ) : (
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-lg font-black text-slate-950" style={{ background: biz.brand_color }}>
+      {biz.name.charAt(0).toUpperCase()}
+    </div>
+  );
+}
+
+/** The network this location belongs to, and its terms. */
+function NetworkCard({ network, leave = false }: { network: MyNetworkMembership; leave?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const doLeave = async () => {
+    if (!window.confirm(`Leave ${network.name}? Your site keeps running with your packages and bookings. ${network.coversPlan ? "You'll pick and pay your own plan." : ""}`)) return;
+    setBusy(true);
+    const res = await leaveToteNetwork().catch(() => ({ ok: false as const, error: "Something went wrong." }));
+    if (!res.ok) {
+      setBusy(false);
+      return setError(res.error);
+    }
+    window.location.reload();
+  };
+  return (
+    <section className={`${card} flex flex-wrap items-center gap-3`}>
+      <Handshake className="h-5 w-5 shrink-0 text-yellow-400" />
+      <p className="min-w-0 flex-1 text-sm text-slate-300">
+        Part of <b className="text-white">{network.name}</b>. {network.name} receives {network.cutLabel}
+        {network.coversPlan ? ` and pays your Storage Network plan.` : "."}
+      </p>
+      {leave && (
+        <button type="button" onClick={doLeave} disabled={busy} className="text-sm font-semibold text-slate-400 hover:text-red-400 disabled:opacity-60">
+          {busy ? "Leaving…" : "Leave network"}
+        </button>
+      )}
+      {error && <p className="w-full text-sm text-red-400" role="alert">{error}</p>}
+    </section>
+  );
+}
+
+/** Billing for a location whose network pays its plan. */
+function CoveredPlanCard({ biz, network }: { biz: ToteBusiness; network: MyNetworkMembership | null | undefined }) {
+  const name = network?.name ?? "Your network";
+  const on = subscriptionAllowsLive(biz.subscription_status);
+  return (
+    <section className={card}>
+      <p className="font-bold">{on ? `${name} pays your plan` : `Waiting on ${name} to start your plan`}</p>
+      <p className="mt-1 text-sm text-slate-400">
+        {on
+          ? "Nothing to pay Storage Network. Customers' card payments go into your own Stripe account."
+          : `${name} covers your Storage Network plan. Once they start it, you can go live. Everything else you can set up now.`}
+      </p>
+    </section>
   );
 }
 
@@ -984,7 +1074,7 @@ function BusinessPanel({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBus
       <div className="grid gap-4 sm:grid-cols-2">
         <label>
           <span className={label}>{isCity ? "Business name (invoices only)" : "Business name"}</span>
-          <input className={input} value={f.name} onChange={set("name")} required />
+          <input className={input} value={f.name} onChange={set("name")} required disabled={!!biz.network_id} />
         </label>
         <label>
           <span className={label}>Subdomain</span>
@@ -1002,7 +1092,11 @@ function BusinessPanel({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBus
           <span className={label}>Tagline</span>
           <input className={input} value={f.tagline} onChange={set("tagline")} placeholder="Sturdy moving totes, delivered and picked up across Dallas." maxLength={140} />
         </label>
-        {isCity ? (
+        {biz.network_id ? (
+          <p className="rounded-xl bg-slate-950/60 p-3 text-sm text-slate-300 sm:col-span-2">
+            Your site is branded <strong className="text-yellow-400">{biz.name}</strong>. Your network sets its name, logo, colors and website.
+          </p>
+        ) : isCity ? (
           <p className="rounded-xl bg-slate-950/60 p-3 text-sm text-slate-300 sm:col-span-2">
             Your site is branded <strong className="text-yellow-400">{displayName({ ...biz, city: f.city || biz.city })}</strong> with the Storage Network logo and
             colors. Customers see the city name, not a business name.
