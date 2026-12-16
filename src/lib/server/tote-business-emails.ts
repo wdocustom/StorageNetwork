@@ -478,14 +478,17 @@ export type DamageEmail = {
   tote_code: string;
   access_token?: string | null;
   /** Signed links: the tote going out to them (if we have it) and the damage */
-  photos?: { before: string | null; damage: string[] };
+  photos?: { before: EmailPhoto | null; damage: EmailPhoto[] };
 };
+
+/** A photo for an email: its link and when it was taken. */
+export type EmailPhoto = { url: string; at: string };
 
 /** The damage photos, with the tote as it went out beside them when there is one. */
 function damagePhotos(p: DamageEmail["photos"]): string {
   if (!p || (!p.damage.length && !p.before)) return "";
-  const img = (url: string, caption: string) =>
-    `<td style="padding:4px;vertical-align:top;width:50%;"><a href="${escapeHtml(url)}"><img src="${escapeHtml(url)}" alt="${escapeHtml(caption)}" width="250" style="display:block;width:100%;max-width:250px;border-radius:8px;border:1px solid #334155;"></a><p style="margin:6px 0 0;font-size:12px;color:#94a3b8;text-align:center;">${escapeHtml(caption)}</p></td>`;
+  const img = ({ url, at }: EmailPhoto, caption: string) =>
+    `<td style="padding:4px;vertical-align:top;width:50%;"><a href="${escapeHtml(url)}"><img src="${escapeHtml(url)}" alt="${escapeHtml(caption)}" width="250" style="display:block;width:100%;max-width:250px;border-radius:8px;border:1px solid #334155;"></a><p style="margin:6px 0 0;font-size:12px;color:#94a3b8;text-align:center;">${escapeHtml(caption)}<br><span style="font-size:11px;color:#64748b;">Taken ${escapeHtml(at)}</span></p></td>`;
   const cells = [...(p.before ? [img(p.before, "When it went out to you")] : []), ...p.damage.map((u, i) => img(u, p.damage.length > 1 ? `The damage (${i + 1})` : "The damage"))];
   const rows: string[] = [];
   for (let i = 0; i < cells.length; i += 2) rows.push(`<tr>${cells[i]}${cells[i + 1] ?? '<td style="width:50%;"></td>'}</tr>`);

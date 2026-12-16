@@ -192,7 +192,10 @@ export function RentLabel({ brand, t = averyTemplate(DEFAULT_AVERY) }: { brand: 
 
 function ToteLabel({ brand, code, label, appUrl, t }: { brand: KitBrand; code: string; label: string | null; appUrl: string; t: AveryTemplate }) {
   const L = labelLayout(t);
-  const qr = <QRCode value={toteQrUrl(code, appUrl)} size={512} level="M" style={{ width: `${L.qr}in`, height: `${L.qr}in`, flexShrink: 0 }} />;
+  // The scanner reads this from far enough back to get the whole tote in the
+  // condition photo: on the bigger labels, give the code more of the room.
+  const size = L.wide ? Math.min(t.h - L.pad * 2, t.w * 0.5) : t.h >= 4.5 ? Math.min(t.w - L.pad * 2, t.h * 0.55) : L.qr;
+  const qr = <QRCode value={toteQrUrl(code, appUrl)} size={512} level="M" style={{ width: `${size}in`, height: `${size}in`, flexShrink: 0 }} />;
   const text = (
     <>
       <p className="font-mono font-black tracking-wider" style={{ fontSize: `${Math.max(9, 17 * L.s)}pt`, marginTop: L.showMark ? `${0.06 * L.s}in` : 0 }}>
@@ -343,6 +346,13 @@ export default function BrandingKit({
               </select>
             </label>
             <span>Print at 100% scale (Actual size), margins None. No Avery software needed.</span>
+            {sheet === "totes" && (
+              <p className="w-full rounded-lg bg-yellow-50 px-3 py-2 text-slate-700 ring-1 ring-yellow-200">
+                <strong className="text-slate-900">Where the label goes:</strong> in the middle of a long side, about 2″ below the lid. Scanning it from there gets
+                the whole side and the lid&apos;s edge in each tote&apos;s condition photo. Bigger labels read from farther back: 3½″ × 5″ (5168) or larger works
+                best, and 1″ or 1⅓″ labels are too small to read with the whole tote in view.
+              </p>
+            )}
           </div>
         )}
       </div>

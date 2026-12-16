@@ -134,7 +134,7 @@ export async function compareCheckIn(photoId: string): Promise<{ status: "ok" | 
   const [after, before] = await Promise.all([load(inRow.path as string), outRow ? load(outRow.path as string) : Promise.resolve(null)]);
   if (!after) return null;
 
-  const rules = `Moving totes are hard plastic bins with lids, rented out for moves. Photos are taken while scanning a QR label on the tote, so they may show only part of it.
+  const rules = `Moving totes are hard plastic bins with lids, rented out for moves. Photos are taken while scanning the QR label on the side of the tote, framed to show the whole tote. A dark strip along the bottom edge is a timestamp the scanner adds: ignore it.
 Flag "damage" only for damage beyond normal wear that would stop the tote being rented again: cracks, splits, holes, broken or missing handles, a broken lid hinge or lid edge, deep gouges, melted or crushed sections, heavy staining or graffiti. Scuffs, light scratches, dust and dirt are normal wear: "ok".
 Lighting and angle differences are not damage. If you can't see enough of the tote to judge, answer "unclear".`;
   try {

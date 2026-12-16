@@ -5,7 +5,8 @@ import { emailDamageFailed, emailDamageNotice, emailDamageReceipt } from "@/lib/
 import { resolveTerms, signedFeeCents } from "@/lib/tote-agreement";
 import { displayName, type ToteBusinessPlan } from "@/lib/tote-business";
 import { formatToteCode } from "@/lib/tote-codes";
-import { bookingPhotos, photosById } from "@/lib/server/tote-photos";
+import { bookingPhotos, photosById, type TotePhoto } from "@/lib/server/tote-photos";
+import type { EmailPhoto } from "@/lib/server/tote-business-emails";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Damaged totes. Retiring a tote asks whether it was damaged and whether to
@@ -81,13 +82,23 @@ async function savedCard(stripe: Stripe, account: string, piId: string): Promise
 }
 
 /** For the customer's emails: the damage photos, plus the tote going out to them when we have it. Links last a year. */
-export async function emailPhotos(businessId: string, toteId: string, bookingId: string | null, photoIds: string[]): Promise<{ before: string | null; damage: string[] }> {
+export async function emailPhotos(
+  businessId: string,
+  toteId: string,
+  bookingId: string | null,
+  photoIds: string[],
+): Promise<{ before: EmailPhoto | null; damage: EmailPhoto[] }> {
   const YEAR = 365 * 86400;
   const [damage, { out }] = await Promise.all([photosById(businessId, toteId, photoIds, YEAR), bookingPhotos(toteId, bookingId)]);
   // bookingPhotos links last an hour: re-sign the "before" photo for a year
-  const before = out ? (await photosById(businessId, toteId, [out.id], YEAR))[0]?.url ?? null : null;
-  return { before: damage.some((d) => d.id === out?.id) ? null : before, damage: damage.map((d) => d.url) };
+  const before = out && !damage.some((d) => d.id === out.id) ? ((await photosById(businessId, toteId, [out.id], YEAR))[0] ?? null) : null;
+  const pick = (p: TotePhoto): EmailPhoto => ({ url: p.url, at: photoTime(p.createdAt) });
+  return { before: before ? pick(before) : null, damage: damage.sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(pick) };
 }
+
+/** When a photo was taken (our server's clock, not the phone's), for the customer. */
+export const photoTime = (iso: string) =>
+  new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago", timeZoneName: "short" });
 
 const chargeDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Chicago" });
 

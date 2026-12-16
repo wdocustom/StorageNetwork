@@ -566,6 +566,9 @@ function PhotoTile({ photo, caption, picked, onToggle }: { photo: TotePhoto; cap
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={photo.url} alt={caption} className="aspect-[4/3] w-full rounded-lg object-cover" />
       <span className="mt-1 block text-center text-xs text-slate-400">{caption}</span>
+      <span className="block text-center text-[11px] text-slate-500">
+        {new Date(photo.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+      </span>
       {onToggle && (
         <span className={`absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full ${picked ? "bg-yellow-400 text-slate-950" : "bg-black/60 text-transparent ring-1 ring-white/60"}`}>
           <Check className="h-4 w-4" />
