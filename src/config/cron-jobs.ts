@@ -35,8 +35,8 @@ export const CRON_JOBS: CronJob[] = [
   { path: "/api/cron/tote-damage-charges", schedule: "20 * * * *" },
   { path: "/api/cron/plan-review-requests", schedule: "0 16 * * *" },
   // One-time "review your plans, get the jig plans free" email to past buyers
-  // (10 AM Central); later runs only retry failed sends.
-  { path: "/api/cron/review-for-jig", schedule: "0 16 * * *" },
+  // (the first run after deploy sends); later runs only retry failed sends.
+  { path: "/api/cron/review-for-jig", schedule: "20 * * * *" },
   { path: "/api/cron/plan-check-ins", schedule: "0 16 * * *" },
   // Referral partner payouts: pays cuts whose deposit has cleared (3+ days).
   { path: "/api/cron/referral-payouts", schedule: "0 16 * * *" },

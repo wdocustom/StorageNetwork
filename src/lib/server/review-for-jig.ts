@@ -12,7 +12,7 @@ import { TOTE_PLAN_ID, TOTE_PLAN_MINI, parseTotePlanDesign, totePlanName } from 
 // emails its link (submitPlanReview). Buyers after the cutoff get the same
 // offer in their regular 7-day review email instead.
 // One email per person (plan_buyer_campaigns); opted-out emails are skipped.
-// Run daily by /api/cron/review-for-jig: the first run sends, later runs
+// Run hourly by /api/cron/review-for-jig: the first run sends, later runs
 // only retry failed sends.
 // ═══════════════════════════════════════════════════════════════════════════
 
