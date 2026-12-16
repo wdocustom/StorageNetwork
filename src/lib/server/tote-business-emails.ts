@@ -471,7 +471,26 @@ export async function emailToteMessage(biz: { name: string; contact_email: strin
 
 // ── Damaged tote charges ─────────────────────────────────────────────────
 
-export type DamageEmail = { customer_name: string; customer_email: string; amount_cents: number; tote_code: string; access_token?: string | null };
+export type DamageEmail = {
+  customer_name: string;
+  customer_email: string;
+  amount_cents: number;
+  tote_code: string;
+  access_token?: string | null;
+  /** Signed links: the tote going out to them (if we have it) and the damage */
+  photos?: { before: string | null; damage: string[] };
+};
+
+/** The damage photos, with the tote as it went out beside them when there is one. */
+function damagePhotos(p: DamageEmail["photos"]): string {
+  if (!p || (!p.damage.length && !p.before)) return "";
+  const img = (url: string, caption: string) =>
+    `<td style="padding:4px;vertical-align:top;width:50%;"><a href="${escapeHtml(url)}"><img src="${escapeHtml(url)}" alt="${escapeHtml(caption)}" width="250" style="display:block;width:100%;max-width:250px;border-radius:8px;border:1px solid #334155;"></a><p style="margin:6px 0 0;font-size:12px;color:#94a3b8;text-align:center;">${escapeHtml(caption)}</p></td>`;
+  const cells = [...(p.before ? [img(p.before, "When it went out to you")] : []), ...p.damage.map((u, i) => img(u, p.damage.length > 1 ? `The damage (${i + 1})` : "The damage"))];
+  const rows: string[] = [];
+  for (let i = 0; i < cells.length; i += 2) rows.push(`<tr>${cells[i]}${cells[i + 1] ?? '<td style="width:50%;"></td>'}</tr>`);
+  return `<table role="presentation" style="width:100%;border-collapse:collapse;margin:16px 0 8px;">${rows.join("")}</table>`;
+}
 
 /** To the customer: notice before their card on file is charged for a damaged tote (the agreement's section 3). */
 export async function emailDamageNotice(biz: BizRow, d: DamageEmail & { charge_on: string; card_last4: string | null }) {
@@ -492,6 +511,7 @@ export async function emailDamageNotice(biz: BizRow, d: DamageEmail & { charge_o
         ["Fee", formatCents(d.amount_cents)],
         ["Charged on", escapeHtml(d.charge_on)],
       ])}
+      ${damagePhotos(d.photos)}
       ${biz.slug && d.access_token ? `<p style="text-align:center;margin:16px 0 0;font-size:14px;"><a href="${bookingPageUrl(biz.slug, d.access_token)}/agreement" style="color:#94a3b8;">Your signed rental agreement</a></p>` : ""}
       <p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Think this is a mistake? Reply to this email${biz.contact_phone ? ` or call ${escapeHtml(biz.contact_phone)}` : ""} before then and we'll look again.</p>`,
     ),
@@ -515,6 +535,7 @@ export async function emailDamageReceipt(biz: BizRow, d: DamageEmail) {
         ["Damaged tote", escapeHtml(d.tote_code)],
         ["Charged", formatCents(d.amount_cents)],
       ])}
+      ${damagePhotos(d.photos)}
       ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
     ),
   });

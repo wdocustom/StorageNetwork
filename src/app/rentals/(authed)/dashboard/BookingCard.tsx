@@ -34,6 +34,7 @@ export default function BookingCard({
   loaded,
   onMove,
   onLoad,
+  onCheckIn,
 }: {
   b: ToteBusinessBooking;
   slug: string;
@@ -43,6 +44,8 @@ export default function BookingCard({
   loaded: number;
   onMove: (next: BookingStatus, opts?: { skipScan?: boolean }) => void;
   onLoad: () => void;
+  /** Scan totes back in at pickup (tote manager on) */
+  onCheckIn?: () => void;
 }) {
   const first = b.customer_name.split(" ")[0];
   const ready = !!b.pickup_requested_at && (b.status === "confirmed" || b.status === "delivered");
@@ -64,6 +67,8 @@ export default function BookingCard({
   const needsLoading = scanning && !ready && !!b.delivery_date && (b.status === "requested" || b.status === "confirmed");
   const allLoaded = loaded >= b.tote_count;
   const loadFirst = needsLoading && b.status === "confirmed" && !allLoaded;
+  // Pickup: scan each tote back in (keeps a condition photo of each one)
+  const canCheckIn = scanning && !!onCheckIn && (ready || b.status === "delivered" || b.status === "returned");
 
   const stops = b.delivery_date
     ? ([
@@ -135,8 +140,17 @@ export default function BookingCard({
       {b.notes && <p className="mt-3 border-l-2 border-slate-700 pl-3 text-sm text-slate-300">{b.notes}</p>}
 
       {/* The next step */}
-      {(nexts.length > 0 || needsLoading) && (
+      {(nexts.length > 0 || needsLoading || canCheckIn) && (
         <div className="mt-4 flex gap-2">
+          {canCheckIn && (
+            <button
+              type="button"
+              onClick={onCheckIn}
+              className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-slate-800 px-3 text-sm font-bold text-slate-200 hover:bg-slate-700"
+            >
+              <QrCode className="h-4 w-4" /> Check in totes
+            </button>
+          )}
           {needsLoading && (
             <button
               type="button"

@@ -887,6 +887,7 @@ function BookingsPanel({
   // Tote manager on: each order's totes are scanned out before delivery.
   const [scan, setScan] = useState<{ addonActive: boolean; counts: Record<string, number> }>({ addonActive: false, counts: {} });
   const [loading, setLoading] = useState<ToteBusinessBooking | null>(null);
+  const [checkingIn, setCheckingIn] = useState<ToteBusinessBooking | null>(null);
   useEffect(() => {
     getOrderScanCounts().then(setScan).catch(() => {});
   }, []);
@@ -1001,9 +1002,23 @@ function BookingsPanel({
               loaded={scan.counts[b.id] ?? 0}
               onMove={(next, opts) => move(b, next, opts)}
               onLoad={() => setLoading(b)}
+              onCheckIn={() => setCheckingIn(b)}
             />
           ))}
         </ul>
+      )}
+      {checkingIn && (
+        <DispatchScanner
+          mode="in"
+          bookingId={checkingIn.id}
+          customer={checkingIn.customer_name}
+          onClose={() => {
+            setCheckingIn(null);
+            // Totes came off the order: refresh the loaded counts
+            getOrderScanCounts().then(setScan).catch(() => {});
+          }}
+          onProgress={() => {}}
+        />
       )}
       {loading && (
         <DispatchScanner

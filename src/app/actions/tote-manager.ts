@@ -14,6 +14,7 @@ import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate
 import { codeFromScan, encodeToteSerial, formatToteCode } from "@/lib/tote-codes";
 import { TOTES_ADDON_PRICE_CENTS, toteManagerOn } from "@/lib/tote-business";
 import { cancelDamageCharge, damageCandidate, recordDamage, type DamageCandidate } from "@/lib/server/tote-damage";
+import { bookingPhotos, compareCheckIn, photosById, saveTotePhoto, type TotePhoto } from "@/lib/server/tote-photos";
 
 const db = () => getServiceClient();
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -32,6 +33,8 @@ export interface ManagedTote {
   created_at: string;
   /** Retired as damaged: the charge to the last customer, if any */
   damage?: ToteDamage | null;
+  /** Checked in looking damaged (AI compared the photos): for the owner to review */
+  flag?: { photoId: string; note: string | null } | null;
 }
 
 export interface ToteDamage {
@@ -84,6 +87,17 @@ export async function listMyTotes(): Promise<{ addonActive: boolean; totes: Mana
     .eq("business_id", biz.id)
     .order("created_at", { ascending: true })
     .limit(MAX_TOTES);
+  // Check-ins that looked damaged, not yet reviewed
+  const { data: flagged } = await db()
+    .from("tote_photos")
+    .select("id, tote_id, ai_note")
+    .eq("business_id", biz.id)
+    .eq("ai_status", "damage")
+    .is("cleared_at", null)
+    .order("created_at", { ascending: false })
+    .limit(500);
+  const flags = new Map<string, { photoId: string; note: string | null }>();
+  for (const f of flagged ?? []) if (!flags.has(f.tote_id as string)) flags.set(f.tote_id as string, { photoId: f.id as string, note: (f.ai_note as string | null) ?? null });
   const totes = (data ?? []).map((t) => ({
     id: t.id as string,
     code: t.code as string,
@@ -95,6 +109,7 @@ export async function listMyTotes(): Promise<{ addonActive: boolean; totes: Mana
     in_move: ((t.tote_move_totes as unknown as { released_at: string | null }[] | null) ?? []).some((m) => !m.released_at),
     created_at: t.created_at as string,
     damage: oneOf(t.tote_damage_charges as unknown as ToteDamage | ToteDamage[] | null),
+    flag: flags.get(t.id as string) ?? null,
   }));
   return { addonActive: toteManagerOn(biz), totes };
 }
@@ -181,10 +196,25 @@ async function releaseFromMove(toteId: string) {
  * Before retiring: who had this tote last, and what a damage charge to them
  * would be (the damaged-tote fee in the agreement they signed).
  */
-export async function retireCheck(id: string): Promise<Result<{ last: DamageCandidate | null }>> {
+export async function retireCheck(id: string): Promise<Result<{ last: DamageCandidate | null; photos: { out: TotePhoto | null; in: TotePhoto | null } }>> {
   const biz = await requireAddon();
   if (typeof biz === "string") return { ok: false, error: biz };
-  return { ok: true, last: await damageCandidate(biz.id, id) };
+  const last = await damageCandidate(biz.id, id);
+  return { ok: true, last, photos: await bookingPhotos(id, last?.bookingId ?? null) };
+}
+
+/** A photo of the damage, taken while retiring a tote. */
+export async function uploadDamagePhoto(toteId: string, image: string): Promise<Result<{ photo: TotePhoto }>> {
+  const biz = await requireAddon();
+  if (typeof biz === "string") return { ok: false, error: biz };
+  const rl = await limited("tote-damage-photo");
+  if (rl) return { ok: false, error: rl };
+  const { data: tote } = await db().from("totes").select("id, last_booking_id").eq("id", toteId).eq("business_id", biz.id).maybeSingle();
+  if (!tote) return { ok: false, error: "Tote not found." };
+  const saved = await saveTotePhoto({ businessId: biz.id, toteId, bookingId: (tote.last_booking_id as string | null) ?? null, kind: "damage", image });
+  if (!saved) return { ok: false, error: "That photo didn't upload. Try again." };
+  const [photo] = await photosById(biz.id, toteId, [saved.id]);
+  return photo ? { ok: true, photo } : { ok: false, error: "That photo didn't upload. Try again." };
 }
 
 /**
@@ -192,9 +222,12 @@ export async function retireCheck(id: string): Promise<Result<{ last: DamageCand
  * back damaged; charge: schedule the damaged-tote fee to the last customer's
  * card on file (they're emailed notice first).
  */
-export async function retireTote(id: string, opts: { damaged?: boolean; charge?: boolean } = {}): Promise<Result<{ damage: { status: "scheduled" | "not_charged"; chargeAfter: string | null; customerName: string | null } | null }>> {
+export async function retireTote(id: string, opts: { damaged?: boolean; charge?: boolean; photoIds?: string[] } = {}): Promise<Result<{ damage: { status: "scheduled" | "not_charged"; chargeAfter: string | null; customerName: string | null } | null }>> {
   const biz = await requireAddon();
   if (typeof biz === "string") return { ok: false, error: biz };
+  // A damaged tote needs a photo of the damage: it's the customer's proof.
+  const photoIds = opts.damaged ? (await photosById(biz.id, id, (opts.photoIds ?? []).slice(0, 6), 60)).map((p) => p.id) : [];
+  if (opts.damaged && !photoIds.length) return { ok: false, error: "Add a photo of the damage first." };
   const now = new Date().toISOString();
   const { data, error } = await db()
     .from("totes")
@@ -208,7 +241,10 @@ export async function retireTote(id: string, opts: { damaged?: boolean; charge?:
   await releaseFromMove(id);
   if (!opts.damaged) return { ok: true, damage: null };
   try {
-    return { ok: true, damage: await recordDamage(biz.id, id, data.code as string, !!opts.charge) };
+    const damage = await recordDamage(biz.id, id, data.code as string, !!opts.charge, photoIds);
+    // Reviewed: the check-in flag is settled.
+    await db().from("tote_photos").update({ cleared_at: now }).eq("tote_id", id).eq("ai_status", "damage").is("cleared_at", null);
+    return { ok: true, damage };
   } catch (err) {
     console.error("[ToteManager] damage record failed:", err);
     return { ok: false, error: "The tote is retired, but the damage charge couldn't be set up. Try charging the customer from Stripe." };
@@ -355,7 +391,7 @@ export async function getOrderTotes(bookingId: string): Promise<Result<OrderTote
 }
 
 /** A scanned QR (its URL or the code itself) → that tote goes out on this order. */
-export async function scanToteOut(bookingId: string, scanned: string): Promise<Result<OrderTotes & { code: string; already?: boolean }>> {
+export async function scanToteOut(bookingId: string, scanned: string): Promise<Result<OrderTotes & { code: string; toteId?: string; already?: boolean }>> {
   const biz = await requireAddon();
   if (typeof biz === "string") return { ok: false, error: biz };
   const order = await orderFor(biz.id, bookingId);
@@ -390,7 +426,7 @@ export async function scanToteOut(bookingId: string, scanned: string): Promise<R
   if (error) return { ok: false, error: "Couldn't add the tote. Try again." };
   // A tote leaving for a new customer can't still belong to the last one's move.
   await releaseFromMove(tote.id as string);
-  return { ok: true, code, required: order.tote_count as number, scanned: await scannedFor(bookingId) };
+  return { ok: true, code, toteId: tote.id as string, required: order.tote_count as number, scanned: await scannedFor(bookingId) };
 }
 
 /** Take a tote off an order (scanned by mistake): back on the shelf. */
@@ -406,4 +442,126 @@ export async function removeToteFromOrder(bookingId: string, toteId: string): Pr
     .eq("business_id", biz.id)
     .eq("booking_id", bookingId);
   return { ok: true, required: order.tote_count as number, scanned: await scannedFor(bookingId) };
+}
+
+// ── Condition photos and checking totes back in ──────────────────────────
+
+/**
+ * The frame the scanner read a tote's label from: "out" when it was loaded
+ * onto the order, "in" when it was checked back in. An "in" photo is compared
+ * with the "out" one by AI; the answer comes back for the scanner to show.
+ */
+export async function saveScanPhoto(input: {
+  toteId: string;
+  bookingId: string;
+  kind: "out" | "in";
+  image: string;
+}): Promise<Result<{ photoId: string; check: { status: "ok" | "damage" | "unclear"; note: string | null } | null }>> {
+  const biz = await requireAddon();
+  if (typeof biz === "string") return { ok: false, error: biz };
+  const rl = await limited("tote-scan-photo");
+  if (rl) return { ok: false, error: rl };
+  const order = await orderFor(biz.id, input.bookingId);
+  if (!order) return { ok: false, error: "Order not found." };
+  const { data: tote } = await db().from("totes").select("id, booking_id, last_booking_id").eq("id", input.toteId).eq("business_id", biz.id).maybeSingle();
+  // Only a tote that went out on this order
+  if (!tote || (tote.booking_id !== input.bookingId && tote.last_booking_id !== input.bookingId)) return { ok: false, error: "Tote not found." };
+  const saved = await saveTotePhoto({ businessId: biz.id, toteId: input.toteId, bookingId: input.bookingId, kind: input.kind === "in" ? "in" : "out", image: input.image });
+  if (!saved) return { ok: false, error: "The photo didn't save." };
+  const check = input.kind === "in" ? await compareCheckIn(saved.id) : null;
+  return { ok: true, photoId: saved.id, check };
+}
+
+export interface CheckIn {
+  required: number;
+  /** Still out with the customer */
+  out: { id: string; code: string; label: string | null }[];
+  /** Back on the shelf, with what the photo check found */
+  back: { id: string; code: string; label: string | null; aiStatus: "ok" | "damage" | "unclear" | null; aiNote: string | null }[];
+}
+
+async function checkInFor(bookingId: string, required: number): Promise<CheckIn> {
+  const [{ data: out }, { data: inPhotos }] = await Promise.all([
+    db().from("totes").select("id, code, label").eq("booking_id", bookingId).neq("status", "retired").order("updated_at"),
+    db().from("tote_photos").select("tote_id, ai_status, ai_note, created_at, totes ( code, label )").eq("booking_id", bookingId).eq("kind", "in").order("created_at"),
+  ]);
+  const back = new Map<string, CheckIn["back"][number]>();
+  for (const p of inPhotos ?? []) {
+    const t = oneOf(p.totes as unknown as { code: string; label: string | null } | { code: string; label: string | null }[] | null);
+    back.set(p.tote_id as string, {
+      id: p.tote_id as string,
+      code: t?.code ?? "",
+      label: t?.label ?? null,
+      aiStatus: (p.ai_status as CheckIn["back"][number]["aiStatus"]) ?? null,
+      aiNote: (p.ai_note as string | null) ?? null,
+    });
+  }
+  return { required, out: ((out ?? []) as CheckIn["out"]).filter((t) => !back.has(t.id)), back: [...back.values()] };
+}
+
+export async function getCheckIn(bookingId: string): Promise<Result<CheckIn>> {
+  const biz = await requireAddon();
+  if (typeof biz === "string") return { ok: false, error: biz };
+  const order = await orderFor(biz.id, bookingId);
+  if (!order) return { ok: false, error: "Order not found." };
+  return { ok: true, ...(await checkInFor(bookingId, order.tote_count as number)) };
+}
+
+/**
+ * A scanned tote is back from this order: on the shelf again, out of the
+ * customer's move inventory. Works before or after the booking is marked
+ * picked up (picking up puts every tote back on the shelf at once).
+ */
+export async function scanToteIn(bookingId: string, scanned: string): Promise<Result<CheckIn & { code: string; toteId: string; already?: boolean }>> {
+  const biz = await requireAddon();
+  if (typeof biz === "string") return { ok: false, error: biz };
+  const order = await orderFor(biz.id, bookingId);
+  if (!order) return { ok: false, error: "Order not found." };
+  if (!["confirmed", "delivered", "returned"].includes(order.status as string)) return { ok: false, error: "Totes are checked in at pickup." };
+  const code = codeFromScan(scanned);
+  if (!code) return { ok: false, error: "That isn't a tote label." };
+  const { data: tote } = await db()
+    .from("totes")
+    .select("id, code, status, booking_id, last_booking_id")
+    .eq("code", code)
+    .eq("business_id", biz.id)
+    .maybeSingle();
+  if (!tote) return { ok: false, error: `${formatToteCode(code)} isn't one of your totes.` };
+  if (tote.status === "retired") return { ok: false, error: `${formatToteCode(code)} is retired.` };
+  const onThis = tote.booking_id === bookingId || (!tote.booking_id && tote.last_booking_id === bookingId);
+  if (!onThis) return { ok: false, error: `${formatToteCode(code)} didn't go out on this order.` };
+  const { count } = await db().from("tote_photos").select("id", { count: "exact", head: true }).eq("tote_id", tote.id).eq("booking_id", bookingId).eq("kind", "in");
+  const state = async () => checkInFor(bookingId, order.tote_count as number);
+  if ((count ?? 0) > 0) return { ok: true, code, toteId: tote.id as string, already: true, ...(await state()) };
+  if (tote.booking_id) {
+    await db().from("totes").update({ booking_id: null, status: "available", updated_at: new Date().toISOString() }).eq("id", tote.id).eq("booking_id", bookingId);
+    await releaseFromMove(tote.id as string);
+  }
+  return { ok: true, code, toteId: tote.id as string, ...(await state()) };
+}
+
+/** The owner looked at a flagged check-in and the tote is fine. */
+export async function clearToteFlag(photoId: string): Promise<Result> {
+  const biz = await requireAddon();
+  if (typeof biz === "string") return { ok: false, error: biz };
+  const { data } = await db().from("tote_photos").update({ cleared_at: new Date().toISOString() }).eq("id", photoId).eq("business_id", biz.id).select("id").maybeSingle();
+  return data ? { ok: true } : { ok: false, error: "Couldn't update that tote." };
+}
+
+/** A flagged check-in, with its photos, for the owner to review. */
+export async function getToteFlag(toteId: string): Promise<Result<{ photoId: string; note: string | null; photos: { out: TotePhoto | null; in: TotePhoto | null } }>> {
+  const biz = await requireAddon();
+  if (typeof biz === "string") return { ok: false, error: biz };
+  const { data: p } = await db()
+    .from("tote_photos")
+    .select("id, ai_note, booking_id")
+    .eq("tote_id", toteId)
+    .eq("business_id", biz.id)
+    .eq("ai_status", "damage")
+    .is("cleared_at", null)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!p) return { ok: false, error: "Nothing to review on this tote." };
+  return { ok: true, photoId: p.id as string, note: (p.ai_note as string | null) ?? null, photos: await bookingPhotos(toteId, (p.booking_id as string | null) ?? null) };
 }
