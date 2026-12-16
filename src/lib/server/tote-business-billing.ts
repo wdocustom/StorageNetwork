@@ -48,7 +48,10 @@ export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Pr
     stripe_customer_id: typeof sub.customer === "string" ? sub.customer : sub.customer?.id,
     updated_at: new Date().toISOString(),
   };
-  const { data: cur } = await getServiceClient().from("tote_businesses").select("billing, billing_changed_at").eq("id", businessId).maybeSingle();
+  const { data: cur } = await getServiceClient().from("tote_businesses").select("billing, billing_changed_at, network_covers_plan").eq("id", businessId).maybeSingle();
+  // The parent network pays this location's plan: its own old subscription
+  // (cancelled when the parent took it over) no longer decides anything.
+  if (cur?.network_covers_plan) return;
   if (subscriptionAllowsLive(status)) {
     // Ending at period end means they've switched to per-booking: the plan
     // runs out what's paid for, and billing stays per-booking.

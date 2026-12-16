@@ -53,6 +53,8 @@ import {
   type BookingStatus,
   type PricingTier,
 } from "@/lib/tote-business";
+import { collectibleNetworkCutCents, networkCutCents, type NetworkCutType } from "@/lib/tote-network";
+import { recordOwedCut, voidBookingCuts } from "@/lib/server/tote-networks";
 
 const db = () => getServiceClient();
 const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
@@ -117,6 +119,13 @@ export interface ToteBusiness {
   blueprint_claimed_at: string | null;
   /** Also show the FAQ we write from their terms */
   faq_defaults: boolean;
+  /** A location in a parent company's network (its brand comes from the parent) */
+  network_id: string | null;
+  network_location: string | null;
+  network_cut_type: NetworkCutType;
+  network_cut_value: number;
+  /** The parent pays this location's Storage Network plan */
+  network_covers_plan: boolean;
 }
 
 export interface ToteBusinessPackage {
@@ -177,7 +186,7 @@ export interface ToteBusinessBooking {
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const BUSINESS_COLUMNS =
-  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from";
+  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan";
 const PACKAGE_COLUMNS = "id, name, description, tote_count, pricing_tiers, active, features, featured";
 
 async function limit(action: string, n: number, window: "1 h" | "60 s", identify: "ip" | "user-or-ip"): Promise<string | null> {
@@ -484,7 +493,11 @@ export async function updateToteBusiness(input: {
   if (websiteUrl && !/^https?:\/\/[^\s/]+\.\S+$/i.test(websiteUrl)) return { ok: false, error: "Enter your website as https://…" };
   const contactEmail = (input.contactEmail ?? "").trim().toLowerCase();
   if (contactEmail && !EMAIL_RE.test(contactEmail)) return { ok: false, error: "Enter a valid contact email." };
-  const { data: cur } = await db().from("tote_businesses").select("plan").eq("id", id).single();
+  const { data: cur } = await db().from("tote_businesses").select("plan, network_id, name, logo_url, brand_color, website_url").eq("id", id).single();
+  // A network location's name, logo, color and website are the parent's.
+  const branded = cur?.network_id
+    ? { name: cur.name as string, logo_url: cur.logo_url as string | null, website_url: cur.website_url as string | null, brand_color: cur.brand_color as string }
+    : null;
   if (cur?.plan === "network" && (!(input.city ?? "").trim() || !(input.state ?? "").trim())) {
     return { ok: false, error: "City sites need a city and state." };
   }
@@ -505,6 +518,7 @@ export async function updateToteBusiness(input: {
       city: (input.city ?? "").trim().slice(0, 60) || null,
       state: (input.state ?? "").trim().slice(0, 30) || null,
       min_notice_days: notice,
+      ...(branded ?? {}),
       updated_at: new Date().toISOString(),
     })
     .eq("id", id)
@@ -928,7 +942,7 @@ export async function setBookingStatus(
   const supabase = db();
   const { data: b } = await supabase
     .from("tote_business_bookings")
-    .select("status, payment_status, stripe_payment_intent_id, platform_fee_cents, access_token, agreement_signed_name, customer_name, customer_email, package_name, tote_count, delivery_date, pickup_date, delivery_window, pickup_window, pickup_address, pickup_zip, pickup_requested_at")
+    .select("status, payment_status, stripe_payment_intent_id, platform_fee_cents, network_collected_cents, access_token, agreement_signed_name, customer_name, customer_email, package_name, tote_count, delivery_date, pickup_date, delivery_window, pickup_window, pickup_address, pickup_zip, pickup_requested_at")
     .eq("id", bookingId)
     .eq("business_id", id)
     .maybeSingle();
@@ -960,8 +974,8 @@ export async function setBookingStatus(
         {
           payment_intent: b.stripe_payment_intent_id as string,
           reason: "requested_by_customer",
-          // Our 10% goes back too: no fee on a cancelled booking.
-          ...((b.platform_fee_cents as number) > 0 ? { refund_application_fee: true } : {}),
+          // Our 10% (and a network's cut) goes back too: no fee on a cancelled booking.
+          ...((b.platform_fee_cents as number) + ((b.network_collected_cents as number) ?? 0) > 0 ? { refund_application_fee: true } : {}),
         },
         { stripeAccount: account, idempotencyKey: `tote-booking-refund-${bookingId}` },
       );
@@ -1004,6 +1018,11 @@ export async function setBookingStatus(
     const ids = (back ?? []).map((t) => t.id as string);
     if (ids.length) await supabase.from("tote_move_totes").update({ released_at: now }).in("tote_id", ids).is("released_at", null);
   }
+
+  // A network location: confirming records any cut not taken by card as
+  // owed; cancelling voids the cut (refunded with the application fee).
+  if (next === "confirmed") await recordOwedCut(bookingId).catch((err: unknown) => console.error("[ToteBusiness] owed cut failed:", err));
+  if (next === "cancelled") await voidBookingCuts(bookingId).catch((err: unknown) => console.error("[ToteBusiness] void cut failed:", err));
 
   // Picked up: ask the customer for a review (unless asking for pickup already did).
   if (next === "returned") await sendReviewRequestOnce(bookingId).catch((err: unknown) => console.error("[ToteBusiness] review request failed:", err));
@@ -1175,7 +1194,7 @@ export async function requestToteBooking(input: {
   const supabase = db();
   const { data: biz } = await supabase
     .from("tote_businesses")
-    .select("id, plan, name, city, slug, logo_url, status, subscription_status, billing, service_zips, min_notice_days, contact_email, contact_phone, owner_id, payments_enabled, extras, time_windows, intro_ends_at, closed_weekdays")
+    .select("id, plan, name, city, slug, logo_url, status, subscription_status, billing, service_zips, min_notice_days, contact_email, contact_phone, owner_id, payments_enabled, extras, time_windows, intro_ends_at, closed_weekdays, network_id, network_cut_type, network_cut_value")
     .eq("slug", (input.slug ?? "").toLowerCase())
     .maybeSingle();
   if (!biz) return { ok: false, error: "This business isn't taking bookings right now." };
@@ -1249,10 +1268,24 @@ export async function requestToteBooking(input: {
   const perBooking = biz.billing === "per_booking" && !subscriptionAllowsLive((biz.subscription_status as string) ?? "none");
   if (perBooking && !payOnline) return { ok: false, error: "This business isn't taking bookings right now." };
   const platformFeeCents = perBooking ? perBookingFeeCents(totalCents, inIntro(biz.intro_ends_at as string | null)) : 0;
+  // A network location: the parent's cut rides on the card payment's
+  // application fee with ours, and is paid on to the parent (lib/server/tote-networks).
+  const networkCut = biz.network_id
+    ? networkCutCents({ type: biz.network_cut_type as NetworkCutType, value: Number(biz.network_cut_value) }, totalCents)
+    : 0;
+  const networkCollected = payOnline ? collectibleNetworkCutCents({ totalCents, platformFeeCents, cutCents: networkCut }) : 0;
+  const applicationFeeCents = platformFeeCents + networkCollected;
 
   const { data: inserted, error } = await supabase
     .from("tote_business_bookings")
-    .insert({ ...row, payment_status: payOnline ? "pending" : "unpaid", platform_fee_cents: platformFeeCents })
+    .insert({
+      ...row,
+      payment_status: payOnline ? "pending" : "unpaid",
+      platform_fee_cents: platformFeeCents,
+      network_id: biz.network_id ?? null,
+      network_cut_cents: networkCut,
+      network_collected_cents: networkCollected,
+    })
     .select("id, access_token")
     .single();
   if (error || !inserted) {
@@ -1296,7 +1329,7 @@ export async function requestToteBooking(input: {
             description: `${displayName(biz)} tote rental — ${name}`.slice(0, 200),
             metadata: { type: "tote_booking", bookingId: inserted.id as string },
             setup_future_usage: "off_session",
-            ...(platformFeeCents > 0 ? { application_fee_amount: platformFeeCents } : {}),
+            ...(applicationFeeCents > 0 ? { application_fee_amount: applicationFeeCents } : {}),
           },
           ...(coupon ? { discounts: [{ coupon: coupon.id }] } : {}),
           metadata: { type: "tote_booking", bookingId: inserted.id as string, businessId: biz.id as string },
@@ -1371,8 +1404,9 @@ export async function setToteBusinessPlan(plan: ToteBusinessPlan): Promise<Resul
   const user = await getAuthenticatedUser();
   if (!user) return { ok: false, error: "Sign in to your rental business account." };
   if (plan !== "network" && plan !== "own_brand") return { ok: false, error: "Pick a plan." };
-  const { data: biz } = await db().from("tote_businesses").select("id, subscription_status, city, state").eq("owner_id", user.id).maybeSingle();
+  const { data: biz } = await db().from("tote_businesses").select("id, subscription_status, city, state, network_id").eq("owner_id", user.id).maybeSingle();
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
+  if (biz.network_id) return { ok: false, error: "Your network sets your brand." };
   if (biz.subscription_status !== "none" && biz.subscription_status !== "canceled") {
     return { ok: false, error: "To change plans on an active subscription, contact support." };
   }
@@ -1395,8 +1429,9 @@ export async function setToteBusinessBilling(billing: ToteBilling): Promise<Resu
   const user = await getAuthenticatedUser();
   if (!user) return { ok: false, error: "Sign in to your rental business account." };
   if (billing !== "monthly" && billing !== "per_booking") return { ok: false, error: "Pick how you'd like to pay." };
-  const { data: biz } = await db().from("tote_businesses").select("id, subscription_status, billing, status, installer_rate").eq("owner_id", user.id).maybeSingle();
+  const { data: biz } = await db().from("tote_businesses").select("id, subscription_status, billing, status, installer_rate, network_covers_plan").eq("owner_id", user.id).maybeSingle();
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
+  if (biz.network_covers_plan) return { ok: false, error: "Your network pays your plan." };
   if (billing === "per_booking" && biz.installer_rate) return { ok: false, error: "The installer rate is monthly." };
   if (subscriptionAllowsLive(biz.subscription_status as string)) {
     return { ok: false, error: "You're on a monthly plan. Use “Switch to per booking” below." };
@@ -1427,8 +1462,9 @@ const fmtDay = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: 
 export async function switchToPerBooking(): Promise<Result<{ business: ToteBusiness; endsAt: string | null }>> {
   const id = await myBusinessId();
   if (!id) return { ok: false, error: "Sign in to your rental business account." };
-  const { data: biz } = await db().from("tote_businesses").select("id, billing, subscription_status, stripe_subscription_id, billing_changed_at, payments_enabled, installer_rate").eq("id", id).single();
+  const { data: biz } = await db().from("tote_businesses").select("id, billing, subscription_status, stripe_subscription_id, billing_changed_at, payments_enabled, installer_rate, network_covers_plan").eq("id", id).single();
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
+  if (biz.network_covers_plan) return { ok: false, error: "Your network pays your plan." };
   if (biz.installer_rate) return { ok: false, error: "The installer rate is monthly. Cancel from Manage billing instead." };
   if (biz.billing === "per_booking") return { ok: false, error: "You're already on per-booking pricing." };
   if (!subscriptionAllowsLive(biz.subscription_status as string) || !biz.stripe_subscription_id) return { ok: false, error: "Pick per booking above: you're not on a paid plan." };
@@ -1464,10 +1500,11 @@ export async function startToteBusinessSubscription(): Promise<Result<{ url: str
   if (!user) return { ok: false, error: "Sign in to your rental business account." };
   const { data: biz } = await db()
     .from("tote_businesses")
-    .select("id, plan, name, city, slug, subscription_status, stripe_customer_id, contact_email, billing, status, billing_changed_at, intro_ends_at, installer_rate")
+    .select("id, plan, name, city, slug, subscription_status, stripe_customer_id, contact_email, billing, status, billing_changed_at, intro_ends_at, installer_rate, network_covers_plan")
     .eq("owner_id", user.id)
     .maybeSingle();
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
+  if (biz.network_covers_plan) return { ok: false, error: "Your network pays your plan." };
   return subscriptionCheckout(biz, user.email ?? null);
 }
 
@@ -1544,8 +1581,9 @@ export async function uploadToteBusinessLogo(formData: FormData): Promise<Result
   const ext = LOGO_TYPES[file.type];
   if (!ext) return { ok: false, error: "Use a PNG, JPG, WebP or SVG image." };
   if (file.size > 2 * 1024 * 1024) return { ok: false, error: "Keep the logo under 2 MB." };
-  const { data: biz } = await db().from("tote_businesses").select("id").eq("owner_id", user.id).maybeSingle();
+  const { data: biz } = await db().from("tote_businesses").select("id, network_id").eq("owner_id", user.id).maybeSingle();
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
+  if (biz.network_id) return { ok: false, error: "Your network sets your logo." };
 
   const storage = db().storage;
   const { data: bucket } = await storage.getBucket(LOGO_BUCKET);

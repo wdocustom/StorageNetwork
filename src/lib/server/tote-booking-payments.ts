@@ -54,9 +54,16 @@ export async function finalizeToteBookingPayment(sessionId: string, stripeAccoun
     })
     .eq("stripe_checkout_session_id", sessionId)
     .eq("payment_status", "pending")
-    .select("business_id, access_token, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_date, pickup_date, notes, agreement_signed_name, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents")
+    .select("id, business_id, access_token, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_date, pickup_date, notes, agreement_signed_name, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents")
     .maybeSingle();
   if (!booking) return "paid"; // already recorded
+
+  // A network location: the parent's cut on this payment waits out its hold.
+  const { recordCollectedCut } = await import("@/lib/server/tote-networks");
+  await recordCollectedCut(
+    booking.id as string,
+    typeof session.payment_intent === "string" ? session.payment_intent : (session.payment_intent?.id ?? null),
+  ).catch((err: unknown) => console.error("[ToteBookingPayments] network cut failed:", err));
 
   // The business must be the one this account pays out to.
   if ((await businessStripeAccount(booking.business_id as string)) !== stripeAccount) {

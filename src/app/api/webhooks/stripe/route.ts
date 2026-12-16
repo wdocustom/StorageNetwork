@@ -735,6 +735,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true });
     }
 
+    if (metadata.type === "tote_network_subscription") {
+      const subId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
+      if (subId && stripe) {
+        try {
+          const { syncToteNetworkSubscription } = await import("@/lib/server/tote-networks");
+          await syncToteNetworkSubscription(await stripe.subscriptions.retrieve(subId));
+        } catch (err) {
+          console.error("[Webhook] tote network subscription sync failed:", err);
+        }
+      }
+      return NextResponse.json({ received: true });
+    }
+
     if (metadata.type === "tote_business_subscription") {
       const subId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
       if (subId && stripe) {
@@ -1354,6 +1367,18 @@ export async function POST(request: NextRequest) {
   ) {
     const { syncDesignerSubscription } = await import("@/lib/server/designer-billing");
     await syncDesignerSubscription(event.data.object as Stripe.Subscription);
+    return NextResponse.json({ received: true });
+  }
+
+  // ── Tote rental network subscriptions (metadata.toteNetworkId, no userId) ──
+  if (
+    (event.type === "customer.subscription.created" ||
+      event.type === "customer.subscription.updated" ||
+      event.type === "customer.subscription.deleted") &&
+    (event.data.object as Stripe.Subscription).metadata?.toteNetworkId
+  ) {
+    const { syncToteNetworkSubscription } = await import("@/lib/server/tote-networks");
+    await syncToteNetworkSubscription(event.data.object as Stripe.Subscription);
     return NextResponse.json({ received: true });
   }
 
