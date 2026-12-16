@@ -4,6 +4,7 @@ import { getAppUrl } from "@/lib/url-helper";
 import { CONTACT_EMAIL } from "@/lib/plan-library";
 import { FRIEND_DISCOUNT_CENTS, friendPath } from "@/lib/plan-friend";
 import { formatPlanPrice } from "@/lib/tote-plans";
+import { LADDER_JIG_NAME, LADDER_JIG_PRICE } from "@/lib/ladder-jig";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // DIY plan review emails: the ask (7 days after purchase), one reminder, and
@@ -23,6 +24,23 @@ export interface PlanReviewRequestData {
   reminder?: boolean;
   /** Their share code: friends and family get $3 off through it */
   friendCode?: string | null;
+  /** A review gets them the Ladder Building Jig plans free (they don't own them) */
+  jigOffer?: boolean;
+  /** The one-time ask to every past buyer, built or not (not the 7-day ask) */
+  campaign?: boolean;
+}
+
+/** "Free jig plans for your review" block. */
+function jigBlock(): string {
+  return `
+    <div style="background:#1a1605;border-radius:12px;padding:20px 24px;margin-bottom:20px;border:1px solid #4a3f0a;text-align:center;">
+      <p style="margin:0 0 6px;color:#facc15;font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;">Free for your review</p>
+      <h2 style="margin:0 0 8px;color:#fff;font-size:19px;font-weight:800;">The ${LADDER_JIG_NAME} plans, on us</h2>
+      <p style="margin:0;color:#a3a3a3;font-size:14px;line-height:1.6;">
+        Leave a review and we&rsquo;ll email you the jig plans right away (normally ${formatPlanPrice(LADDER_JIG_PRICE)}).
+        Every honest review counts, good or bad: tell us how it really went.
+      </p>
+    </div>`;
 }
 
 /** "Share your plans" block: their link, plus text / email / Facebook buttons. */
@@ -62,17 +80,21 @@ export function planReviewRequestHtml(data: PlanReviewRequestData): string {
     <p style="margin:0 0 8px;color:#fff;font-size:16px;">Hi ${first},</p>
     <p style="margin:0 0 20px;color:#a3a3a3;font-size:15px;line-height:1.7;">
       ${
-        data.reminder
-          ? `Quick reminder: if your ${design} is built (or close), we&rsquo;d love to hear how it went.`
-          : `How did your ${design} build go? Whether it&rsquo;s finished or still in progress, a short review helps the next builder decide, and tells us what to improve.`
+        data.campaign
+          ? `Thanks again for buying the ${design} plans. Whether you&rsquo;ve built it, you&rsquo;re partway through, or you haven&rsquo;t started yet, we&rsquo;d love to hear how it&rsquo;s going. A short review helps the next builder decide, and tells us what to improve.`
+          : data.reminder
+            ? `Quick reminder: if your ${design} is built (or close), we&rsquo;d love to hear how it went.`
+            : `How did your ${design} build go? Whether it&rsquo;s finished or still in progress, a short review helps the next builder decide, and tells us what to improve.`
       }
     </p>
+
+    ${data.jigOffer ? jigBlock() : ""}
 
     <div style="background:#111;border-radius:12px;padding:24px;margin-bottom:20px;border:1px solid #222;text-align:center;">
       <p style="margin:0 0 12px;color:#fff;font-size:15px;font-weight:700;">Tap a star to start</p>
       <div style="margin:0 0 16px;">${[1, 2, 3, 4, 5].map(star).join("")}</div>
       <a href="${url}" style="display:inline-block;background:#facc15;color:#000;font-weight:800;font-size:15px;text-decoration:none;padding:14px 32px;border-radius:10px;">
-        Review my plans
+        ${data.jigOffer ? "Review my plans, get the jig free" : "Review my plans"}
       </a>
       <p style="margin:14px 0 0;color:#888;font-size:12px;">Takes about a minute. A photo of your finished rack helps other builders most.</p>
     </div>
@@ -90,7 +112,11 @@ export function planReviewRequestHtml(data: PlanReviewRequestData): string {
 export async function sendPlanReviewRequestEmail(email: string, data: PlanReviewRequestData): Promise<SendEmailResult> {
   return sendTransactionalEmail({
     to: email,
-    subject: data.reminder ? `How did your ${data.designName} turn out?` : `How did your ${data.designName} build go?`,
+    subject: data.jigOffer
+      ? `Free ${LADDER_JIG_NAME} plans for a quick review`
+      : data.reminder
+        ? `How did your ${data.designName} turn out?`
+        : `How did your ${data.designName} build go?`,
     html: planReviewRequestHtml(data),
   });
 }

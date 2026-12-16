@@ -12,6 +12,7 @@
 // claims its row first (review_request_sent_at / review_reminder_sent_at).
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { LADDER_JIG_PLAN_ID } from "@/lib/ladder-jig";
 import { getServiceClient } from "@/lib/supabase-server";
 import { sendPlanReviewRequestEmail } from "@/lib/emails/planReviewTemplates";
 import { TOTE_PLAN_ID, TOTE_PLAN_MINI, parseTotePlanDesign, totePlanName } from "@/lib/tote-plans";
@@ -77,8 +78,14 @@ export async function processPlanReviewRequests(now = Date.now()): Promise<Revie
   }
   if (!groups.size) return result;
 
-  const { data: reviewed } = await db.from("plan_reviews").select("email, product");
+  const [{ data: reviewed }, { data: jigRows, error: jigError }] = await Promise.all([
+    db.from("plan_reviews").select("email, product"),
+    db.from("public_plan_purchases").select("email").eq("plan_id", LADDER_JIG_PLAN_ID).limit(20000),
+  ]);
   const done = new Set((reviewed ?? []).map((r) => `${String(r.email).toLowerCase()}|${r.product}`));
+  // A review earns the jig plans for anyone who doesn't have them (offered
+  // only when we know for sure: a failed lookup offers nothing)
+  const jigOwners = jigError ? null : new Set((jigRows ?? []).map((r) => String(r.email).toLowerCase()));
 
   // Only buyers who've opened their plans (see planUsage). A failed lookup
   // stops the run: never guess.
@@ -127,6 +134,7 @@ export async function processPlanReviewRequests(now = Date.now()): Promise<Revie
         customerName: row.customer_name,
         reminder: column === "review_reminder_sent_at",
         friendCode,
+        jigOffer: !!jigOwners && !jigOwners.has(email),
       });
       if (r.success) sent = true;
       else {

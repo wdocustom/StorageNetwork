@@ -31,7 +31,7 @@ export default function PlanReviewCard({
 }) {
   const [state, setState] = useState<MyPlanReview | null>(null);
   const [open, setOpen] = useState(autoOpen);
-  const [done, setDone] = useState<{ held: boolean; rating: number } | null>(null);
+  const [done, setDone] = useState<{ held: boolean; rating: number; jig?: boolean } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -75,6 +75,9 @@ export default function PlanReviewCard({
                 "It's live on the plans page, helping the next builder decide."
               )}
             </p>
+            {done?.jig && (
+              <p className="mt-2 text-xs font-semibold text-yellow-300">Your free Ladder Building Jig plans are on their way to your inbox, and in My Builds now.</p>
+            )}
           </div>
         </div>
       </div>
@@ -90,6 +93,11 @@ export default function PlanReviewCard({
           <p className="mt-0.5 text-xs text-stone-400">
             {state.buildSummary ? `Your ${state.buildSummary}: ` : ""}a quick review and a photo help the next builder most.
           </p>
+          {state.jigOffer && (
+            <p className="mt-2 rounded-lg bg-yellow-400/10 px-2.5 py-1.5 text-xs font-semibold text-yellow-300">
+              Leave a review, built or not, and get the Ladder Building Jig plans free.
+            </p>
+          )}
         </div>
       </div>
       {open ? (
@@ -107,7 +115,7 @@ export default function PlanReviewCard({
               form.set("token", token);
               const res = await submitPlanReview(form);
               if (!res.ok) return res;
-              setDone({ held: res.held, rating: Number(form.get("rating")) });
+              setDone({ held: res.held, rating: Number(form.get("rating")), jig: res.jig });
               return { ok: true };
             }}
           />

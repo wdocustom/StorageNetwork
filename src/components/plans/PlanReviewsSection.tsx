@@ -64,7 +64,7 @@ export default function PlanReviewsSection({ data, eyebrow, h2 }: { data: PlanRe
               photos: r.photos,
               verified: true,
               when: r.when,
-              meta: [r.product === "mini" ? "Mini plans" : null, r.meta].filter(Boolean).join(" · ") || null,
+              meta: [r.product === "mini" ? "Mini plans" : null, r.meta, r.rewarded ? "Got free jig plans for reviewing" : null].filter(Boolean).join(" · ") || null,
               reply: r.reply ? { by: "Storage Network", text: r.reply } : null,
             }}
           />

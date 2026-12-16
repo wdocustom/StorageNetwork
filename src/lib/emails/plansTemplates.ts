@@ -221,14 +221,20 @@ export async function sendTotePlanAccessEmail(
   });
 }
 
-export async function sendLadderJigAccessEmail(email: string, accessToken: string): Promise<SendEmailResult> {
+/** The Ladder Building Jig plans, bought or free. reviewThanks: earned by leaving a plan review. */
+export async function sendLadderJigAccessEmail(email: string, accessToken: string, opts: { reviewThanks?: boolean } = {}): Promise<SendEmailResult> {
   const appUrl = getAppUrl();
+  const thanks = opts.reviewThanks
+    ? `<p style="margin:0 0 8px;color:#fff;font-size:16px;font-weight:700;">Thanks for your review!</p>
+    <p style="margin:0 0 20px;color:#a3a3a3;font-size:15px;line-height:1.7;">As promised, the ${LADDER_JIG_NAME} plans are yours, free. They&rsquo;re saved with the rest of your plans, so they open from the same link any time.</p>`
+    : "";
   const accessUrl = `${appUrl}${LADDER_JIG_PATH}?token=${accessToken}`;
   const libraryUrl = `${appUrl}/plans/library?token=${accessToken}`;
 
   const body = `
+    ${thanks}
     <div style="background:#111;border-radius:12px;padding:28px 24px;margin-bottom:20px;border:1px solid #222;">
-      <p style="margin:0 0 6px;color:#facc15;font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;">Your plans are ready</p>
+      <p style="margin:0 0 6px;color:#facc15;font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;">${opts.reviewThanks ? "Free for your review" : "Your plans are ready"}</p>
       <h2 style="margin:0 0 8px;color:#fff;font-size:20px;font-weight:800;">${LADDER_JIG_NAME}</h2>
       <p style="margin:0;color:#888;font-size:13px;">${LADDER_JIG_TAGLINE}</p>
     </div>
@@ -249,8 +255,8 @@ export async function sendLadderJigAccessEmail(email: string, accessToken: strin
 
   return sendTransactionalEmail({
     to: email,
-    subject: `Your ${LADDER_JIG_NAME} plans`,
-    html: masterEmailLayout(`${LADDER_JIG_NAME} — Plans`, body),
+    subject: opts.reviewThanks ? `Thanks for your review: your free ${LADDER_JIG_NAME} plans` : `Your ${LADDER_JIG_NAME} plans`,
+    html: masterEmailLayout(opts.reviewThanks ? "Your free jig plans" : `${LADDER_JIG_NAME} — Plans`, body),
   });
 }
 

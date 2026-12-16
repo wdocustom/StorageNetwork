@@ -21,6 +21,8 @@ import { photoFiles, uploadReviewPhotos } from "@/lib/server/review-photos";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 import { recordPlanActivity } from "@/lib/server/plan-activity";
 import { sendPlanReviewHeldEmail } from "@/lib/emails/planReviewTemplates";
+import { sendLadderJigAccessEmail } from "@/lib/emails/plansTemplates";
+import { grantIncludedLadderJig, ownsLadderJig } from "@/lib/server/plan-fulfilment";
 import { isAccessToken } from "@/lib/plan-activity";
 import { TOTE_PLAN_ID, TOTE_PLAN_MINI, parseTotePlanDesign } from "@/lib/tote-plans";
 import {
@@ -45,7 +47,7 @@ import {
 
 const db = () => getServiceClient();
 const REVIEW_COLUMNS =
-  "id, product, customer_name, rating, headline, comment, tags, photos, skill_level, build_hours, build_summary, status, reply, reply_at, created_at";
+  "id, product, customer_name, rating, headline, comment, tags, photos, skill_level, build_hours, build_summary, status, reply, reply_at, created_at, incentive";
 
 function productFor(planId: string): PlanReviewProduct | null {
   if (planId === TOTE_PLAN_ID) return "tote";
@@ -88,18 +90,19 @@ export type MyPlanReview =
       buildSummary: string | null;
       /** Their review, if they've left one */
       review: { rating: number; status: "published" | "held" | "hidden" } | null;
+      /** A review gets them the Ladder Building Jig plans free (they don't own them yet) */
+      jigOffer: boolean;
     };
 
 export async function getMyPlanReview(token: string): Promise<MyPlanReview> {
   const buyer = await buyerFor(token);
   if (!buyer) return { canReview: false };
-  const { data } = await db()
-    .from("plan_reviews")
-    .select("rating, status")
-    .eq("email", buyer.purchase.email.toLowerCase())
-    .eq("product", buyer.product)
-    .maybeSingle();
+  const [{ data }, ownsJig] = await Promise.all([
+    db().from("plan_reviews").select("rating, status").eq("email", buyer.purchase.email.toLowerCase()).eq("product", buyer.product).maybeSingle(),
+    ownsLadderJig(buyer.purchase.email).catch(() => true),
+  ]);
   return {
+    jigOffer: !ownsJig,
     canReview: true,
     product: buyer.product,
     buildSummary: planBuildSummary(parseTotePlanDesign(buyer.purchase.build_config)),
@@ -108,7 +111,7 @@ export async function getMyPlanReview(token: string): Promise<MyPlanReview> {
 }
 
 /** FormData: token, rating, headline, comment, tags (JSON), skill_level, build_hours, photos. */
-export async function submitPlanReview(form: FormData): Promise<{ ok: true; held: boolean } | { ok: false; error: string }> {
+export async function submitPlanReview(form: FormData): Promise<{ ok: true; held: boolean; jig: boolean } | { ok: false; error: string }> {
   try {
     await enforceActionRateLimit({ action: "plan-reviews.submit", limit: 10, window: "10 m", identify: "ip" });
   } catch (err) {
@@ -138,6 +141,10 @@ export async function submitPlanReview(form: FormData): Promise<{ ok: true; held
   if (!photos.ok) return { ok: false, error: photos.error };
 
   const held = rating <= HOLD_AT_OR_BELOW;
+  // Any review, any rating, earns the Ladder Building Jig plans (if they don't
+  // have them): the reward never depends on what the review says. Marked on
+  // the review so the public sees it was rewarded.
+  const jigOffer = !(await ownsLadderJig(email).catch(() => true));
   const row = {
     purchase_id: purchase.id,
     email,
@@ -152,6 +159,7 @@ export async function submitPlanReview(form: FormData): Promise<{ ok: true; held
     build_hours: cleanBuildHours(form.get("build_hours")),
     build_summary: planBuildSummary(parseTotePlanDesign(purchase.build_config)),
     status: held ? "held" : "published",
+    incentive: jigOffer ? "ladder-jig" : null,
   };
   const { error } = await db().from("plan_reviews").insert(row);
   if (error) {
@@ -179,7 +187,18 @@ export async function submitPlanReview(form: FormData): Promise<{ ok: true; held
   } else {
     revalidateTag("plan-reviews"); // /plans shows it now, not within the hour
   }
-  return { ok: true, held };
+
+  // The reward: the jig plans, and an email with their link
+  let jig = false;
+  if (jigOffer) {
+    try {
+      jig =
+        (await grantIncludedLadderJig(email, String(form.get("token")), (to, token) => sendLadderJigAccessEmail(to, token, { reviewThanks: true }))) === "granted";
+    } catch (err) {
+      console.error("[PlanReviews] jig grant failed:", email, err);
+    }
+  }
+  return { ok: true, held, jig };
 }
 
 // ── Public (plans page, checkout) ────────────────────────────────────────
@@ -196,6 +215,8 @@ export interface PublicPlanReview {
   when: string;
   meta: string | null;
   reply: string | null;
+  /** The reviewer got free plans for reviewing (said on the review) */
+  rewarded: boolean;
 }
 
 export interface PlanReviewsData {
@@ -220,6 +241,7 @@ type ReviewRow = {
   reply: string | null;
   reply_at: string | null;
   created_at: string;
+  incentive?: string | null;
 };
 
 function toPublic(r: ReviewRow): PublicPlanReview {
@@ -235,6 +257,7 @@ function toPublic(r: ReviewRow): PublicPlanReview {
     when: timeAgo(r.created_at),
     meta: planReviewMeta(r),
     reply: r.reply,
+    rewarded: !!r.incentive,
   };
 }
 
