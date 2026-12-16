@@ -34,6 +34,11 @@ export async function middleware(request: NextRequest) {
   }
 
   // ── Rate Limiting ────────────────────────────────────────────────────────
+  // Counted: page views and API calls. Not counted: files (images, icons,
+  // robots.txt…) and Next's link prefetches, which a business subdomain's
+  // matcher sends through here and which made one visitor browsing a
+  // storefront hit the limit in a minute or two.
+  const counted = !/\.[a-z0-9]+$/i.test(pathname) && !request.headers.get("next-router-prefetch") && request.headers.get("purpose") !== "prefetch";
   const ip = getClientIp(request.headers) || "unknown";
 
   const isApi = pathname.startsWith("/api/");
@@ -41,9 +46,9 @@ export async function middleware(request: NextRequest) {
   const tier = isApi ? "api" as const : "page" as const;
   const key = `${ip}:${tier}`;
 
-  const result = await rateLimit(key, limit, 60_000, tier);
+  const result = counted ? await rateLimit(key, limit, 60_000, tier) : null;
 
-  if (!result.allowed) {
+  if (result && !result.allowed) {
     return new NextResponse("Too many requests. Please try again shortly.", {
       status: 429,
       headers: {
@@ -127,7 +132,7 @@ export async function middleware(request: NextRequest) {
 
     // Rate limit headers
     response.headers.set("X-RateLimit-Limit", String(limit));
-    response.headers.set("X-RateLimit-Remaining", String(result.remaining));
+    response.headers.set("X-RateLimit-Remaining", String(result?.remaining ?? limit));
 
     // ── Edge Config Cache Control ────────────────────────────────────────
     if (EDGE_CACHED_PATHS.has(pathname)) {
@@ -163,7 +168,7 @@ export async function middleware(request: NextRequest) {
 
   // Rate limit headers (informational)
   response.headers.set("X-RateLimit-Limit", String(limit));
-  response.headers.set("X-RateLimit-Remaining", String(result.remaining));
+  response.headers.set("X-RateLimit-Remaining", String(result?.remaining ?? limit));
 
   // ── Edge Config Cache Control ──────────────────────────────────────────
   // Dynamic cache headers for /design and /join — tunable from Vercel dashboard

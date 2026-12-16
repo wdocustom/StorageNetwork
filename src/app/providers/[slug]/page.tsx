@@ -176,6 +176,8 @@ export default async function ProviderPage({ params }: Props) {
               {p.cities.map((c) => (
                 <li key={c.slug}>
                   <Link
+                    // A long list: prefetching every city fires dozens of requests per view
+                    prefetch={false}
                     href={`/tote-rentals/${c.slug}`}
                     className="flex min-h-11 items-center rounded-xl bg-white px-4 font-bold ring-1 ring-[#DCE3EC] hover:ring-[#0E1A2B]"
                   >
