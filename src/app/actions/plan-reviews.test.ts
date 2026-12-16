@@ -57,6 +57,23 @@ vi.mock("@/lib/emails/planReviewTemplates", () => ({
   sendPlanReviewHeldEmail: async (d: unknown) => (heldEmails.push(d), { success: true }),
 }));
 vi.mock("@/lib/auth", () => ({ getAuthenticatedUser: async () => null }));
+// The reward: jig plans for any review, if they don't own them yet
+const jigOwners = new Set<string>();
+const jigGrants: { email: string; from: string }[] = [];
+const jigEmails: { to: string; opts: unknown }[] = [];
+vi.mock("@/lib/server/plan-fulfilment", () => ({
+  ownsLadderJig: async (email: string) => jigOwners.has(email),
+  grantIncludedLadderJig: async (email: string, from: string, send: (to: string, token: string) => Promise<unknown>) => {
+    if (jigOwners.has(email)) return "owned";
+    jigOwners.add(email);
+    jigGrants.push({ email, from });
+    await send(email, "jig-token");
+    return "granted";
+  },
+}));
+vi.mock("@/lib/emails/plansTemplates", () => ({
+  sendLadderJigAccessEmail: async (to: string, _token: string, opts: unknown) => (jigEmails.push({ to, opts }), { success: true }),
+}));
 vi.mock("next/cache", () => ({ revalidateTag: () => undefined }));
 
 import { getMyPlanReview, getPlanReviews, submitPlanReview } from "./plan-reviews";
@@ -77,6 +94,9 @@ beforeEach(() => {
   deviceOk = true;
   uploads.length = 0;
   heldEmails.length = 0;
+  jigOwners.clear();
+  jigGrants.length = 0;
+  jigEmails.length = 0;
   tables.public_plan_purchases = [
     {
       id: "p1",
@@ -116,8 +136,11 @@ describe("submitPlanReview", () => {
         2,
       ),
     );
-    expect(res).toEqual({ ok: true, held: false });
+    expect(res).toEqual({ ok: true, held: false, jig: true });
+    expect(jigGrants).toEqual([{ email: "judy@gmail.com", from: TOKEN }]);
+    expect(jigEmails).toEqual([{ to: "judy@gmail.com", opts: { reviewThanks: true } }]);
     expect(tables.plan_reviews[0]).toMatchObject({
+      incentive: "ladder-jig",
       email: "judy@gmail.com",
       product: "tote",
       rating: 5,
@@ -130,12 +153,24 @@ describe("submitPlanReview", () => {
     });
     expect((tables.plan_reviews[0].photos as string[]).length).toBe(2);
     expect(heldEmails).toHaveLength(0);
-    expect(await getMyPlanReview(TOKEN)).toMatchObject({ canReview: true, review: { rating: 5, status: "published" } });
+    expect(await getMyPlanReview(TOKEN)).toMatchObject({ canReview: true, review: { rating: 5, status: "published" }, jigOffer: false });
+    // Shown as a rewarded review
+    expect((await getPlanReviews()).reviews[0].rewarded).toBe(true);
+  });
+
+  it("offers the jig before a review, and gives nothing extra to someone who owns it", async () => {
+    expect(await getMyPlanReview(TOKEN)).toMatchObject({ canReview: true, jigOffer: true });
+    jigOwners.add("judy@gmail.com");
+    expect(await getMyPlanReview(TOKEN)).toMatchObject({ jigOffer: false });
+    expect(await submitPlanReview(form({ token: TOKEN, rating: "5" }))).toEqual({ ok: true, held: false, jig: false });
+    expect(tables.plan_reviews[0].incentive).toBeNull();
+    expect(jigGrants).toHaveLength(0);
   });
 
   it("holds 1–3★ reviews and emails the admin", async () => {
     const res = await submitPlanReview(form({ token: TOKEN, rating: "2", comment: "Cut list was off" }));
-    expect(res).toEqual({ ok: true, held: true });
+    // The jig comes with any rating: the reward never depends on the review
+    expect(res).toEqual({ ok: true, held: true, jig: true });
     expect(tables.plan_reviews[0].status).toBe("held");
     expect(heldEmails).toHaveLength(1);
     // Held reviews aren't public
@@ -147,7 +182,7 @@ describe("submitPlanReview", () => {
   it("allows one review per product: 27-gal and Mini separately", async () => {
     expect((await submitPlanReview(form({ token: TOKEN, rating: "5" }))).ok).toBe(true);
     expect(await submitPlanReview(form({ token: TOKEN, rating: "4" }))).toMatchObject({ ok: false });
-    expect(await submitPlanReview(form({ token: MINI_TOKEN, rating: "4" }))).toEqual({ ok: true, held: false });
+    expect(await submitPlanReview(form({ token: MINI_TOKEN, rating: "4" }))).toEqual({ ok: true, held: false, jig: false });
     expect(tables.plan_reviews.map((r) => r.product)).toEqual(["tote", "mini"]);
   });
 

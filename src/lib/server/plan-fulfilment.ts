@@ -24,6 +24,8 @@ import { sendLadderJigAccessEmail, sendPlanAccessEmail, sendTotePlanAccessEmail 
 import { getPlanById } from "@/lib/plans-config";
 import { FULFILLED_PLAN_TYPES } from "@/lib/plan-checkout-types";
 import { LADDER_JIG_PLAN_ID } from "@/lib/ladder-jig";
+import type { SendEmailResult } from "@/lib/emails/core";
+import { sameEmail, whereEmail } from "@/lib/server/plan-buyer";
 import { grantDiyInventory } from "@/lib/server/diy-inventory";
 import { queueSmartInventoryFollowUp } from "@/lib/server/smart-inventory-follow-up";
 import {
@@ -196,10 +198,13 @@ export async function fulfilPlanSession(session: Stripe.Checkout.Session): Promi
  * never counts as a sale or a giveaway entry, and its own access email.
  * Idempotent per tote purchase.
  */
-export async function grantIncludedLadderJig(email: string, toteAccessToken: string): Promise<void> {
+export async function grantIncludedLadderJig(
+  email: string,
+  toteAccessToken: string,
+  send: (email: string, accessToken: string) => Promise<SendEmailResult> = sendLadderJigAccessEmail,
+): Promise<"granted" | "owned"> {
   const db = getServiceClient();
-  const { data: owned } = await db.from("public_plan_purchases").select("access_token").eq("email", email).eq("plan_id", LADDER_JIG_PLAN_ID).limit(1);
-  if ((owned as unknown[] | null)?.length) return;
+  if (await ownsLadderJig(email)) return "owned";
 
   const { data, error } = await db
     .from("public_plan_purchases")
@@ -215,11 +220,19 @@ export async function grantIncludedLadderJig(email: string, toteAccessToken: str
     .single();
   const token = (data as { access_token: string } | null)?.access_token;
   if (!token) {
-    if ((error as { code?: string } | null)?.code === "23505") return; // another caller granted it
+    if ((error as { code?: string } | null)?.code === "23505") return "owned"; // another caller granted it
     throw new Error(error?.message ?? "insert failed");
   }
-  const sent = await sendLadderJigAccessEmail(email, token).catch(() => null);
+  const sent = await send(email, token).catch(() => null);
   if (sent?.success) await db.from("public_plan_purchases").update({ email_sent: true }).eq("access_token", token);
+  return "granted";
+}
+
+/** Has this email got the Ladder Building Jig plans (bought, or free with something)? */
+export async function ownsLadderJig(email: string): Promise<boolean> {
+  const q = getServiceClient().from("public_plan_purchases").select("email").eq("plan_id", LADDER_JIG_PLAN_ID);
+  const { data } = await whereEmail(q, "email", email).limit(20);
+  return ((data ?? []) as { email: string }[]).some((r) => sameEmail(r.email, email));
 }
 
 /** The buyer is back from checkout with the session id: trust this device for a fresh purchase. */
