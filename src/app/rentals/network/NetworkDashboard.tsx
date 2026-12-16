@@ -12,6 +12,7 @@ import {
   revokeNetworkInvite,
   startNetworkSubscription,
   updateNetworkLocation,
+  updateNetworkTerms,
   updateToteNetwork,
   uploadToteNetworkLogo,
   type NetworkDashboard as Dash,
@@ -21,6 +22,8 @@ import {
 } from "@/app/actions/tote-network";
 import { formatCents, storefrontUrl } from "@/lib/tote-business";
 import { describeNetworkCut, networkLocationName, type NetworkCutType } from "@/lib/tote-network";
+import { changeLabel, type NetworkAnalytics } from "@/lib/network-analytics";
+import { SOURCE_LABEL, type BookingSource } from "@/lib/booking-source";
 
 const card = "rounded-2xl border border-[#2A3D5E] bg-[#13233A] p-4 sm:p-5";
 const input =
@@ -91,11 +94,13 @@ export default function NetworkDashboard({ initial }: { initial: Dash }) {
 
         {!initial.payouts.ready && <PayoutsCard connected={initial.payouts.connected} />}
 
+        <AnalyticsCard a={initial.analytics} />
         <LocationsCard locations={locations} setLocations={setLocations} networkName={network.name} />
         <InviteCard network={network} invites={invites} setInvites={setInvites} />
         <PlanCard covered={covered} seatCents={initial.plan.seatCents} active={initial.plan.active} status={initial.plan.status} hasCustomer={!!network.stripe_customer_id} />
         <EarningsCard earnings={initial.earnings} />
         <BrandCard network={network} setNetwork={setNetwork} />
+        <TermsCard network={network} setNetwork={setNetwork} />
         {initial.payouts.ready && <PayoutsCard connected ready />}
 
         <p className="pt-4 text-center text-xs text-[#8FA0B8]">
@@ -613,3 +618,191 @@ function BrandCard({ network, setNetwork }: { network: ToteNetwork; setNetwork: 
   );
 }
 
+
+// ── Rental terms ─────────────────────────────────────────────────────────
+
+function TermsCard({ network, setNetwork }: { network: ToteNetwork; setNetwork: (n: ToteNetwork) => void }) {
+  const [text, setText] = useState(network.terms ?? "");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    const res = await updateNetworkTerms(text).catch(() => fail);
+    setBusy(false);
+    if (!res.ok) return setMsg({ ok: false, text: res.error });
+    setNetwork(res.network);
+    setMsg({ ok: true, text: res.network.terms ? "Saved. New bookings at every location sign them." : "Removed. New bookings sign the standard terms only." });
+  };
+  return (
+    <form onSubmit={save} className={`${card} space-y-3`}>
+      <div>
+        <h2 className="text-lg font-black">Your rental terms</h2>
+        <p className="mt-1 text-sm text-[#C3CEDD]">
+          Optional. Paste {network.name}&rsquo;s own rental terms and every location&rsquo;s customers sign them when they book. Yours apply first. Storage Network&rsquo;s standard
+          agreement covers anything yours don&rsquo;t: card on file, damage and late fees, cancellations, liability, e-signature. Bookings already made keep the version they signed.
+        </p>
+      </div>
+      <textarea
+        className={`${input} min-h-[10rem] font-mono text-xs leading-relaxed`}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        maxLength={20000}
+        placeholder={"Paste your terms. Leave a blank line between paragraphs.\n\n- Lines starting with a dash become a list."}
+        aria-label="Your rental terms"
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" disabled={busy} className={primary}>
+          {busy && <Loader2 className="h-4 w-4 animate-spin" />} Save terms
+        </button>
+        <span className="text-xs text-[#8FA0B8]">{text.length.toLocaleString()} / 20,000</span>
+        {network.terms_updated_at && <span className="text-xs text-[#8FA0B8]">Last updated {new Date(network.terms_updated_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>}
+        {msg && <p className={`text-sm ${msg.ok ? "text-emerald-400" : "text-red-400"}`} role={msg.ok ? "status" : "alert"}>{msg.text}</p>}
+      </div>
+    </form>
+  );
+}
+
+// ── Analytics ────────────────────────────────────────────────────────────
+
+const sourceName = (s: BookingSource | "unknown") => (s === "unknown" ? "Not tracked (older bookings)" : SOURCE_LABEL[s]);
+const shortDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+function Growth({ label: l, now, before, fmt }: { label: string; now: number; before: number; fmt: (n: number) => string }) {
+  const change = changeLabel(now, before);
+  const up = now > before;
+  return (
+    <div className="rounded-xl bg-[#0E1A2B] p-3">
+      <p className="text-xs font-bold uppercase tracking-wider text-[#8FA0B8]">{l}</p>
+      <p className="mt-1 text-xl font-black">{fmt(now)}</p>
+      <p className="text-xs text-[#C3CEDD]">
+        <span className={up ? "font-bold text-emerald-300" : "font-bold text-[#C3CEDD]"}>{change}</span> vs the 30 days before ({fmt(before)})
+      </p>
+    </div>
+  );
+}
+
+function AnalyticsCard({ a }: { a: NetworkAnalytics }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const max = Math.max(1, ...a.weeks.map((w) => w.bookings));
+  const total90 = a.sources.reduce((n, s) => n + s.bookings, 0);
+  const shown = hover ?? a.weeks.length - 1;
+  const w = a.weeks[shown];
+  return (
+    <section className={`${card} space-y-5`}>
+      <div>
+        <h2 className="text-lg font-black">Network growth</h2>
+        <p className="mt-1 text-sm text-[#C3CEDD]">Every location&rsquo;s bookings since joining, and where customers come from.</p>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Growth label="Bookings, 30 days" now={a.growth.bookings} before={a.growth.prevBookings} fmt={String} />
+        <Growth label="Network sales, 30 days" now={a.growth.cents} before={a.growth.prevCents} fmt={formatCents} />
+        <Growth label="Locations" now={a.growth.locations} before={a.growth.prevLocations} fmt={String} />
+      </div>
+
+      <div>
+        <div className="mb-2 flex items-baseline justify-between gap-2">
+          <p className="text-sm font-bold">Bookings by week</p>
+          <p className="text-xs text-[#C3CEDD]" aria-live="polite">
+            Week of {shortDate(w.start)}: <strong className="text-[#F4F6F9]">{w.bookings}</strong> booking{w.bookings === 1 ? "" : "s"} · {formatCents(w.cents)}
+          </p>
+        </div>
+        <div className="flex h-32 items-end gap-[2px] border-b border-[#2A3D5E]" role="img" aria-label={`Bookings by week, last 12 weeks: ${a.weeks.map((x) => x.bookings).join(", ")}`}>
+          {a.weeks.map((x, i) => (
+            <button
+              key={x.start}
+              type="button"
+              onMouseEnter={() => setHover(i)}
+              onMouseLeave={() => setHover(null)}
+              onFocus={() => setHover(i)}
+              onBlur={() => setHover(null)}
+              aria-label={`Week of ${shortDate(x.start)}: ${x.bookings} bookings, ${formatCents(x.cents)}`}
+              className="flex h-full flex-1 items-end justify-center"
+            >
+              <span
+                className={`block w-full max-w-[28px] rounded-t ${i === shown ? "bg-[#FFC42E]" : "bg-[#FFC42E]/55"}`}
+                style={{ height: x.bookings ? `${Math.max(4, (x.bookings / max) * 100)}%` : "2px" }}
+              />
+            </button>
+          ))}
+        </div>
+        <div className="mt-1 flex justify-between text-[11px] text-[#8FA0B8]">
+          <span>{shortDate(a.weeks[0].start)}</span>
+          <span>This week</span>
+        </div>
+      </div>
+
+      <div className="grid gap-5 md:grid-cols-2">
+        <div>
+          <p className="mb-2 text-sm font-bold">Where bookings come from <span className="font-normal text-[#8FA0B8]">· 90 days</span></p>
+          {a.sources.length === 0 ? (
+            <p className="text-sm text-[#C3CEDD]">No bookings yet. Each one shows its source here: Instagram, your website, Google and more.</p>
+          ) : (
+            <ul className="space-y-2">
+              {a.sources.map((s) => (
+                <li key={s.source}>
+                  <div className="flex justify-between text-sm">
+                    <span>{sourceName(s.source)}</span>
+                    <span className="text-[#C3CEDD]">
+                      <strong className="text-[#F4F6F9]">{s.bookings}</strong> · {Math.round((s.bookings / total90) * 100)}% · {formatCents(s.cents)}
+                    </span>
+                  </div>
+                  <div className="mt-1 h-2 rounded-full bg-[#0E1A2B]">
+                    <div className="h-2 rounded-full bg-[#FFC42E]" style={{ width: `${(s.bookings / total90) * 100}%` }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {a.details.length > 0 && (
+            <div className="mt-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#8FA0B8]">Top campaigns and sites</p>
+              <ul className="mt-1 space-y-0.5 text-sm text-[#C3CEDD]">
+                {a.details.map((d) => (
+                  <li key={`${d.source}|${d.detail}`} className="flex justify-between gap-2">
+                    <span className="truncate">
+                      {SOURCE_LABEL[d.source]} · {d.detail}
+                    </span>
+                    <span className="text-[#F4F6F9]">{d.bookings}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="mt-3 text-xs text-[#8FA0B8]">
+            Tip: tag each location&rsquo;s Instagram link with <code className="text-[#DCE4EE]">?utm_source=instagram&amp;utm_campaign=houston</code> to see which pages book.
+          </p>
+        </div>
+        <div>
+          <p className="mb-2 text-sm font-bold">Markets <span className="font-normal text-[#8FA0B8]">· 90 days</span></p>
+          {a.markets.length === 0 ? (
+            <p className="text-sm text-[#C3CEDD]">Invite your first location to see markets here.</p>
+          ) : (
+            <table className="w-full text-left text-sm">
+              <thead className="text-xs uppercase tracking-wider text-[#8FA0B8]">
+                <tr>
+                  <th className="py-1 font-bold">Location</th>
+                  <th className="py-1 text-right font-bold">Bookings</th>
+                  <th className="py-1 text-right font-bold">Sales</th>
+                  <th className="py-1 pl-3 font-bold">Top source</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#2A3D5E]">
+                {a.markets.map((m) => (
+                  <tr key={m.id}>
+                    <td className="py-1.5">{m.name}</td>
+                    <td className="py-1.5 text-right font-bold">{m.bookings}</td>
+                    <td className="py-1.5 text-right text-[#C3CEDD]">{formatCents(m.cents)}</td>
+                    <td className="py-1.5 pl-3 text-[#C3CEDD]">{m.topSource ? SOURCE_LABEL[m.topSource] : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

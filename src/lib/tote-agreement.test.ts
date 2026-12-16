@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { agreementPlainText, buildAgreement, resolveTerms, validSignature, DEFAULT_TERMS, type AgreementParty } from "./tote-agreement";
+import { agreementPlainText, buildAgreement, networkTermsBlocks, resolveTerms, signedFeeCents, validSignature, DEFAULT_TERMS, type AgreementParty } from "./tote-agreement";
 
 const party: AgreementParty = {
   legalName: "Acme Moving LLC",
@@ -55,5 +55,54 @@ describe("rental agreement template", () => {
     expect(validSignature("Pat Doe")).toBe(true);
     expect(validSignature("  . ")).toBe(false);
     expect(validSignature("x")).toBe(false);
+  });
+});
+
+describe("card on file", () => {
+  it("authorizes storing and charging the card, only for the listed fees, with notice first", () => {
+    const text = agreementPlainText(buildAgreement(party, DEFAULT_TERMS));
+    expect(text).toContain('you authorize us to save the card you pay with, through Stripe, as a payment method on file with Storage Network Omaha ("card on file")');
+    expect(text).toContain("for the following amounts only");
+    expect(text).toContain("at least 48 hours after the notice");
+    expect(text).toContain("does not cancel amounts you already owe");
+  });
+
+  it("isn't there for businesses that don't take cards", () => {
+    expect(agreementPlainText(buildAgreement({ ...party, cardOnFile: false }, DEFAULT_TERMS))).not.toContain("card on file");
+  });
+});
+
+describe("network terms", () => {
+  const net = { name: "BlackCrate Co", terms: "Totes are delivered curbside only.\n\n- No pets in totes.\n- Lids stay on." };
+
+  it("put the network's terms first and say the standard terms fill the gaps", () => {
+    const doc = buildAgreement({ ...party, network: net }, DEFAULT_TERMS);
+    expect(doc.sections[0].heading).toBe("BlackCrate Co Rental Terms (these apply first)");
+    expect(doc.sections[1].heading).toBe("1. What we provide");
+    const text = agreementPlainText(doc);
+    expect(text).toContain("Totes are delivered curbside only.");
+    expect(text).toContain("• No pets in totes.");
+    expect(text).toContain("If BlackCrate Co's Rental Terms and the Standard Terms conflict, BlackCrate Co's Rental Terms control.");
+    expect(text).toContain("the Standard Terms apply and fill the gap");
+    expect(doc.intro).toContain("It has two parts");
+  });
+
+  it("leave the agreement as it was when the network has no terms", () => {
+    const plain = buildAgreement(party, DEFAULT_TERMS);
+    expect(buildAgreement({ ...party, network: { name: "BlackCrate Co", terms: "  " } }, DEFAULT_TERMS)).toEqual(plain);
+    expect(agreementPlainText(plain)).not.toContain("Order of precedence");
+  });
+
+  it("split pasted terms into paragraphs and lists", () => {
+    expect(networkTermsBlocks("One\nline.\r\n\r\n* a\n* b")).toEqual([{ p: "One line." }, { list: ["a", "b"] }]);
+  });
+});
+
+describe("signed fees", () => {
+  it("read the fee the customer signed for", () => {
+    expect(signedFeeCents(buildAgreement(party, { ...DEFAULT_TERMS, damaged_tote_cents: 2250 }), "Damaged tote")).toBe(2250);
+    expect(signedFeeCents(buildAgreement(party, DEFAULT_TERMS), "Damaged tote")).toBe(1500);
+    expect(signedFeeCents(null, "Damaged tote")).toBeNull();
+    expect(signedFeeCents({ sections: [] }, "Damaged tote")).toBeNull();
   });
 });

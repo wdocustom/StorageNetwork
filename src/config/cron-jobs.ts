@@ -30,6 +30,9 @@ export const CRON_JOBS: CronJob[] = [
   // Flash-sale email to design leads: hourly, sends only while the sale runs
   // (once per person), so it goes out on the first run after deploy.
   { path: "/api/cron/design-lead-sale", schedule: "20 * * * *" },
+  // Damaged-tote fees: charged to the card on file once the customer's
+  // notice period is up (DAMAGE_NOTICE_HOURS after the tote is retired).
+  { path: "/api/cron/tote-damage-charges", schedule: "20 * * * *" },
   { path: "/api/cron/plan-review-requests", schedule: "0 16 * * *" },
   { path: "/api/cron/plan-check-ins", schedule: "0 16 * * *" },
   // Referral partner payouts: pays cuts whose deposit has cleared (3+ days).

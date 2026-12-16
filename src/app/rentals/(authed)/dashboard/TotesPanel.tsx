@@ -12,13 +12,17 @@ import { ToteIcon } from "@/components/totes/ToteArt";
 import {
   addTotes,
   listAssignableBookings,
+  cancelToteDamageCharge,
   listMyTotes,
+  retireCheck,
   retireTote,
   startTotesAddon,
   swapToteCode,
   updateTote,
   type ManagedTote,
+  type ToteDamage,
 } from "@/app/actions/tote-manager";
+import type { DamageCandidate } from "@/lib/server/tote-damage";
 import { INTRO_OFFER, TOTES_ADDON_PRICE_CENTS, formatCents, introCents } from "@/lib/tote-business";
 import { formatToteCode, toteQrUrl } from "@/lib/tote-codes";
 import QrLightbox from "@/components/qr/QrLightbox";
@@ -232,11 +236,30 @@ function ToteRow({ tote, actions }: { tote: ManagedTote; actions?: React.ReactNo
       <span className="font-mono text-lg font-black tracking-wider">{formatToteCode(tote.code)}</span>
       <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${STATUS_STYLE[tote.status]}`}>{STATUS_LABEL[tote.status]}</span>
       <span className="min-w-0 flex-1 truncate text-sm text-slate-400">
-        {[tote.label, tote.booking_customer ? `with ${tote.booking_customer}` : null].filter(Boolean).join(" · ")}
+        {[tote.label, tote.booking_customer ? `with ${tote.booking_customer}` : null, tote.damage ? damageLine(tote.damage) : null].filter(Boolean).join(" · ")}
       </span>
       {actions}
     </li>
   );
+}
+
+const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+const usd = (c: number) => formatCents(c);
+
+function damageLine(d: ToteDamage): string {
+  const who = d.customer_name ?? "the customer";
+  switch (d.status) {
+    case "scheduled":
+      return `damaged · ${usd(d.amount_cents)} to ${who}'s card ${d.charge_after ? `on ${shortDay(d.charge_after)}` : "soon"}`;
+    case "charged":
+      return `damaged · charged ${who} ${usd(d.amount_cents)}`;
+    case "failed":
+      return `damaged · charge to ${who} didn't go through`;
+    case "cancelled":
+      return "damaged · charge called off";
+    default:
+      return "damaged";
+  }
 }
 
 function Manager({ totes, reload, appUrl, slug }: { totes: ManagedTote[]; reload: () => void; appUrl: string; slug: string }) {
@@ -248,6 +271,7 @@ function Manager({ totes, reload, appUrl, slug }: { totes: ManagedTote[]; reload
   const [filter, setFilter] = useState<"all" | ManagedTote["status"]>("all");
   const [qr, setQr] = useState<ManagedTote | null>(null);
   const [editing, setEditing] = useState<ManagedTote | null>(null);
+  const [retiring, setRetiring] = useState<ManagedTote | null>(null);
 
   const counts = useMemo(
     () => ({
@@ -347,6 +371,19 @@ function Manager({ totes, reload, appUrl, slug }: { totes: ManagedTote[]; reload
                       <Pencil className="h-4 w-4" />
                     </IconBtn>
                   )}
+                  {t.damage?.status === "scheduled" && (
+                    <button
+                      type="button"
+                      disabled={!!busy}
+                      onClick={() => {
+                        if (!window.confirm(`Call off the ${usd(t.damage!.amount_cents)} charge to ${t.damage!.customer_name ?? "the customer"}?`)) return;
+                        run("cancel-damage", () => cancelToteDamageCharge(t.damage!.id), "Charge called off.");
+                      }}
+                      className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-700 hover:text-white disabled:opacity-60"
+                    >
+                      Don&apos;t charge
+                    </button>
+                  )}
                 </div>
               }
             />
@@ -371,9 +408,17 @@ function Manager({ totes, reload, appUrl, slug }: { totes: ManagedTote[]; reload
             run("swap", () => swapToteCode(editing.id), "New code issued. Print its label.").then(() => setEditing(null));
           }}
           onRetire={() => {
-            if (!window.confirm(`Retire ${formatToteCode(editing.code)} for good? Its code is never issued again.`)) return;
-            run("retire", () => retireTote(editing.id), "Tote retired.").then(() => setEditing(null));
+            setRetiring(editing);
+            setEditing(null);
           }}
+        />
+      )}
+      {retiring && (
+        <RetireTote
+          tote={retiring}
+          busy={busy === "retire"}
+          onClose={() => setRetiring(null)}
+          onRetire={(damaged, charge, done) => run("retire", () => retireTote(retiring.id, { damaged, charge }), done).then(() => setRetiring(null))}
         />
       )}
       <p className="text-xs text-slate-500">Booking site: {slug}.storage-network.app</p>
@@ -456,6 +501,91 @@ function EditTote({
             <Trash2 className="h-4 w-4" /> Retire
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Retire: was it damaged? charge the last customer? ───────────────────
+
+function RetireTote({
+  tote,
+  busy,
+  onClose,
+  onRetire,
+}: {
+  tote: ManagedTote;
+  busy: boolean;
+  onClose: () => void;
+  onRetire: (damaged: boolean, charge: boolean, done: string) => void;
+}) {
+  const [step, setStep] = useState<"damaged" | "charge">("damaged");
+  const [last, setLast] = useState<DamageCandidate | null | undefined>(undefined);
+  const code = formatToteCode(tote.code);
+  const askCharge = async () => {
+    setStep("charge");
+    const res = await retireCheck(tote.id).catch(() => null);
+    setLast(res && res.ok ? res.last : null);
+  };
+  const btn = "flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-bold disabled:opacity-60";
+  const name = last ? `${last.firstName} ${last.lastName}`.trim() : "";
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label="Retire tote" onClick={onClose}>
+      <div className="w-full max-w-md space-y-3 rounded-2xl border border-slate-700 bg-slate-900 p-5 text-white" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <p className="text-lg font-black">Retire {code}</p>
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1 text-slate-400 hover:bg-slate-800">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <p className="text-sm text-slate-400">It comes off your shelf for good, and its code is never issued again.</p>
+
+        {step === "damaged" ? (
+          <>
+            <p className="pt-1 font-semibold">Was it damaged?</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" disabled={busy} onClick={askCharge} className={`${btn} bg-yellow-400 text-slate-950 hover:bg-yellow-300`}>
+                Yes, damaged
+              </button>
+              <button type="button" disabled={busy} onClick={() => onRetire(false, false, "Tote retired.")} className={`${btn} bg-slate-800 hover:bg-slate-700`}>
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />} No, just retire it
+              </button>
+            </div>
+          </>
+        ) : last === undefined ? (
+          <Loader2 className="mx-auto h-5 w-5 animate-spin text-slate-500" />
+        ) : !last ? (
+          <>
+            <p className="pt-1 text-sm text-slate-300">No customer on record had this tote, so there&apos;s no one to charge.</p>
+            <button type="button" disabled={busy} onClick={() => onRetire(true, false, "Tote retired as damaged.")} className={`${btn} bg-yellow-400 text-slate-950 hover:bg-yellow-300`}>
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />} Retire as damaged
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="pt-1 font-semibold">
+              Charge the last customer, {name}?
+            </p>
+            {last.cardOnFile ? (
+              <>
+                <p className="text-sm text-slate-400">
+                  {usd(last.feeCents)}, the damaged-tote fee in the agreement {last.firstName} signed, goes on their card on file. We email them notice now and charge it in 48 hours.
+                  You can call it off until then.
+                </p>
+                <button type="button" disabled={busy} onClick={() => onRetire(true, true, `Retired. ${last.firstName} is notified; ${usd(last.feeCents)} goes on their card in 48 hours.`)} className={`${btn} bg-yellow-400 text-slate-950 hover:bg-yellow-300`}>
+                  {busy && <Loader2 className="h-4 w-4 animate-spin" />} Charge {name} {usd(last.feeCents)}
+                </button>
+              </>
+            ) : (
+              <p className="text-sm text-slate-400">
+                {last.firstName} didn&apos;t pay by card, so there&apos;s no card on file. The fee in their agreement is {usd(last.feeCents)}: reach out to collect it.
+              </p>
+            )}
+            <button type="button" disabled={busy} onClick={() => onRetire(true, false, "Tote retired as damaged.")} className={`${btn} bg-slate-800 hover:bg-slate-700`}>
+              {!last.cardOnFile && busy && <Loader2 className="h-4 w-4 animate-spin" />} {last.cardOnFile ? "Don\u2019t charge, just retire it" : "Retire as damaged"}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

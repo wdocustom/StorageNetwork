@@ -5,6 +5,7 @@
 // location joining (see migration 205, lib/tote-network, lib/server/tote-networks).
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { ANALYTICS_DAYS, networkAnalytics, type AnalyticsBooking, type NetworkAnalytics } from "@/lib/network-analytics";
 import { randomBytes } from "crypto";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
@@ -61,10 +62,15 @@ export interface ToteNetwork {
   default_covers_plan: boolean;
   subscription_status: string;
   stripe_customer_id: string | null;
+  /** The network's own rental terms: apply first on every location's bookings */
+  terms: string | null;
+  terms_updated_at: string | null;
 }
 
 const NETWORK_COLUMNS =
-  "id, name, logo_url, brand_color, website_url, contact_email, default_cut_type, default_cut_value, default_covers_plan, subscription_status, stripe_customer_id";
+  "id, name, logo_url, brand_color, website_url, contact_email, default_cut_type, default_cut_value, default_covers_plan, subscription_status, stripe_customer_id, terms, terms_updated_at";
+
+const NETWORK_TERMS_MAX = 20_000;
 
 export interface NetworkLocation {
   businessId: string;
@@ -112,6 +118,8 @@ export interface NetworkDashboard {
   plan: { covered: number; seatCents: number; active: boolean; status: string };
   /** The owner also runs a rental business of their own */
   ownBusiness: boolean;
+  /** Growth, network-wide bookings and where they come from */
+  analytics: NetworkAnalytics;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────
@@ -203,6 +211,23 @@ async function setCoverage(networkId: string, businessId: string, covers: boolea
   return { ok: true };
 }
 
+/**
+ * The tote manager comes with the network rate: a location's own add-on
+ * subscription stops at the end of what it paid for when it joins, and
+ * carries on if it leaves before then.
+ */
+async function setOwnToteManager(businessId: string, keep: boolean): Promise<void> {
+  const { data: b } = await db().from("tote_businesses").select("totes_subscription_id, totes_addon_status").eq("id", businessId).maybeSingle();
+  const subId = b?.totes_subscription_id as string | null;
+  const stripe = networkStripe();
+  if (!subId || !stripe || !subscriptionAllowsLive((b?.totes_addon_status as string) ?? "none")) return;
+  try {
+    await stripe.subscriptions.update(subId, { cancel_at_period_end: !keep });
+  } catch (err) {
+    console.error("[ToteNetwork] tote manager subscription update failed:", err);
+  }
+}
+
 /** Put a business into a network on an invite's terms. */
 async function attachToNetwork(businessId: string, invite: Record<string, unknown>): Promise<Result> {
   const { data: biz } = await db().from("tote_businesses").select("id, network_id").eq("id", businessId).single();
@@ -222,6 +247,7 @@ async function attachToNetwork(businessId: string, invite: Record<string, unknow
   if (error) return { ok: false, error: "Couldn't join the network. Please try again." };
   await db().from("tote_network_invites").update({ business_id: businessId, accepted_at: now() }).eq("id", invite.id as string);
   await syncNetworkBranding(invite.network_id as string, businessId);
+  await setOwnToteManager(businessId, false);
   if (invite.covers_plan) {
     // Can't take over a self-paying location's plan before the parent's is running: left to the parent.
     await setCoverage(invite.network_id as string, businessId, true).catch(() => null);
@@ -336,6 +362,27 @@ export async function updateToteNetwork(input: {
   return { ok: true, network: data as ToteNetwork };
 }
 
+/**
+ * The network's own rental terms. Every location's customers sign them with
+ * the platform's standard agreement: the network's terms apply first, and
+ * the standard terms fill whatever they don't cover. Empty: standard only.
+ * Bookings already signed keep the version they signed.
+ */
+export async function updateNetworkTerms(terms: string): Promise<Result<{ network: ToteNetwork }>> {
+  const net = await myNetwork();
+  if (!net) return { ok: false, error: "Sign in to your network account." };
+  const text = (terms ?? "").replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  if (text.length > NETWORK_TERMS_MAX) return { ok: false, error: `Keep your terms under ${NETWORK_TERMS_MAX.toLocaleString()} characters.` };
+  const { data, error } = await db()
+    .from("tote_networks")
+    .update({ terms: text || null, terms_updated_at: now(), updated_at: now() })
+    .eq("id", net.id)
+    .select(NETWORK_COLUMNS)
+    .single();
+  if (error || !data) return { ok: false, error: "Couldn't save your terms. Please try again." };
+  return { ok: true, network: data as ToteNetwork };
+}
+
 const LOGO_BUCKET = "tote-business-branding";
 const LOGO_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg" };
 
@@ -398,11 +445,20 @@ export async function getNetworkDashboard(): Promise<NetworkDashboard | null> {
     db().from("tote_businesses").select("id").eq("owner_id", user.id).maybeSingle(),
   ]);
   const ids = (locs ?? []).map((l) => l.id as string);
-  const { data: bookings } = ids.length
-    ? await db().from("tote_business_bookings").select("business_id, price_cents, status").in("business_id", ids).gte("created_at", since).neq("status", "cancelled")
+  // 90 days of bookings (12 weeks for the trend): the 30-day stats and the analytics.
+  const since90 = new Date(Date.now() - ANALYTICS_DAYS * 86_400_000).toISOString();
+  const { data: bookings90 } = ids.length
+    ? await db()
+        .from("tote_business_bookings")
+        .select("business_id, price_cents, status, created_at, source, source_detail")
+        .in("business_id", ids)
+        .gte("created_at", since90)
+        .neq("status", "cancelled")
+        .limit(20_000)
     : { data: [] };
+  const bookings = (bookings90 ?? []).filter((b) => (b.created_at as string) >= since);
   const stats = new Map<string, { n: number; cents: number }>();
-  for (const b of bookings ?? []) {
+  for (const b of bookings) {
     const s = stats.get(b.business_id as string) ?? { n: 0, cents: 0 };
     s.n++;
     s.cents += (b.price_cents as number) ?? 0;
@@ -472,6 +528,10 @@ export async function getNetworkDashboard(): Promise<NetworkDashboard | null> {
     payouts,
     plan: { covered, seatCents: NETWORK_SEAT_PRICE_CENTS, active: subscriptionAllowsLive(network.subscription_status), status: network.subscription_status },
     ownBusiness: !!own,
+    analytics: networkAnalytics(
+      (bookings90 ?? []) as AnalyticsBooking[],
+      (locs ?? []).map((l) => ({ id: l.id as string, name: (l.network_location as string) || (l.name as string), joinedAt: (l.network_joined_at as string | null) ?? null })),
+    ),
   };
 }
 
@@ -557,6 +617,7 @@ async function detach(networkId: string, businessId: string): Promise<Result> {
     .from("tote_businesses")
     .update({ network_id: null, network_location: null, network_cut_value: 0, network_covers_plan: false, network_joined_at: null, updated_at: now() })
     .eq("id", businessId);
+  await setOwnToteManager(businessId, true);
   await syncNetworkSeats(networkId);
   return { ok: true };
 }

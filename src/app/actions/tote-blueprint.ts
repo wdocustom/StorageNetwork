@@ -20,14 +20,14 @@ import {
   type BlueprintPlace,
 } from "@/lib/tote-blueprint";
 import { stateName, US_STATES } from "@/lib/tote-agreement";
-import { subscriptionAllowsLive } from "@/lib/tote-business";
+import { toteManagerOn } from "@/lib/tote-business";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const db = () => getServiceClient();
 const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 
 const BIZ_COLS =
-  "id, plan, status, logo_url, service_zips, extras, legal_name, agreement_updated_at, payments_enabled, faqs, instagram_url, facebook_url, google_url, time_windows, totes_addon_status, realtor_gifts_opt_in, city, state";
+  "id, plan, status, logo_url, service_zips, extras, legal_name, agreement_updated_at, payments_enabled, faqs, instagram_url, facebook_url, google_url, time_windows, totes_addon_status, network_id, realtor_gifts_opt_in, city, state";
 
 async function myBusiness(userId: string) {
   const { data } = await db().from("tote_businesses").select(BIZ_COLS).eq("owner_id", userId).maybeSingle();
@@ -74,7 +74,7 @@ async function factsFor(b: NonNullable<Awaited<ReturnType<typeof myBusiness>>>):
     googleProfile: !!b.google_url,
     instagram: !!b.instagram_url,
     firstReview: (reviews ?? 0) > 0,
-    toteManager: subscriptionAllowsLive((b.totes_addon_status as string) ?? "none"),
+    toteManager: toteManagerOn(b as { totes_addon_status: string | null; network_id: string | null }),
     realtorGifts: b.realtor_gifts_opt_in === true,
   };
 }

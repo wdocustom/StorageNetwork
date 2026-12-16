@@ -13,13 +13,14 @@ import { GEMINI_MODEL, describeAIError } from "@/lib/ai-provider";
 import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 import { normalizeToteCode } from "@/lib/tote-codes";
-import { MOVE_INVENTORY_PRICE_CENTS, displayName, storefrontUrl, titleCase, type ToteBusinessPlan } from "@/lib/tote-business";
+import { MOVE_INVENTORY_PRICE_CENTS, displayName, moveInventoryFree, storefrontUrl, titleCase, toteManagerOn, type ToteBusinessPlan } from "@/lib/tote-business";
 import {
   SESSION_COOKIE,
   SIGNIN_LINK_TTL_MS,
   emailMoveSignIn,
   MOVE_COOKIE,
   MOVE_COOKIE_MAX_AGE,
+  activateToteMove,
   finalizeToteMove,
   hashMoveToken,
   isMoveToken,
@@ -51,7 +52,8 @@ export interface MoveItem {
 export type ToteScan =
   | { kind: "invalid" }
   | { kind: "retired"; code: string; brand: ScanBrand }
-  | { kind: "open"; code: string; brand: ScanBrand; hasMove: boolean }
+  /** free: a tote network includes move inventory for its customers */
+  | { kind: "open"; code: string; brand: ScanBrand; hasMove: boolean; free: boolean }
   /** A tote whose business doesn't offer move inventory (tote manager off) */
   | { kind: "rental"; code: string; brand: ScanBrand }
   | { kind: "private"; code: string; brand: ScanBrand }
@@ -128,8 +130,8 @@ function brandOf(b: Record<string, unknown>): ScanBrand {
   };
 }
 
-const BIZ_COLS = "plan, name, city, slug, logo_url, brand_color, contact_phone, totes_addon_status";
-const offersInventory = (b: Record<string, unknown>) => ["active", "trialing", "past_due"].includes(b.totes_addon_status as string);
+const BIZ_COLS = "plan, name, city, slug, logo_url, brand_color, contact_phone, totes_addon_status, network_id";
+const offersInventory = (b: Record<string, unknown>) => toteManagerOn(b as { totes_addon_status?: string | null; network_id?: string | null });
 
 /** What scanning a tote shows this visitor. Contents only to the move that holds it. */
 export async function getToteScan(rawCode: string): Promise<ToteScan> {
@@ -156,7 +158,7 @@ export async function getToteScan(rawCode: string): Promise<ToteScan> {
   const { data: link } = await db().from("tote_move_totes").select("id, move_id, nickname, room").eq("tote_id", tote.id).is("released_at", null).maybeSingle();
   if (!link) {
     return offersInventory(tote.tote_businesses as unknown as Record<string, unknown>)
-      ? { kind: "open", code, brand, hasMove: !!(await myMove()) }
+      ? { kind: "open", code, brand, hasMove: !!(await myMove()), free: moveInventoryFree(tote.tote_businesses as unknown as { network_id?: string | null }) }
       : { kind: "rental", code, brand };
   }
   if (!(await canAccessMove(link.move_id as string))) return { kind: "private", code, brand };
@@ -177,7 +179,8 @@ export async function getToteScan(rawCode: string): Promise<ToteScan> {
 }
 
 /**
- * Start inventory for a move: $5 once, paid to Storage Network. The access
+ * Start inventory for a move: $5 once, paid to Storage Network (free for a
+ * tote network's customers). The access
  * token is set on this device now (cookie) and works once the payment lands.
  */
 export async function startToteMove(rawCode: string, emailIn: string): Promise<Result<{ url: string }>> {
@@ -189,15 +192,16 @@ export async function startToteMove(rawCode: string, emailIn: string): Promise<R
   if (!EMAIL_RE.test(email) || email.length > 200) return { ok: false, error: "Enter your email: we send your private link there." };
   const { data: tote } = await db()
     .from("totes")
-    .select("id, status, business_id, tote_businesses ( totes_addon_status )")
+    .select("id, status, business_id, tote_businesses ( totes_addon_status, network_id )")
     .eq("code", code)
     .maybeSingle();
   if (!tote || tote.status === "retired") return { ok: false, error: "This tote can't be used." };
   if (!offersInventory(tote.tote_businesses as unknown as Record<string, unknown>)) return { ok: false, error: "Move inventory isn't available for this tote." };
   const { data: taken } = await db().from("tote_move_totes").select("id").eq("tote_id", tote.id).is("released_at", null).maybeSingle();
   if (taken) return { ok: false, error: "This tote is already in someone's move." };
-  const stripe = movesStripe();
-  if (!stripe) return { ok: false, error: "Payments aren't available right now. Please try again later." };
+  const free = moveInventoryFree(tote.tote_businesses as unknown as { network_id?: string | null });
+  const stripe = free ? null : movesStripe();
+  if (!free && !stripe) return { ok: false, error: "Payments aren't available right now. Please try again later." };
 
   const token = newMoveToken();
   const { data: move, error } = await db()
@@ -209,7 +213,21 @@ export async function startToteMove(rawCode: string, emailIn: string): Promise<R
 
   const { getAppUrl } = await import("@/lib/url-helper");
   const base = getAppUrl();
-  const session = await stripe.checkout.sessions.create({
+
+  // Included with the tote network's rate: open it now, no checkout.
+  if (free) {
+    await activateToteMove(move.id as string, tote.id as string, { stripe_session_id: null, amount_cents: 0 });
+    (await cookies()).set(MOVE_COOKIE, token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: MOVE_COOKIE_MAX_AGE,
+    });
+    return { ok: true, url: `${base}/q/${code}` };
+  }
+
+  const session = await stripe!.checkout.sessions.create({
     mode: "payment",
     customer_email: email,
     line_items: [
@@ -250,7 +268,7 @@ export async function addToteToMove(rawCode: string): Promise<Result> {
   if (!move) return { ok: false, error: "Start your move inventory first." };
   const code = normalizeToteCode(rawCode);
   if (!code) return { ok: false, error: "That tote code isn't valid." };
-  const { data: tote } = await db().from("totes").select("id, status, tote_businesses ( totes_addon_status )").eq("code", code).maybeSingle();
+  const { data: tote } = await db().from("totes").select("id, status, tote_businesses ( totes_addon_status, network_id )").eq("code", code).maybeSingle();
   if (!tote || tote.status === "retired") return { ok: false, error: "This tote can't be used." };
   if (!offersInventory(tote.tote_businesses as unknown as Record<string, unknown>)) return { ok: false, error: "Move inventory isn't available for this tote." };
   const { error } = await db().from("tote_move_totes").insert({ move_id: move.id, tote_id: tote.id });

@@ -101,7 +101,7 @@ export default function ToteScanView({ scan }: { scan: ToteScan }) {
           </p>
         </>
       )}
-      {scan.kind === "open" && <Open code={scan.code} hasMove={scan.hasMove} />}
+      {scan.kind === "open" && <Open code={scan.code} hasMove={scan.hasMove} free={scan.free} brandName={scan.brand.name} />}
       {scan.kind === "rental" && (
         <>
           <h1 className="mt-2 text-3xl font-black">A rental tote from {scan.brand.name}</h1>
@@ -118,7 +118,7 @@ export default function ToteScanView({ scan }: { scan: ToteScan }) {
 
 // ── Not in a move yet: what this does, and start ─────────────────────────
 
-function Open({ code, hasMove }: { code: string; hasMove: boolean }) {
+function Open({ code, hasMove, free, brandName }: { code: string; hasMove: boolean; free: boolean; brandName: string }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -184,9 +184,11 @@ function Open({ code, hasMove }: { code: string; hasMove: boolean }) {
         <form onSubmit={start} className="mt-6 space-y-3">
           <input className={field} type="email" required placeholder="Your email" aria-label="Your email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
           <button type="submit" disabled={busy} className={`${btn} w-full`}>
-            {busy && <Loader2 className="h-5 w-5 animate-spin" />} Start for {formatCents(MOVE_INVENTORY_PRICE_CENTS)}
+            {busy && <Loader2 className="h-5 w-5 animate-spin" />} {free ? "Start my move inventory" : `Start for ${formatCents(MOVE_INVENTORY_PRICE_CENTS)}`}
           </button>
-          <p className="text-sm text-stone-500">One payment covers every tote in your move. We email you a private link to open it on any device.</p>
+          <p className="text-sm text-stone-500">
+            {free ? `Free with your ${brandName} rental. It` : "One payment"} covers every tote in your move. We email you a private link to open it on any device.
+          </p>
         </form>
       )}
       {error && (
