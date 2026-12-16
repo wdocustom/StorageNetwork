@@ -79,6 +79,8 @@ export default async function ToteRentalsDirectory() {
                     {list.map((c) => (
                       <li key={c.slug}>
                         <Link
+                          // A long list: prefetching every city fires dozens of requests per view
+                          prefetch={false}
                           href={`/tote-rentals/${c.slug}`}
                           className="flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 font-bold ring-1 ring-[#DCE3EC] hover:ring-[#0E1A2B] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/30"
                         >
