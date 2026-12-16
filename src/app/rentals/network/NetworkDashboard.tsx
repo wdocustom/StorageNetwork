@@ -24,6 +24,7 @@ import { formatCents, storefrontUrl } from "@/lib/tote-business";
 import { describeNetworkCut, networkLocationName, type NetworkCutType } from "@/lib/tote-network";
 import { changeLabel, type NetworkAnalytics } from "@/lib/network-analytics";
 import { SOURCE_LABEL, type BookingSource } from "@/lib/booking-source";
+import { ONBOARDING_NEXT, nextOnboardingStep, onboardingProgress, onboardingSteps, type OnboardingStep } from "@/lib/network-onboarding";
 
 const card = "rounded-2xl border border-[#2A3D5E] bg-[#13233A] p-4 sm:p-5";
 const input =
@@ -94,6 +95,7 @@ export default function NetworkDashboard({ initial }: { initial: Dash }) {
 
         {!initial.payouts.ready && <PayoutsCard connected={initial.payouts.connected} />}
 
+        <OnboardingCard locations={locations} invites={invites} />
         <AnalyticsCard a={initial.analytics} />
         <LocationsCard locations={locations} setLocations={setLocations} networkName={network.name} />
         <InviteCard network={network} invites={invites} setInvites={setInvites} />
@@ -183,6 +185,95 @@ function LocationsCard({ locations, setLocations, networkName }: { locations: Ne
         </ul>
       )}
     </section>
+  );
+}
+
+// ── Onboarding: every invite and location, from invite to first booking ─
+
+const ago = (iso: string) => {
+  const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
+  return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
+};
+
+function OnboardingCard({ locations, invites }: { locations: NetworkLocation[]; invites: NetworkInvite[] }) {
+  const rows = [
+    ...invites.map((i) => ({
+      id: i.id,
+      name: i.location,
+      sub: `Invited ${ago(i.createdAt)}${i.openedAt ? ` · opened ${ago(i.openedAt)}` : ""}${i.email ? ` · ${i.email}` : ""}`,
+      steps: onboardingSteps({ invite: { openedAt: i.openedAt } }),
+    })),
+    ...locations.map((l) => ({
+      id: l.businessId,
+      name: l.name,
+      sub: l.joinedAt ? `Joined ${ago(l.joinedAt)}` : "Joined",
+      steps: onboardingSteps({ location: { ...l.setup, live: l.status === "live" && l.paidUp } }),
+    })),
+  ].sort((a, b) => onboardingProgress(a.steps).done - onboardingProgress(b.steps).done);
+  if (!rows.length) return null;
+
+  const live = locations.filter((l) => l.status === "live" && l.paidUp).length;
+  const settingUp = locations.length - live;
+  return (
+    <section className={card} aria-labelledby="onboarding">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 id="onboarding" className="text-lg font-black">
+          Onboarding
+        </h2>
+        <p className="text-sm text-[#C3CEDD]">
+          <b className="text-emerald-300">{live} live</b> · <b className="text-[#F4F6F9]">{settingUp} setting up</b> · <b className="text-[#FFC42E]">{invites.length} invited</b>
+        </p>
+      </div>
+      <p className="mt-1 text-sm text-[#8FA0B8]">Every location from invite to first booking, and what each one needs next.</p>
+      <ul className="mt-3 divide-y divide-[#2A3D5E]">
+        {rows.map((r) => {
+          const next = nextOnboardingStep(r.steps);
+          const { done, total } = onboardingProgress(r.steps);
+          return (
+            <li key={r.id} className="py-3">
+              <div className="flex flex-wrap items-baseline gap-x-3">
+                <p className="font-extrabold">{r.name}</p>
+                <p className="text-xs text-[#8FA0B8]">{r.sub}</p>
+                <p className="ml-auto text-xs font-bold tabular-nums text-[#C3CEDD]">
+                  {done} of {total}
+                </p>
+              </div>
+              <ol className="mt-2 grid grid-cols-4 gap-1 sm:grid-cols-8" aria-label={`${r.name}: ${done} of ${total} steps done`}>
+                {r.steps.map((s) => (
+                  <StepChip key={s.key} s={s} next={next?.key === s.key} />
+                ))}
+              </ol>
+              <p className={`mt-2 text-sm ${next ? "text-[#DCE4EE]" : "text-emerald-300"}`}>
+                {next ? (
+                  <>
+                    <b className="text-[#FFC42E]">Next:</b> {ONBOARDING_NEXT[next.key]}
+                  </>
+                ) : (
+                  "All set: live and taking bookings."
+                )}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function StepChip({ s, next }: { s: OnboardingStep; next: boolean }) {
+  return (
+    <li
+      className={`rounded-md px-1.5 py-1 text-[11px] font-bold leading-tight ${
+        s.done ? "bg-emerald-400/15 text-emerald-300" : next ? "bg-[#FFC42E]/15 text-[#FFC42E] ring-1 ring-[#FFC42E]/50" : "bg-[#0E1A2B] text-[#8FA0B8]"
+      }`}
+    >
+      <span className="flex items-center gap-1">
+        {s.done && <Check className="h-3 w-3 shrink-0" aria-hidden />}
+        {s.label}
+      </span>
+      {s.detail && <span className="block font-semibold opacity-80">{s.detail}</span>}
+      <span className="sr-only">{s.done ? " (done)" : next ? " (next)" : " (to do)"}</span>
+    </li>
   );
 }
 

@@ -85,6 +85,8 @@ export interface NetworkLocation {
   joinedAt: string | null;
   bookings30: number;
   revenue30Cents: number;
+  /** Onboarding: how far its setup has got */
+  setup: { packages: number; payments: boolean; totes: number; bookingsEver: number };
 }
 
 export interface NetworkInvite {
@@ -96,6 +98,8 @@ export interface NetworkInvite {
   cut: NetworkCut;
   coversPlan: boolean;
   createdAt: string;
+  /** When they first opened the link (onboarding) */
+  openedAt: string | null;
 }
 
 export interface NetworkEarning {
@@ -259,7 +263,7 @@ async function openInvite(token: string) {
   if (!/^[a-f0-9]{24,64}$/.test(token ?? "")) return null;
   const { data } = await db()
     .from("tote_network_invites")
-    .select("id, network_id, location_name, email, cut_type, cut_value, covers_plan, business_id, accepted_at, revoked_at")
+    .select("id, network_id, location_name, email, cut_type, cut_value, covers_plan, business_id, accepted_at, revoked_at, opened_at")
     .eq("token", token)
     .maybeSingle();
   return data;
@@ -430,7 +434,7 @@ export async function getNetworkDashboard(): Promise<NetworkDashboard | null> {
       .order("network_joined_at"),
     db()
       .from("tote_network_invites")
-      .select("id, token, location_name, email, cut_type, cut_value, covers_plan, created_at")
+      .select("id, token, location_name, email, cut_type, cut_value, covers_plan, created_at, opened_at")
       .eq("network_id", network.id)
       .is("accepted_at", null)
       .is("revoked_at", null)
@@ -457,6 +461,7 @@ export async function getNetworkDashboard(): Promise<NetworkDashboard | null> {
         .limit(20_000)
     : { data: [] };
   const bookings = (bookings90 ?? []).filter((b) => (b.created_at as string) >= since);
+  const setup = await locationSetup(ids);
   const stats = new Map<string, { n: number; cents: number }>();
   for (const b of bookings) {
     const s = stats.get(b.business_id as string) ?? { n: 0, cents: 0 };
@@ -504,6 +509,7 @@ export async function getNetworkDashboard(): Promise<NetworkDashboard | null> {
       joinedAt: (l.network_joined_at as string | null) ?? null,
       bookings30: stats.get(l.id as string)?.n ?? 0,
       revenue30Cents: stats.get(l.id as string)?.cents ?? 0,
+      setup: { ...(setup.get(l.id as string) ?? { packages: 0, totes: 0, bookingsEver: 0 }), payments: l.payments_enabled === true },
     })),
     invites: (invites ?? []).map((i, n) => ({
       id: i.id as string,
@@ -514,6 +520,7 @@ export async function getNetworkDashboard(): Promise<NetworkDashboard | null> {
       cut: readCut(i.cut_type, i.cut_value),
       coversPlan: i.covers_plan === true,
       createdAt: i.created_at as string,
+      openedAt: (i.opened_at as string | null) ?? null,
     })),
     earnings: (earnings ?? []).slice(0, 40).map((e) => ({
       id: e.id as string,
@@ -533,6 +540,32 @@ export async function getNetworkDashboard(): Promise<NetworkDashboard | null> {
       (locs ?? []).map((l) => ({ id: l.id as string, name: (l.network_location as string) || (l.name as string), joinedAt: (l.network_joined_at as string | null) ?? null })),
     ),
   };
+}
+
+/** Onboarding counts per location: active packages, totes in the tote manager, bookings ever. */
+async function locationSetup(ids: string[]): Promise<Map<string, { packages: number; totes: number; bookingsEver: number }>> {
+  const out = new Map<string, { packages: number; totes: number; bookingsEver: number }>();
+  if (!ids.length) return out;
+  const [{ data: packages }, { data: totes }, booked] = await Promise.all([
+    db().from("tote_business_packages").select("business_id").eq("active", true).in("business_id", ids).limit(5000),
+    db().from("totes").select("business_id").is("retired_at", null).in("business_id", ids).limit(50_000),
+    // Bookings ever (not cancelled): a head count per location
+    Promise.all(
+      ids.map((id) =>
+        db()
+          .from("tote_business_bookings")
+          .select("id", { count: "exact", head: true })
+          .eq("business_id", id)
+          .neq("status", "cancelled")
+          .then((r) => [id, r.count ?? 0] as const),
+      ),
+    ),
+  ]);
+  for (const id of ids) out.set(id, { packages: 0, totes: 0, bookingsEver: 0 });
+  for (const p of packages ?? []) out.get(p.business_id as string)!.packages++;
+  for (const t of totes ?? []) out.get(t.business_id as string)!.totes++;
+  for (const [id, n] of booked) out.get(id)!.bookingsEver = n;
+  return out;
 }
 
 // ── Parent: invites ──────────────────────────────────────────────────────
@@ -564,7 +597,7 @@ export async function createNetworkInvite(input: {
   if (error || !data) return { ok: false, error: "Couldn't create the invite. Please try again." };
   return {
     ok: true,
-    invite: { id: data.id as string, token, url: await inviteUrl(token), location, email: email || null, cut, coversPlan: input.coversPlan === true, createdAt: data.created_at as string },
+    invite: { id: data.id as string, token, url: await inviteUrl(token), location, email: email || null, cut, coversPlan: input.coversPlan === true, createdAt: data.created_at as string, openedAt: null },
   };
 }
 
@@ -717,9 +750,13 @@ export interface InviteView {
 export async function getNetworkInvite(token: string): Promise<InviteView | null> {
   const invite = await openInvite(token);
   if (!invite) return null;
-  const { data: net } = await db().from("tote_networks").select("name, logo_url, brand_color").eq("id", invite.network_id).maybeSingle();
+  const { data: net } = await db().from("tote_networks").select("name, logo_url, brand_color, owner_id").eq("id", invite.network_id).maybeSingle();
   if (!net) return null;
   const user = await getAuthenticatedUser().catch(() => null);
+  // Onboarding status: the invitee opened it (not the network owner checking the link)
+  if (!invite.opened_at && !invite.accepted_at && !invite.revoked_at && user?.id !== net.owner_id) {
+    await db().from("tote_network_invites").update({ opened_at: new Date().toISOString() }).eq("id", invite.id).is("opened_at", null);
+  }
   const { data: biz } = user ? await db().from("tote_businesses").select("network_id").eq("owner_id", user.id).maybeSingle() : { data: null };
   return {
     state: invite.revoked_at ? "revoked" : invite.accepted_at ? "used" : "open",
