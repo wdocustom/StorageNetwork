@@ -5,6 +5,8 @@ import { emailDamageFailed, emailDamageNotice, emailDamageReceipt } from "@/lib/
 import { resolveTerms, signedFeeCents } from "@/lib/tote-agreement";
 import { displayName, type ToteBusinessPlan } from "@/lib/tote-business";
 import { formatToteCode } from "@/lib/tote-codes";
+import { bookingPhotos, photosById, type TotePhoto } from "@/lib/server/tote-photos";
+import type { EmailPhoto } from "@/lib/server/tote-business-emails";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Damaged totes. Retiring a tote asks whether it was damaged and whether to
@@ -79,6 +81,25 @@ async function savedCard(stripe: Stripe, account: string, piId: string): Promise
   return { customer, paymentMethod, last4 };
 }
 
+/** For the customer's emails: the damage photos, plus the tote going out to them when we have it. Links last a year. */
+export async function emailPhotos(
+  businessId: string,
+  toteId: string,
+  bookingId: string | null,
+  photoIds: string[],
+): Promise<{ before: EmailPhoto | null; damage: EmailPhoto[] }> {
+  const YEAR = 365 * 86400;
+  const [damage, { out }] = await Promise.all([photosById(businessId, toteId, photoIds, YEAR), bookingPhotos(toteId, bookingId)]);
+  // bookingPhotos links last an hour: re-sign the "before" photo for a year
+  const before = out && !damage.some((d) => d.id === out.id) ? ((await photosById(businessId, toteId, [out.id], YEAR))[0] ?? null) : null;
+  const pick = (p: TotePhoto): EmailPhoto => ({ url: p.url, at: photoTime(p.createdAt) });
+  return { before: before ? pick(before) : null, damage: damage.sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(pick) };
+}
+
+/** When a photo was taken (our server's clock, not the phone's), for the customer. */
+export const photoTime = (iso: string) =>
+  new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago", timeZoneName: "short" });
+
 const chargeDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Chicago" });
 
 /**
@@ -90,9 +111,10 @@ export async function recordDamage(
   toteId: string,
   toteCode: string,
   charge: boolean,
+  photoIds: string[] = [],
 ): Promise<{ status: "scheduled" | "not_charged"; chargeAfter: string | null; customerName: string | null }> {
   const c = await damageCandidate(businessId, toteId);
-  const base = { business_id: businessId, tote_id: toteId, booking_id: c?.bookingId ?? null, customer_name: c?.customerName ?? null };
+  const base = { business_id: businessId, tote_id: toteId, booking_id: c?.bookingId ?? null, customer_name: c?.customerName ?? null, photo_ids: photoIds };
   if (!charge || !c || !c.cardOnFile || c.feeCents < 50) {
     await db().from("tote_damage_charges").upsert({ ...base, amount_cents: 0, status: "not_charged" }, { onConflict: "tote_id" });
     return { status: "not_charged", chargeAfter: null, customerName: c?.customerName ?? null };
@@ -122,6 +144,7 @@ export async function recordDamage(
         tote_code: formatToteCode(toteCode),
         charge_on: chargeDate(chargeAfter),
         card_last4: card?.last4 ?? null,
+        photos: await emailPhotos(businessId, toteId, c.bookingId, photoIds),
       });
     }
   } catch (err) {
@@ -153,7 +176,7 @@ export async function processDueDamageCharges(): Promise<{ charged: number; fail
   if (!stripe) return { charged: 0, failed: 0 };
   const { data: due } = await db()
     .from("tote_damage_charges")
-    .select("id, business_id, tote_id, booking_id, customer_name, amount_cents")
+    .select("id, business_id, tote_id, booking_id, customer_name, amount_cents, photo_ids")
     .eq("status", "scheduled")
     .lte("charge_after", new Date().toISOString())
     .limit(100);
@@ -170,7 +193,7 @@ export async function processDueDamageCharges(): Promise<{ charged: number; fail
   return { charged, failed };
 }
 
-type DueRow = { id: string; business_id: string; tote_id: string; booking_id: string | null; customer_name: string | null; amount_cents: number };
+type DueRow = { id: string; business_id: string; tote_id: string; booking_id: string | null; customer_name: string | null; amount_cents: number; photo_ids: string[] | null };
 
 async function chargeOne(stripe: Stripe, row: DueRow): Promise<boolean> {
   const [{ data: b }, { data: tote }, biz, account] = await Promise.all([
@@ -223,6 +246,9 @@ async function chargeOne(stripe: Stripe, row: DueRow): Promise<boolean> {
     .select("id")
     .maybeSingle();
   // Only the run that flipped it sends the receipt.
-  if (done && biz && email.customer_email) await emailDamageReceipt(biz, email).catch(() => {});
+  if (done && biz && email.customer_email) {
+    const photos = await emailPhotos(row.business_id, row.tote_id, row.booking_id, row.photo_ids ?? []).catch(() => ({ before: null, damage: [] }));
+    await emailDamageReceipt(biz, { ...email, photos }).catch(() => {});
+  }
   return true;
 }
