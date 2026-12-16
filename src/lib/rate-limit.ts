@@ -41,23 +41,24 @@ const redis = hasUpstash
 // Sliding window: requests are counted over a rolling 60-second window.
 // This is more accurate than fixed windows and prevents burst-at-boundary.
 
-const apiLimiter = redis
-  ? new Ratelimit({
+// One limiter per tier and limit, so the limit the caller asks for is the
+// one enforced (Upstash fixes it when the limiter is made).
+const limiters = new Map<string, Ratelimit>();
+function limiterFor(tier: "api" | "page", limit: number): Ratelimit | null {
+  if (!redis) return null;
+  const key = `${tier}:${limit}`;
+  let l = limiters.get(key);
+  if (!l) {
+    l = new Ratelimit({
       redis,
-      limiter: Ratelimit.slidingWindow(30, "60 s"), // 30 req/min for API
+      limiter: Ratelimit.slidingWindow(limit, "60 s"),
       analytics: true,
-      prefix: "rl:api",
-    })
-  : null;
-
-const pageLimiter = redis
-  ? new Ratelimit({
-      redis,
-      limiter: Ratelimit.slidingWindow(60, "60 s"), // 60 req/min for pages
-      analytics: true,
-      prefix: "rl:page",
-    })
-  : null;
+      prefix: `rl:${tier}`,
+    });
+    limiters.set(key, l);
+  }
+  return l;
+}
 
 // ── Fallback: In-memory (dev only) ───────────────────────────────────────
 
@@ -101,7 +102,7 @@ export async function rateLimit(
   windowMs = 60_000,
   tier: "api" | "page" = "page"
 ): Promise<RateLimitResult> {
-  const limiter = tier === "api" ? apiLimiter : pageLimiter;
+  const limiter = limiterFor(tier, limit);
 
   if (limiter) {
     const { success, remaining, reset } = await limiter.limit(key);
