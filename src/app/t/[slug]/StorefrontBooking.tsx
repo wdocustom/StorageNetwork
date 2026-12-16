@@ -10,6 +10,7 @@ import AgreementView from "@/components/totes/AgreementView";
 import { validSignature, type AgreementDoc } from "@/lib/tote-agreement";
 import { priceBooking, type ToteExtra } from "@/lib/tote-extras";
 import { discountCents } from "@/lib/tote-discounts";
+import { rememberTouch, type SourceTouch } from "@/lib/booking-source";
 
 const field =
   "w-full rounded-xl border border-[#C9D3E0] bg-white px-3.5 py-3 text-base text-[#0E1A2B] outline-none placeholder:text-[#8593A6] focus:border-[#0E1A2B] focus:ring-2 focus:ring-[#0E1A2B]/15";
@@ -86,6 +87,11 @@ export default function StorefrontBooking({
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ email: string; token: string | null; totes: number; paid: boolean } | null>(null);
   const doneRef = useRef<HTMLElement>(null);
+  // What brought them here (Instagram, the network's site, Google…), for the network dashboard.
+  const touch = useRef<SourceTouch | null>(null);
+  useEffect(() => {
+    touch.current = rememberTouch(slug);
+  }, [slug]);
   const [returnNote, setReturnNote] = useState("");
   const [agree, setAgree] = useState(false);
   const [readAgreement, setReadAgreement] = useState(false);
@@ -142,6 +148,7 @@ export default function StorefrontBooking({
       agree,
       extras: picks,
       discountCode: applied?.code,
+      source: touch.current,
     }).catch(() => ({ ok: false as const, error: "Something went wrong. Please try again." }));
     if (res.ok && res.checkoutUrl) {
       window.location.href = res.checkoutUrl;

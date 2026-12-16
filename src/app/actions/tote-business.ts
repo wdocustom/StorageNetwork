@@ -13,6 +13,7 @@ import { getClientIp } from "@/lib/request-meta";
 import { normalizeExtras, priceBooking, readExtras, type ToteExtra } from "@/lib/tote-extras";
 import { defaultFaqs, normalizeFaqs, readFaqs, socialUrl, storefrontFaqs, type Faq } from "@/lib/tote-storefront-info";
 import { CODE_RE, cleanCode, discountCents, discountLabel, discountProblem, normalizeWindows, type ToteDiscount } from "@/lib/tote-discounts";
+import { classifySource, type BookingSource, type SourceTouch } from "@/lib/booking-source";
 import { buildAgreement, resolveTerms, validSignature, type AgreementDoc, type AgreementTerms } from "@/lib/tote-agreement";
 import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
@@ -41,6 +42,7 @@ import {
   introEndsFrom,
   nextBillingChange,
   subscriptionAllowsLive,
+  toteManagerOn,
   billingAllowsLive,
   perBookingFeeCents,
   type ToteBilling,
@@ -854,16 +856,30 @@ export async function checkToteDiscount(
   return { ok: true, code: d.code, label: discountLabel(d), percent_off: d.percent_off, amount_off_cents: d.amount_off_cents };
 }
 
+// ── Booking source ───────────────────────────────────────────────────────
+
+/** The channel a booking came from, for the network dashboard's traffic sources. */
+async function bookingSource(touch: SourceTouch | null | undefined, networkId: string | null, slug: string): Promise<{ source: BookingSource; source_detail: string | null }> {
+  const { data: net } = networkId ? await db().from("tote_networks").select("website_url").eq("id", networkId).maybeSingle() : { data: null };
+  const own = [new URL(storefrontUrl(slug)).hostname];
+  const { source, detail } = classifySource(touch && typeof touch === "object" ? touch : null, { networkSite: (net?.website_url as string | null) ?? null, ownHosts: own });
+  return { source, source_detail: detail };
+}
+
 // ── Rental agreement ─────────────────────────────────────────────────────
 
 /** A business's rental agreement as it stands now: the template with their details and terms. */
 async function currentAgreement(businessId: string): Promise<AgreementDoc | null> {
   const { data: b } = await db()
     .from("tote_businesses")
-    .select("plan, name, city, state, legal_name, legal_county, contact_email, contact_phone, payments_enabled, totes_addon_status, agreement_terms, agreement_updated_at, created_at")
+    .select("plan, name, city, state, legal_name, legal_county, contact_email, contact_phone, payments_enabled, totes_addon_status, network_id, agreement_terms, agreement_updated_at, created_at")
     .eq("id", businessId)
     .maybeSingle();
   if (!b) return null;
+  // A network location: the parent's own terms, if it wrote any, apply first.
+  const { data: net } = b.network_id
+    ? await db().from("tote_networks").select("name, terms").eq("id", b.network_id as string).maybeSingle()
+    : { data: null };
   return buildAgreement(
     {
       legalName: ((b.legal_name as string | null) ?? "").trim() || (b.name as string),
@@ -873,8 +889,9 @@ async function currentAgreement(businessId: string): Promise<AgreementDoc | null
       email: b.contact_email as string | null,
       phone: b.contact_phone as string | null,
       cardOnFile: b.payments_enabled === true,
-      tracksTotes: subscriptionAllowsLive(((b.totes_addon_status as string) ?? "none")),
+      tracksTotes: toteManagerOn(b as { totes_addon_status: string | null; network_id: string | null }),
       effectiveDate: ((b.agreement_updated_at as string | null) ?? (b.created_at as string)).slice(0, 10),
+      network: net ? { name: net.name as string, terms: (net.terms as string | null) ?? null } : null,
     },
     resolveTerms(b.agreement_terms),
   );
@@ -954,8 +971,8 @@ export async function setBookingStatus(
   // With the tote manager on and QR-labeled totes, an order goes out once
   // every tote it needs is scanned onto it (or the owner chose to go anyway,
   // with totes still unlabeled). No labeled totes yet: nothing to scan.
-  const { data: addon } = await supabase.from("tote_businesses").select("totes_addon_status").eq("id", id).single();
-  const tracksTotes = subscriptionAllowsLive((addon?.totes_addon_status as string) ?? "none");
+  const { data: addon } = await supabase.from("tote_businesses").select("totes_addon_status, network_id").eq("id", id).single();
+  const tracksTotes = !!addon && toteManagerOn(addon as { totes_addon_status: string | null; network_id: string | null });
   if (next === "delivered" && tracksTotes && !opts.skipScan && NEXT_BOOKING_STATUSES[current].includes(next)) {
     const { count: labeled } = await supabase.from("totes").select("id", { count: "exact", head: true }).eq("business_id", id).neq("status", "retired");
     const { count } = await supabase.from("totes").select("id", { count: "exact", head: true }).eq("booking_id", bookingId).neq("status", "retired");
@@ -1187,6 +1204,8 @@ export async function requestToteBooking(input: {
   /** Extras picked at checkout: extra id → quantity */
   extras?: Record<string, number>;
   discountCode?: string;
+  /** What brought the customer to the booking site (lib/booking-source) */
+  source?: SourceTouch | null;
 }): Promise<Result<{ checkoutUrl?: string; token?: string }>> {
   const limited = await limit("tote-booking-request", 5, "1 h", "ip");
   if (limited) return { ok: false, error: limited };
@@ -1256,6 +1275,7 @@ export async function requestToteBooking(input: {
     agreement_signed_at: new Date().toISOString(),
     agreement_signed_ip: signedIp ? signedIp.slice(0, 60) : null,
     agreement_doc: agreement,
+    ...(await bookingSource(input.source, biz.network_id as string | null, biz.slug as string)),
   };
   // Online payment: the customer pays now, into the business's own Stripe
   // account. The booking (and its emails) wait for the payment to land.

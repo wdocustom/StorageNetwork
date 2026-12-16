@@ -468,3 +468,72 @@ export async function emailToteMessage(biz: { name: string; contact_email: strin
     replyTo: m.email,
   });
 }
+
+// ── Damaged tote charges ─────────────────────────────────────────────────
+
+export type DamageEmail = { customer_name: string; customer_email: string; amount_cents: number; tote_code: string; access_token?: string | null };
+
+/** To the customer: notice before their card on file is charged for a damaged tote (the agreement's section 3). */
+export async function emailDamageNotice(biz: BizRow, d: DamageEmail & { charge_on: string; card_last4: string | null }) {
+  const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
+  const first = escapeHtml(d.customer_name.split(" ")[0]);
+  await sendTransactionalEmail({
+    to: d.customer_email,
+    toName: d.customer_name,
+    senderName: biz.name,
+    replyTo: biz.contact_email ?? undefined,
+    subject: `A tote came back damaged — ${biz.name}`,
+    html: brandShell(biz, emailShell)(
+      "A tote came back damaged",
+      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${first}, when <strong>${escapeHtml(biz.name)}</strong> inspected the totes from your rental, tote <strong>${escapeHtml(d.tote_code)}</strong> was damaged beyond normal wear, so it can't be rented again.</p>
+      <p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">As your rental agreement allows, we'll charge the damaged-tote fee to your card on file${d.card_last4 ? ` ending in ${escapeHtml(d.card_last4)}` : ""} on <strong>${escapeHtml(d.charge_on)}</strong>.</p>
+      ${detailsTable([
+        ["Damaged tote", escapeHtml(d.tote_code)],
+        ["Fee", formatCents(d.amount_cents)],
+        ["Charged on", escapeHtml(d.charge_on)],
+      ])}
+      ${biz.slug && d.access_token ? `<p style="text-align:center;margin:16px 0 0;font-size:14px;"><a href="${bookingPageUrl(biz.slug, d.access_token)}/agreement" style="color:#94a3b8;">Your signed rental agreement</a></p>` : ""}
+      <p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Think this is a mistake? Reply to this email${biz.contact_phone ? ` or call ${escapeHtml(biz.contact_phone)}` : ""} before then and we'll look again.</p>`,
+    ),
+  });
+}
+
+/** To the customer: the damaged-tote charge went through. */
+export async function emailDamageReceipt(biz: BizRow, d: DamageEmail) {
+  const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
+  const first = escapeHtml(d.customer_name.split(" ")[0]);
+  await sendTransactionalEmail({
+    to: d.customer_email,
+    toName: d.customer_name,
+    senderName: biz.name,
+    replyTo: biz.contact_email ?? undefined,
+    subject: `Receipt: damaged tote fee — ${biz.name}`,
+    html: brandShell(biz, emailShell)(
+      "Damaged tote fee",
+      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${first}, we charged the damaged-tote fee to your card on file, as we let you know.</p>
+      ${detailsTable([
+        ["Damaged tote", escapeHtml(d.tote_code)],
+        ["Charged", formatCents(d.amount_cents)],
+      ])}
+      ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
+    ),
+  });
+}
+
+/** To the business: a scheduled damage charge didn't go through. */
+export async function emailDamageFailed(biz: BizRow, d: DamageEmail & { reason: string }) {
+  if (!biz.contact_email) return;
+  const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
+  const { getAppUrl } = await import("@/lib/url-helper");
+  await sendTransactionalEmail({
+    to: biz.contact_email,
+    subject: `Damage charge didn't go through: ${d.customer_name}`,
+    html: emailShell(
+      "Damage charge didn't go through",
+      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">We couldn't charge <strong>${escapeHtml(d.customer_name)}</strong>'s card on file ${formatCents(d.amount_cents)} for damaged tote ${escapeHtml(d.tote_code)}: ${escapeHtml(d.reason)}</p>
+      <p style="margin:0 0 16px;color:#94a3b8;font-size:14px;">Reach out to them at ${escapeHtml(d.customer_email)} to collect it another way.</p>
+      ${button(`${getAppUrl()}/rentals/dashboard?tab=totes`, "Open your totes")}`,
+    ),
+    replyTo: d.customer_email,
+  });
+}

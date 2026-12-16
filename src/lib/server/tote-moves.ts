@@ -52,19 +52,27 @@ export async function finalizeToteMove(sessionId: string): Promise<"paid" | "pen
   if (session.metadata?.type !== "tote_move" || !moveId) return "unknown";
   if (session.payment_status !== "paid") return "pending";
 
+  await activateToteMove(moveId, session.metadata?.toteId ?? null, { stripe_session_id: session.id, amount_cents: session.amount_total ?? 0 });
+  return "paid";
+}
+
+/**
+ * Open a move: mark it paid (or free, for a tote network's customers), put
+ * the scanned tote in it, and email the access link once. Idempotent.
+ */
+export async function activateToteMove(moveId: string, toteId: string | null, payment: { stripe_session_id: string | null; amount_cents: number }): Promise<void> {
   const db = getServiceClient();
   const { data: move } = await db
     .from("tote_moves")
-    .update({ paid_at: new Date().toISOString(), stripe_session_id: session.id, amount_cents: session.amount_total ?? 0 })
+    .update({ paid_at: new Date().toISOString(), ...payment })
     .eq("id", moveId)
     .is("paid_at", null)
     .select("id, email, pending_access_token")
     .maybeSingle();
-  if (!move) return "paid"; // already recorded
+  if (!move) return; // already recorded
 
   // The tote they scanned to start: into the move, unless someone else's
   // move took it in the meantime (the unique index decides).
-  const toteId = session.metadata?.toteId;
   if (toteId) {
     const { error } = await db.from("tote_move_totes").insert({ move_id: move.id, tote_id: toteId });
     if (error && error.code !== "23505") console.error("[ToteMoves] claim failed:", error.message);
@@ -76,7 +84,6 @@ export async function finalizeToteMove(sessionId: string): Promise<"paid" | "pen
     );
     await db.from("tote_moves").update({ pending_access_token: null }).eq("id", move.id);
   }
-  return "paid";
 }
 
 async function emailMoveAccess(email: string, token: string) {

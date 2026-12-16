@@ -142,6 +142,19 @@ export function subscriptionAllowsLive(status: string): boolean {
   return status === "active" || status === "trialing" || status === "past_due";
 }
 
+/**
+ * The tote manager (QR labels, tracking, dispatch scanning, customer move
+ * inventory) is on: its own add-on, or included with a tote network's rate.
+ */
+export function toteManagerOn(b: { totes_addon_status?: string | null; network_id?: string | null }): boolean {
+  return !!b.network_id || subscriptionAllowsLive(b.totes_addon_status ?? "none");
+}
+
+/** Customers of a tote network's locations get move inventory free. */
+export function moveInventoryFree(b: { network_id?: string | null }): boolean {
+  return !!b.network_id;
+}
+
 // ── Billing: monthly plan, or a cut of each booking ───────────────────────
 
 /** How a business pays Storage Network: its plan's monthly price, or 10% of each booking. */

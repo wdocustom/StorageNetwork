@@ -11,7 +11,7 @@ export const metadata = {
 };
 
 export default function TermsPage() {
-  const lastUpdated = "February 9, 2026";
+  const lastUpdated = "December 16, 2026";
 
   return (
     <div className="min-h-screen bg-slate-950">
@@ -184,6 +184,41 @@ export default function TermsPage() {
               The warranty does not cover damage caused by misuse, overloading beyond rated
               capacity, or modifications made after installation.
             </p>
+          </section>
+
+          {/* Section 5b — Tote rentals booked through rental businesses */}
+          <section className="mb-8">
+            <h2 className="mb-4 text-xl font-bold text-yellow-400">5b. Tote Rentals</h2>
+            <p className="mb-4 text-stone-300 leading-relaxed">
+              Independent tote rental businesses use {siteConfig.name} to run their booking sites. When you
+              rent totes from one of them, your rental contract is with that business, under the rental
+              agreement you sign when you book. {siteConfig.name} provides the software and does not rent,
+              deliver or pick up Equipment.
+            </p>
+            <ul className="list-disc pl-6 space-y-2 text-stone-300">
+              <li>
+                <strong className="text-white">Card on file.</strong> When you pay by card, your card is saved
+                with our payment processor, Stripe, on the rental business&rsquo;s own Stripe account. By
+                booking, you authorize that business to charge it for the late-return, missing or damaged
+                Equipment and return-trip fees set out in your rental agreement, after giving you notice as
+                that agreement requires. Neither {siteConfig.name} nor the rental business sees or stores your
+                full card number.
+              </li>
+              <li>
+                <strong className="text-white">Network terms come first.</strong> Some rental businesses
+                belong to a network with its own rental terms. When they do, the network&rsquo;s terms are
+                part of the agreement you sign and apply first. The standard {siteConfig.name} rental terms
+                apply to everything the network&rsquo;s terms don&rsquo;t cover.
+              </li>
+              <li>
+                <strong className="text-white">The version you signed.</strong> Each booking keeps the exact
+                agreement you signed, and you can view it from your booking page at any time.
+              </li>
+              <li>
+                <strong className="text-white">Questions and disputes.</strong> Contact the rental business
+                first: its contact details are in your agreement and every email about your booking.
+              </li>
+            </ul>
           </section>
 
           {/* Section 6 */}

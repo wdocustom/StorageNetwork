@@ -75,6 +75,23 @@ export interface AgreementParty {
   tracksTotes: boolean;
   /** YYYY-MM-DD */
   effectiveDate: string;
+  /**
+   * A location in a tote rental network whose parent wrote its own rental
+   * terms: those apply first, and this agreement fills every gap.
+   */
+  network?: { name: string; terms: string | null } | null;
+}
+
+/** The parent's terms as paragraphs (blank lines split them); bullet lines become a list. */
+export function networkTermsBlocks(text: string): Block[] {
+  const blocks: Block[] = [];
+  for (const chunk of text.replace(/\r\n?/g, "\n").split(/\n\s*\n/)) {
+    const lines = chunk.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) continue;
+    if (lines.every((l) => /^[-•*]\s+/.test(l))) blocks.push({ list: lines.map((l) => l.replace(/^[-•*]\s+/, "")) });
+    else blocks.push({ p: lines.join(" ") });
+  }
+  return blocks;
 }
 
 export type Block = { p: string } | { list: string[] } | { steps: string[] } | { table: { head: [string, string]; rows: [string, string][] } };
@@ -133,6 +150,18 @@ export function buildAgreement(p: AgreementParty, t: AgreementTerms): AgreementD
   const sec = (n: number) => `section ${n}`;
 
   const sections: AgreementSection[] = [];
+  const net = p.network?.terms?.trim() ? { name: p.network.name, blocks: networkTermsBlocks(p.network.terms) } : null;
+  if (net?.blocks.length) {
+    sections.push({
+      heading: `${net.name} Rental Terms (these apply first)`,
+      blocks: [
+        {
+          p: `${we} is part of the ${net.name} network. ${net.name}'s own rental terms below apply to your rental first. Sections 1 to 17 that follow (the "Standard Terms") apply to everything these terms don't address.`,
+        },
+        ...net.blocks,
+      ],
+    });
+  }
   sections.push({
     heading: "1. What we provide",
     blocks: [
@@ -162,9 +191,11 @@ export function buildAgreement(p: AgreementParty, t: AgreementTerms): AgreementD
         steps: p.cardOnFile
           ? [
               "Payment is due in full when you book. Card payments are handled by our payment processor, Stripe. We never see or store your full card number.",
-              'When you pay, your card is saved with Stripe ("card on file") so we can collect the charges this Agreement allows after your rental.',
-              `You authorize ${we} to charge your card on file, or send you an invoice, for late returns (${sec(9)}), missing or damaged Equipment (${sec(8)}), and return-trip fees (${sec(9)}).`,
-              `Before we charge your card on file, we will tell you by email or text what we plan to charge and why. For missing items, you have ${t.missing_grace_days} day${t.missing_grace_days === 1 ? "" : "s"} to return them before we charge.`,
+              `Card on file. When you pay, you authorize us to save the card you pay with, through Stripe, as a payment method on file with ${we} ("card on file"), and to keep it on file until your rental is over and every amount you owe under this Agreement is paid.`,
+              `Authorization to charge. You authorize ${we} to charge your card on file, without asking you again each time, for the following amounts only: late returns (${sec(9)}), missing or damaged Equipment at the fees in ${sec(8)}, and return-trip fees (${sec(9)}). We will not charge it for anything else without your separate consent.`,
+              `Notice before any charge. Before we charge your card on file, we will tell you by email or text what we plan to charge, why, and the date we will charge it, which will be at least 48 hours after the notice. For missing items, you have ${t.missing_grace_days} day${t.missing_grace_days === 1 ? "" : "s"} to return them before we charge. If you contact us before the charge date, we will look again before charging.`,
+              "If your card changes. If the card on file expires or is replaced, Stripe or your bank may update it automatically, and this authorization covers the updated card. If a charge is declined, we may send you an invoice instead, and you agree to pay it.",
+              `Ending the authorization. You may ask us in writing to remove your card on file after your rental is over and every amount you owe is paid. Asking us to remove it does not cancel amounts you already owe under this Agreement.`,
               `You get a receipt for every charge. If you have a question or dispute, contact us first (${sec(17)}) so we can sort it out quickly.`,
             ]
           : [
@@ -316,6 +347,11 @@ export function buildAgreement(p: AgreementParty, t: AgreementTerms): AgreementD
             : "Governing law. This Agreement is governed by the laws of the state where we deliver the Equipment, and any dispute will be handled in the courts of that state.",
           "Severability. If any part of this Agreement is found unenforceable, the rest stays in effect.",
           "Entire agreement. This Agreement is the full agreement between you and us about the rental and replaces any earlier discussions. We may update these terms for future bookings; the version you signed applies to your order.",
+          ...(net?.blocks.length
+            ? [
+                `Order of precedence. If ${net.name}'s Rental Terms and the Standard Terms conflict, ${net.name}'s Rental Terms control. Where ${net.name}'s Rental Terms are silent or don't cover something, the Standard Terms apply and fill the gap. Either way, your card-on-file authorization and our notice promise in ${sec(3)} and your electronic signature in ${sec(15)} stay in effect as written here.`,
+              ]
+            : []),
         ],
       },
     ],
@@ -330,7 +366,9 @@ export function buildAgreement(p: AgreementParty, t: AgreementTerms): AgreementD
     party: partyLine(p),
     subtitle: "Rental Agreement, Terms of Service and Cancellation Policy",
     effective: `Effective ${longDate(p.effectiveDate)}`,
-    intro: `This Rental Agreement ("Agreement") is between ${partyLine(p)} ("${we}," "we," "us") and the person booking the rental ("Customer," "you"). By booking and using our services, you agree to these terms in full.`,
+    intro: `This Rental Agreement ("Agreement") is between ${partyLine(p)} ("${we}," "we," "us") and the person booking the rental ("Customer," "you"). By booking and using our services, you agree to these terms in full.${
+      net?.blocks.length ? ` It has two parts: ${net.name}'s Rental Terms, which apply first, and the Standard Terms, which cover everything else (see ${sec(16)}, "Order of precedence").` : ""
+    }`,
     sections,
   };
 }
@@ -353,4 +391,23 @@ export function agreementPlainText(doc: AgreementDoc): string {
 /** A typed signature: at least two letters, not just whitespace or symbols. */
 export function validSignature(name: string): boolean {
   return (name.match(/\p{L}/gu) ?? []).length >= 2;
+}
+
+/**
+ * A fee as written in a signed agreement's fee table ("Damaged tote" →
+ * "$15 per tote" → 1500). Null when the row isn't there or doesn't parse:
+ * charge what the customer agreed to, never what the business set later.
+ */
+export function signedFeeCents(doc: unknown, item: string): number | null {
+  const sections = (doc as AgreementDoc | null)?.sections;
+  if (!Array.isArray(sections)) return null;
+  for (const s of sections) {
+    for (const b of s?.blocks ?? []) {
+      if (!b || typeof b !== "object" || !("table" in b)) continue;
+      const row = b.table?.rows?.find((r) => Array.isArray(r) && r[0] === item);
+      const m = row?.[1]?.match(/^\$(\d{1,6})(?:\.(\d{2}))?\b/);
+      if (m) return Number(m[1]) * 100 + Number(m[2] ?? 0);
+    }
+  }
+  return null;
 }

@@ -12,7 +12,8 @@ import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 import { codeFromScan, encodeToteSerial, formatToteCode } from "@/lib/tote-codes";
-import { TOTES_ADDON_PRICE_CENTS, subscriptionAllowsLive } from "@/lib/tote-business";
+import { TOTES_ADDON_PRICE_CENTS, toteManagerOn } from "@/lib/tote-business";
+import { cancelDamageCharge, damageCandidate, recordDamage, type DamageCandidate } from "@/lib/server/tote-damage";
 
 const db = () => getServiceClient();
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -29,18 +30,29 @@ export interface ManagedTote {
   /** A customer is inventorying it for their move */
   in_move: boolean;
   created_at: string;
+  /** Retired as damaged: the charge to the last customer, if any */
+  damage?: ToteDamage | null;
+}
+
+export interface ToteDamage {
+  id: string;
+  status: "scheduled" | "charged" | "not_charged" | "cancelled" | "failed";
+  amount_cents: number;
+  charge_after: string | null;
+  customer_name: string | null;
+  failure_reason: string | null;
 }
 
 const MAX_ADD = 200;
 const MAX_TOTES = 5000;
 
-type AddonBusiness = { id: string; totes_addon_status: string; stripe_customer_id: string | null; contact_email: string | null; intro_ends_at: string | null };
+type AddonBusiness = { id: string; totes_addon_status: string; network_id: string | null; stripe_customer_id: string | null; contact_email: string | null; intro_ends_at: string | null };
 async function myBusiness(): Promise<AddonBusiness | null> {
   const user = await getAuthenticatedUser();
   if (!user) return null;
   const { data } = await db()
     .from("tote_businesses")
-    .select("id, totes_addon_status, stripe_customer_id, contact_email, intro_ends_at")
+    .select("id, totes_addon_status, network_id, stripe_customer_id, contact_email, intro_ends_at")
     .eq("owner_id", user.id)
     .maybeSingle();
   return (data as AddonBusiness) ?? null;
@@ -49,7 +61,7 @@ async function myBusiness(): Promise<AddonBusiness | null> {
 async function requireAddon(): Promise<{ id: string } | string> {
   const biz = await myBusiness();
   if (!biz) return "Sign in to your rental business account.";
-  if (!subscriptionAllowsLive(biz.totes_addon_status)) return "Turn on the tote manager to manage totes.";
+  if (!toteManagerOn(biz)) return "Turn on the tote manager to manage totes.";
   return { id: biz.id };
 }
 
@@ -68,7 +80,7 @@ export async function listMyTotes(): Promise<{ addonActive: boolean; totes: Mana
   if (!biz) return { addonActive: false, totes: [] };
   const { data } = await db()
     .from("totes")
-    .select("id, code, label, notes, status, booking_id, created_at, tote_business_bookings ( customer_name ), tote_move_totes ( released_at )")
+    .select("id, code, label, notes, status, booking_id, created_at, tote_business_bookings!totes_booking_id_fkey ( customer_name ), tote_move_totes ( released_at ), tote_damage_charges ( id, status, amount_cents, charge_after, customer_name, failure_reason )")
     .eq("business_id", biz.id)
     .order("created_at", { ascending: true })
     .limit(MAX_TOTES);
@@ -82,9 +94,13 @@ export async function listMyTotes(): Promise<{ addonActive: boolean; totes: Mana
     booking_customer: (t.tote_business_bookings as unknown as { customer_name: string } | null)?.customer_name ?? null,
     in_move: ((t.tote_move_totes as unknown as { released_at: string | null }[] | null) ?? []).some((m) => !m.released_at),
     created_at: t.created_at as string,
+    damage: oneOf(t.tote_damage_charges as unknown as ToteDamage | ToteDamage[] | null),
   }));
-  return { addonActive: subscriptionAllowsLive(biz.totes_addon_status), totes };
+  return { addonActive: toteManagerOn(biz), totes };
 }
+
+/** A to-one embed comes back as an object or a one-row array. */
+const oneOf = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
 
 /** Allocate serials from the platform-wide sequence and encode them. */
 async function allocateCodes(n: number): Promise<{ serial: number; code: string }[]> {
@@ -161,8 +177,22 @@ async function releaseFromMove(toteId: string) {
   await db().from("tote_move_totes").update({ released_at: new Date().toISOString() }).eq("tote_id", toteId).is("released_at", null);
 }
 
-/** Retire a tote for good. Its code is never issued again. */
-export async function retireTote(id: string): Promise<Result> {
+/**
+ * Before retiring: who had this tote last, and what a damage charge to them
+ * would be (the damaged-tote fee in the agreement they signed).
+ */
+export async function retireCheck(id: string): Promise<Result<{ last: DamageCandidate | null }>> {
+  const biz = await requireAddon();
+  if (typeof biz === "string") return { ok: false, error: biz };
+  return { ok: true, last: await damageCandidate(biz.id, id) };
+}
+
+/**
+ * Retire a tote for good. Its code is never issued again. damaged: it came
+ * back damaged; charge: schedule the damaged-tote fee to the last customer's
+ * card on file (they're emailed notice first).
+ */
+export async function retireTote(id: string, opts: { damaged?: boolean; charge?: boolean } = {}): Promise<Result<{ damage: { status: "scheduled" | "not_charged"; chargeAfter: string | null; customerName: string | null } | null }>> {
   const biz = await requireAddon();
   if (typeof biz === "string") return { ok: false, error: biz };
   const now = new Date().toISOString();
@@ -172,11 +202,24 @@ export async function retireTote(id: string): Promise<Result> {
     .eq("id", id)
     .eq("business_id", biz.id)
     .neq("status", "retired")
-    .select("id")
+    .select("id, code")
     .maybeSingle();
   if (error || !data) return { ok: false, error: "Couldn't retire this tote." };
   await releaseFromMove(id);
-  return { ok: true };
+  if (!opts.damaged) return { ok: true, damage: null };
+  try {
+    return { ok: true, damage: await recordDamage(biz.id, id, data.code as string, !!opts.charge) };
+  } catch (err) {
+    console.error("[ToteManager] damage record failed:", err);
+    return { ok: false, error: "The tote is retired, but the damage charge couldn't be set up. Try charging the customer from Stripe." };
+  }
+}
+
+/** Call off a damage charge that hasn't run yet. */
+export async function cancelToteDamageCharge(chargeId: string): Promise<Result> {
+  const biz = await requireAddon();
+  if (typeof biz === "string") return { ok: false, error: biz };
+  return (await cancelDamageCharge(biz.id, chargeId)) ? { ok: true } : { ok: false, error: "That charge already ran or was called off." };
 }
 
 /**
@@ -237,7 +280,7 @@ export async function startTotesAddon(): Promise<Result<{ url: string }>> {
   const user = await getAuthenticatedUser();
   const biz = await myBusiness();
   if (!user || !biz) return { ok: false, error: "Sign in to your rental business account." };
-  if (subscriptionAllowsLive(biz.totes_addon_status)) return { ok: false, error: "The tote manager is already on." };
+  if (toteManagerOn(biz)) return { ok: false, error: "The tote manager is already on." };
   const stripe = getStripe();
   if (!stripe) return { ok: false, error: "Billing isn't set up yet. Please contact support." };
   const { getAppUrl } = await import("@/lib/url-helper");
@@ -294,7 +337,7 @@ async function scannedFor(bookingId: string) {
 /** addonActive: scanning out applies (tote manager on AND some totes have QR labels). */
 export async function getOrderScanCounts(): Promise<{ addonActive: boolean; counts: Record<string, number> }> {
   const biz = await myBusiness();
-  if (!biz || !subscriptionAllowsLive(biz.totes_addon_status)) return { addonActive: false, counts: {} };
+  if (!biz || !toteManagerOn(biz)) return { addonActive: false, counts: {} };
   const { count: labeled } = await db().from("totes").select("id", { count: "exact", head: true }).eq("business_id", biz.id).neq("status", "retired");
   if (!labeled) return { addonActive: false, counts: {} };
   const { data } = await db().from("totes").select("booking_id").eq("business_id", biz.id).not("booking_id", "is", null).neq("status", "retired");
@@ -325,7 +368,7 @@ export async function scanToteOut(bookingId: string, scanned: string): Promise<R
 
   const { data: tote } = await db()
     .from("totes")
-    .select("id, code, label, status, booking_id, tote_business_bookings ( customer_name )")
+    .select("id, code, label, status, booking_id, tote_business_bookings!totes_booking_id_fkey ( customer_name )")
     .eq("code", code)
     .eq("business_id", biz.id)
     .maybeSingle();
