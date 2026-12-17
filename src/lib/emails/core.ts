@@ -11,8 +11,9 @@ import { localizeMoneyText } from "@/lib/geo/currency";
 //   EMAIL_PROVIDER=resend   (a dashboard variable) sends everything through
 //                           Resend, no deploy needed
 //
-// Emails with attachments (calendar invites) stay on Resend until
-// Cloudflare's handling of them is proven.
+// Attachments (calendar invites) go through Cloudflare too, as bytes with
+// their full content type (text/calendar; method=REQUEST), so mail apps
+// show the invite rather than a plain file.
 //
 // Resend is called with fetch: its SDK pulled an email parser (mailparser,
 // iconv-lite…, ~1.7 MB) into the Worker, and its v6 field mapping dropped
@@ -41,7 +42,18 @@ interface CloudflareEmail {
     html: string;
     replyTo?: string;
     headers?: Record<string, string>;
+    attachments?: { disposition: "attachment"; filename: string; type: string; content: Uint8Array }[];
   }): Promise<{ messageId: string }>;
+}
+
+/** An attachment as the Cloudflare binding takes it: raw bytes and a type. */
+function cloudflareAttachment(a: Attachment) {
+  return {
+    disposition: "attachment" as const,
+    filename: a.filename,
+    type: a.content_type || "application/octet-stream",
+    content: new Uint8Array(typeof a.content === "string" ? Buffer.from(a.content, "utf8") : a.content),
+  };
 }
 
 /** The Worker's EMAIL binding, or null off Cloudflare (local dev, tests). */
@@ -97,7 +109,7 @@ export async function sendTransactionalEmail(
   const from = { name: senderName || SENDER_NAME, email: SENDER_EMAIL };
   const message: OutgoingEmail = { from, to, subject, html, replyTo, headers, attachments };
 
-  if (process.env.EMAIL_PROVIDER !== "resend" && !attachments?.length) {
+  if (process.env.EMAIL_PROVIDER !== "resend") {
     const cf = await cloudflareEmail();
     if (cf) {
       try {
@@ -108,6 +120,7 @@ export async function sendTransactionalEmail(
           html,
           ...(replyTo && { replyTo }),
           ...(headers && { headers }),
+          ...(attachments?.length && { attachments: attachments.map(cloudflareAttachment) }),
         });
         console.log("[Email] Sent via Cloudflare:", sent.messageId);
         return { success: true, messageId: sent.messageId };
