@@ -155,7 +155,11 @@ export async function emailNewBooking(biz: BizRow, b: BookingRow) {
         html: emailShell(
           "New booking request",
           `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> ${b.paid ? "booked and paid for" : "requested"} a rental.${
-            b.delivery_date ? "" : " We've asked them to add their move details (dates, addresses, phone). We'll email you when they do."
+            b.delivery_address
+              ? ""
+              : b.delivery_date
+                ? " Their dates are reserved. We've asked them to add their address and phone number, and we'll email you when they do."
+                : " We've asked them to add their move details (dates, addresses, phone). We'll email you when they do."
           }</p>
           ${detailsTable([
             ...rows,
@@ -171,7 +175,7 @@ export async function emailNewBooking(biz: BizRow, b: BookingRow) {
     );
   }
   sends.push(
-    !b.delivery_date && biz.slug && b.access_token
+    !b.delivery_address && biz.slug && b.access_token
       ? sendTransactionalEmail(addMoveDetailsEmail(biz, b, rows, brandShell(biz, emailShell)))
       : sendTransactionalEmail({
           to: b.customer_email,
@@ -207,10 +211,14 @@ function addMoveDetailsEmail(biz: BizRow, b: BookingRow, rows: [string, string][
       reminder ? "We still need your move details" : b.paid ? "You're booked. One more step." : "Request received. One more step.",
       `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${first}, ${
         reminder ? `your totes from <strong>${escapeHtml(biz.name)}</strong> can't be scheduled yet.` : `thanks for booking with <strong>${escapeHtml(biz.name)}</strong>.${b.paid ? " Your payment went through." : ""}`
-      } Tell us when and where to bring your totes: your delivery date, addresses and phone number. It takes about a minute.</p>
+      } ${
+        b.delivery_date
+          ? `Your totes are reserved for <strong>${fmtDate(b.delivery_date)}</strong> to <strong>${fmtDate(b.pickup_date ?? b.delivery_date)}</strong>. Now tell us where to bring them: your address and phone number. It takes about a minute.`
+          : "Tell us when and where to bring your totes: your delivery date, addresses and phone number. It takes about a minute."
+      }</p>
       ${button(page, "Add your move details")}
       <p style="margin:0 0 20px;color:#94a3b8;font-size:13px;text-align:center;">We can't schedule your drop-off until you do.</p>
-      ${detailsTable(rows.filter(([k]) => k !== "Delivery" && k !== "Pickup"))}
+      ${detailsTable(b.delivery_date ? rows : rows.filter(([k]) => k !== "Delivery" && k !== "Pickup"))}
       ${b.agreement_signed_name ? `<p style="text-align:center;margin:16px 0 0;font-size:14px;"><a href="${page}/agreement" style="color:#94a3b8;">Your signed rental agreement</a></p>` : ""}
       ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
     ),
@@ -220,7 +228,16 @@ function addMoveDetailsEmail(biz: BizRow, b: BookingRow, rows: [string, string][
 /** A day after booking, if the move details still aren't in. */
 export async function emailMoveDetailsReminder(biz: BizRow & { slug: string }, b: BookingRow & { access_token: string }) {
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
-  await sendTransactionalEmail(addMoveDetailsEmail(biz, b, [["Package", `${escapeHtml(b.package_name)} (${b.tote_count} totes)`]], brandShell(biz, emailShell), true));
+  const rows: [string, string][] = [
+    ["Package", `${escapeHtml(b.package_name)} (${b.tote_count} totes)`],
+    ...(b.delivery_date
+      ? ([
+          ["Delivery", fmtDate(b.delivery_date)],
+          ["Pickup", fmtDate(b.pickup_date ?? b.delivery_date)],
+        ] as [string, string][])
+      : []),
+  ];
+  await sendTransactionalEmail(addMoveDetailsEmail(biz, b, rows, brandShell(biz, emailShell), true));
 }
 
 /** The customer added (or changed) their move details: tell the business, and confirm to the customer. */

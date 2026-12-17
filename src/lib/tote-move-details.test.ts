@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkMoveDetails, type MoveDetailsRules } from "./tote-move-details";
+import { checkBookingDates, checkMoveDetails, type MoveDetailsRules } from "./tote-move-details";
+import { dropoffProblem } from "@/app/t/[slug]/DropoffCalendar";
 
 const rules: MoveDetailsRules = {
   today: "2026-12-05",
@@ -48,5 +49,29 @@ describe("checkMoveDetails", () => {
     expect(checkMoveDetails(ok, w)).toEqual({ ok: false, error: "Pick a delivery time." });
     expect(checkMoveDetails({ ...ok, deliveryWindow: "Morning", pickupWindow: "Noon" }, w)).toEqual({ ok: false, error: "Pick a pickup time." });
     expect(checkMoveDetails({ ...ok, deliveryWindow: "Morning", pickupWindow: "Afternoon" }, w).ok).toBe(true);
+  });
+});
+
+describe("checkBookingDates", () => {
+  const r = { today: "2027-03-01", minNoticeDays: 2, durationDays: 7, closedWeekdays: [0], blocks: [] };
+  it("gives the pickup day", () => {
+    expect(checkBookingDates("2027-03-03", r)).toEqual({ ok: true, pickupDate: "2027-03-10" });
+  });
+  it("refuses a day inside the notice", () => {
+    expect(checkBookingDates("2027-03-02", r).ok).toBe(false);
+  });
+  it("refuses a closed drop-off or pickup day", () => {
+    expect(checkBookingDates("2027-03-07", r).ok).toBe(false); // Sunday
+    expect(checkBookingDates("2027-02-28", { ...r, today: "2027-02-20" }).ok).toBe(false); // pickup Sun Mar 7
+  });
+});
+
+describe("dropoffProblem", () => {
+  const o = { earliest: "2027-03-03", durationDays: 7, closedWeekdays: [], blocks: [], full: [{ start_date: "2027-03-20", end_date: "2027-03-21", note: null }] };
+  it("greys out days whose rental runs into a booked-up day", () => {
+    expect(dropoffProblem("2027-03-13", o)).toBe("Booked up");
+    expect(dropoffProblem("2027-03-12", o)).toBeNull();
+    expect(dropoffProblem("2027-03-22", o)).toBeNull();
+    expect(dropoffProblem("2027-03-02", o)).toBe("Too soon");
   });
 });

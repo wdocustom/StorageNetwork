@@ -16,11 +16,17 @@ let discount: Row | null;
 let coupons: Row[];
 let usedRows: Row[];
 let blockedRows: Row[];
+let rpcs: { name: string; args: Row }[];
+let claim: Row;
 
 const PKG = { id: "pkg-1", name: "Home", tote_count: 30, pricing_tiers: [{ duration_days: 7, price_cents: 12900 }], active: true };
 
 vi.mock("@/lib/supabase-server", () => ({
   getServiceClient: () => ({
+    rpc: (name: string, args: Row) => {
+      rpcs.push({ name, args });
+      return { single: async () => ({ data: claim, error: null }) };
+    },
     from: (table: string) => {
       const chain: Record<string, unknown> = {
         select: () => chain,
@@ -35,7 +41,7 @@ vi.mock("@/lib/supabase-server", () => ({
         maybeSingle: async () => ({ data: table === "tote_businesses" ? business : table === "tote_business_discounts" ? discount : PKG }),
         insert: (row: Row) => {
           inserted.push(row);
-          return { select: () => ({ single: async () => ({ data: { id: "booking-1" }, error: null }) }) };
+          return { select: () => ({ single: async () => ({ data: { id: "booking-1", access_token: "tok-1" }, error: null }) }) };
         },
         then: (resolve: (v: unknown) => unknown) => resolve({ data: null, error: null }),
       };
@@ -78,6 +84,8 @@ const input = {
   name: "Pat Doe",
   email: "pat@example.com",
   agree: true,
+  // A month out (the demo business is open every day)
+  deliveryDate: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10),
 };
 
 beforeEach(() => {
@@ -88,6 +96,8 @@ beforeEach(() => {
   coupons = [];
   usedRows = [];
   blockedRows = [];
+  rpcs = [];
+  claim = { ok: true, capacity: null, free: null };
   business = {
     id: "biz-1",
     plan: "own_brand",
@@ -187,14 +197,44 @@ describe("extras", () => {
 });
 
 describe("booking with just a name and email", () => {
-  it("leaves the move details for later, and keeps them off the payment", async () => {
-    const res = await requestToteBooking(input);
+  it("claims the dates, holds the totes while they pay, and leaves the address for later", async () => {
+    const res = await requestToteBooking({ ...input, holdId: "00000000-0000-4000-8000-000000000001", holdToken: "00000000-0000-4000-8000-000000000002" });
     expect(res.ok).toBe(true);
-    expect(inserted[0]).not.toHaveProperty("delivery_date");
+    expect(rpcs).toEqual([
+      {
+        name: "claim_tote_dates",
+        args: {
+          p_booking: "booking-1",
+          p_delivery: input.deliveryDate,
+          p_pickup: new Date(Date.parse(`${input.deliveryDate}T12:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10),
+          p_hold: "00000000-0000-4000-8000-000000000001",
+          p_token: "00000000-0000-4000-8000-000000000002",
+          p_hold_minutes: 36,
+        },
+      },
+    ]);
+    // The payment page closes before the hold ends, and backing out releases it
+    const expiresIn = (sessions[0].expires_at as number) - Date.now() / 1000;
+    expect(expiresIn).toBeGreaterThan(30 * 60);
+    expect(expiresIn).toBeLessThan(36 * 60);
+    expect(sessions[0].cancel_url).toContain("unpaid=tok-1");
     expect(inserted[0]).not.toHaveProperty("delivery_address");
     expect(inserted[0]).toMatchObject({ customer_name: "Pat Doe", customer_email: "pat@example.com", agreement_signed_name: "Pat Doe" });
     const item = (sessions[0].line_items as Row[])[0] as { price_data: { product_data: Row } };
     expect(item.price_data.product_data.description).toBeUndefined();
+  });
+
+  it("needs a drop-off day the business can take", async () => {
+    expect((await requestToteBooking({ ...input, deliveryDate: "" })).ok).toBe(false);
+    expect((await requestToteBooking({ ...input, deliveryDate: new Date().toISOString().slice(0, 10) })).ok).toBe(false);
+    expect(inserted).toHaveLength(0);
+  });
+
+  it("drops the booking when the totes don't fit those days", async () => {
+    claim = { ok: false, capacity: 100, free: 12 };
+    const res = await requestToteBooking(input);
+    expect(res).toEqual({ ok: false, error: expect.stringContaining("only 12 totes free") });
+    expect(sessions).toHaveLength(0);
   });
 
   it("needs a valid email", async () => {

@@ -246,7 +246,7 @@ export async function saveMoveDetails(slug: string, token: string, input: MoveDe
           : `${name} is fully booked on some of those days. Pick different dates, or contact ${name}.`,
     };
   }
-  const updated = !!b.delivery_date;
+  const updated = !!b.delivery_address;
   const { error } = await db()
     .from("tote_business_bookings")
     .update({ ...checked.row, updated_at: new Date().toISOString() })

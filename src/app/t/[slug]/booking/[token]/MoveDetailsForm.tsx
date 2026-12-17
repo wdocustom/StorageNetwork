@@ -204,7 +204,7 @@ export default function MoveDetailsForm({ data, token, onDone }: { data: Custome
           style={{ background: "var(--brand)", color: "var(--brand-ink)" }}
         >
           {busy && <Loader2 className="h-5 w-5 animate-spin" />}
-          {b.delivery_date ? "Save changes" : "Send my move details"}
+          {b.delivery_address ? "Save changes" : "Send my move details"}
         </button>
       </div>
     </form>

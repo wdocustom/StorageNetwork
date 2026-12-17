@@ -58,13 +58,22 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
   const events = b.status === "returned" ? [] : moveEvents(cal);
 
   // Booked, but no move details yet: that's the whole page.
-  if (b.status === "requested" && !b.delivery_date) {
+  if (b.status === "requested" && !b.delivery_address) {
     return (
       <div className="space-y-5">
         <div>
           <h1 className="text-[34px] font-extrabold leading-tight tracking-tight sm:text-[42px]">One more step, {first}.</h1>
           <p className="mt-2 text-lg text-[#3F5068]">
-            Tell {biz.name} when and where to bring your {b.tote_count} totes. They can&apos;t schedule your drop-off until you do.
+            {b.delivery_date && b.pickup_date ? (
+              <>
+                Your {b.tote_count} totes are reserved for {short(`${b.delivery_date}T12:00:00`)} to {short(`${b.pickup_date}T12:00:00`)}. Now tell {biz.name} where to
+                bring them, so they can schedule your drop-off.
+              </>
+            ) : (
+              <>
+                Tell {biz.name} when and where to bring your {b.tote_count} totes. They can&apos;t schedule your drop-off until you do.
+              </>
+            )}
           </p>
         </div>
         <MoveDetailsForm data={data} token={token} />

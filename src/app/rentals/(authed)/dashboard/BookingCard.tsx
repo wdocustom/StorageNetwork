@@ -62,7 +62,7 @@ export default function BookingCard({
 
   // The next step, and whether it can happen yet
   // Packed and waiting, even if never marked delivered: pick it up.
-  const nexts: BookingStatus[] = ready ? ["returned"] : NEXT_BOOKING_STATUSES[b.status].filter((n) => n !== "cancelled" && !!b.delivery_date);
+  const nexts: BookingStatus[] = ready ? ["returned"] : NEXT_BOOKING_STATUSES[b.status].filter((n) => n !== "cancelled" && !!b.delivery_date && !!b.delivery_address);
   const canCancel = NEXT_BOOKING_STATUSES[b.status].includes("cancelled");
   const needsLoading = scanning && !ready && !!b.delivery_date && (b.status === "requested" || b.status === "confirmed");
   const allLoaded = loaded >= b.tote_count;
@@ -134,6 +134,12 @@ export default function BookingCard({
       ) : (
         <p className="mt-3 rounded-xl bg-amber-400/10 px-3 py-2.5 text-sm text-amber-200 ring-1 ring-amber-400/25">
           Waiting on {first}&apos;s move details. We&apos;ll remind them by email.
+        </p>
+      )}
+
+      {stops && !b.delivery_address && b.status === "requested" && (
+        <p className="mt-3 rounded-xl bg-amber-400/10 px-3 py-2.5 text-sm text-amber-200 ring-1 ring-amber-400/25">
+          Dates reserved. Waiting on {first}&apos;s address and phone. We&apos;ll remind them by email.
         </p>
       )}
 

@@ -9,8 +9,9 @@ export const maxDuration = 60;
 // ═══════════════════════════════════════════════════════════════════════════
 // /api/cron/tote-move-details-reminders — daily
 //
-// Customers book with just a package, name and email; their move details
-// (dates, addresses, phone) come from the link in their email. A booking
+// Customers book with a package, their dates, name and email; the rest of
+// their move details (addresses, phone, times) come from the link in their
+// email. (Older bookings had no dates either.) A booking
 // still without them a day later gets one reminder (details_reminded_at,
 // migration 193). Bookings older than two weeks are left to the business.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -26,8 +27,8 @@ export async function POST(req: NextRequest) {
   const now = Date.now();
   const { data: due, error } = await db
     .from("tote_business_bookings")
-    .select("id, business_id, access_token, package_name, tote_count, customer_name, customer_email, agreement_signed_name, payment_status")
-    .is("delivery_date", null)
+    .select("id, business_id, access_token, package_name, tote_count, customer_name, customer_email, agreement_signed_name, payment_status, delivery_date, pickup_date")
+    .is("delivery_address", null)
     .is("details_reminded_at", null)
     .eq("status", "requested")
     .in("payment_status", ["paid", "unpaid"])
@@ -60,7 +61,7 @@ export async function POST(req: NextRequest) {
           plan: biz.plan as string,
           logo_url: biz.logo_url as string | null,
         },
-        { ...(b as unknown as Parameters<typeof emailMoveDetailsReminder>[1]), delivery_date: null, pickup_date: null, paid: b.payment_status === "paid" },
+        { ...(b as unknown as Parameters<typeof emailMoveDetailsReminder>[1]), paid: b.payment_status === "paid" },
       );
       sent++;
     } catch (err) {
