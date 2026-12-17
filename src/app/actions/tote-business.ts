@@ -7,7 +7,7 @@
 
 import { introSpotTaken, introSpotsLeft } from "@/lib/server/intro-spots";
 import { isStorefrontPreview } from "@/lib/server/storefront-preview";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getClientIp } from "@/lib/request-meta";
 import { normalizeExtras, priceBooking, readExtras, type ToteExtra } from "@/lib/tote-extras";
@@ -84,6 +84,8 @@ export interface ToteBusiness {
   gift_tote_stock: number;
   gift_capacity: number;
   min_notice_days: number;
+  /** Totes the business can rent out at once (overbooking protection); null: not tracked */
+  rental_tote_stock: number | null;
   status: "draft" | "live";
   subscription_status: string;
   billing: ToteBilling;
@@ -188,7 +190,7 @@ export interface ToteBusinessBooking {
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const BUSINESS_COLUMNS =
-  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan";
+  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, rental_tote_stock, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan";
 const PACKAGE_COLUMNS = "id, name, description, tote_count, pricing_tiers, active, features, featured";
 
 async function limit(action: string, n: number, window: "1 h" | "60 s", identify: "ip" | "user-or-ip"): Promise<string | null> {
@@ -477,6 +479,8 @@ export async function updateToteBusiness(input: {
   state: string;
   minNoticeDays: number;
   websiteUrl?: string;
+  /** Totes it owns for rent; null or omitted: not tracked */
+  rentalToteStock?: number | null;
 }): Promise<Result<{ business: ToteBusiness }>> {
   const id = await myBusinessId();
   if (!id) return { ok: false, error: "Sign in to your rental business account." };
@@ -505,6 +509,8 @@ export async function updateToteBusiness(input: {
   }
   const notice = Math.round(Number(input.minNoticeDays));
   if (!(notice >= 0 && notice <= 30)) return { ok: false, error: "Notice must be 0–30 days." };
+  const stock = input.rentalToteStock === null || input.rentalToteStock === undefined ? null : Math.round(Number(input.rentalToteStock));
+  if (stock !== null && !(stock >= 1 && stock <= 100000)) return { ok: false, error: "Totes you own must be 1–100,000, or blank." };
 
   const { data, error } = await db()
     .from("tote_businesses")
@@ -520,6 +526,7 @@ export async function updateToteBusiness(input: {
       city: (input.city ?? "").trim().slice(0, 60) || null,
       state: (input.state ?? "").trim().slice(0, 30) || null,
       min_notice_days: notice,
+      ...(input.rentalToteStock !== undefined ? { rental_tote_stock: stock } : {}),
       ...(branded ?? {}),
       updated_at: new Date().toISOString(),
     })
@@ -1095,11 +1102,11 @@ export interface Storefront {
 /** A storefront by slug: live ones for everyone, drafts only for their owner. */
 // ── Storefront data cache ────────────────────────────────────────────────
 // A storefront view read the database 6–7 times in a row, twice (page and
-// metadata), on every visit: a viral link meant tens of thousands of reads
-// and ~2s pages. Each server instance now keeps a business's storefront
-// data for STOREFRONT_TTL_MS, and visitors arriving together share one load.
-// Owner edits show on the live site within that time. Not-yet-live
-// businesses (previews) are always read fresh. Bookings never rely on this:
+// metadata), on every visit. Each server instance now keeps a business's
+// storefront data for STOREFRONT_TTL_MS, and visitors arriving together share
+// one load. Signed-in visitors and not-yet-live businesses (previews) are
+// always read fresh; the edge page cache (src/lib/edge-policy.ts) skips
+// signed-in visitors too, so an owner sees their edits right away. Bookings never rely on this:
 // requestToteBooking prices and checks everything from the database.
 const STOREFRONT_TTL_MS = 30_000;
 const STOREFRONT_CACHE_MAX = 500;
@@ -1153,7 +1160,9 @@ function cachedStorefront(s: string): Promise<StorefrontData> {
 export async function getStorefront(slug: string, previewKey?: string | null): Promise<Storefront | null> {
   const s = (slug ?? "").toLowerCase();
   if (!/^[a-z0-9-]{3,40}$/.test(s)) return null;
-  let loaded = await cachedStorefront(s);
+  // Signed in (likely the owner checking their edits): always fresh.
+  const signedIn = (await cookies().catch(() => null))?.getAll().some((c) => /^sb-.*auth-token/.test(c.name)) ?? false;
+  let loaded = signedIn ? await readStorefront(s) : await cachedStorefront(s);
   if (!loaded) return null;
   let preview = false;
   if (loaded.biz.status !== "live" || !billingAllowsLive(loaded.biz as unknown as ToteBusiness)) {
@@ -1253,7 +1262,7 @@ export async function requestToteBooking(input: {
   const supabase = db();
   const { data: biz } = await supabase
     .from("tote_businesses")
-    .select("id, plan, name, city, slug, logo_url, status, subscription_status, billing, service_zips, min_notice_days, contact_email, contact_phone, owner_id, payments_enabled, extras, time_windows, intro_ends_at, closed_weekdays, network_id, network_cut_type, network_cut_value")
+    .select("id, plan, name, city, slug, logo_url, status, subscription_status, billing, service_zips, min_notice_days, rental_tote_stock, contact_email, contact_phone, owner_id, payments_enabled, extras, time_windows, intro_ends_at, closed_weekdays, network_id, network_cut_type, network_cut_value")
     .eq("slug", (input.slug ?? "").toLowerCase())
     .maybeSingle();
   if (!biz) return { ok: false, error: "This business isn't taking bookings right now." };
@@ -1269,6 +1278,11 @@ export async function requestToteBooking(input: {
     .eq("business_id", biz.id)
     .maybeSingle();
   if (!pkg || !pkg.active) return { ok: false, error: "Pick a package." };
+  // Overbooking protection: a package can't need more totes than the business owns
+  const stockCap = (biz as { rental_tote_stock?: number | null }).rental_tote_stock ?? null;
+  if (stockCap !== null && (pkg.tote_count as number) > stockCap) {
+    return { ok: false, error: "This package isn't available right now. Pick a smaller package." };
+  }
   const tier = (pkg.pricing_tiers as PricingTier[]).find((t) => t.duration_days === Math.round(Number(input.durationDays)));
   if (!tier) return { ok: false, error: "Pick a rental length." };
 

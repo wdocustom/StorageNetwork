@@ -1047,6 +1047,7 @@ function BusinessPanel({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBus
     state: biz.state ?? "",
     minNoticeDays: biz.min_notice_days,
     websiteUrl: biz.website_url ?? "",
+    rentalToteStock: biz.rental_tote_stock === null || biz.rental_tote_stock === undefined ? "" : String(biz.rental_tote_stock),
   });
   const isCity = biz.plan === "network";
   const fileRef = useRef<HTMLInputElement>(null);
@@ -1073,7 +1074,7 @@ function BusinessPanel({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBus
     e.preventDefault();
     setBusy(true);
     setMsg(null);
-    const res = await updateToteBusiness({ ...f, minNoticeDays: Number(f.minNoticeDays) }).catch(() => ({ ok: false as const, error: "Something went wrong." }));
+    const res = await updateToteBusiness({ ...f, minNoticeDays: Number(f.minNoticeDays), rentalToteStock: f.rentalToteStock === "" ? null : Number(f.rentalToteStock) }).catch(() => ({ ok: false as const, error: "Something went wrong." }));
     setBusy(false);
     if (!res.ok) {
       setMsg({ ok: false, text: res.error });
@@ -1186,6 +1187,17 @@ function BusinessPanel({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBus
         <label>
           <span className={label}>Notice needed before drop-off (days)</span>
           <input className={input} inputMode="numeric" value={f.minNoticeDays} onChange={(e) => setF((x) => ({ ...x, minNoticeDays: Number(e.target.value.replace(/\D/g, "")) || 0 }))} />
+        </label>
+        <label>
+          <span className={label}>Totes you own for rent</span>
+          <input
+            className={input}
+            inputMode="numeric"
+            placeholder="Not tracked"
+            value={f.rentalToteStock}
+            onChange={(e) => setF((x) => ({ ...x, rentalToteStock: e.target.value.replace(/\D/g, "").slice(0, 6) }))}
+          />
+          <span className="mt-1 block text-xs text-slate-400">Stops overbooking: customers can only pick dates when enough totes are free. Leave blank to not limit.</span>
         </label>
       </div>
       <div className="flex items-center gap-3">

@@ -111,10 +111,15 @@ export async function getCustomerBooking(slug: string, token: string): Promise<C
   if (!found) return null;
   const { booking: b, biz } = found;
   const today = new Date().toISOString().slice(0, 10);
-  const [{ data: review }, blocks] = await Promise.all([
+  const [{ data: review }, closed, full] = await Promise.all([
     db().from("tote_business_reviews").select("rating, body, customer_name, tags").eq("booking_id", b.id).maybeSingle(),
     blockedFrom(biz.id as string, today),
+    b.status === "requested"
+      ? fullyBookedFrom(biz.id as string, b.id as string, b.tote_count as number, today).catch(() => [] as BlockedRange[])
+      : Promise.resolve([] as BlockedRange[]),
   ]);
+  // Fully booked days show in the picker like the business's closed days
+  const blocks = [...closed, ...full];
   return {
     business: {
       name: displayName({ plan: biz.plan as ToteBusinessPlan, name: biz.name as string, city: biz.city as string | null }),
@@ -160,6 +165,33 @@ export async function getCustomerBooking(slug: string, token: string): Promise<C
   };
 }
 
+/** How far ahead the date picker shows fully booked days. */
+const STOCK_LOOKAHEAD_DAYS = 180;
+
+/**
+ * Days this rental can't include because the business's totes are all
+ * spoken for (overbooking protection, migration 211), as ranges for the
+ * date picker. Empty when the business doesn't track its stock.
+ */
+async function fullyBookedFrom(businessId: string, bookingId: string, totes: number, from: string): Promise<BlockedRange[]> {
+  const { data: cap } = await db().rpc("tote_rental_capacity", { p_business: businessId });
+  if (typeof cap !== "number") return [];
+  const { data: days } = await db().rpc("tote_daily_use", {
+    p_business: businessId,
+    p_from: from,
+    p_to: addDays(from, STOCK_LOOKAHEAD_DAYS),
+    p_exclude: bookingId,
+  });
+  const ranges: BlockedRange[] = [];
+  for (const d of (days ?? []) as { day: string; totes: number }[]) {
+    if (d.totes + totes <= cap) continue;
+    const last = ranges[ranges.length - 1];
+    if (last && addDays(last.end_date, 1) === d.day) last.end_date = d.day;
+    else ranges.push({ start_date: d.day, end_date: d.day, note: null });
+  }
+  return ranges;
+}
+
 async function blockedFrom(businessId: string, from: string): Promise<BlockedRange[]> {
   const { data } = await db()
     .from("tote_business_blocked_dates")
@@ -197,6 +229,23 @@ export async function saveMoveDetails(slug: string, token: string, input: MoveDe
     businessName: name,
   });
   if (!checked.ok) return checked;
+  // Overbooking protection: the dates are saved only if this rental's
+  // totes fit on every day of it (atomic, per business).
+  const { data: claim, error: claimErr } = await db()
+    .rpc("claim_tote_dates", { p_booking: b.id, p_delivery: checked.row.delivery_date, p_pickup: checked.row.pickup_date })
+    .single();
+  if (claimErr) return { ok: false, error: "We couldn't save your details. Please try again." };
+  const fit = claim as { ok: boolean; capacity: number | null; free: number | null };
+  if (!fit.ok) {
+    const free = fit.free ?? 0;
+    return {
+      ok: false,
+      error:
+        free > 0
+          ? `${name} has only ${free} totes free on some of those days, and your rental needs ${b.tote_count as number}. Pick different dates, or contact ${name}.`
+          : `${name} is fully booked on some of those days. Pick different dates, or contact ${name}.`,
+    };
+  }
   const updated = !!b.delivery_date;
   const { error } = await db()
     .from("tote_business_bookings")

@@ -2,18 +2,12 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { siteConfig } from "@/config/site";
-import { rateLimit } from "@/lib/rate-limit";
 import { getCacheConfig, buildCacheHeader } from "@/lib/edge-config";
-import { getClientIp } from "@/lib/request-meta";
 import { isDemoSlug, slugFromHost } from "@/lib/tote-business";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Middleware — Auth Guard + Rate Limiting + Cache Control + Affiliate Cookies
+// Middleware — Auth Guard + Cache Control + Affiliate Cookies
 // ═══════════════════════════════════════════════════════════════════════════
-
-// Rate limit tiers (requests per 60-second window)
-const API_LIMIT = 100; // API routes — tuned for 2.5M subscriber base
-const PAGE_LIMIT = 200; // Page requests — generous for viral traffic
 
 // Paths whose Cache-Control is driven by Edge Config
 const EDGE_CACHED_PATHS = new Set(["/design", "/join"]);
@@ -33,31 +27,8 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(to, 308);
   }
 
-  // ── Rate Limiting ────────────────────────────────────────────────────────
-  // Counted: page views and API calls. Not counted: files (images, icons,
-  // robots.txt…) and Next's link prefetches, which a business subdomain's
-  // matcher sends through here and which made one visitor browsing a
-  // storefront hit the limit in a minute or two.
-  const counted = !/\.[a-z0-9]+$/i.test(pathname) && !request.headers.get("next-router-prefetch") && request.headers.get("purpose") !== "prefetch";
-  const ip = getClientIp(request.headers) || "unknown";
-
-  const isApi = pathname.startsWith("/api/");
-  const limit = isApi ? API_LIMIT : PAGE_LIMIT;
-  const tier = isApi ? "api" as const : "page" as const;
-  const key = `${ip}:${tier}`;
-
-  const result = counted ? await rateLimit(key, limit, 60_000, tier) : null;
-
-  if (result && !result.allowed) {
-    return new NextResponse("Too many requests. Please try again shortly.", {
-      status: 429,
-      headers: {
-        "Retry-After": String(Math.ceil((result.resetAt - Date.now()) / 1000)),
-        "X-RateLimit-Limit": String(limit),
-        "X-RateLimit-Remaining": "0",
-      },
-    });
-  }
+  // Per-visitor rate limiting runs before the app, in the worker entry
+  // (cloudflare/worker.ts, Cloudflare's rate limiting binding).
 
   // ── Tote rental business subdomains ──────────────────────────────────
   // <slug>.storage-network.app serves that business's storefront (/t/<slug>).
@@ -130,9 +101,6 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL("/account-locked", request.url));
     }
 
-    // Rate limit headers
-    response.headers.set("X-RateLimit-Limit", String(limit));
-    response.headers.set("X-RateLimit-Remaining", String(result?.remaining ?? limit));
 
     // ── Edge Config Cache Control ────────────────────────────────────────
     if (EDGE_CACHED_PATHS.has(pathname)) {
@@ -166,9 +134,6 @@ export async function middleware(request: NextRequest) {
 
   const response = NextResponse.next();
 
-  // Rate limit headers (informational)
-  response.headers.set("X-RateLimit-Limit", String(limit));
-  response.headers.set("X-RateLimit-Remaining", String(result?.remaining ?? limit));
 
   // ── Edge Config Cache Control ──────────────────────────────────────────
   // Dynamic cache headers for /design and /join — tunable from Vercel dashboard
