@@ -26,7 +26,7 @@ import {
   type BuildConfig,
   type RailStyle,
 } from "@/components/visualizer/assemblySteps";
-import type { AnimChannel, GuideScene, GuideStep, ScenePart, SceneScrew, SceneScrewSet, V3 } from "@/lib/guide-scene";
+import type { AnimChannel, GuideScene, GuideStep, ScenePart, SceneScrew, SceneScrewSet, StepFocus, V3 } from "@/lib/guide-scene";
 
 /** "MINI" = Mini Tote Rack (HDX 6.5 qt, 2×3 frame, 1-1/4" plywood rails) */
 export type GuideToteType = "HDX" | "GM" | "MINI";
@@ -197,8 +197,16 @@ export function buildGuideScene(input: GuideSceneInput): GuideScene {
     [D - postD / 2, "back"],
   ];
 
+  // Where the pieces the focus close-ups animate sit in `parts`
+  const plateIdx: Record<"bottom" | "top", Record<string, number>> = { bottom: {}, top: {} };
+  const railIdx = new Map<string, number>(); // `${upright}:${face}:${row}`
+  const casterIdx: { idx: number; x: number; z: number }[] = [];
+  const braceIdx: { idx: number; pos: V3; rot: number }[] = [];
+  let plyTopIdx = -1;
+
   // ── Plates ──
   for (const [z, side] of sides) {
+    plateIdx.bottom[side] = parts.length;
     parts.push({
       kind: "pine",
       group: "bottomPlates",
@@ -210,6 +218,7 @@ export function buildGuideScene(input: GuideSceneInput): GuideScene {
     });
   }
   for (const [z, side] of sides) {
+    plateIdx.top[side] = parts.length;
     parts.push({
       kind: "pine",
       group: "topPlates",
@@ -223,6 +232,7 @@ export function buildGuideScene(input: GuideSceneInput): GuideScene {
 
   // ── Plywood top ──
   if (hasTop) {
+    plyTopIdx = parts.length;
     parts.push({
       kind: "plytop",
       group: "plyTop",
@@ -253,8 +263,9 @@ export function buildGuideScene(input: GuideSceneInput): GuideScene {
     for (const face of [1, -1] as const) {
       if (face === 1 && i >= cols) continue;
       if (face === -1 && i <= 0) continue;
-      for (const railFromBottom of railCenters) {
+      for (const [row, railFromBottom] of railCenters.entries()) {
         const railTop = toFraction(railFromBottom + railH / 2);
+        railIdx.set(`${i}:${face}:${row}`, parts.length);
         parts.push({
           kind: is2x4 ? "pine" : "plywood",
           group: "rails",
@@ -278,6 +289,7 @@ export function buildGuideScene(input: GuideSceneInput): GuideScene {
       [firstPostX, D - postD / 2],
       [lastPostX, D - postD / 2],
     ]) {
+      casterIdx.push({ idx: parts.length, x, z });
       parts.push({
         kind: "caster",
         group: "casters",
@@ -332,13 +344,20 @@ export function buildGuideScene(input: GuideSceneInput): GuideScene {
     // 2 screws per end, through the brace face into the plate/upright beneath
     const screwYs = [braceLength / 2 - 1.5, braceLength / 2 - 3.5, -braceLength / 2 + 1.5, -braceLength / 2 + 3.5];
     for (const b of braces) {
+      braceIdx.push({ idx: parts.length, pos: b.pos, rot: b.rot });
       parts.push({
         kind: is2x4 ? "pine" : "plywood",
         group: "backSupports",
         pos: v(...b.pos),
         rz: r3(b.rot),
         size: v(braceFace, braceLength, braceThick),
-        screws: screwYs.map((y) => ({ pos: v(0, y, 0), rot: [-Math.PI / 2, 0, 0], len: braceScrewLen, label: braceScrewLabel })),
+        // Head seated on the brace's outer face, tip driven down (-Z) into the frame
+        screws: screwYs.map((y) => ({
+          pos: v(0, y, braceThick / 2 + 0.06),
+          rot: [Math.PI / 2, 0, 0],
+          len: braceScrewLen,
+          label: braceScrewLabel,
+        })),
       });
     }
   }
@@ -350,6 +369,7 @@ export function buildGuideScene(input: GuideSceneInput): GuideScene {
   // left face takes the opposite diagonal, so on a middle upright (rails on
   // both faces) the two sets of screws miss each other.
   const railScrews: SceneScrew[] = [];
+  const railScrewIdx = new Map<string, number[]>(); // same keys as railIdx
   {
     const inset = isMini ? RAIL_SCREW_INSET_MINI : RAIL_SCREW_INSET;
     const dy = railH * 0.25;
@@ -358,19 +378,24 @@ export function buildGuideScene(input: GuideSceneInput): GuideScene {
       [inset, postD - inset],
       [D - inset, D - postD + inset],
     ];
-    const push = (x: number, y: number, z: number, rotZ: number) =>
+    let key = "";
+    const push = (x: number, y: number, z: number, rotZ: number) => {
+      railScrewIdx.set(key, [...(railScrewIdx.get(key) ?? []), railScrews.length]);
       railScrews.push({ pos: v(x, y + lift, z), rot: [0, 0, rotZ], len: railScrewLen, label: railScrewLabel });
+    };
     for (let i = 0; i <= cols; i++) {
       const px = getPostX(i, bayW);
-      for (const c of railCenters) {
+      for (const [row, c] of railCenters.entries()) {
         const railY = PLATE_H + c;
         for (const [outerZ, innerZ] of ends) {
           if (i < cols) {
+            key = `${i}:1:${row}`;
             const sx = px + POST_W / 2 + railW + seat;
             push(sx, railY + dy, outerZ, -Math.PI / 2);
             push(sx, railY - dy, innerZ, -Math.PI / 2);
           }
           if (i > 0) {
+            key = `${i}:-1:${row}`;
             const sx = px - POST_W / 2 - railW - seat;
             push(sx, railY - dy, outerZ, Math.PI / 2);
             push(sx, railY + dy, innerZ, Math.PI / 2);
@@ -385,10 +410,13 @@ export function buildGuideScene(input: GuideSceneInput): GuideScene {
   const bottomPlateScrews: SceneScrew[] = [];
   const topPlateScrews: SceneScrew[] = [];
   const spread = 0.6;
+  const plateScrewIdx = new Map<string, number[]>(); // `${upright}:${side}`
   for (let i = 0; i <= cols; i++) {
     const px = getPostX(i, bayW);
-    for (const zc of [postD / 2, D - postD / 2]) {
+    for (const [zc, side] of sides) {
       for (const dz of [-spread, spread]) {
+        const k = `${i}:${side}`;
+        plateScrewIdx.set(k, [...(plateScrewIdx.get(k) ?? []), bottomPlateScrews.length]);
         bottomPlateScrews.push({
           pos: v(px, lift, zc + dz),
           rot: [Math.PI, 0, 0],
@@ -404,11 +432,93 @@ export function buildGuideScene(input: GuideSceneInput): GuideScene {
       }
     }
   }
+  const RAIL_SET = 0;
+  const BOTTOM_SET = 1;
+  const TOP_SET = 2;
   const screwSets: SceneScrewSet[] = [
     { group: "screws", when: ["build-ladders", "exploded"], screws: railScrews },
     { group: "plateScrews", when: ["attach-bottom-plates", "attach-top-plates", "exploded"], screws: bottomPlateScrews },
     { group: "plateScrews", when: ["attach-top-plates", "exploded"], screws: topPlateScrews },
   ];
+
+  // ── Focus close-ups: the pieces a joining step adds, sliding in one at a
+  // time while their screws drive, at the corner nearest the step's camera ──
+  const box = (min: V3, max: V3) => ({ min: v(...min), max: v(...max) });
+  const focusFor = (id: string): StepFocus | undefined => {
+    switch (id) {
+      case "build-ladders": {
+        // The top two rails on the last bay's left upright: their screw heads face the camera
+        const i = cols - 1;
+        const px = getPostX(i, bayW);
+        const rowsTopDown = [railCenters.length - 1, railCenters.length - 2].filter((r) => r >= 0);
+        const lo = railCenters[rowsTopDown[rowsTopDown.length - 1]];
+        const hi = railCenters[rowsTopDown[0]];
+        return {
+          beats: rowsTopDown.map((row) => ({
+            part: railIdx.get(`${i}:1:${row}`)!,
+            from: [7, 1.5, 0],
+            screws: { set: RAIL_SET, idx: railScrewIdx.get(`${i}:1:${row}`)! },
+          })),
+          box: box(
+            [px - POST_W / 2, lift + PLATE_H + lo - railH / 2 - 3, 0],
+            [px + POST_W / 2 + railW + 1, lift + PLATE_H + hi + railH / 2 + 3, D],
+          ),
+          view: [1, 1, 0.45],
+        };
+      }
+      case "attach-bottom-plates":
+      case "attach-top-plates": {
+        // Both plates at the last two uprights, the end facing the camera
+        const top = id === "attach-top-plates";
+        const uprights = [cols, cols - 1].filter((i) => i >= 0);
+        const y0 = top ? lift + frameH - PLATE_H - 6 : lift - 1.5;
+        const y1 = top ? lift + frameH + 1.5 : lift + PLATE_H + 6;
+        return {
+          beats: sides.map(([, side]) => ({
+            part: plateIdx[top ? "top" : "bottom"][side],
+            from: [0, top ? 7 : -7, 0],
+            screws: { set: top ? TOP_SET : BOTTOM_SET, idx: uprights.flatMap((i) => plateScrewIdx.get(`${i}:${side}`)!) },
+          })),
+          box: box([getPostX(uprights[uprights.length - 1], bayW) - 3, y0, 0], [totalW + 1, y1, D]),
+          view: [0.55, top ? 0.75 : -0.75, 1],
+          holdSets: [top ? TOP_SET : BOTTOM_SET],
+        };
+      }
+      case "install-back-supports": {
+        // The brace at the bottom corner nearest the camera (largest x, lowest y)
+        const b = braceIdx.reduce((a, c) => (c.pos[0] - c.pos[1] > a.pos[0] - a.pos[1] ? c : a), braceIdx[0]);
+        if (!b) return undefined;
+        const half = (parts[b.idx].size?.[1] ?? D) / 2;
+        const ex = Math.abs(Math.sin(b.rot)) * half + 2;
+        const ey = Math.abs(Math.cos(b.rot)) * half + 2;
+        return {
+          beats: [{ part: b.idx, from: [0, 0, 7], screws: "own" }],
+          box: box([b.pos[0] - ex, b.pos[1] - ey, D - 3], [b.pos[0] + ex, b.pos[1] + ey, D + braceThick + 2]),
+          view: [0.5, -0.6, 1],
+        };
+      }
+      case "attach-casters": {
+        // The caster at the back corner nearest the camera
+        const c = casterIdx.find((k) => k.x === lastPostX && k.z > D / 2);
+        if (!c) return undefined;
+        return {
+          beats: [{ part: c.idx, from: [0, -9, 0] }],
+          box: box([c.x - 4, -1, c.z - 4], [c.x + 4, lift + PLATE_H + 1, c.z + 4]),
+          view: [0.55, -0.75, 1],
+        };
+      }
+      case "attach-top": {
+        if (plyTopIdx < 0) return undefined;
+        const yTop = lift + frameH;
+        return {
+          beats: [{ part: plyTopIdx, from: [0, 10, 0] }],
+          box: box([0, yTop - 4, 0], [totalW, yTop + PLY_TOP_H + 2, D]),
+          view: [0.5, 0.8, 1],
+        };
+      }
+    }
+    return undefined;
+  };
 
   // ── Steps ──
   const config: BuildConfig = { hasWheels, hasTop, toteType, rails, sideways };
@@ -435,6 +545,7 @@ export function buildGuideScene(input: GuideSceneInput): GuideScene {
       ...(step.squareCheck ? { squareCheck: true } : {}),
       ...(LAID_STEPS.has(step.id) ? { laid: true } : {}),
       ...(offsets ? { offsets } : {}),
+      ...((focus) => (focus ? { focus } : {}))(focusFor(step.id)),
     };
   });
 

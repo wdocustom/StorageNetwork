@@ -3,13 +3,13 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, Html } from "@react-three/drei";
-import { CanvasTexture, Group, Material, Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector3 } from "three";
+import { CanvasTexture, Color, Group, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector3 } from "three";
 import IndustrialCaster, { CASTER_HEIGHT } from "./IndustrialCaster";
 import { createPlywoodMaterial, createPlywoodTopMaterial, createStudioPineMaterials } from "./woodTextures";
 import { lumberGeometry, lumberVariant } from "./lumberGeometry";
 import { StudioFloor, StudioStage, studioDpr, useStudioQuality } from "./StudioStage";
 import ConstructionScrew from "./ConstructionScrew";
-import type { GuideScene, GuideStep, PartGroup, PartVisibility, ScenePart } from "@/lib/guide-scene";
+import type { GuideScene, GuideStep, PartGroup, PartVisibility, ScenePart, SceneScrew, StepFocus, V3 } from "@/lib/guide-scene";
 import { toFraction } from "@/lib/utils";
 import { useMeasure } from "@/lib/measure-units";
 import {
@@ -74,6 +74,29 @@ function ghostOf(mats: Material[]): Material[] {
 const PINE_GHOST = ghostOf(PINE_MAT);
 const PLYWOOD_GHOST = ghostOf(PLYWOOD_MAT);
 const PLYTOP_GHOST = ghostOf(PLYTOP_MAT);
+
+// Highlighted variants: the pieces a step's close-up is joining glow yellow
+// (FocusDirector pulses the glow, then fades it out once they're on).
+const GLOW_COLOR = new Color("#facc15");
+const GLOW_MATS = new Set<MeshStandardMaterial>();
+function glowOf(mats: Material[]): Material[] {
+  const seen = new Map<Material, Material>();
+  return mats.map((m) => {
+    const hit = seen.get(m);
+    if (hit) return hit;
+    const g = m.clone();
+    if (g instanceof MeshStandardMaterial) {
+      g.emissive = GLOW_COLOR.clone();
+      g.emissiveIntensity = 0;
+      GLOW_MATS.add(g);
+    }
+    seen.set(m, g);
+    return g;
+  });
+}
+const PINE_GLOW = glowOf(PINE_MAT);
+const PLYWOOD_GLOW = glowOf(PLYWOOD_MAT);
+const PLYTOP_GLOW = glowOf(PLYTOP_MAT);
 
 // ═══════════════════════════════════════════════════════════════════════════
 // SNAP MODE — when true, animations jump straight to their targets so a
@@ -147,7 +170,12 @@ function AnimatedRotation({
 // (rotating the view) doesn't count.
 // ═══════════════════════════════════════════════════════════════════════════
 
-const PartLabelContext = createContext<{ selected: string | null; setSelected: (id: string | null) => void } | null>(null);
+const PartLabelContext = createContext<{
+  selected: string | null;
+  setSelected: (id: string | null) => void;
+  /** Pan the camera so a tapped piece (and its label) sits mid-screen */
+  centerOn?: (p: Vector3) => void;
+} | null>(null);
 
 /** Pixels a press can move and still count as a tap, not a rotate. */
 const TAP_SLOP_PX = 8;
@@ -192,6 +220,8 @@ function HoverablePart({
         if (e.delta > TAP_SLOP_PX) return; // dragged to rotate the view
         if (shared) shared.setSelected(selected ? null : id);
         else setLocalSelected((v) => !v);
+        // Showing the label: bring the piece to the middle so the whole label fits
+        if (!selected) shared?.centerOn?.(e.eventObject.getWorldPosition(new Vector3()));
       }}
     >
       {children}
@@ -493,6 +523,186 @@ function FadeGroup({
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// FOCUS CLOSE-UP — a joining step's pieces slide in and get their screws
+//
+// The server picks the pieces (step.focus): e.g. the top two rails of one
+// ladder, or both plates at the end nearest the camera. While the camera
+// zooms in, each piece waits highlighted beside its spot, slides in, then
+// its screws drive one at a time, spinning. Then the glow fades and the
+// step's other screws (held back so they don't float in the air before the
+// plate is there) appear. Snapshots (PDF) skip all of it.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Seconds */
+const FOCUS = { lead: 0.9, slide: 0.65, settle: 0.12, drive: 0.24, gap: 0.07, between: 0.2, fade: 0.7 };
+
+interface FocusPlan {
+  beats: { slideStart: number; slideEnd: number; screwStarts: number[] }[];
+  /** When the first piece is in place (held screw sets appear) */
+  firstLand: number;
+  /** When the last screw is in */
+  end: number;
+}
+
+function planFocus(focus: StepFocus, screwCount: (b: StepFocus["beats"][number]) => number): FocusPlan {
+  let t = FOCUS.lead;
+  const beats = focus.beats.map((b) => {
+    const slideStart = t;
+    const slideEnd = t + FOCUS.slide;
+    const n = screwCount(b);
+    const screwStarts = Array.from({ length: n }, (_, k) => slideEnd + FOCUS.settle + k * (FOCUS.drive + FOCUS.gap));
+    t = (n ? screwStarts[n - 1] + FOCUS.drive : slideEnd) + FOCUS.between;
+    return { slideStart, slideEnd, screwStarts };
+  });
+  return { beats, firstLand: beats[0]?.slideEnd ?? 0, end: t };
+}
+
+/** Seconds since the close-up began; starts on the first frame that asks. */
+type FocusClock = { t0: number | null };
+function focusTime(c: FocusClock, now: number): number {
+  if (c.t0 == null) c.t0 = now;
+  return now - c.t0;
+}
+
+const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
+const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+
+/** Pulses the highlight while pieces go on, then fades it out. */
+function FocusDirector({ clock, plan }: { clock: FocusClock; plan: FocusPlan }) {
+  useFrame(({ clock: c }) => {
+    const t = focusTime(clock, c.elapsedTime);
+    const k =
+      t < plan.end
+        ? 0.42 + 0.2 * Math.sin(t * 6)
+        : 0.42 * (1 - clamp01((t - plan.end) / FOCUS.fade));
+    for (const m of GLOW_MATS) m.emissiveIntensity = k;
+  });
+  return null;
+}
+
+/** A piece being joined: waits at `from`, then slides into place. */
+function FocusPiece({
+  part,
+  from,
+  slideStart,
+  clock,
+  ownScrews,
+}: {
+  part: ScenePart;
+  from: V3;
+  slideStart: number;
+  clock: FocusClock;
+  /** The close-up drives this piece's own screws (braces) */
+  ownScrews: boolean;
+}) {
+  const ref = useRef<Group>(null);
+  useFrame(({ clock: c }) => {
+    if (!ref.current) return;
+    const e = easeOut(clamp01((focusTime(clock, c.elapsedTime) - slideStart) / FOCUS.slide));
+    ref.current.position.set(from[0] * (1 - e), from[1] * (1 - e), from[2] * (1 - e));
+  });
+  return (
+    <group ref={ref} position={from}>
+      <ScenePiece part={part} vis="visible" glow hideScrews={ownScrews} />
+    </group>
+  );
+}
+
+/** Seconds the seat ring takes to spread and fade */
+const SEAT_RING = 0.4;
+
+/** One screw driving in: out by its length, spinning in to seat, with a ring that pops as it seats (screws are small on screen). */
+function DrivenScrew({
+  screw,
+  start,
+  clock,
+  parent,
+}: {
+  screw: SceneScrew;
+  start: number;
+  clock: FocusClock;
+  /** For a part's own screws: the part's position and Z rotation */
+  parent?: { pos: V3; rz: number };
+}) {
+  const ref = useRef<Group>(null);
+  const ring = useRef<Mesh>(null);
+  const ringMat = useRef<MeshBasicMaterial>(null);
+  useFrame(({ clock: c }) => {
+    if (!ref.current) return;
+    const t = focusTime(clock, c.elapsedTime) - start;
+    ref.current.visible = t >= 0;
+    const p = clamp01(t / FOCUS.drive);
+    // Model: head at the origin, tip toward -Y — back it out along +Y
+    ref.current.position.y = screw.len * (1 - easeOut(p));
+    ref.current.rotation.y = -p * Math.PI * 6;
+    if (ring.current && ringMat.current) {
+      const r = (t - FOCUS.drive) / SEAT_RING;
+      ring.current.visible = r >= 0 && r < 1;
+      ring.current.scale.setScalar(0.6 + 1.6 * easeOut(clamp01(r)));
+      ringMat.current.opacity = 0.9 * (1 - clamp01(r));
+    }
+  });
+  const body = (
+    <group position={screw.pos} rotation={screw.rot}>
+      <group ref={ref} visible={false}>
+        <ConstructionScrew position={[0, 0, 0]} length={screw.len} label={screw.label} visible />
+      </group>
+      {/* Seat ring, flat on the face the head lands on */}
+      <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.08, 0]} visible={false} renderOrder={10}>
+        <ringGeometry args={[0.45, 0.62, 32]} />
+        <meshBasicMaterial ref={ringMat} color="#facc15" transparent depthTest={false} depthWrite={false} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+  return parent ? (
+    <group position={parent.pos} rotation={[0, 0, parent.rz]}>
+      {body}
+    </group>
+  ) : (
+    body
+  );
+}
+
+/** Screws that wait until the first piece is in place. */
+function HeldGroup({ clock, until, children }: { clock: FocusClock; until: number; children: React.ReactNode }) {
+  const ref = useRef<Group>(null);
+  useFrame(({ clock: c }) => {
+    if (ref.current) ref.current.visible = focusTime(clock, c.elapsedTime) >= until;
+  });
+  return (
+    <group ref={ref} visible={false}>
+      {children}
+    </group>
+  );
+}
+
+/** A frame point (inches) in world units: the assembly is centered, scaled, and maybe laid on its front. */
+function frameToWorld(scene: GuideScene, laid: boolean, p: V3): Vector3 {
+  const x = (p[0] - scene.totalW / 2) * S;
+  const y = (p[1] - scene.overallH / 2) * S;
+  const z = (p[2] - scene.depth / 2) * S;
+  // Laid: rotation -90° about X takes (x, y, z) to (x, z, -y)
+  return laid ? new Vector3(x, z, -y) : new Vector3(x, y, z);
+}
+
+/** A shot at a frame-space box, from a frame-space direction. */
+function boxShot(scene: GuideScene, laid: boolean, min: V3, max: V3, view: V3, key: string, pad: number, dur: number): Shot {
+  const a = frameToWorld(scene, laid, min);
+  const b = frameToWorld(scene, laid, max);
+  const o = frameToWorld(scene, laid, [scene.totalW / 2, scene.overallH / 2, scene.depth / 2]);
+  const dir = frameToWorld(scene, laid, [
+    scene.totalW / 2 + view[0],
+    scene.overallH / 2 + view[1],
+    scene.depth / 2 + view[2],
+  ])
+    .sub(o)
+    .normalize();
+  const corners: Vector3[] = [];
+  for (const x of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const z of [min[2], max[2]]) corners.push(frameToWorld(scene, laid, [x, y, z]));
+  return { key, center: a.clone().add(b).multiplyScalar(0.5), dir, corners, pad, dur };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // EXPLODED VIEW ENGINE v2
 //
 // Mode: "exploded" | "step"
@@ -508,6 +718,8 @@ interface ExplodedAssemblyProps {
   squareTapes?: { on: boolean; runKey: number; onLanded?: (n: number) => void };
   /** Studio floor under the model: follows it as it tips over */
   floor?: boolean;
+  /** Changes to replay the step's close-up */
+  replayKey?: number;
 }
 
 const ZERO: [number, number, number] = [0, 0, 0];
@@ -517,14 +729,26 @@ const UPRIGHT: [number, number, number] = [0, 0, 0];
 /** Bevel radius for a board kind (lumberGeometry) */
 const RADIUS: Record<ScenePart["kind"], number> = { pine: 0.12, plywood: 0.03, plytop: 0.06, caster: 0 };
 
-function boardMaterial(kind: ScenePart["kind"], ghost: boolean): Material[] {
-  if (kind === "plywood") return ghost ? PLYWOOD_GHOST : PLYWOOD_MAT;
-  if (kind === "plytop") return ghost ? PLYTOP_GHOST : PLYTOP_MAT;
-  return ghost ? PINE_GHOST : PINE_MAT;
+function boardMaterial(kind: ScenePart["kind"], ghost: boolean, glow = false): Material[] {
+  if (kind === "plywood") return ghost ? PLYWOOD_GHOST : glow ? PLYWOOD_GLOW : PLYWOOD_MAT;
+  if (kind === "plytop") return ghost ? PLYTOP_GHOST : glow ? PLYTOP_GLOW : PLYTOP_MAT;
+  return ghost ? PINE_GHOST : glow ? PINE_GLOW : PINE_MAT;
 }
 
 /** One board, caster or brace of the scene, as the server laid it out. */
-function ScenePiece({ part, vis }: { part: ScenePart; vis: PartVisibility }) {
+function ScenePiece({
+  part,
+  vis,
+  glow = false,
+  hideScrews = false,
+}: {
+  part: ScenePart;
+  vis: PartVisibility;
+  /** Being joined in the step's close-up: highlighted */
+  glow?: boolean;
+  /** Its own screws are being driven by the close-up instead */
+  hideScrews?: boolean;
+}) {
   if (vis === "hidden") return null;
   if (part.kind === "caster") {
     if (vis === "ghosted") {
@@ -543,7 +767,7 @@ function ScenePiece({ part, vis }: { part: ScenePart; vis: PartVisibility }) {
   }
   const size = part.size ?? [1, 1, 1];
   const geo = lumberGeometry(size, lumberVariant(part.pos), RADIUS[part.kind]);
-  const mat = boardMaterial(part.kind, vis === "ghosted");
+  const mat = boardMaterial(part.kind, vis === "ghosted", glow);
   const solid = vis === "visible";
   if (part.rz != null) {
     // Braces: rotated in the plane of the back face, screws in their own frame
@@ -551,6 +775,7 @@ function ScenePiece({ part, vis }: { part: ScenePart; vis: PartVisibility }) {
       <group position={part.pos} rotation={[0, 0, part.rz]}>
         <mesh geometry={geo} material={mat} castShadow={solid} receiveShadow={solid} />
         {solid &&
+          !hideScrews &&
           part.screws?.map((s, k) => (
             <ConstructionScrew key={k} position={s.pos} rotation={s.rot} length={s.len} label={s.label} visible />
           ))}
@@ -567,7 +792,7 @@ function ScenePiece({ part, vis }: { part: ScenePart; vis: PartVisibility }) {
   return <mesh position={part.pos} geometry={geo} material={mat} castShadow={solid} receiveShadow={solid} />;
 }
 
-function ExplodedAssembly({ scene, mode, stepIndex, squareTapes, floor = false }: ExplodedAssemblyProps) {
+function ExplodedAssembly({ scene, mode, stepIndex, squareTapes, floor = false, replayKey = 0 }: ExplodedAssemblyProps) {
   const { totalW, frameH, overallH, depth, lift } = scene;
   const cx = totalW / 2;
   const cy = overallH / 2;
@@ -603,6 +828,33 @@ function ExplodedAssembly({ scene, mode, stepIndex, squareTapes, floor = false }
 
   const stepKey = exploded ? "exploded" : step.id;
 
+  // The step's joining close-up (none in the exploded view or a snapshot)
+  const snap = useContext(SnapContext);
+  const focus = !exploded && !snap ? step.focus : undefined;
+  const plan = useMemo(
+    () =>
+      focus
+        ? planFocus(focus, (b) =>
+            b.screws === "own" ? (scene.parts[b.part]?.screws?.length ?? 0) : (b.screws?.idx.length ?? 0),
+          )
+        : null,
+    [focus, scene.parts],
+  );
+  // A fresh clock per step and per replay
+  const clock = useMemo<FocusClock>(() => ({ t0: null }), [focus, replayKey]);
+  const focusBeatOf = useMemo(() => new Map(focus?.beats.map((b, k) => [b.part, k]) ?? []), [focus]);
+  /** "set:index" of the screws the close-up drives itself */
+  const drivenScrews = useMemo(
+    () =>
+      new Set(
+        focus?.beats.flatMap((b) => {
+          const sc = b.screws;
+          return sc && sc !== "own" ? sc.idx.map((i) => `${sc.set}:${i}`) : [];
+        }) ?? [],
+      ),
+    [focus],
+  );
+
   return (
     <group scale={[S, S, S]}>
       {floor && <StudioFloor getY={getFloorY} size={4000} />}
@@ -611,6 +863,23 @@ function ExplodedAssembly({ scene, mode, stepIndex, squareTapes, floor = false }
           {scene.parts.map((part, i) => {
             const pv = vis(part.group);
             if (pv === "hidden") return null;
+            const beat = focus && plan ? focusBeatOf.get(i) : undefined;
+            if (beat != null && focus && plan && pv === "visible") {
+              const b = focus.beats[beat];
+              return (
+                <FadeGroup key={`${i}-${replayKey}`} vis={pv}>
+                  <AnimatedGroup targetPos={target(part)}>
+                    <FocusPiece
+                      part={part}
+                      from={b.from}
+                      slideStart={plan.beats[beat].slideStart}
+                      clock={clock}
+                      ownScrews={b.screws === "own"}
+                    />
+                  </AnimatedGroup>
+                </FadeGroup>
+              );
+            }
             return (
               <FadeGroup key={i} vis={pv}>
                 {part.ch ? (
@@ -624,19 +893,48 @@ function ExplodedAssembly({ scene, mode, stepIndex, squareTapes, floor = false }
             );
           })}
 
-          {scene.screwSets.map((set, k) =>
-            vis(set.group) === "visible" && (!set.when || set.when.includes(stepKey))
-              ? set.screws.map((s, i) => (
-                  <ConstructionScrew
-                    key={`${k}-${i}`}
-                    position={s.pos}
-                    rotation={s.rot}
-                    length={s.len}
-                    label={s.label}
-                    visible
-                  />
-                ))
-              : null,
+          {scene.screwSets.map((set, k) => {
+            if (vis(set.group) !== "visible" || (set.when && !set.when.includes(stepKey))) return null;
+            const screws = set.screws.map((s, i) =>
+              drivenScrews.has(`${k}:${i}`) ? null : (
+                <ConstructionScrew key={`${k}-${i}`} position={s.pos} rotation={s.rot} length={s.len} label={s.label} visible />
+              ),
+            );
+            return plan && focus?.holdSets?.includes(k) ? (
+              <HeldGroup key={`${k}-${replayKey}`} clock={clock} until={plan.firstLand}>
+                {screws}
+              </HeldGroup>
+            ) : (
+              <group key={k}>{screws}</group>
+            );
+          })}
+
+          {/* The close-up's screws, driven one at a time */}
+          {focus && plan && (
+            <group key={`driven-${replayKey}`}>
+              <FocusDirector clock={clock} plan={plan} />
+              {focus.beats.flatMap((b, bi) => {
+                const part = scene.parts[b.part];
+                if (!part || vis(part.group) !== "visible") return [];
+                if (b.screws === "own") {
+                  return (part.screws ?? []).map((sc, k) => (
+                    <DrivenScrew
+                      key={`${bi}-${k}`}
+                      screw={sc}
+                      start={plan.beats[bi].screwStarts[k]}
+                      clock={clock}
+                      parent={{ pos: part.pos, rz: part.rz ?? 0 }}
+                    />
+                  ));
+                }
+                const set = b.screws ? scene.screwSets[b.screws.set] : undefined;
+                return (b.screws?.idx ?? []).map((idx, k) =>
+                  set?.screws[idx] ? (
+                    <DrivenScrew key={`${bi}-${k}`} screw={set.screws[idx]} start={plan.beats[bi].screwStarts[k]} clock={clock} />
+                  ) : null,
+                );
+              })}
+            </group>
           )}
 
           {/* Square check: tapes across the back face (it faces up, laid on its front) */}
@@ -660,24 +958,76 @@ function ExplodedAssembly({ scene, mode, stepIndex, squareTapes, floor = false }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// CAMERA RIG — adapts to step camera hints with smooth transitions
+// CAMERA RIG — glides to each step's view, or to a close-up (Shot)
+//
+// Every view change is a timed, eased glide of both the camera and the point
+// it orbits, starting from wherever the camera is, so a close-up works from
+// any angle the user left it at. The moment the user touches the view, the
+// glide stops and the camera is theirs. Close-ups are framed inside the part
+// of the screen the step card and top badges leave uncovered (insets).
 // ═══════════════════════════════════════════════════════════════════════════
+
+/** A close-up: look at `center` (world units) from direction `dir`, fitting the box `corners`. */
+interface Shot {
+  key: string;
+  center: Vector3;
+  dir: Vector3;
+  corners: Vector3[];
+  /** > 1 leaves room around the subject */
+  pad: number;
+  /** Seconds */
+  dur: number;
+}
+
+/** Screen pixels covered by the overlays: close-ups center in what's left. */
+interface Insets {
+  top: number;
+  bottom: number;
+  left: number;
+}
+
+/** What the guide can ask of the camera from outside the rig. */
+interface RigApi {
+  /** Pan so a world point sits in the middle of the uncovered screen */
+  centerOn: (p: Vector3) => void;
+}
+
+interface Glide {
+  fromP: Vector3;
+  fromT: Vector3;
+  toP: Vector3;
+  toT: Vector3;
+  dur: number;
+  t0: number | null;
+}
+
+const NO_INSETS: Insets = { top: 0, bottom: 0, left: 0 };
+const WORLD_UP = new Vector3(0, 1, 0);
 
 function GuideCameraRig({
   scene,
   cameraHint,
+  viewKey,
+  shot,
+  insets,
+  api,
   distanceScale = 1,
 }: {
   scene: GuideScene;
   cameraHint?: string;
+  /** A new key glides to this view (each step, replay, tape toggle) */
+  viewKey?: string;
+  /** A close-up instead of the hint's preset view */
+  shot?: Shot | null;
+  insets?: React.MutableRefObject<Insets>;
+  api?: React.MutableRefObject<RigApi | null>;
   /** < 1 frames the unit tighter (print renders have no zoom control) */
   distanceScale?: number;
 }) {
-  const { camera } = useThree();
+  const { camera, size } = useThree();
   const controlsRef = useRef<any>(null);
-  const targetPos = useRef(new Vector3());
   const isFirstRender = useRef(true);
-  const isAnimating = useRef(false);
+  const glide = useRef<Glide | null>(null);
 
   const sw = scene.totalW * S;
   const sh = scene.overallH * S;
@@ -686,84 +1036,141 @@ function GuideCameraRig({
   const maxDim = Math.max(sw, sh, sd);
   const dist = maxDim * 2.8 * distanceScale;
 
+  const presetPos = useCallback(
+    (hint?: string): Vector3 => {
+      switch (hint) {
+        case "side":
+        case "close-side":
+          return new Vector3(dist * 1.4, dist * 0.5, dist * 0.3);
+        case "front":
+          return new Vector3(dist * 0.2, dist * 0.5, dist * 1.4);
+        case "bottom":
+          return new Vector3(dist * 0.8, -dist * 0.3, dist * 1.0);
+        case "top-down":
+          return new Vector3(dist * 0.1, dist * 1.2, dist * 0.3);
+        case "laid-front":
+          // Elevated 3/4 view looking down at unit laid on its front
+          return new Vector3(dist * 0.8, dist * 1.2, dist * 0.6);
+        case "laid-bottom":
+          // Angled view showing bottom plate area of laid-down unit
+          return new Vector3(dist * 0.6, dist * 1.0, dist * 0.9);
+        default:
+          return new Vector3(dist * 0.9, dist * 0.65, dist * 1.1);
+      }
+    },
+    [dist],
+  );
+
+  /** Camera position + orbit point that put `center` mid-way in the uncovered screen at distance d, looking along -dir. */
+  const framed = useCallback(
+    (center: Vector3, dir: Vector3, d: number) => {
+      const cam = camera as { fov?: number };
+      const vfov = (((cam.fov ?? 40) * Math.PI) / 180) / 2;
+      const ins = insets?.current ?? NO_INSETS;
+      const H = Math.max(size.height, 1);
+      // Screen offset (px) of the uncovered area's center from the canvas center
+      const dx = ins.left / 2;
+      const dy = (ins.bottom - ins.top) / 2;
+      const perPx = (2 * d * Math.tan(vfov)) / H;
+      const look = dir.clone().negate();
+      const right = new Vector3().crossVectors(look, WORLD_UP);
+      if (right.lengthSq() < 1e-6) right.set(1, 0, 0);
+      right.normalize();
+      const up = new Vector3().crossVectors(right, look).normalize();
+      const target = center.clone().addScaledVector(right, -dx * perPx).addScaledVector(up, -dy * perPx);
+      return { pos: target.clone().addScaledVector(dir, d), target };
+    },
+    [camera, insets, size.height],
+  );
+
+  /** Distance at which every corner fits inside the uncovered screen, looking at `center` along -dir. */
+  const fitDistance = useCallback(
+    (center: Vector3, dir: Vector3, corners: Vector3[]) => {
+      const cam = camera as { fov?: number };
+      const tanV0 = Math.tan((((cam.fov ?? 40) * Math.PI) / 180) / 2);
+      const ins = insets?.current ?? NO_INSETS;
+      const W = Math.max(size.width, 1);
+      const H = Math.max(size.height, 1);
+      const tanV = tanV0 * Math.max(0.3, (H - ins.top - ins.bottom) / H);
+      const tanH = tanV0 * (W / H) * Math.max(0.3, (W - ins.left) / W);
+      const look = dir.clone().negate();
+      const right = new Vector3().crossVectors(look, WORLD_UP);
+      if (right.lengthSq() < 1e-6) right.set(1, 0, 0);
+      right.normalize();
+      const up = new Vector3().crossVectors(right, look).normalize();
+      let need = 0;
+      for (const c of corners) {
+        const o = c.clone().sub(center);
+        const along = o.dot(dir);
+        need = Math.max(need, along + Math.abs(o.dot(right)) / tanH, along + Math.abs(o.dot(up)) / tanV);
+      }
+      return need;
+    },
+    [camera, insets, size.width, size.height],
+  );
+
+  const startGlide = useCallback(
+    (toP: Vector3, toT: Vector3, dur: number) => {
+      const target = controlsRef.current?.target ?? new Vector3();
+      glide.current = { fromP: camera.position.clone(), fromT: target.clone(), toP, toT, dur, t0: null };
+    },
+    [camera],
+  );
+
   useEffect(() => {
-    let px: number, py: number, pz: number;
-    switch (cameraHint) {
-      case "side":
-      case "close-side":
-        px = dist * 1.4;
-        py = dist * 0.5;
-        pz = dist * 0.3;
-        break;
-      case "front":
-        px = dist * 0.2;
-        py = dist * 0.5;
-        pz = dist * 1.4;
-        break;
-      case "bottom":
-        px = dist * 0.8;
-        py = -dist * 0.3;
-        pz = dist * 1.0;
-        break;
-      case "top-down":
-        px = dist * 0.1;
-        py = dist * 1.2;
-        pz = dist * 0.3;
-        break;
-      case "laid-front":
-        // Elevated 3/4 view looking down at unit laid on its front
-        px = dist * 0.8;
-        py = dist * 1.2;
-        pz = dist * 0.6;
-        break;
-      case "laid-bottom":
-        // Angled view showing bottom plate area of laid-down unit
-        px = dist * 0.6;
-        py = dist * 1.0;
-        pz = dist * 0.9;
-        break;
-      default:
-        px = dist * 0.9;
-        py = dist * 0.65;
-        pz = dist * 1.1;
-    }
-
-    targetPos.current.set(px, py, pz);
-
-    // Instant position on first render, smooth after
-    if (isFirstRender.current) {
-      camera.position.set(px, py, pz);
-      camera.lookAt(0, 0, 0);
-      isFirstRender.current = false;
+    let toP: Vector3;
+    let toT: Vector3;
+    if (shot) {
+      const d = fitDistance(shot.center, shot.dir, shot.corners) * shot.pad;
+      ({ pos: toP, target: toT } = framed(shot.center, shot.dir, d));
     } else {
-      // Start animating toward new target on step change
-      isAnimating.current = true;
+      toP = presetPos(cameraHint);
+      toT = new Vector3();
     }
 
-    if (controlsRef.current) {
-      controlsRef.current.target.set(0, 0, 0);
-      controlsRef.current.update();
-    }
-  }, [camera, dist, cameraHint]);
-
-  // Smooth camera transitions between steps — stops once close enough
-  // so OrbitControls has full authority for user zoom/pan/rotate
-  // The moment the user touches the view, the glide stops and the camera is
-  // theirs (otherwise it drags them back to the step's angle).
-  useFrame((_, delta) => {
-    if (!isAnimating.current) return;
-    // Frame-rate independent ease: about 0.6s to arrive on any screen
-    camera.position.lerp(targetPos.current, 1 - Math.exp(-Math.min(delta, 0.1) * 7));
-    if (controlsRef.current) {
-      controlsRef.current.target.set(0, 0, 0);
-      controlsRef.current.update();
-    }
-    // Close enough: land exactly and hand over
-    if (camera.position.distanceTo(targetPos.current) < dist * 0.01) {
-      camera.position.copy(targetPos.current);
+    // Instant on first render, a glide after
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      camera.position.copy(toP);
+      camera.lookAt(toT);
+      controlsRef.current?.target.copy(toT);
       controlsRef.current?.update();
-      isAnimating.current = false;
+      return;
     }
+    startGlide(toP, toT, shot ? shot.dur : 0.8);
+    // The view moves on a new key (or a new framing), not on every re-render
+  }, [viewKey, shot?.key, dist]);
+
+  useEffect(() => {
+    if (!api) return;
+    api.current = {
+      centerOn: (p: Vector3) => {
+        const target = controlsRef.current?.target ?? new Vector3();
+        const offset = camera.position.clone().sub(target);
+        const d = offset.length();
+        const { target: toT } = framed(p, offset.clone().normalize(), d);
+        startGlide(toT.clone().add(offset), toT, 0.45);
+      },
+    };
+    return () => {
+      api.current = null;
+    };
+  }, [api, camera, framed, startGlide]);
+
+  useFrame(({ clock }) => {
+    const g = glide.current;
+    if (!g) return;
+    if (g.t0 == null) g.t0 = clock.elapsedTime;
+    const p = Math.min(1, (clock.elapsedTime - g.t0) / g.dur);
+    const e = easeInOut(p);
+    camera.position.lerpVectors(g.fromP, g.toP, e);
+    if (controlsRef.current) {
+      controlsRef.current.target.lerpVectors(g.fromT, g.toT, e);
+      controlsRef.current.update();
+    } else {
+      camera.lookAt(g.toT);
+    }
+    if (p >= 1) glide.current = null;
   });
 
   return (
@@ -779,11 +1186,10 @@ function GuideCameraRig({
       maxPolarAngle={Math.PI * 0.85}
       minDistance={0.15}
       maxDistance={dist * 5}
-      target={[0, 0, 0]}
       enableDamping
       dampingFactor={0.08}
       onStart={() => {
-        isAnimating.current = false;
+        glide.current = null;
       }}
     />
   );
@@ -804,6 +1210,7 @@ function StepCard({
   onToggleExpanded,
   squareTapesOn = false,
   onToggleSquareTapes,
+  onReplay,
 }: {
   step: GuideStep;
   stepIndex: number;
@@ -817,6 +1224,8 @@ function StepCard({
   /** Square-check steps: the tape measures are showing in the 3D */
   squareTapesOn?: boolean;
   onToggleSquareTapes?: () => void;
+  /** Steps with a joining close-up: play it again */
+  onReplay?: () => void;
 }) {
   // Step text and quantities come resolved from the server (lib/server/guide-scene.ts)
   const materials = step.materials;
@@ -835,11 +1244,21 @@ function StepCard({
           <span className="text-[10px] font-bold uppercase tracking-widest text-stone-500">
             Step {stepIndex + 1} of {totalSteps}
           </span>
+          {step.focus && onReplay && (
+            <button
+              type="button"
+              onClick={onReplay}
+              className="ml-auto flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] font-bold text-stone-300 transition hover:border-yellow-400/50 hover:text-yellow-300"
+            >
+              <Play className="h-3 w-3" aria-hidden />
+              Replay
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleExpanded}
             aria-expanded={expanded}
-            className="ml-auto flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] font-bold text-stone-300 transition hover:border-yellow-400/50 hover:text-yellow-300"
+            className={`${step.focus && onReplay ? "" : "ml-auto "}flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] font-bold text-stone-300 transition hover:border-yellow-400/50 hover:text-yellow-300`}
           >
             {expanded ? "Hide details" : "Details"}
             <ChevronRight className={`h-3.5 w-3.5 transition-transform ${expanded ? "rotate-90" : "-rotate-90"}`} />
@@ -1119,9 +1538,22 @@ export default function AssemblyGuide({
     if (mode === "step" && steps.length) onStep?.(stepIndex + 1, steps.length);
   }, [mode, stepIndex, steps.length, onStep]);
 
+  // The camera rig's controls, and the screen the overlays leave uncovered
+  const rigApi = useRef<RigApi | null>(null);
+  const insets = useRef<Insets>({ ...NO_INSETS });
+  const rootRef = useRef<HTMLDivElement>(null);
+  const badgeRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+
   // The piece whose label is showing (tap to show, tap again to hide).
   const [selectedPart, setSelectedPart] = useState<string | null>(null);
-  const partLabels = useMemo(() => ({ selected: selectedPart, setSelected: setSelectedPart }), [selectedPart]);
+  const partLabels = useMemo(
+    () => ({ selected: selectedPart, setSelected: setSelectedPart, centerOn: (p: Vector3) => rigApi.current?.centerOn(p) }),
+    [selectedPart],
+  );
+
+  // Replays the step's joining close-up
+  const [replay, setReplay] = useState(0);
 
   const handleStartBuild = useCallback(() => {
     setSelectedPart(null);
@@ -1166,11 +1598,62 @@ export default function AssemblyGuide({
     setSquareTapes({ on: true, runKey: squareTapes.runKey + 1 });
   }, [squareTapes]);
 
+  // Phones: the badges cover the top, the step card the bottom. Wider
+  // screens: the card sits on the left. Close-ups frame what's left.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const measure = () => {
+      const r = root.getBoundingClientRect();
+      const card = cardRef.current?.getBoundingClientRect();
+      const badge = badgeRef.current?.getBoundingClientRect();
+      if (window.matchMedia("(min-width: 640px)").matches) {
+        insets.current = { top: 0, bottom: 0, left: card ? card.right - r.left + 16 : 0 };
+      } else {
+        insets.current = {
+          top: badge ? badge.bottom - r.top + 8 : 0,
+          bottom: card ? r.bottom - card.top + 8 : 0,
+          left: 0,
+        };
+      }
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(root);
+    if (cardRef.current) ro.observe(cardRef.current);
+    if (badgeRef.current) ro.observe(badgeRef.current);
+    return () => ro.disconnect();
+  }, [mode, stepIndex, detailsOpen]);
+
+  // Where the camera goes: the square check zooms out over the whole back
+  // face (tapes and their readings in view); a joining step zooms into its
+  // close-up; any other step glides to its preset view.
+  const tapesShowing = mode === "step" && !!currentStep?.squareCheck && squareTapes.on;
+  const shot = useMemo<Shot | null>(() => {
+    if (mode !== "step" || !currentStep) return null;
+    const laid = !!currentStep.laid;
+    if (tapesShowing) {
+      return boxShot(
+        scene,
+        laid,
+        [0, scene.lift, scene.depth],
+        [scene.totalW, scene.lift + scene.frameH, scene.depth + 2],
+        [0.25, -0.45, 1],
+        `square-${currentStep.id}-${squareTapes.runKey}`,
+        1.08,
+        1.2,
+      );
+    }
+    const f = currentStep.focus;
+    return f ? boxShot(scene, laid, f.box.min, f.box.max, f.view, `focus-${currentStep.id}-${replay}`, 1.1, 1.6) : null;
+  }, [mode, currentStep, scene, tapesShowing, squareTapes.runKey, replay]);
+  const viewKey = `${mode}:${stepIndex}:${replay}:${tapesShowing ? squareTapes.runKey : "-"}`;
+
   const quality = useStudioQuality();
   const stageExtent = Math.max(scene.totalW, scene.overallH, scene.depth) * S;
 
   return (
-    <div className="relative h-full w-full bg-slate-950">
+    <div ref={rootRef} className="relative h-full w-full bg-slate-950">
       {/* ── Full-screen 3D Viewport ─────────────────────────────────── */}
       <PartLabelContext.Provider value={partLabels}>
       <Canvas
@@ -1185,9 +1668,23 @@ export default function AssemblyGuide({
         {/* Studio look: soft light, AO, gray seamless floor (tone mapping is a post effect) */}
         <StudioStage extent={stageExtent} quality={quality} />
 
-        <GuideCameraRig scene={scene} cameraHint={mode === "step" ? currentStep?.cameraHint : "overview"} />
+        <GuideCameraRig
+          scene={scene}
+          cameraHint={mode === "step" ? currentStep?.cameraHint : "overview"}
+          viewKey={viewKey}
+          shot={shot}
+          insets={insets}
+          api={rigApi}
+        />
 
-        <ExplodedAssembly scene={scene} mode={mode} stepIndex={stepIndex} squareTapes={tapeProps} floor />
+        <ExplodedAssembly
+          scene={scene}
+          mode={mode}
+          stepIndex={stepIndex}
+          squareTapes={tapeProps}
+          floor
+          replayKey={replay}
+        />
       </Canvas>
       </PartLabelContext.Provider>
 
@@ -1251,16 +1748,8 @@ export default function AssemblyGuide({
         {/* Step mode — floating step card (bottom-left) + config badge (top-left) */}
         {mode === "step" && currentStep && (
           <>
-            {/* Square check: once both tapes land, what "square" means */}
-            {currentStep.squareCheck && squareTapes.on && tapesLanded >= 2 && (
-              <div className="pointer-events-none absolute inset-x-4 top-16 flex justify-center sm:top-4">
-                <p className="rounded-xl border border-yellow-400/35 bg-slate-900/90 px-3 py-1.5 text-center text-xs font-bold text-stone-100 shadow-lg backdrop-blur">
-                  <span className="text-emerald-400">✓</span> {guideMeasure('Diagonals match within ±1/8" = square')}
-                </p>
-              </div>
-            )}
             {/* Config badge — top left */}
-            <div className="pointer-events-none absolute left-4 top-4 max-w-[calc(100%-5.5rem)]">
+            <div ref={badgeRef} className="pointer-events-none absolute left-4 top-4 max-w-[calc(100%-5.5rem)]">
               <div className="rounded-lg bg-slate-900/80 px-3 py-1.5 shadow-lg backdrop-blur">
                 <p className="text-[10px] font-bold text-stone-400">
                   {label ? `${label} · ` : ""}
@@ -1275,11 +1764,21 @@ export default function AssemblyGuide({
 
             {/* Floating Step Card — bottom left on desktop, bottom full-width on mobile */}
             <div
+              ref={cardRef}
               className={`pointer-events-auto absolute bottom-4 left-4 right-4 flex flex-col sm:right-auto sm:w-[400px] ${
                 // Leave the top-left badge + hud panel uncovered on short screens
                 hud ? "max-h-[min(70vh,calc(100dvh-15rem))]" : "max-h-[70vh]"
               }`}
             >
+              {/* Square check: once both tapes land, what "square" means — just
+                  above the card, clear of the badges and toolbar up top */}
+              {currentStep.squareCheck && squareTapes.on && tapesLanded >= 2 && (
+                <div className="pointer-events-none mb-2 flex shrink-0 justify-center">
+                  <p className="rounded-xl border border-yellow-400/35 bg-slate-900/90 px-3 py-1.5 text-center text-xs font-bold text-stone-100 shadow-lg backdrop-blur">
+                    <span className="text-emerald-400">✓</span> {guideMeasure('Diagonals match within ±1/8" = square')}
+                  </p>
+                </div>
+              )}
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-900/95 shadow-2xl backdrop-blur-sm">
                 <StepCard
                   step={currentStep}
@@ -1292,6 +1791,10 @@ export default function AssemblyGuide({
                   onToggleExpanded={() => setDetailsOpen((v) => !v)}
                   squareTapesOn={squareTapes.on}
                   onToggleSquareTapes={toggleSquareTapes}
+                  onReplay={() => {
+                    setSelectedPart(null);
+                    setReplay((r) => r + 1);
+                  }}
                 />
               </div>
             </div>

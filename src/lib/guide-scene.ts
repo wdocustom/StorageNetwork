@@ -70,6 +70,34 @@ export interface MaterialLine {
   detail: string;
 }
 
+/**
+ * One piece being joined in a step's focus animation: it waits at `from`
+ * (an offset, inches), slides into place, then its screws drive in one at a
+ * time.
+ */
+export interface FocusBeat {
+  /** Index into scene.parts */
+  part: number;
+  /** Where the piece starts, as an offset from its place (frame inches) */
+  from: V3;
+  /** Its screws, in driving order: indices into a screw set, or the part's own (braces) */
+  screws?: { set: number; idx: number[] } | "own";
+}
+
+/**
+ * The close-up a joining step plays: the camera zooms to `box`, looking
+ * from `view`, while each beat's piece is highlighted, slides in and gets
+ * its screws. Frame coordinates (inches, before the unit is laid down).
+ */
+export interface StepFocus {
+  beats: FocusBeat[];
+  box: { min: V3; max: V3 };
+  /** Direction from the box toward the camera */
+  view: V3;
+  /** Screw sets (indices into scene.screwSets) that wait until the first piece lands */
+  holdSets?: number[];
+}
+
 export interface GuideStep {
   id: string;
   title: string;
@@ -85,6 +113,8 @@ export interface GuideStep {
   laid?: boolean;
   /** Step-specific moves for parts, by channel */
   offsets?: Partial<Record<AnimChannel, V3>>;
+  /** The joining close-up for this step, if it joins pieces */
+  focus?: StepFocus;
 }
 
 export interface GuideScene {
