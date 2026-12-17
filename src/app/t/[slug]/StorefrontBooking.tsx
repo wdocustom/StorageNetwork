@@ -1,9 +1,19 @@
 "use client";
 
 import type { BlockedRange } from "@/lib/tote-schedule";
-import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, ExternalLink, Loader2, Mail, Minus, Plus, Tag, X } from "lucide-react";
-import { checkToteDiscount, confirmToteBookingPayment, requestToteBooking, type ToteBusinessPackage } from "@/app/actions/tote-business";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, Clock, ExternalLink, Loader2, Mail, Minus, Plus, Tag, X } from "lucide-react";
+import {
+  checkToteDiscount,
+  confirmToteBookingPayment,
+  getToteAvailability,
+  holdToteDates,
+  releaseToteCheckout,
+  requestToteBooking,
+  type ToteBusinessPackage,
+} from "@/app/actions/tote-business";
+import { addDays } from "@/lib/tote-move-details";
+import DropoffCalendar from "./DropoffCalendar";
 import { formatCents } from "@/lib/tote-business";
 import { IDLE_LID, ToteGrid } from "@/components/totes/ToteArt";
 import AgreementView from "@/components/totes/AgreementView";
@@ -22,9 +32,39 @@ function span(days: number) {
   return days % 7 === 0 ? `${days / 7} ${days === 7 ? "week" : "weeks"}` : `${days} days`;
 }
 
+/** "Thu, Mar 4" for a YYYY-MM-DD date. */
+const nice = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+const clock = (secs: number) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+
+interface Held {
+  id: string;
+  token: string;
+  /** Local time (ms) the hold ends */
+  deadline: number;
+}
+
+/**
+ * The time left on the customer's hold, ticking. Calm until the last two
+ * minutes, then amber. Ticks on its own so the form doesn't re-render.
+ */
+function HoldCountdown({ held, onExpire, render }: { held: Held; onExpire: () => void; render: (secs: number, low: boolean) => React.ReactNode }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const secs = Math.max(0, Math.ceil((held.deadline - now) / 1000));
+  useEffect(() => {
+    if (secs === 0) onExpire();
+  }, [secs, onExpire]);
+  return <>{render(secs, secs <= 120)}</>;
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Booking, the short way: package, rental length, extras (if the business
-// has any), name and email, agree, pay. The move details (dates, addresses,
+// has any), the drop-off day, name and email, agree, pay. For a business
+// that tracks its stock, picking a day holds the totes for a few minutes
+// (the timer) while they finish. The rest of the move details (addresses,
 // phone, times) come after, from the link we email them.
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -37,10 +77,12 @@ export default function StorefrontBooking({
   agreement,
   extras = [],
   hasDiscounts = false,
+  minNoticeDays = 0,
+  schedule = { closedWeekdays: [], blocks: [] },
 }: {
   slug: string;
   packages: ToteBusinessPackage[];
-  /** Not asked at checkout any more (the move details form uses them) */
+  /** Days of notice the business needs before a drop-off */
   minNoticeDays?: number;
   servesZips?: boolean;
   businessName: string;
@@ -86,6 +128,94 @@ export default function StorefrontBooking({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ email: string; token: string | null; totes: number; paid: boolean } | null>(null);
+
+  // ── The drop-off day, and the hold on the totes ──
+  // Today in UTC (as the server checks), set after load: the page is cached.
+  const [today, setToday] = useState<string | null>(null);
+  useEffect(() => setToday(new Date().toISOString().slice(0, 10)), []);
+  const earliest = today ? addDays(today, minNoticeDays) : null;
+  const [date, setDate] = useState("");
+  const [held, setHeld] = useState<Held | null>(null);
+  const heldRef = useRef<Held | null>(null);
+  heldRef.current = held;
+  const [expired, setExpired] = useState(false);
+  const [holding, setHolding] = useState(false);
+  const [dateError, setDateError] = useState("");
+  const [full, setFull] = useState<BlockedRange[]>([]);
+  const dateRef = useRef<HTMLElement>(null);
+  const pickupDate = date ? addDays(date, priced.days) : "";
+
+  // Booked-up days for this many totes (the customer's own hold doesn't count)
+  const refreshFull = useCallback(
+    (totes: number) =>
+      getToteAvailability(slug, totes, heldRef.current?.id ?? null)
+        .then((r) => setFull(r.full))
+        .catch(() => {}),
+    [slug],
+  );
+  // Asked for once the calendar is on screen, not for every visitor
+  const [calendarSeen, setCalendarSeen] = useState(false);
+  useEffect(() => {
+    const el = dateRef.current;
+    if (!el || calendarSeen) return;
+    if (typeof IntersectionObserver === "undefined") return setCalendarSeen(true);
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setCalendarSeen(true), { rootMargin: "400px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [calendarSeen]);
+  useEffect(() => {
+    if (!calendarSeen) return;
+    const t = setTimeout(() => refreshFull(priced.totes), 250);
+    return () => clearTimeout(t);
+  }, [calendarSeen, priced.totes, refreshFull]);
+
+  // Hold the totes for this day (replacing their last hold). Only the
+  // latest call counts, so quick changes can't leave a stale timer.
+  const holdSeq = useRef(0);
+  const placeHold = useCallback(
+    async (day: string) => {
+      const seq = ++holdSeq.current;
+      setHolding(true);
+      setDateError("");
+      const prev = heldRef.current;
+      const r = await holdToteDates({
+        slug,
+        packageId: pkg.id,
+        durationDays: tier.duration_days,
+        extras: picks,
+        deliveryDate: day,
+        holdId: prev?.id ?? null,
+        holdToken: prev?.token ?? null,
+      }).catch(() => ({ ok: false as const, error: "We couldn't check that day. Please try again." }));
+      if (seq !== holdSeq.current) return;
+      setHolding(false);
+      if (!r.ok) {
+        setHeld(null);
+        setDate("");
+        setDateError(r.error);
+        refreshFull(priced.totes);
+        return;
+      }
+      setExpired(false);
+      setHeld(r.hold ? { id: r.hold.id, token: r.hold.token, deadline: Date.now() + r.hold.seconds * 1000 } : null);
+    },
+    [slug, pkg.id, tier.duration_days, picks, priced.totes, refreshFull],
+  );
+  const chooseDate = (day: string) => {
+    setDate(day);
+    placeHold(day);
+  };
+  // A different package, length or extras changes what's held: hold again.
+  const selection = `${pkg.id}|${tier.duration_days}|${JSON.stringify(picks)}`;
+  const lastSelection = useRef(selection);
+  useEffect(() => {
+    if (lastSelection.current === selection) return;
+    lastSelection.current = selection;
+    if (!date) return;
+    const t = setTimeout(() => placeHold(date), 400);
+    return () => clearTimeout(t);
+  }, [selection, date, placeHold]);
+  const onExpire = useCallback(() => setExpired(true), []);
   const doneRef = useRef<HTMLElement>(null);
   // What brought them here (Instagram, the network's site, Google…), for the network dashboard.
   const touch = useRef<SourceTouch | null>(null);
@@ -122,6 +252,8 @@ export default function StorefrontBooking({
           clean();
         });
     } else if (q.get("unpaid")) {
+      // Let go of the totes they were holding while on the payment page
+      releaseToteCheckout(slug, q.get("unpaid") ?? "").catch(() => {});
       setReturnNote("Payment wasn't completed, so your booking wasn't placed. You can try again below.");
       clean();
     }
@@ -135,6 +267,11 @@ export default function StorefrontBooking({
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!date) {
+      setDateError("Pick your drop-off day.");
+      dateRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      return setError("Pick your drop-off day.");
+    }
     if (!validSignature(form.name)) return setError("Enter your full name.");
     if (!agree) return setError("Agree to the rental agreement to book.");
     setBusy(true);
@@ -149,14 +286,19 @@ export default function StorefrontBooking({
       extras: picks,
       discountCode: applied?.code,
       source: touch.current,
+      deliveryDate: date,
+      holdId: held?.id ?? null,
+      holdToken: held?.token ?? null,
     }).catch(() => ({ ok: false as const, error: "Something went wrong. Please try again." }));
     if (res.ok && res.checkoutUrl) {
       window.location.href = res.checkoutUrl;
       return;
     }
     setBusy(false);
-    if (!res.ok) setError(res.error);
-    else setDone({ email: form.email.trim(), token: res.token ?? null, totes: priced.totes, paid: false });
+    if (!res.ok) {
+      setError(res.error);
+      refreshFull(priced.totes);
+    } else setDone({ email: form.email.trim(), token: res.token ?? null, totes: priced.totes, paid: false });
   };
 
   if (done) {
@@ -168,13 +310,13 @@ export default function StorefrontBooking({
           </span>
           <h2 className="mt-5 text-[34px] font-extrabold leading-tight tracking-tight sm:text-[40px]">Check your email</h2>
           <p className="mx-auto mt-2 max-w-sm text-lg leading-snug opacity-90">
-            {done.paid ? "You're booked and paid." : "Your request is in."} One more step, and it&apos;s the important one.
+            {done.paid ? "You're booked and paid, and your dates are reserved." : "Your request is in, and your dates are reserved."} One more step.
           </p>
         </div>
         <div className="px-6 py-7 sm:px-10">
           <p className="text-lg leading-relaxed">
-            We sent a link to <strong className="break-all">{done.email}</strong>. Open it and tap <strong>Add your move details</strong> to tell us when and where to bring
-            your {done.totes} totes.
+            We sent a link to <strong className="break-all">{done.email}</strong>. Open it and tap <strong>Add your move details</strong> to tell us where to bring your{" "}
+            {done.totes} totes.
           </p>
           <p className="mt-4 rounded-2xl bg-[#FFF6DB] p-4 font-semibold text-[#5C4300] ring-1 ring-[#F5D77A]">
             {businessName} can&apos;t schedule your drop-off until you do.
@@ -197,16 +339,45 @@ export default function StorefrontBooking({
     );
   }
 
-  const summary = `${priced.totes} totes, ${span(priced.days)}`;
+  const summary = date ? `${priced.totes} totes, ${nice(date)} to ${nice(pickupDate)}` : `${priced.totes} totes, ${span(priced.days)}`;
   const action = paysOnline ? `Book and pay ${formatCents(totalCents)}` : "Book now";
   const fine = paysOnline
-    ? `Secure card payment. Next, you'll add your dates and addresses from a link we email you. If ${businessName} can't take your dates, you're refunded in full.`
-    : `No payment now. Next, you'll add your dates and addresses from a link we email you.`;
+    ? `Secure card payment.${held ? " Your totes stay held while you pay." : ""} Next, you'll add your address from a link we email you.`
+    : `No payment now. Next, you'll add your address from a link we email you.`;
+  // The hold, in a few words: calm, then amber near the end; after, a gentle nudge.
+  const holdBadge = (compact: boolean) =>
+    held && date ? (
+      expired ? (
+        <button
+          type="button"
+          onClick={() => placeHold(date)}
+          className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#F2F4F7] font-semibold text-[#3F5068] ring-1 ring-[#DCE2EA] ${compact ? "px-2.5 py-0.5 text-xs" : "px-3 py-1.5 text-sm"}`}
+        >
+          <Clock className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} aria-hidden /> {compact ? "" : "Hold ended · "}
+          <span className="underline underline-offset-2">Hold again</span>
+        </button>
+      ) : (
+        <HoldCountdown
+          held={held}
+          onExpire={onExpire}
+          render={(secs, low) => (
+            <span
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full font-semibold tabular-nums ring-1 ${compact ? "px-2.5 py-0.5 text-xs" : "px-3 py-1.5 text-sm"} ${
+                low ? "bg-amber-50 text-amber-900 ring-amber-300" : "bg-[#EEF6F0] text-[#1F5132] ring-[#B9DCC4]"
+              }`}
+            >
+              <Clock className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} aria-hidden />
+              {compact ? `Totes held · ${clock(secs)}` : `Totes held for you · ${clock(secs)}`}
+            </span>
+          )}
+        />
+      )
+    ) : null;
   const button = (extra: string) => (
     <button
       type="submit"
       form="booking"
-      disabled={busy}
+      disabled={busy || holding}
       className={`flex min-h-14 items-center justify-center gap-2 rounded-xl px-6 text-lg font-extrabold ring-1 ring-black/10 transition hover:brightness-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/30 disabled:opacity-60 ${extra}`}
       style={{ background: "var(--brand)", color: "var(--brand-ink)" }}
     >
@@ -368,6 +539,63 @@ export default function StorefrontBooking({
           </section>
         )}
 
+        <section aria-labelledby="dropoff" ref={dateRef} className="scroll-mt-6">
+          <h2 id="dropoff" className={h2}>
+            When should we drop them off?
+          </h2>
+          <p className="mt-1 text-[#56657B]">Pickup is {span(priced.days)} later.</p>
+          <div className="mt-4">
+            {earliest ? (
+              <DropoffCalendar
+                value={date}
+                onChange={chooseDate}
+                earliest={earliest}
+                durationDays={priced.days}
+                closedWeekdays={schedule.closedWeekdays}
+                blocks={schedule.blocks}
+                full={full}
+              />
+            ) : (
+              <div className="h-[360px] max-w-sm rounded-2xl bg-white ring-1 ring-[#DCE2EA]" aria-hidden />
+            )}
+          </div>
+          {dateError && (
+            <p className="mt-3 max-w-xl rounded-xl bg-red-50 p-3 font-semibold text-red-700 ring-1 ring-red-200" role="alert">
+              {dateError}
+            </p>
+          )}
+          {date && !dateError && (
+            <div className="mt-3 max-w-xl rounded-2xl bg-white p-4 ring-1 ring-[#DCE2EA]" aria-live="polite">
+              <p className="font-bold">
+                Drop-off {nice(date)}, pickup {nice(pickupDate)}
+                {holding && <Loader2 className="ml-2 inline h-4 w-4 animate-spin align-[-2px]" aria-label="Checking" />}
+              </p>
+              {held && !expired && (
+                <HoldCountdown
+                  held={held}
+                  onExpire={onExpire}
+                  render={(secs, low) => (
+                    <p className={`mt-1 text-[15px] ${low ? "font-semibold text-amber-800" : "text-[#3F5068]"}`}>
+                      <Clock className="mr-1 inline h-4 w-4 align-[-3px]" aria-hidden />
+                      We&apos;re holding {priced.totes} totes for these dates while you finish booking:{" "}
+                      <span className="font-bold tabular-nums">{clock(secs)}</span> left.
+                    </p>
+                  )}
+                />
+              )}
+              {held && expired && (
+                <p className="mt-1 text-[15px] text-[#3F5068]">
+                  Your hold ended. You can still book if the totes are free, or{" "}
+                  <button type="button" onClick={() => placeHold(date)} className="font-semibold text-[#0E1A2B] underline underline-offset-4">
+                    hold them again
+                  </button>
+                  .
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+
         <section aria-labelledby="who">
           <h2 id="who" className={h2}>
             Who&apos;s booking?
@@ -382,7 +610,7 @@ export default function StorefrontBooking({
               <input className={field} type="email" required value={form.email} onChange={set("email")} autoComplete="email" inputMode="email" />
             </label>
           </div>
-          <p className="mt-3 text-[#56657B]">Dates, addresses and phone come next, from a link we email you.</p>
+          <p className="mt-3 text-[#56657B]">Your address and phone come next, from a link we email you.</p>
         </section>
 
         {hasDiscounts && (
@@ -475,6 +703,11 @@ export default function StorefrontBooking({
         <p className="text-[#3F5068]">
           {priced.totes} totes for {span(priced.days)}
         </p>
+        {date && (
+          <p className="mt-1 text-[15px] font-semibold">
+            {nice(date)} to {nice(pickupDate)}
+          </p>
+        )}
         {(priced.lines.length > 0 || offCents > 0) && (
           <dl className="mt-4 space-y-1 border-t border-[#DCE2EA] pt-4 text-[15px]">
             <div className="flex justify-between gap-3">
@@ -501,7 +734,8 @@ export default function StorefrontBooking({
           </dl>
         )}
         <p className="mt-4 border-t border-[#DCE2EA] pt-4 text-[40px] font-extrabold leading-none tabular-nums">{formatCents(totalCents)}</p>
-        {button("mt-5 w-full")}
+        {held && date && <div className="mt-4">{holdBadge(false)}</div>}
+        {button("mt-4 w-full")}
         <p className="mt-3 text-sm leading-relaxed text-[#56657B]">{fine}</p>
         {error && (
           <p className="mt-3 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 ring-1 ring-red-200" role="alert">
@@ -514,7 +748,7 @@ export default function StorefrontBooking({
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#DCE2EA] bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur lg:hidden">
         <div className="mx-auto flex max-w-6xl items-center gap-3">
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm text-[#56657B]">{summary}</p>
+            {held && date ? <div className="mb-0.5 flex">{holdBadge(true)}</div> : <p className="truncate text-sm text-[#56657B]">{summary}</p>}
             <p className="text-2xl font-extrabold leading-tight tabular-nums">{formatCents(totalCents)}</p>
           </div>
           {button("shrink-0 px-5 text-base")}

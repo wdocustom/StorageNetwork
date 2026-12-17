@@ -29,6 +29,7 @@ import Stripe from "stripe";
 import zipcodes from "zipcodes";
 import { cityPagesForZips, type CityPageLink } from "@/lib/server/tote-rental-cities";
 import { normalizeWeekdays, type BlockedRange } from "@/lib/tote-schedule";
+import { addDays, checkBookingDates } from "@/lib/tote-move-details";
 import { sameCountryRadius } from "@/lib/geo/territory-tiers";
 import { stripeConfig } from "@/lib/stripe/http";
 import {
@@ -966,7 +967,7 @@ export async function setBookingStatus(
   const supabase = db();
   const { data: b } = await supabase
     .from("tote_business_bookings")
-    .select("status, payment_status, stripe_payment_intent_id, platform_fee_cents, network_collected_cents, access_token, agreement_signed_name, customer_name, customer_email, package_name, tote_count, delivery_date, pickup_date, delivery_window, pickup_window, pickup_address, pickup_zip, pickup_requested_at")
+    .select("status, payment_status, stripe_payment_intent_id, platform_fee_cents, network_collected_cents, access_token, agreement_signed_name, customer_name, customer_email, package_name, tote_count, delivery_date, delivery_address, pickup_date, delivery_window, pickup_window, pickup_address, pickup_zip, pickup_requested_at")
     .eq("id", bookingId)
     .eq("business_id", id)
     .maybeSingle();
@@ -1010,7 +1011,7 @@ export async function setBookingStatus(
     }
   }
   if (!NEXT_BOOKING_STATUSES[current].includes(next) && !pickupSkipsDelivery) return { ok: false, error: `A ${current} booking can't be marked ${next}.` };
-  if ((next === "confirmed" || next === "delivered") && !b.delivery_date) {
+  if ((next === "confirmed" || next === "delivered") && (!b.delivery_date || !b.delivery_address)) {
     return { ok: false, error: "Waiting on the customer's move details. We emailed them a link to add them." };
   }
 
@@ -1237,10 +1238,156 @@ async function blockedRanges(businessId: string, from: string): Promise<BlockedR
   return (data ?? []) as BlockedRange[];
 }
 
+/** How far ahead the storefront date picker shows fully booked days. */
+const AVAILABILITY_DAYS = 180;
+/** How long picking a date holds the totes while the customer finishes the form. */
+const FORM_HOLD_MINUTES = 10;
+/** Stripe's shortest checkout lifetime is 30 minutes; the totes stay held a little longer. */
+const CHECKOUT_MINUTES = 31;
+const CHECKOUT_HOLD_MINUTES = 36;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuidOrNull = (v: string | null | undefined) => (v && UUID_RE.test(v) ? v : null);
+
+/** Today in UTC, YYYY-MM-DD (as the move details check uses). */
+const todayIso = () => new Date().toISOString().slice(0, 10);
+
+/** Days with no room for `totes` more totes, as ranges (empty when stock isn't tracked). */
+async function fullRanges(businessId: string, totes: number, from: string, excludeHold: string | null): Promise<{ tracked: boolean; full: BlockedRange[] }> {
+  const supabase = db();
+  const { data: cap } = await supabase.rpc("tote_rental_capacity", { p_business: businessId });
+  if (typeof cap !== "number") return { tracked: false, full: [] };
+  const { data: days } = await supabase.rpc("tote_daily_use", {
+    p_business: businessId,
+    p_from: from,
+    p_to: addDays(from, AVAILABILITY_DAYS),
+    p_exclude_hold: excludeHold,
+  });
+  const full: BlockedRange[] = [];
+  for (const d of (days ?? []) as { day: string; totes: number }[]) {
+    if (d.totes + totes <= cap) continue;
+    const last = full[full.length - 1];
+    if (last && addDays(last.end_date, 1) === d.day) last.end_date = d.day;
+    else full.push({ start_date: d.day, end_date: d.day, note: null });
+  }
+  return { tracked: true, full };
+}
+
+/** A storefront open for booking (its owner can book a draft one to test). */
+async function bookableBusiness(slug: string) {
+  const { data: biz } = await db()
+    .from("tote_businesses")
+    .select("id, name, plan, city, status, subscription_status, billing, intro_ends_at, owner_id, extras, min_notice_days, closed_weekdays")
+    .eq("slug", (slug ?? "").toLowerCase())
+    .maybeSingle();
+  if (!biz) return null;
+  if (biz.status !== "live" || !billingAllowsLive(biz)) {
+    const user = await getAuthenticatedUser().catch(() => null);
+    if (!user || user.id !== biz.owner_id) return null;
+  }
+  return biz;
+}
+
 /**
- * Book: a package, a rental length, name and email, the signed agreement,
- * and payment. The move details (dates, addresses, phone, times) come after,
- * from the link in their email: see saveMoveDetails.
+ * For the storefront date picker: the days a rental of this many totes
+ * can't include because the business's totes are all spoken for. The
+ * customer's own hold doesn't count against them.
+ */
+export async function getToteAvailability(slug: string, totes: number, holdId?: string | null): Promise<{ tracked: boolean; full: BlockedRange[] }> {
+  const limited = await limit("tote-availability", 120, "1 h", "ip");
+  if (limited) return { tracked: false, full: [] };
+  const biz = await bookableBusiness(slug);
+  if (!biz) return { tracked: false, full: [] };
+  const n = Math.min(Math.max(Math.round(Number(totes) || 1), 1), 100_000);
+  return fullRanges(biz.id as string, n, todayIso(), uuidOrNull(holdId));
+}
+
+export interface ToteDateHold {
+  id: string;
+  token: string;
+  /** Seconds left on the hold when it was made (the browser's clock may be off) */
+  seconds: number;
+}
+
+/** Why the totes don't fit, in the customer's words. */
+function noRoomMessage(businessName: string, free: number | null, needed: number): string {
+  return free && free > 0
+    ? `${businessName} has only ${free} totes free on some of those days, and this rental needs ${needed}. Pick another date or a smaller package.`
+    : `${businessName} is fully booked on some of those days. Pick another date.`;
+}
+
+/**
+ * The customer picked a drop-off date: hold the totes for a few minutes
+ * while they finish (the on-page timer). Picking again, or changing the
+ * package, length or extras, replaces their hold. A business that doesn't
+ * track its stock gets no hold (and no timer).
+ */
+export async function holdToteDates(input: {
+  slug: string;
+  packageId: string;
+  durationDays: number;
+  extras?: Record<string, number>;
+  deliveryDate: string;
+  holdId?: string | null;
+  holdToken?: string | null;
+}): Promise<Result<{ hold: ToteDateHold | null; pickupDate: string; totes: number }>> {
+  const limited = await limit("tote-date-hold", 120, "1 h", "ip");
+  if (limited) return { ok: false, error: limited };
+  const biz = await bookableBusiness(input.slug);
+  if (!biz) return { ok: false, error: "This business isn't taking bookings right now." };
+  const supabase = db();
+  const { data: pkg } = await supabase
+    .from("tote_business_packages")
+    .select("id, tote_count, pricing_tiers, active")
+    .eq("id", input.packageId)
+    .eq("business_id", biz.id)
+    .maybeSingle();
+  if (!pkg || !pkg.active) return { ok: false, error: "Pick a package." };
+  const tier = (pkg.pricing_tiers as PricingTier[]).find((t) => t.duration_days === Math.round(Number(input.durationDays)));
+  if (!tier) return { ok: false, error: "Pick a rental length." };
+  const priced = priceBooking({ price_cents: tier.price_cents, tote_count: pkg.tote_count as number, duration_days: tier.duration_days }, readExtras(biz.extras), input.extras);
+
+  const today = todayIso();
+  const dates = checkBookingDates(input.deliveryDate, {
+    today,
+    minNoticeDays: (biz.min_notice_days as number) ?? 0,
+    durationDays: priced.days,
+    closedWeekdays: normalizeWeekdays(biz.closed_weekdays),
+    blocks: await blockedRanges(biz.id as string, today),
+  });
+  if (!dates.ok) return dates;
+
+  const { data, error } = await supabase
+    .rpc("hold_tote_dates", {
+      p_business: biz.id,
+      p_hold: uuidOrNull(input.holdId),
+      p_token: uuidOrNull(input.holdToken),
+      p_totes: priced.totes,
+      p_delivery: input.deliveryDate,
+      p_pickup: dates.pickupDate,
+      p_minutes: FORM_HOLD_MINUTES,
+    })
+    .single();
+  if (error || !data) {
+    console.error("[ToteBusiness] hold failed:", error?.message);
+    return { ok: false, error: "We couldn't check those dates. Please try again." };
+  }
+  const h = data as { ok: boolean; free: number | null; hold_id: string | null; hold_token: string | null; expires_at: string | null };
+  if (!h.ok) return { ok: false, error: noRoomMessage(displayName(biz), h.free, priced.totes) };
+  return {
+    ok: true,
+    pickupDate: dates.pickupDate,
+    totes: priced.totes,
+    hold:
+      h.hold_id && h.hold_token && h.expires_at
+        ? { id: h.hold_id, token: h.hold_token, seconds: Math.max(0, Math.round((Date.parse(h.expires_at) - Date.now()) / 1000)) }
+        : null,
+  };
+}
+
+/**
+ * Book: a package, a rental length, the drop-off date, name and email, the
+ * signed agreement, and payment. The rest of the move details (addresses,
+ * phone, times) come after, from the link in their email: see saveMoveDetails.
  */
 export async function requestToteBooking(input: {
   slug: string;
@@ -1255,6 +1402,11 @@ export async function requestToteBooking(input: {
   discountCode?: string;
   /** What brought the customer to the booking site (lib/booking-source) */
   source?: SourceTouch | null;
+  /** Drop-off day, YYYY-MM-DD; pickup follows from the rental length */
+  deliveryDate: string;
+  /** The hold from picking the date (holdToteDates), released into the booking */
+  holdId?: string | null;
+  holdToken?: string | null;
 }): Promise<Result<{ checkoutUrl?: string; token?: string }>> {
   const limited = await limit("tote-booking-request", 5, "1 h", "ip");
   if (limited) return { ok: false, error: limited };
@@ -1292,6 +1444,17 @@ export async function requestToteBooking(input: {
   if (!EMAIL_RE.test(email) || email.length > 200) return { ok: false, error: "Enter a valid email." };
   // Extras: priced here from the business's own list, never from the browser.
   const priced = priceBooking({ price_cents: tier.price_cents, tote_count: pkg.tote_count as number, duration_days: tier.duration_days }, readExtras(biz.extras), input.extras);
+
+  // The dates: a day the business can take, checked again here.
+  const today = todayIso();
+  const dates = checkBookingDates(input.deliveryDate, {
+    today,
+    minNoticeDays: (biz.min_notice_days as number) ?? 0,
+    durationDays: priced.days,
+    closedWeekdays: normalizeWeekdays(biz.closed_weekdays),
+    blocks: await blockedRanges(biz.id as string, today),
+  });
+  if (!dates.ok) return dates;
 
   // Discount code: checked again here, taken off the whole order.
   let discount: ToteDiscount | null = null;
@@ -1367,6 +1530,30 @@ export async function requestToteBooking(input: {
     return { ok: false, error: "We couldn't send your request. Please try again." };
   }
 
+  // Overbooking protection: the dates go on the booking only if its totes
+  // fit on every day (atomic, per business). The customer's form hold is
+  // released into it; a booking waiting on payment keeps holding the totes
+  // a little longer than the payment page stays open.
+  const { data: claim, error: claimErr } = await supabase
+    .rpc("claim_tote_dates", {
+      p_booking: inserted.id,
+      p_delivery: input.deliveryDate,
+      p_pickup: dates.pickupDate,
+      p_hold: uuidOrNull(input.holdId),
+      p_token: uuidOrNull(input.holdToken),
+      p_hold_minutes: payOnline ? CHECKOUT_HOLD_MINUTES : null,
+    })
+    .single();
+  const fit = claim as { ok: boolean; free: number | null } | null;
+  if (claimErr || !fit?.ok) {
+    await supabase.from("tote_business_bookings").delete().eq("id", inserted.id);
+    if (claimErr || !fit) {
+      console.error("[ToteBusiness] claim dates failed:", claimErr?.message);
+      return { ok: false, error: "We couldn't send your request. Please try again." };
+    }
+    return { ok: false, error: noRoomMessage(displayName(biz), fit.free, priced.totes) };
+  }
+
   if (payOnline) {
     const back = await storefrontReturnBase(biz.slug as string);
     try {
@@ -1407,8 +1594,15 @@ export async function requestToteBooking(input: {
           },
           ...(coupon ? { discounts: [{ coupon: coupon.id }] } : {}),
           metadata: { type: "tote_booking", bookingId: inserted.id as string, businessId: biz.id as string },
+          // The totes are held while they pay; the page closes before the hold ends
+          expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_MINUTES * 60,
+          custom_text: {
+            submit: {
+              message: `Your ${priced.totes} totes for ${fmtShortDate(input.deliveryDate)} to ${fmtShortDate(dates.pickupDate)} are held for you while you pay (30 minutes).`,
+            },
+          },
           success_url: `${back}?paid={CHECKOUT_SESSION_ID}`,
-          cancel_url: `${back}?unpaid=1`,
+          cancel_url: `${back}?unpaid=${inserted.access_token as string}`,
         },
         { stripeAccount: account! },
       );
@@ -1422,7 +1616,7 @@ export async function requestToteBooking(input: {
     }
   }
 
-  await emailNewBooking({ ...biz, name: displayName(biz) }, { ...row, delivery_date: null, pickup_date: null, access_token: inserted.access_token as string }).catch((err: unknown) =>
+  await emailNewBooking({ ...biz, name: displayName(biz) }, { ...row, delivery_date: input.deliveryDate, pickup_date: dates.pickupDate, access_token: inserted.access_token as string }).catch((err: unknown) =>
     console.error("[ToteBusiness] booking emails failed:", err),
   );
   await pushToToteOwner(biz.id as string, "booking", {
@@ -1431,6 +1625,47 @@ export async function requestToteBooking(input: {
     tag: `tote-booking-${inserted.id as string}`,
   });
   return { ok: true, token: inserted.access_token as string };
+}
+
+/**
+ * The customer backed out of the payment page: close it, and stop holding
+ * their totes so they (or anyone) can book those dates again right away.
+ */
+export async function releaseToteCheckout(slug: string, token: string): Promise<void> {
+  if (!UUID_RE.test(token ?? "")) return;
+  const supabase = db();
+  const { data: b } = await supabase
+    .from("tote_business_bookings")
+    .select("id, business_id, stripe_checkout_session_id, tote_businesses!inner ( slug )")
+    .eq("access_token", token)
+    .eq("payment_status", "pending")
+    .eq("tote_businesses.slug", (slug ?? "").toLowerCase())
+    .maybeSingle();
+  if (!b) return;
+  // Close the payment page first, so a stale tab can't pay for totes no longer held.
+  if (b.stripe_checkout_session_id) {
+    const stripe = bookingStripe();
+    const account = stripe ? await businessStripeAccount(b.business_id as string) : null;
+    if (!stripe || !account) return;
+    try {
+      const session = await stripe.checkout.sessions.retrieve(b.stripe_checkout_session_id as string, {}, { stripeAccount: account });
+      if (session.status === "complete") return;
+      if (session.status === "open") await stripe.checkout.sessions.expire(session.id, {}, { stripeAccount: account });
+    } catch (err) {
+      console.error("[ToteBusiness] release checkout failed:", err);
+      return;
+    }
+  }
+  await supabase
+    .from("tote_business_bookings")
+    .update({ hold_expires_at: new Date().toISOString() })
+    .eq("id", b.id)
+    .eq("payment_status", "pending");
+}
+
+/** "Mar 4" for a YYYY-MM-DD date. */
+function fmtShortDate(date: string): string {
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
 /** Where Stripe sends the customer back: the storefront they booked on. */
