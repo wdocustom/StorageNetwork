@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { braceLayout2x4, computeMaterials, getStepsForConfig, railTopMarks2x4, resolveTokens, upright2x4 } from "./assemblySteps";
+import { braceLayout2x4, installerBraceLayout, computeMaterials, getStepsForConfig, railTopMarks2x4, resolveTokens, upright2x4 } from "./assemblySteps";
 
 describe("assembly steps", () => {
   it("keeps the installer default (plywood rails) unchanged", () => {
@@ -96,7 +96,18 @@ describe("assembly steps", () => {
         }
       return true;
     };
-    const kinds: { name: string; mini: boolean; sideways: boolean; tote?: string; pitch: number; hw: number; d: (r: number) => number }[] = [
+    const kinds: {
+      name: string;
+      mini: boolean;
+      sideways: boolean;
+      tote?: string;
+      pitch: number;
+      hw: number;
+      d: (r: number) => number;
+      layout?: (cols: number, rows: number) => ReturnType<typeof braceLayout2x4>;
+    }[] = [
+      { name: "installer HDX", mini: false, sideways: false, pitch: 21.25, hw: 1.875 / 2, d: (r) => r * 16 + 1.5, layout: (c, r) => installerBraceLayout(c, r, 19.75) },
+      { name: "installer GM", mini: false, sideways: false, pitch: 22.25, hw: 1.875 / 2, d: (r) => r * 16 + 1.5, layout: (c, r) => installerBraceLayout(c, r, 20.75) },
       { name: "2×4", mini: false, sideways: false, pitch: 22.5, hw: 1.5625 / 2, d: (r) => upright2x4(r) + 1.5 },
       { name: "2×4 sideways", mini: false, sideways: true, pitch: 31.75, hw: 1.5625 / 2, d: (r) => upright2x4(r) + 1.5 },
       { name: "2×4 sideways GM", mini: false, sideways: true, tote: "GM", pitch: 33.5, hw: 1.5625 / 2, d: (r) => upright2x4(r) + 1.5 },
@@ -107,7 +118,7 @@ describe("assembly steps", () => {
       for (let cols = 1; cols <= 8; cols++)
         for (let rows = 1; rows <= 6; rows++) {
           const at = `${k.name} ${cols}×${rows}`;
-          const layout = braceLayout2x4(cols, rows, k.sideways, k.mini, k.tote);
+          const layout = k.layout ? k.layout(cols, rows) : braceLayout2x4(cols, rows, k.sideways, k.mini, k.tote);
           const d = k.d(rows);
           const w = cols * k.pitch;
           expect(layout.segments.length, at).toBeGreaterThanOrEqual(cols > 2 ? 2 : 1);

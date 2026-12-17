@@ -166,7 +166,7 @@ export async function requestPlanBuild(input: {
     source: referred ? "partner_link" : "platform",
     ...(ref && !referred ? { referring_installer_id: ref } : {}),
     ...(capacity.atCapacity ? { waitlisted: true } : {}),
-    // The installer opens this exact design's 3D guide + PDF from the job
+    // The installer opens this exact design's PDF plan from the job (the 3D guide is bought)
     plan_design: encodeTotePlanDesign(design),
     ...(design.name ? { plan_design_name: design.name } : {}),
   });

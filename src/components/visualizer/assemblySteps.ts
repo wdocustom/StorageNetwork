@@ -162,9 +162,34 @@ export function upright2x4(rows: number): number {
   return upright2x4Length(rows);
 }
 
-/** Diagonal back braces per module — same count the installer calculator uses. */
-export function backSupportsFor(cols: number): number {
-  return cols <= 4 ? 4 : 6;
+/** Installer plywood-rail upright: 16" per tier */
+const INSTALLER_TIER = 16;
+/** Installer back brace: a 1-7/8" plywood strip, a rail piece long */
+const INSTALLER_BRACE_FACE = 1.875;
+
+/**
+ * Back braces for an installer (plywood-rail) module — the same layout rules
+ * as the 2×4 and Mini racks (see layoutBackBraces). `opening` is the clear bay.
+ */
+export function installerBraceLayout(cols: number, rows: number, opening = 19.75, depth = 30): BraceLayout {
+  return layoutBackBraces({
+    pitch: opening + 1.5,
+    cols: Math.max(1, cols),
+    span: Math.max(1, rows) * INSTALLER_TIER + 1.5,
+    maxLength: depth,
+    face: INSTALLER_BRACE_FACE,
+    member: 1.5,
+  });
+}
+
+/** Back braces per module, whichever rail style — what cut lists and quotes count. */
+export function backSupportsFor(
+  cols: number,
+  rows: number,
+  opts: { mini?: boolean; is2x4?: boolean; sideways?: boolean; toteType?: string | null; opening?: number; depth?: number } = {},
+): number {
+  if (opts.mini || opts.is2x4) return braceLayout2x4(cols, rows, opts.sideways === true, opts.mini === true, opts.toteType).segments.length;
+  return installerBraceLayout(cols, rows, opts.opening, opts.depth).segments.length;
 }
 
 export type { BraceSegment, BracePoint, BraceStyle } from "./backBraces";
@@ -442,7 +467,7 @@ const ALL_STEPS: AssemblyStep[] = [
     id: "install-back-supports",
     title: "Install Back Supports",
     instruction:
-      'With the unit still laying on its front, install plywood back supports diagonally at the top and bottom corners of the back face (the face pointing up). These prevent racking and keep the unit square. Measure corner-to-corner diagonals — they should match within 1/8". Once square, fasten each brace with #9 × 1-5/8" screws — 2 screws per end, driven through the face of the support into the plate or post beneath.',
+      'With the unit still laying on its front, square it up: measure both corner-to-corner diagonals of the back face (the face pointing up) and push the long corner until they match within 1/8". The plywood back supports lock it there. BACK_BRACE_LAYOUT Drive 4 #9 × 1-5/8" screws through each support, every one into wood beneath: BRACE_SCREWS.',
     partStates: {
       ...ALL_HIDDEN,
       posts: "visible",
@@ -462,11 +487,11 @@ const ALL_STEPS: AssemblyStep[] = [
       { name: "Tape Measure", detail: "corner-to-corner diagonals" },
     ],
     materials: [
-      { name: "Plywood Back Supports", qty: "BACK_SUPPORTS_QTY", detail: "Diagonal braces at top & bottom corners" },
-      { name: '#9 × 1-5/8" Screws', qty: "BACK_SUPPORT_SCREWS_QTY", detail: "2 per end of each brace" },
+      { name: "Plywood Back Supports", qty: "BACK_SUPPORTS_QTY", detail: "BRACE_LENGTH, square ends" },
+      { name: '#9 × 1-5/8" Screws', qty: "BACK_SUPPORT_SCREWS_QTY", detail: "4 per brace" },
     ],
     squareCheck: true,
-    proTip: "Measure corner-to-corner diagonals before fastening. If they match within 1/8\", you're square. The diagonal braces lock the frame and prevent racking.",
+    proTip: "Measure corner-to-corner diagonals before fastening. If they match within 1/8\", you're square. The braces lock the frame and prevent racking — keep every screw on a plate or post, not the gap between them.",
     cameraHint: "laid-bottom",
   },
 
@@ -508,7 +533,7 @@ const ALL_STEPS: AssemblyStep[] = [
     id: "attach-top",
     title: "Attach Plywood Top",
     instruction:
-      'Cut a 3/4" plywood sheet to the unit footprint (PLATE_LENGTH × UNIT_DEPTH). Set it flush on the top plates and secure with #9 × 1-5/8" screws — one at each post location driven down through the plywood into the top plate. That\'s TOP_SCREWS_QTY screws total.',
+      'Cut a 3/4" plywood sheet to the unit footprint (PLATE_LENGTH × UNIT_DEPTH). Set it flush on the top plates and secure with #9 × 1-5/8" screws — one at each post location, driven down through the plywood into the top plate. Only the front and back top plates are under the plywood, so snap a line TOP_SCREW_LINE in from the front and back edges first and keep every screw on it. That\'s TOP_SCREWS_QTY screws total.',
     partStates: {
       ...ALL_HIDDEN,
       posts: "visible",
@@ -780,7 +805,7 @@ const MINI_STEPS: Partial<Record<string, Partial<AssemblyStep>>> = {
   },
   "attach-top": {
     instruction:
-      'Cut 3/4" plywood to the unit footprint (PLATE_LENGTH × UNIT_DEPTH). Set it flush on the top plates and secure it with #9 × 1-5/8" screws — one at each upright location, driven down through the plywood into the top plate. That\'s TOP_SCREWS_QTY screws total.',
+      'Cut 3/4" plywood to the unit footprint (PLATE_LENGTH × UNIT_DEPTH). Set it flush on the top plates and secure it with #9 × 1-5/8" screws — one at each upright location, driven down through the plywood into the top plate. Only the front and back top plates are under the plywood, so snap a line TOP_SCREW_LINE in from the front and back edges first and keep every screw on it. That\'s TOP_SCREWS_QTY screws total.',
     materials: [
       { name: '3/4" Plywood', qty: "1", detail: "Cut to PLATE_LENGTH × UNIT_DEPTH" },
       { name: '#9 × 1-5/8" Screws', qty: "TOP_SCREWS_QTY", detail: "1 per upright location × 2 plates" },
@@ -905,6 +930,7 @@ function miniTokenValues(cols: number, rows: number, config: BuildConfig): Recor
     UNIT_WIDTH: plateLenStr,
     TOP_SHEETS_QTY: "1",
     TOP_SCREWS_QTY: String((cols + 1) * 2),
+    TOP_SCREW_LINE: `${toFraction(MINI.plateD / 2)}"`,
     BACK_SUPPORTS_QTY: String(backSupports),
     BACK_SUPPORT_SCREWS_QTY: String(backSupports * 4),
     BACK_BRACE_LAYOUT: braceLayout,
@@ -930,10 +956,10 @@ function tokenValues(cols: number, rows: number, config: BuildConfig): Record<st
   const railScrews = numRails * 4; // 2 screws per rail end × 2 ends
   // 2 screws per connection × 2 plates (front+back) × (cols+1) posts
   const perPlateScrews = (cols + 1) * 2 * 2;
-  const braces = braceLayout2x4(cols, rows, is2x4 && config.sideways === true, false, config.toteType);
-  const backSupports = is2x4 ? braces.segments.length : backSupportsFor(cols);
+  const braces = is2x4 ? braceLayout2x4(cols, rows, config.sideways === true, false, config.toteType) : installerBraceLayout(cols, rows, opening);
+  const backSupports = braces.segments.length;
   const braceLen = braces.length >= geo.depth ? `${depthStr} (no cut)` : `cut to ${toFraction(braces.length)}"`;
-  const braceLayout = braceLayoutText(braces, cols, geo.depth, "ripped");
+  const braceLayout = braceLayoutText(braces, cols, geo.depth, is2x4 ? "ripped" : "plywood");
   const topSheets = plateLen > 192 ? 3 : plateLen > 96 ? 2 : 1;
   // Top screws: 1 per post location × 2 plates (front + back)
   const topScrews = (cols + 1) * 2;
@@ -966,6 +992,7 @@ function tokenValues(cols: number, rows: number, config: BuildConfig): Record<st
     UNIT_WIDTH: plateLenStr,
     TOP_SHEETS_QTY: String(topSheets),
     TOP_SCREWS_QTY: String(topScrews),
+    TOP_SCREW_LINE: `1-3/4"`, // center of a 3-1/2" plate
     BACK_SUPPORTS_QTY: String(backSupports),
     BACK_SUPPORT_SCREWS_QTY: String(backSupports * 4),
     BACK_BRACE_LAYOUT: braceLayout,
@@ -976,7 +1003,7 @@ function tokenValues(cols: number, rows: number, config: BuildConfig): Record<st
 }
 
 // Longest names first so e.g. UPRIGHT_HEIGHT isn't clipped by a shorter token
-const TOKEN_RE = /RAIL_STRIPS_PER_PANEL|RAIL_PANELS_QTY|RAILS_PER_PANEL|UPRIGHT_DETAIL|UPRIGHT_HEIGHT|UPRIGHT_CUT|BOTTOM_PLATE_SCREWS_QTY|TOP_PLATE_SCREWS_QTY|PLATE_SCREWS_QTY|BACK_SUPPORT_SCREWS_QTY|BACK_SUPPORTS_QTY|BACK_BRACE_LAYOUT|BRACE_LENGTH|BRACE_SCREWS|RAIL_BOARDS_QTY|RAIL_SCREWS_QTY|RAILS_QTY|POSTS_QTY|TOTES_QTY|BOARDS_QTY|TOP_SHEETS_QTY|TOP_SCREWS_QTY|RAILS_PER_STRIP|RAILS_PER_BOARD|PLATE_LENGTH|RAIL_LENGTH|RAIL_MARKS|UNIT_WIDTH|UNIT_DEPTH|OPENING_SPAN/g;
+const TOKEN_RE = /RAIL_STRIPS_PER_PANEL|RAIL_PANELS_QTY|RAILS_PER_PANEL|UPRIGHT_DETAIL|UPRIGHT_HEIGHT|UPRIGHT_CUT|BOTTOM_PLATE_SCREWS_QTY|TOP_PLATE_SCREWS_QTY|PLATE_SCREWS_QTY|BACK_SUPPORT_SCREWS_QTY|BACK_SUPPORTS_QTY|TOP_SCREW_LINE|BACK_BRACE_LAYOUT|BRACE_LENGTH|BRACE_SCREWS|RAIL_BOARDS_QTY|RAIL_SCREWS_QTY|RAILS_QTY|POSTS_QTY|TOTES_QTY|BOARDS_QTY|TOP_SHEETS_QTY|TOP_SCREWS_QTY|RAILS_PER_STRIP|RAILS_PER_BOARD|PLATE_LENGTH|RAIL_LENGTH|RAIL_MARKS|UNIT_WIDTH|UNIT_DEPTH|OPENING_SPAN/g;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Runtime quantity calculator

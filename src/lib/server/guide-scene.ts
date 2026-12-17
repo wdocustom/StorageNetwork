@@ -19,6 +19,7 @@ import {
   RAILS_2X4,
   braceLayout2x4,
   braceScrewText,
+  installerBraceLayout,
   computeMaterials,
   getStepsForConfig,
   rails2x4Geometry,
@@ -306,8 +307,6 @@ export function buildGuideScene(input: GuideSceneInput): GuideScene {
   const braceFace = isMini ? MINI.railH : is2x4 ? RAILS_2X4.railH : RAIL_HEIGHT;
   const braceThick = is2x4 ? RAILS_2X4.railW : RAIL_THICKNESS;
   {
-    const bottomY = lift + PLATE_H;
-    const topY = lift + frameH - PLATE_H;
     const braceScrewLen = isMini ? MINI.railScrewLength : is2x4 ? 3.0 : 1.625;
     const braceScrewLabel = isMini
       ? '#8 × 1-1/4" — through plywood brace into 2×3 plate/upright'
@@ -315,46 +314,30 @@ export function buildGuideScene(input: GuideSceneInput): GuideScene {
         ? '#9 × 3" — through 2×4 brace into plate/upright'
         : '#9 × 1-5/8" — through brace into plate/post';
     const backZ = D + braceThick / 2;
-    let braceLength = D;
-    type BraceScrewSpot = { x: number; y: number };
-    let braces: { pos: V3; rot: number; screws: BraceScrewSpot[] }[];
-    let braceLabel = 'Plywood back brace — 30" strip';
-    const layout = is2x4 || isMini ? braceLayout2x4(cols, rows, sideways, isMini, toteType) : null;
-    if (layout) {
-      // Uncut rail pieces at a shallow angle; each screw lands on a plate or upright
-      const oy = lift + PLATE_H / 2; // bottom plate centreline
-      braceLength = layout.length;
-      braces = layout.segments.map((seg) => {
-        const dx = seg.x2 - seg.x1;
-        const dy = seg.y2 - seg.y1;
-        const rot = Math.atan2(-dx, dy); // box runs along Y; rotate Y onto the segment
-        const cx = (seg.x1 + seg.x2) / 2;
-        const cy = (seg.y1 + seg.y2) / 2;
-        return {
-          pos: [firstPostX + cx, oy + cy, backZ],
-          rot,
-          // Back-face screw spots → brace-local (X across the face, Y along it)
-          screws: seg.screws.map((p) => ({
-            x: (p.x - cx) * Math.cos(rot) + (p.y - cy) * Math.sin(rot),
-            y: -(p.x - cx) * Math.sin(rot) + (p.y - cy) * Math.cos(rot),
-          })),
-        };
-      });
-      const piece = isMini ? "Plywood back brace" : "2×4 back brace";
-      const len = layout.length >= D - 1e-6 ? `${toFraction(D)}" uncut` : `${toFraction(layout.length)}"`;
-      braceLabel = `${piece} — ${len}, square ends, about ${layout.angle}° · ${braceScrewText(layout)}`;
-    } else {
-      // Installer plywood frames: a 30" strip at 45° in each corner, 2 screws per end
-      const a = Math.PI / 4;
-      const h = D / (2 * Math.SQRT2);
-      const ends = [D / 2 - 1.5, D / 2 - 3.5, -D / 2 + 1.5, -D / 2 + 3.5].map((y) => ({ x: 0, y }));
-      braces = [
-        { pos: [firstPostX + h, bottomY + h, backZ], rot: a, screws: ends },
-        { pos: [lastPostX - h, bottomY + h, backZ], rot: -a, screws: ends },
-        { pos: [firstPostX + h, topY - h, backZ], rot: -a, screws: ends },
-        { pos: [lastPostX - h, topY - h, backZ], rot: a, screws: ends },
-      ];
-    }
+    // Installer frames use the scene's (drawn) bay so the braces sit on its uprights
+    const layout = is2x4 || isMini ? braceLayout2x4(cols, rows, sideways, isMini, toteType) : installerBraceLayout(cols, rows, bayW, D);
+    // Rail pieces at a shallow angle; each screw lands on a plate or upright
+    const oy = lift + PLATE_H / 2; // bottom plate centreline
+    const braceLength = layout.length;
+    const braces = layout.segments.map((seg) => {
+      const dx = seg.x2 - seg.x1;
+      const dy = seg.y2 - seg.y1;
+      const rot = Math.atan2(-dx, dy); // box runs along Y; rotate Y onto the segment
+      const cx = (seg.x1 + seg.x2) / 2;
+      const cy = (seg.y1 + seg.y2) / 2;
+      return {
+        pos: [firstPostX + cx, oy + cy, backZ] as V3,
+        rot,
+        // Back-face screw spots → brace-local (X across the face, Y along it)
+        screws: seg.screws.map((p) => ({
+          x: (p.x - cx) * Math.cos(rot) + (p.y - cy) * Math.sin(rot),
+          y: -(p.x - cx) * Math.sin(rot) + (p.y - cy) * Math.cos(rot),
+        })),
+      };
+    });
+    const piece = is2x4 ? "2×4 back brace" : "Plywood back brace";
+    const len = layout.length >= D - 1e-6 ? `${toFraction(D)}" uncut` : `${toFraction(layout.length)}"`;
+    const braceLabel = `${piece} — ${len}, square ends, about ${layout.angle}° · ${braceScrewText(layout)}`;
     for (const b of braces) {
       braceIdx.push({ idx: parts.length, pos: b.pos, rot: b.rot });
       parts.push({
@@ -445,13 +428,31 @@ export function buildGuideScene(input: GuideSceneInput): GuideScene {
       }
     }
   }
+  // ── Top screws: one at each upright, down through the plywood into the
+  // front and back top plates — the only wood under the top ──
+  const plyTopScrews: SceneScrew[] = [];
+  if (hasTop) {
+    for (const [zc] of sides) {
+      for (let i = 0; i <= cols; i++) {
+        plyTopScrews.push({
+          pos: v(getPostX(i, bayW), lift + frameH + PLY_TOP_H, zc),
+          rot: [0, 0, 0],
+          len: 1.625,
+          label: `#9 × 1-5/8" Star Drive — through the plywood top into the ${stud} top plate`,
+        });
+      }
+    }
+  }
   const RAIL_SET = 0;
   const BOTTOM_SET = 1;
   const TOP_SET = 2;
+  const PLY_TOP_SET = 3;
   const screwSets: SceneScrewSet[] = [
     { group: "screws", when: ["build-ladders", "exploded"], screws: railScrews },
     { group: "plateScrews", when: ["attach-bottom-plates", "attach-top-plates", "exploded"], screws: bottomPlateScrews },
     { group: "plateScrews", when: ["attach-top-plates", "exploded"], screws: topPlateScrews },
+    // Shown with the top from here on
+    { group: "plyTop", screws: plyTopScrews },
   ];
 
   // ── Focus close-ups: the pieces a joining step adds, sliding in one at a
@@ -525,7 +526,7 @@ export function buildGuideScene(input: GuideSceneInput): GuideScene {
         if (plyTopIdx < 0) return undefined;
         const yTop = lift + frameH;
         return {
-          beats: [{ part: plyTopIdx, from: [0, 10, 0] }],
+          beats: [{ part: plyTopIdx, from: [0, 10, 0], screws: { set: PLY_TOP_SET, idx: plyTopScrews.map((_, k) => k) } }],
           box: box([0, yTop - 4, 0], [totalW, yTop + PLY_TOP_H + 2, D]),
           view: [0.5, 0.8, 1],
         };

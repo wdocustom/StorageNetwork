@@ -33,6 +33,7 @@ import {
   Mail,
   FileText,
   Loader2,
+  Lock,
   Play,
   Plus,
   Infinity as InfinityIcon,
@@ -52,6 +53,7 @@ import {
   type OpenTotePlanResult,
 } from "@/app/actions/tote-plan-access";
 import { isMiniDesign,
+  encodeTotePlanDesign,
   TOTE_PLAN_ALL_ACCESS,
   TOTE_PLAN_FRIDAY,
   totePlanOfferPrice,
@@ -251,6 +253,7 @@ function PdfCard({ data }: { data: Ready }) {
 
 function BuildStart({ data, onLaunch }: { data: Ready; onLaunch: () => void }) {
   const steps = data.plan.moduleTypes.reduce((s, t) => s + t.steps.length, 0);
+  if (data.tier !== "interactive") return <GuideLocked data={data} />;
   return (
     <section className="overflow-hidden rounded-2xl border border-yellow-400/30 bg-slate-900">
       <button
@@ -272,6 +275,36 @@ function BuildStart({ data, onLaunch }: { data: Ready; onLaunch: () => void }) {
         </span>
         <ChevronRight className="relative h-6 w-6 shrink-0 text-yellow-400 transition group-hover:translate-x-0.5" aria-hidden />
       </button>
+      <div className="border-t border-slate-800">
+        <PdfCard data={data} />
+      </div>
+    </section>
+  );
+}
+
+/** Pro and lead installers: the PDF plan, with the 3D guide sold like any plan. */
+function GuideLocked({ data }: { data: Ready }) {
+  const mini = isMiniDesign(data.design);
+  const buyHref = mini
+    ? "/plans/mini"
+    : `/plans/tote-racks?design=${encodeTotePlanDesign(data.design)}${data.design.name ? `&name=${encodeURIComponent(data.design.name)}` : ""}`;
+  return (
+    <section className="overflow-hidden rounded-2xl border border-slate-700 bg-slate-900">
+      <div className="flex items-center gap-4 p-5">
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-slate-800">
+          <Lock className="h-6 w-6 text-stone-400" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-lg font-black leading-tight text-white">3D build guide</span>
+          <span className="mt-0.5 block text-sm text-stone-400">Comes with a purchased build plan. Your PDF plan is below.</span>
+        </span>
+        <Link
+          href={buyHref}
+          className="shrink-0 rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-black text-gray-950 transition hover:bg-yellow-300"
+        >
+          Buy the plan
+        </Link>
+      </div>
       <div className="border-t border-slate-800">
         <PdfCard data={data} />
       </div>
@@ -758,7 +791,7 @@ function BuildPlanInner() {
           </a>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-sm font-bold text-white">{plan.name}</h1>
-            <p className="text-[10px] text-stone-500">{result.access === "purchase" || asCustomer ? TOTE_PLAN_ALL_ACCESS.name : "3D guide + PDF"}</p>
+            <p className="text-[10px] text-stone-500">{result.access === "purchase" || asCustomer ? TOTE_PLAN_ALL_ACCESS.name : result.tier === "interactive" ? "3D guide + PDF" : "PDF plan"}</p>
           </div>
           {result.access !== "purchase" && !asCustomer && (
             <span className="flex items-center gap-1 rounded-full bg-emerald-400/10 px-3 py-1 text-[10px] font-semibold text-emerald-400">
