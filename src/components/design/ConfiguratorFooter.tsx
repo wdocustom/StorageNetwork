@@ -217,7 +217,7 @@ export function DIYPlansCTA({ props }: { props: ConfiguratorSidebarProps }) {
       </button>
       <p className="mt-1.5 text-center text-[9px] text-zinc-600">
         {freeAccess
-          ? "Included with your subscription — PDF + interactive 3D guide"
+          ? "PDF plan included with your subscription — the 3D guide comes with a purchased plan"
           : skipped > 0
             ? "Printable PDF or interactive 3D guide for the tote organizers in this design"
             : "Printable PDF or interactive 3D guide for exactly this design"}

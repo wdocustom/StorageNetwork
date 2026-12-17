@@ -505,7 +505,7 @@ export default function JobTicketView({
               <span className="block text-sm font-bold text-white">Customer&apos;s plan</span>
               <span className="block text-xs text-stone-400">
                 The exact design {lead.status === "waitlisted" ? "they" : lead.customer_name.split(" ")[0] || "they"} built
-                {lead.plan_design_name ? ` (${lead.plan_design_name})` : ""}: 3D build guide, cut list and PDF.
+                {lead.plan_design_name ? ` (${lead.plan_design_name})` : ""}: cut list, shopping list and PDF. The 3D build guide comes with a purchased plan.
               </span>
             </span>
             <ExternalLink className="h-4 w-4 shrink-0 text-stone-500" />

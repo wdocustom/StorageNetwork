@@ -14,6 +14,7 @@
 
 import { MINI, MINI_PLY_SHEET, miniMaxRowsPerTier, miniPiecesPer, miniUpright } from "@/lib/mini-rack";
 import { splitModuleWidths } from "@/lib/module-split";
+import { backSupportsFor } from "@/components/visualizer/assemblySteps";
 import type { MaterialConfig, MaterialBreakdown, MaterialPrices } from "@/utils/calculateMaterials";
 import { DEFAULT_MATERIAL_PRICES } from "@/utils/calculateMaterials";
 import { expandPresetUnits } from "@/lib/buildEngine.types";
@@ -228,6 +229,7 @@ export async function calculateMaterialCostServer(
     }
 
     let unitTotalWidth = 0;
+    let unitBraceStrips = 0; // plywood back braces cut from this unit's strips
 
     for (let modIdx = 0; modIdx < widthModules.length; modIdx++) {
       const cols = widthModules[modIdx];
@@ -257,7 +259,15 @@ export async function calculateMaterialCostServer(
 
         // Rails and back supports
         const numRails = slots * 2;
-        const backSupports = cols <= 4 ? 4 : 6;
+        const backSupports = backSupportsFor(cols, tierRows, {
+          is2x4: is2x4Rails,
+          mini: isMini,
+          sideways: orientation === "sideways",
+          toteType,
+          opening,
+          depth: is2x4Rails ? rails2x4Depth : isMini ? undefined : orientation === "sideways" ? 20 : 30,
+        });
+        if (!is2x4Rails && !isMini) unitBraceStrips += backSupports;
 
         if (is2x4Rails) {
           // 2x4 rail mode: rails + back supports are ripped 2x4 pieces
@@ -302,8 +312,7 @@ export async function calculateMaterialCostServer(
         // top pieces, all rails, and back supports fit on ONE 4×8 sheet.
         if (sheetsForUnit === 2 && totalCols <= 5 && totalRows <= 2 && toteType === "HDX") {
           sheetsForUnit = 1;
-          const unitBackSupports = widthModules.reduce((sum, c) => sum + (c <= 4 ? 4 : 6), 0) * heightTiers.length;
-          globalStripCount -= unitBackSupports;
+          globalStripCount -= unitBraceStrips;
         }
 
         globalTopSheets += sheetsForUnit;

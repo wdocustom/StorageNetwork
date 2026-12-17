@@ -9,6 +9,8 @@
 //                  and emails the permanent access link.
 //   • token      — return visit from that email link.
 //   • proDesign  — paid Pro installer or admin; re-checked server-side.
+//                  Pro installers get the PDF plan only: the 3D guide comes
+//                  with a purchased plan (admins keep it).
 //   • leadId     — the installer assigned a lead that came from the plans
 //                  designer ("have a pro build it"): the customer's exact
 //                  design, read from the lead, for that installer only.
@@ -184,7 +186,9 @@ export async function openTotePlan(input: OpenTotePlanInput): Promise<OpenTotePl
           : "sessionId" in input
             ? await openFromCheckout(input.sessionId)
             : await openFromToken(input.token, input.upgradeSessionId);
-    return result.ok ? withGuideScenes(result) : result;
+    // The 3D guide comes with a purchase (admins too). Pro installers and
+    // lead installers get the PDF plan; its scenes never leave the server.
+    return result.ok && result.tier === "interactive" ? withGuideScenes(result) : result;
   } catch (err) {
     console.error("[TotePlanAccess]", err);
     return { ok: false, error: "We couldn't load your plan. Please try again." };
@@ -204,7 +208,8 @@ async function openForPro(rawDesign: unknown): Promise<OpenTotePlanResult> {
     };
   }
   const plan = await generateDIYPlan(design);
-  return { ok: true, tier: "interactive", design, plan, access: access.reason };
+  // Pro includes the PDF plan; the 3D guide is bought like anyone else's
+  return { ok: true, tier: access.reason === "admin" ? "interactive" : "pdf", design, plan, access: access.reason };
 }
 
 /** The customer's design on a lead, for the installer the lead is assigned to (or an admin). */
@@ -222,7 +227,9 @@ async function openForLeadInstaller(leadId: string): Promise<OpenTotePlanResult>
   const design = decodeTotePlanDesign(lead.plan_design as string | null, lead.plan_design_name as string | null);
   if (!design) return { ok: false, error: "This job didn't come from the plans designer, so it has no plan." };
   const plan = await generateDIYPlan(design);
-  return { ok: true, tier: "interactive", design, plan, access: isAdmin && lead.installer_id !== user.id ? "admin" : "installer" };
+  const asAdmin = isAdmin && lead.installer_id !== user.id;
+  // The installer gets the customer's PDF plan; the 3D guide comes with a purchase
+  return { ok: true, tier: asAdmin ? "interactive" : "pdf", design, plan, access: asAdmin ? "admin" : "installer" };
 }
 
 

@@ -16,7 +16,7 @@
 //   ?config={…}                                     legacy single-unit links
 //   &utm_source=designer|quote_page|quote_email…    carried to Stripe metadata
 //
-// Pro subscribers and admins skip Stripe; /plans/build re-verifies them.
+// Pro subscribers get the PDF plan free (the 3D guide is bought like anyone's); admins skip Stripe. /plans/build re-verifies them.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { getPlanRatingSummary } from "@/app/actions/plan-reviews";
@@ -528,7 +528,9 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
 
   const size = useMemo(() => designOuterSize(design), [design]);
   const units = useUnits();
-  const hasFree = freeAccess?.hasFreeAccess === true && !adminAsVisitor;
+  /** Pro installers: the PDF plan is included, the 3D guide is bought like anyone else's */
+  const proPdf = freeAccess?.hasFreeAccess === true && freeAccess.reason === "pro";
+  const hasFree = freeAccess?.hasFreeAccess === true && !adminAsVisitor && !proPdf;
   const note = moduleNote(unit);
 
   const closeCheckout = useCallback(() => {
@@ -969,13 +971,30 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
             </p>
           )}
               <div id="plan-tiers" className="mt-4 scroll-mt-60 lg:scroll-mt-6">
+                {proPdf && (
+                  <div className="mb-4 flex flex-col gap-3 rounded-3xl border-2 border-emerald-500/50 bg-emerald-500/5 p-5 sm:flex-row sm:items-center">
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-2 text-lg font-bold text-emerald-300">
+                        <Crown className="h-5 w-5" aria-hidden />
+                        Included with Pro: the PDF plan
+                      </p>
+                      <p className="mt-1 text-base text-[#C3CEDD]">Cut list, shopping list and steps. The 3D build guide comes with a purchased plan.</p>
+                    </div>
+                    <Link
+                      href={`/plans/build?access=pro&design=${encodeTotePlanDesign(design)}${design.name ? `&name=${encodeURIComponent(design.name)}` : ""}`}
+                      className="flex min-h-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 px-5 text-lg font-extrabold text-white transition hover:bg-emerald-500"
+                    >
+                      Open the PDF plan
+                    </Link>
+                  </div>
+                )}
                 {hasFree ? (
                   <div className="rounded-3xl border-[3px] border-emerald-500/60 bg-emerald-500/5 p-6 text-center">
                     <p className="flex items-center justify-center gap-2 text-lg font-bold text-emerald-300">
                       <Crown className="h-5 w-5" aria-hidden />
                       {freeAccess?.reason === "admin" ? "Admin access" : "Included with Pro"}
                     </p>
-                    <p className="mb-5 mt-1 text-lg text-[#C3CEDD]">Every plan, with the PDF and the 3D guide, at no charge.</p>
+                    <p className="mb-5 mt-1 text-lg text-[#C3CEDD]">{freeAccess?.reason === "admin" ? "Every plan, with the PDF and the 3D guide, at no charge." : "Every plan's PDF, at no charge."}</p>
                     <Link
                       href={`/plans/build?access=pro&design=${encodeTotePlanDesign(design)}${design.name ? `&name=${encodeURIComponent(design.name)}` : ""}`}
                       className="flex min-h-16 w-full items-center justify-center rounded-2xl bg-emerald-600 text-xl font-extrabold text-white transition hover:bg-emerald-500"

@@ -45,7 +45,7 @@ import type {
 
 import { roundMoney, calculateBalanceDue } from "@/utils/mathHelpers";
 import { getShelvingConfig } from "@/lib/shelving";
-import { braceLayout2x4 } from "@/components/visualizer/assemblySteps";
+import { backSupportsFor } from "@/components/visualizer/assemblySteps";
 import {
   OVERHEAD_GRID_PRESETS,
   calculateOverheadStorage,
@@ -373,6 +373,7 @@ export function generateBuildManifest(quoteData: QuoteUnit[], customDepositRate?
     }
 
     let unitTotalWidth = 0;
+    let unitBraceStrips = 0; // plywood back braces cut from this unit's strips
 
     widthModules.forEach((cols, widthModIndex) => {
       const modWidth = cols * opening + (cols + 1) * gap;
@@ -429,7 +430,14 @@ export function generateBuildManifest(quoteData: QuoteUnit[], customDepositRate?
         let modStrips: number;
         let numRails: number;
         let backSupports: number;
-        const braceCount = is2x4 ? braceLayout2x4(cols, tierRows, orientation === "sideways", false, toteType).segments.length : 0;
+        const braceCount = backSupportsFor(cols, tierRows, {
+          is2x4,
+          mini: unitType === "mini",
+          sideways: orientation === "sideways",
+          toteType,
+          opening,
+          depth: getDepth(unitType, orientation),
+        });
         if (is2x4) {
           // 2x4 rail mode: 2 rails per slot (front + back) plus the diagonal
           // back braces, all the same ripped 2x4 piece — no plywood strips
@@ -439,7 +447,8 @@ export function generateBuildManifest(quoteData: QuoteUnit[], customDepositRate?
           global2x4RailCount += slots * 2 + braceCount;
         } else {
           numRails = slots * 2;
-          backSupports = cols <= 4 ? 4 : 6;
+          backSupports = braceCount;
+          unitBraceStrips += braceCount;
           modStrips = numRails + backSupports;
           globalStripCount += modStrips;
         }
@@ -499,8 +508,7 @@ export function generateBuildManifest(quoteData: QuoteUnit[], customDepositRate?
       // Skip this optimization for 2x4 rail mode (no plywood strips to consolidate)
       if (!is2x4 && sheetsForUnit === 2 && totalCols <= 5 && totalRows <= 2 && toteType === "HDX") {
         sheetsForUnit = 1;
-        const unitBackSupports = widthModules.reduce((sum, c) => sum + (c <= 4 ? 4 : 6), 0) * heightTiers.length;
-        globalStripCount -= unitBackSupports;
+        globalStripCount -= unitBraceStrips;
       }
 
       globalTopSheets += sheetsForUnit;

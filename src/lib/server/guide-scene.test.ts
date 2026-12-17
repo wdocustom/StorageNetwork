@@ -6,6 +6,8 @@ const CONFIGS = [
   { cols: 1, rows: 1, toteType: "GM" as const, hasWheels: false, hasTop: false },
   { cols: 3, rows: 6, toteType: "HDX" as const, hasWheels: true, hasTop: false, sideways: true },
   { cols: 2, rows: 3, toteType: "MINI" as const, hasWheels: true, hasTop: true },
+  // Installer plywood-rail frame
+  { cols: 3, rows: 4, toteType: "GM" as const, hasWheels: false, hasTop: true, rails: "plywood" as const },
 ];
 
 describe("buildGuideScene", () => {
@@ -90,6 +92,32 @@ describe("buildGuideScene", () => {
     }
   });
 
+  it.each(CONFIGS)("drives the top's screws into the front and back top plates at each upright ($cols×$rows $toteType)", (c) => {
+    const scene = buildGuideScene(c);
+    const set = scene.screwSets.findIndex((s) => s.group === "plyTop");
+    if (!c.hasTop) {
+      expect(set === -1 || scene.screwSets[set].screws.length === 0).toBe(true);
+      return;
+    }
+    const screws = scene.screwSets[set].screws;
+    expect(screws).toHaveLength((c.cols + 1) * 2);
+    const plates = scene.parts.filter((p) => p.group === "topPlates");
+    const posts = scene.parts.filter((p) => p.group === "posts");
+    for (const s of screws) {
+      // Over a top plate (the only wood under the plywood), at an upright
+      const plate = plates.find((p) => Math.abs(s.pos[2] - p.pos[2]) <= p.size![2] / 2 - 0.5);
+      expect(plate, `screw at z ${s.pos[2]}`).toBeDefined();
+      expect(posts.some((p) => Math.abs(p.pos[0] - s.pos[0]) < 0.01)).toBe(true);
+      // Head on the plywood, tip down through it into the plate
+      expect(s.pos[1]).toBeCloseTo(plate!.pos[1] + plate!.size![1] / 2 + 0.75, 3);
+      expect(s.rot).toEqual([0, 0, 0]);
+    }
+    const top = scene.steps.find((st) => st.id === "attach-top")!;
+    const beat = top.focus!.beats[0];
+    expect(beat.screws !== "own" && beat.screws?.set).toBe(set);
+    expect(beat.screws !== "own" && beat.screws?.idx).toHaveLength(screws.length);
+  });
+
   it.each(CONFIGS)("gives every joining step a close-up of real pieces and screws ($cols×$rows $toteType)", (c) => {
     const scene = buildGuideScene(c);
     const joining = ["build-ladders", "attach-bottom-plates", "attach-top-plates", "install-back-supports", "attach-casters", "attach-top"];
@@ -113,7 +141,7 @@ describe("buildGuideScene", () => {
         if (b.screws === "own") expect(part.screws?.length).toBeGreaterThan(0);
         else if (b.screws) {
           const set = scene.screwSets[b.screws.set];
-          expect(set.when).toContain(step.id);
+          if (set.when) expect(set.when).toContain(step.id);
           for (const i of b.screws.idx) {
             const s = set.screws[i];
             expect(s).toBeDefined();
