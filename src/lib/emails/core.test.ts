@@ -119,10 +119,23 @@ describe("Cloudflare first, Resend as the backup", () => {
     expect(sent()).toMatchObject({ to: ["pat@example.com"], reply_to: "owner@demo.com" });
   });
 
-  it("keeps emails with attachments (calendar invites) on Resend", async () => {
-    await sendTransactionalEmail({ to: "pat@example.com", subject: "Invite", html: "x", attachments: [{ filename: "invite.ics", content: "BEGIN" }] });
-    expect(cfSent).toHaveLength(0);
-    expect(calls).toHaveLength(1);
+  it("sends calendar invites through Cloudflare as bytes with the full content type", async () => {
+    await sendTransactionalEmail({
+      to: "pat@example.com",
+      subject: "Invite",
+      html: "x",
+      attachments: [{ filename: "invite.ics", content: Buffer.from("BEGIN:VCALENDAR"), content_type: "text/calendar; charset=UTF-8; method=REQUEST" }],
+    });
+    expect(calls).toHaveLength(0);
+    const [a] = cfSent[0].attachments as { disposition: string; filename: string; type: string; content: Uint8Array }[];
+    expect(a).toMatchObject({ disposition: "attachment", filename: "invite.ics", type: "text/calendar; charset=UTF-8; method=REQUEST" });
+    expect(new TextDecoder().decode(a.content)).toBe("BEGIN:VCALENDAR");
+  });
+
+  it("falls back to Resend with the invite when Cloudflare errors", async () => {
+    cfFails = true;
+    await sendTransactionalEmail({ to: "pat@example.com", subject: "Invite", html: "x", attachments: [{ filename: "invite.ics", content: "BEGIN", content_type: "text/calendar" }] });
+    expect(sent().attachments).toEqual([{ filename: "invite.ics", content: Buffer.from("BEGIN").toString("base64"), content_type: "text/calendar" }]);
   });
 
   it("EMAIL_PROVIDER=resend sends everything through Resend", async () => {
