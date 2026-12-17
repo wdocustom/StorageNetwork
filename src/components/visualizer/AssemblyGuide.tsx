@@ -787,15 +787,24 @@ function ScenePiece({
   const solid = vis === "visible";
   if (part.rz != null) {
     // Braces: rotated in the plane of the back face, screws in their own frame
-    return (
-      <group position={part.pos} rotation={[0, 0, part.rz]}>
-        <mesh geometry={geo} material={mat} castShadow={solid} receiveShadow={solid} />
+    const brace = (
+      <group rotation={[0, 0, part.rz]}>
+        <mesh geometry={geo} material={mat} castShadow={solid} receiveShadow={solid}>
+          {solid && part.label ? <SelectOutline /> : null}
+        </mesh>
         {solid &&
           !hideScrews &&
           part.screws?.map((s, k) => (
             <ConstructionScrew key={k} position={s.pos} rotation={s.rot} length={s.len} label={s.label} visible />
           ))}
       </group>
+    );
+    return part.label && solid ? (
+      <HoverablePart label={part.label} position={part.pos}>
+        {brace}
+      </HoverablePart>
+    ) : (
+      <group position={part.pos}>{brace}</group>
     );
   }
   if (part.label && solid) {

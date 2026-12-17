@@ -429,13 +429,14 @@ export function generateBuildManifest(quoteData: QuoteUnit[], customDepositRate?
         let modStrips: number;
         let numRails: number;
         let backSupports: number;
+        const braceCount = is2x4 ? braceLayout2x4(cols, tierRows, orientation === "sideways", false, toteType).segments.length : 0;
         if (is2x4) {
           // 2x4 rail mode: 2 rails per slot (front + back) plus the diagonal
           // back braces, all the same ripped 2x4 piece — no plywood strips
           numRails = 0;
           backSupports = 0;
           modStrips = 0;
-          global2x4RailCount += slots * 2 + braceLayout2x4(cols, tierRows).segments.length;
+          global2x4RailCount += slots * 2 + braceCount;
         } else {
           numRails = slots * 2;
           backSupports = cols <= 4 ? 4 : 6;
@@ -447,8 +448,8 @@ export function generateBuildManifest(quoteData: QuoteUnit[], customDepositRate?
         if (is2x4) {
           // 2x4 rails: 3" screws for rail-to-post attachment (4 per rail piece)
           gScrew3 += slots * 2 * 4;
-          // Back braces: 2 screws per end
-          gScrew3 += braceLayout2x4(cols, tierRows).segments.length * 4;
+          // Back braces: 4 screws each (plate, crossed upright ×2, end upright)
+          gScrew3 += braceCount * 4;
           // Structural: posts to plates
           gScrew3 += (cols + 1) * 20;
         } else {

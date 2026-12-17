@@ -12,6 +12,7 @@ import "server-only";
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { toFraction } from "@/lib/utils";
+import { layoutBackBraces, type BraceLayout } from "./backBraces";
 import {
   MINI,
   MINI_PLY_PANEL,
@@ -166,64 +167,62 @@ export function backSupportsFor(cols: number): number {
   return cols <= 4 ? 4 : 6;
 }
 
-/** A back brace's centerline, in back-face inches: x from the first upright's
- *  center (uprights every 22-1/2"), y from the bottom plate's center. */
-export interface BraceSegment {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-}
-
-export interface BraceLayout2x4 {
-  /** "corner": a knee brace at each corner. "diagonal": 1-high frames, plate to plate. */
-  style: "corner" | "diagonal";
-  /** Square-cut length, end to end — ends land on upright/plate centerlines */
-  length: number;
-  segments: BraceSegment[];
-}
-
-const floorQuarter = (n: number) => Math.floor(n * 4 + 1e-9) / 4;
+export type { BraceSegment, BracePoint, BraceStyle } from "./backBraces";
+export type BraceLayout2x4 = BraceLayout;
 
 /**
- * Back braces for a 2×4-rail module, sized so they never cross each other or
- * hang past the frame. Tall frames (3+) take uncut 30" pieces at every corner;
- * 2-high frames take shorter corner braces; 1-high frames take one diagonal
- * per end bay running from the bottom plate to the top plate.
+ * Back braces for a 2×4-rail (or Mini) module: uncut rail pieces with square
+ * ends, laid at a shallow angle so each one lands on three members where it
+ * can — see layoutBackBraces. Never 45° knee braces.
  */
 export function braceLayout2x4(cols: number, rows: number, sideways = false, mini = false, toteType?: string | null): BraceLayout2x4 {
-  // Mini racks: braces are the same 1-1/4" plywood strip as a rail, at most a rail long.
   const opening = mini ? miniOpening(sideways) : rails2x4Geometry(sideways, toteType).opening;
-  const pitch = opening + 1.5;
-  const w = cols * pitch; // first to last upright, center to center
   const upright = mini ? miniUpright(rows) : upright2x4(Math.min(rows, RAILS_2X4.maxRows));
-  const d = upright + 1.5; // plate center to plate center
-  const mid = Math.floor(cols / 2) * pitch;
-  const wide = cols > 4;
-  const maxLen = mini ? miniDepth(sideways) : rails2x4Geometry(sideways).depth; // one rail piece
+  return layoutBackBraces({
+    pitch: opening + 1.5,
+    cols: Math.max(1, cols),
+    span: upright + 1.5, // plate center to plate center
+    maxLength: mini ? miniDepth(sideways) : rails2x4Geometry(sideways).depth, // one rail piece
+    face: mini ? MINI.railH : RAILS_2X4.railH,
+    member: 1.5,
+  });
+}
 
-  if (rows <= 1) {
-    const length = Math.min(maxLen, floorQuarter(d * Math.SQRT2));
-    const l = length / Math.SQRT2;
-    const segments: BraceSegment[] = [{ x1: 0, y1: 0, x2: l, y2: l }];
-    if (cols > 1) segments.push({ x1: w, y1: 0, x2: w - l, y2: l });
-    if (wide) segments.push({ x1: mid, y1: 0, x2: mid + l, y2: l });
-    return { style: "diagonal", length, segments };
+const q = (n: number) => toFraction(Math.round(n * 4) / 4);
+
+/** "1 into the plate, 2 into the upright it crosses and 1 into the end upright" */
+export function braceScrewText(layout: BraceLayout2x4): string {
+  const name = { plate: "the plate", crossed: "the upright it crosses", end: "the end upright", top: "the top plate" } as const;
+  const parts = layout.screwPlan.map((p) => `${p.count} into ${layout.style === "diagonal" && p.member === "plate" ? "the bottom plate" : name[p.member]}`);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+}
+
+/** Where the braces go, for the step text. `piece` = "ripped" / "plywood". */
+export function braceLayoutText(layout: BraceLayout2x4, cols: number, depth: number, piece: string): string {
+  const n = layout.segments.length;
+  const cut =
+    layout.length >= depth
+      ? `Use ${n} of your ${toFraction(depth)}" ${piece} pieces as-is — square ends, no angle cuts.`
+      : `Cut ${n} of your ${toFraction(depth)}" ${piece} pieces to ${toFraction(layout.length)}" (square ends, no angle cuts).`;
+  const angle = `about ${layout.angle}°`;
+  const extra = cols > 4; // the middle-upright braces
+  if (layout.style === "crossing") {
+    const where =
+      cols === 2
+        ? "Lay one flat at the bottom-left corner and one at the top-right corner"
+        : "Lay one flat at each of the four corners";
+    return `${cut} ${where}, ${angle} off the plate: one end sits flush with the outside edge of the end upright, its corner ${q(layout.marks.uprightRise ?? 0)}" from the plate; the brace crosses the next upright just off the plate, and the other end rests on the plate in the next bay, about ${q(layout.marks.pastUpright ?? 0)}" past that upright.${
+      extra ? " This module is wider than 4 bays, so add 2 more the same way from the middle upright — one at the bottom, one at the top." : ""
+    }`;
   }
-
-  // Leave 3" between the top and bottom brace ends on an upright, and 1-1/2"
-  // between the left and right ends along a plate
-  const leg = Math.min(maxLen / Math.SQRT2, (d - 3) / 2, (w - 1.5) / 2);
-  const length = Math.min(maxLen, floorQuarter(leg * Math.SQRT2));
-  const l = length / Math.SQRT2;
-  const segments: BraceSegment[] = [
-    { x1: 0, y1: l, x2: l, y2: 0 },
-    { x1: w, y1: l, x2: w - l, y2: 0 },
-    { x1: 0, y1: d - l, x2: l, y2: d },
-    { x1: w, y1: d - l, x2: w - l, y2: d },
-  ];
-  if (wide) segments.push({ x1: mid, y1: l, x2: mid + l, y2: 0 }, { x1: mid, y1: d - l, x2: mid - l, y2: d });
-  return { style: "corner", length, segments };
+  if (layout.style === "diagonal") {
+    return `${cut} ${cols === 2 ? "Lay one flat" : "At each end, lay one flat"} from the bottom plate in the end bay, across the next upright at mid-height, up to the top plate in the next bay (${angle}) — ends resting on the plates${cols > 2 ? ", the second one turned end for end at the far end" : ""}.${
+      extra ? " This module is wider than 4 bays, so add one more the same way from the middle upright." : ""
+    }`;
+  }
+  return `${cut} ${cols === 1 ? "Lay one flat at the bottom-left corner and one at the top-right corner" : "Lay one flat at each of the four corners"}, ${angle} off the plate: one end flush with the outside edge of the end upright, its corner ${q(layout.marks.uprightRise ?? 0)}" from the plate, the other end resting on the plate inside the end bay.${
+    extra ? " This module is wider than 4 bays, so add 2 more the same way from the middle upright." : ""
+  }`;
 }
 
 /** Height of each rail's TOP edge above the bottom of the upright — what the builder marks. */
@@ -647,21 +646,21 @@ const RAILS_2X4_STEPS: Partial<Record<string, Partial<AssemblyStep>>> = {
   "install-back-supports": {
     title: "Install Back Braces",
     instruction:
-      'With the unit still laying on its front, square it up: measure both corner-to-corner diagonals of the back face (the face pointing up) and push the long corner until they match within 1/8". BACK_BRACE_LAYOUT Drive #9 × 3" screws through each brace into the upright or plate beneath — 2 per end.',
+      'With the unit still laying on its front, square it up: measure both corner-to-corner diagonals of the back face (the face pointing up) and push the long corner until they match within 1/8". BACK_BRACE_LAYOUT Drive 4 #9 × 3" screws through each brace, every one into wood beneath: BRACE_SCREWS.',
     screwType: {
       label: '#9 × 3" Star Drive',
       length: 3.0,
-      description: "Through the 2×4 brace into the plate or upright beneath. No pilot hole required; keep screws 3/4\" in from the brace ends.",
+      description: "Through the 2×4 brace into the plate or upright beneath — check each spot lands on the wood, not the gap between members. No pilot hole required; keep screws 3/4\" in from the brace ends.",
     },
     tools: [
       { name: "Drill/Driver" },
       { name: "T-25 Star Bit", detail: "for #9 screws" },
       { name: "Tape Measure", detail: "corner-to-corner diagonals" },
-      { name: "Speed Square", detail: "set each brace at 45°" },
+      { name: "Pencil", detail: "mark where each brace lands" },
     ],
     materials: [
       { name: "2×4 Back Braces", qty: "BACK_SUPPORTS_QTY", detail: "Ripped 2×4, BRACE_LENGTH" },
-      { name: '#9 × 3" Screws', qty: "BACK_SUPPORT_SCREWS_QTY", detail: "2 per brace end" },
+      { name: '#9 × 3" Screws', qty: "BACK_SUPPORT_SCREWS_QTY", detail: "4 per brace" },
     ],
     proTip:
       "Square first, brace second — once the braces are screwed on, the frame holds whatever shape it's in. Braces on the back stay clear of the totes, which load from the front.",
@@ -760,21 +759,21 @@ const MINI_STEPS: Partial<Record<string, Partial<AssemblyStep>>> = {
   "install-back-supports": {
     title: "Install Back Braces",
     instruction:
-      'With the unit still laying on its front, square it up: measure both corner-to-corner diagonals of the back face (the face pointing up) and push the long corner until they match within 1/8". BACK_BRACE_LAYOUT Drive #8 × 1-1/4" screws through each brace into the upright or plate beneath — 2 per end.',
+      'With the unit still laying on its front, square it up: measure both corner-to-corner diagonals of the back face (the face pointing up) and push the long corner until they match within 1/8". BACK_BRACE_LAYOUT Drive 4 #8 × 1-1/4" screws through each brace, every one into wood beneath: BRACE_SCREWS.',
     screwType: {
       label: '#8 × 1-1/4" Star Drive',
       length: MINI.railScrewLength,
-      description: "Through the plywood brace into the 2×3 plate or upright beneath. No pilot hole required.",
+      description: "Through the plywood brace into the 2×3 plate or upright beneath — check each spot lands on the wood, not the gap between members. No pilot hole required.",
     },
     tools: [
       { name: "Drill/Driver" },
       { name: "T-25 Star Bit" },
       { name: "Tape Measure", detail: "corner-to-corner diagonals" },
-      { name: "Speed Square", detail: "set each brace at 45°" },
+      { name: "Pencil", detail: "mark where each brace lands" },
     ],
     materials: [
       { name: "Plywood Back Braces", qty: "BACK_SUPPORTS_QTY", detail: '1-1/4" strip, BRACE_LENGTH' },
-      { name: MINI_RAIL_SCREW, qty: "BACK_SUPPORT_SCREWS_QTY", detail: "2 per brace end" },
+      { name: MINI_RAIL_SCREW, qty: "BACK_SUPPORT_SCREWS_QTY", detail: "4 per brace" },
     ],
     proTip:
       "Square first, brace second — once the braces are screwed on, the frame holds whatever shape it's in. Braces on the back stay clear of the totes, which load from the front.",
@@ -880,14 +879,7 @@ function miniTokenValues(cols: number, rows: number, config: BuildConfig): Recor
   const backSupports = braces.segments.length;
   const perPanel = miniPiecesPer(MINI_PLY_PANEL, depth);
   const braceLen = braces.length >= depth ? `${depthStr} (no cut)` : `cut to ${toFraction(braces.length)}"`;
-  const braceCut =
-    braces.length >= depth
-      ? `Use ${backSupports} of the ${depthStr} plywood pieces as-is.`
-      : `Cut ${backSupports} of your ${depthStr} plywood pieces to ${toFraction(braces.length)}" (square ends).`;
-  const braceLayout =
-    braces.style === "diagonal"
-      ? `${braceCut} ${cols > 1 ? "In each end bay, lay one flat at 45° from the bottom plate at the corner up to the top plate" : "Lay one flat at 45° from the bottom plate at one corner up to the top plate"} — ends centered on the plates.${cols > 4 ? " This module is wider than 4 bays, so add one more the same way from the middle upright." : ""}`
-      : `${braceCut} Lay one flat at 45° across each of the four corners — one end centered on the plate, the other centered on the end upright.${cols > 4 ? " This module is wider than 4 bays, so add 2 more at the middle upright — one up from the bottom plate, one down from the top plate." : ""}`;
+  const braceLayout = braceLayoutText(braces, cols, depth, "plywood");
   return {
     POSTS_QTY: String(numPosts),
     RAILS_QTY: String(numRails),
@@ -917,6 +909,7 @@ function miniTokenValues(cols: number, rows: number, config: BuildConfig): Recor
     BACK_SUPPORT_SCREWS_QTY: String(backSupports * 4),
     BACK_BRACE_LAYOUT: braceLayout,
     BRACE_LENGTH: braceLen,
+    BRACE_SCREWS: braceScrewText(braces),
     OPENING_SPAN: `${toFraction(opening)}"`,
   };
 }
@@ -940,20 +933,7 @@ function tokenValues(cols: number, rows: number, config: BuildConfig): Record<st
   const braces = braceLayout2x4(cols, rows, is2x4 && config.sideways === true, false, config.toteType);
   const backSupports = is2x4 ? braces.segments.length : backSupportsFor(cols);
   const braceLen = braces.length >= geo.depth ? `${depthStr} (no cut)` : `cut to ${toFraction(braces.length)}"`;
-  const braceCut =
-    braces.length >= geo.depth
-      ? `Use the ${depthStr} ripped pieces as-is.`
-      : `Cut ${backSupports} of your ${depthStr} ripped pieces to ${toFraction(braces.length)}" (square ends).`;
-  const braceLayout =
-    braces.style === "diagonal"
-      ? `${braceCut} ${
-          cols > 1
-            ? "In each end bay, lay one flat at 45° from the bottom plate at the corner up to the top plate"
-            : "Lay one flat at 45° from the bottom plate at one corner up to the top plate"
-        } — ends centered on the plates.${cols > 4 ? " This module is wider than 4 bays, so add one more the same way from the middle upright." : ""}`
-      : `${braceCut} Lay one flat at 45° across each of the four corners — one end centered on the plate, the other centered on the end upright.${
-          cols > 4 ? " This module is wider than 4 bays, so add 2 more at the middle upright — one up from the bottom plate, one down from the top plate." : ""
-        }`;
+  const braceLayout = braceLayoutText(braces, cols, geo.depth, "ripped");
   const topSheets = plateLen > 192 ? 3 : plateLen > 96 ? 2 : 1;
   // Top screws: 1 per post location × 2 plates (front + back)
   const topScrews = (cols + 1) * 2;
@@ -990,12 +970,13 @@ function tokenValues(cols: number, rows: number, config: BuildConfig): Record<st
     BACK_SUPPORT_SCREWS_QTY: String(backSupports * 4),
     BACK_BRACE_LAYOUT: braceLayout,
     BRACE_LENGTH: braceLen,
+    BRACE_SCREWS: braceScrewText(braces),
     OPENING_SPAN: openingStr,
   };
 }
 
 // Longest names first so e.g. UPRIGHT_HEIGHT isn't clipped by a shorter token
-const TOKEN_RE = /RAIL_STRIPS_PER_PANEL|RAIL_PANELS_QTY|RAILS_PER_PANEL|UPRIGHT_DETAIL|UPRIGHT_HEIGHT|UPRIGHT_CUT|BOTTOM_PLATE_SCREWS_QTY|TOP_PLATE_SCREWS_QTY|PLATE_SCREWS_QTY|BACK_SUPPORT_SCREWS_QTY|BACK_SUPPORTS_QTY|BACK_BRACE_LAYOUT|BRACE_LENGTH|RAIL_BOARDS_QTY|RAIL_SCREWS_QTY|RAILS_QTY|POSTS_QTY|TOTES_QTY|BOARDS_QTY|TOP_SHEETS_QTY|TOP_SCREWS_QTY|RAILS_PER_STRIP|RAILS_PER_BOARD|PLATE_LENGTH|RAIL_LENGTH|RAIL_MARKS|UNIT_WIDTH|UNIT_DEPTH|OPENING_SPAN/g;
+const TOKEN_RE = /RAIL_STRIPS_PER_PANEL|RAIL_PANELS_QTY|RAILS_PER_PANEL|UPRIGHT_DETAIL|UPRIGHT_HEIGHT|UPRIGHT_CUT|BOTTOM_PLATE_SCREWS_QTY|TOP_PLATE_SCREWS_QTY|PLATE_SCREWS_QTY|BACK_SUPPORT_SCREWS_QTY|BACK_SUPPORTS_QTY|BACK_BRACE_LAYOUT|BRACE_LENGTH|BRACE_SCREWS|RAIL_BOARDS_QTY|RAIL_SCREWS_QTY|RAILS_QTY|POSTS_QTY|TOTES_QTY|BOARDS_QTY|TOP_SHEETS_QTY|TOP_SCREWS_QTY|RAILS_PER_STRIP|RAILS_PER_BOARD|PLATE_LENGTH|RAIL_LENGTH|RAIL_MARKS|UNIT_WIDTH|UNIT_DEPTH|OPENING_SPAN/g;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Runtime quantity calculator

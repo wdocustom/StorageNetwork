@@ -340,14 +340,14 @@ export async function generateMiniPlan(design: TotePlanDesign): Promise<Complete
     const b = braceLayout2x4(t.cols, t.rows, t.sideways, true);
     const depth = miniDepth(t.sideways);
     const how = b.length >= depth ? `at ${inches(depth)} (no cut)` : `cut to ${inches(b.length)}`;
-    return `${moduleTypeTitle(t)}: ${b.segments.length * t.count} ${how}`;
+    return `${moduleTypeTitle(t)}: ${b.segments.length * t.count} ${how}, about ${b.angle}°`;
   });
   const plywoodNotes = [
     ...railGroups.map(
       (g) =>
         `${railGroups.length > 1 ? (g.sideways ? "Sideways rails: " : "Standard rails: ") : "Rails: "}${topPieces.length ? "after cutting the top, " : ""}rip ${g.strips} strips at 1-1/4" (fence at 1-1/4") along the long side of the ${g.stockName}, then crosscut each strip into ${g.piecesPerStrip} at ${inches(g.pieceLength)}. You need ${g.rails} rails plus ${g.braces} back braces.`,
     ),
-    `Back braces: ${braceNotes.join("; ")}. Same 1-1/4" plywood strip as a rail, square ends.`,
+    `Back braces: ${braceNotes.join("; ")}. Same 1-1/4" plywood strip as a rail, square ends — every brace screw lands on a plate or an upright.`,
     `Rail heights (top edge, measured up from the bottom of each upright): ${miniRailTops(Math.min(4, miniMaxRowsPerTier())).map(inches).join(", ")} … — 6-1/2" apart; use as many as the module is tall. From the floor, add 1-1/2" for the bottom plate.`,
   ];
   plywoodNotes.unshift(

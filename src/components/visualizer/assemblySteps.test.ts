@@ -36,52 +36,105 @@ describe("assembly steps", () => {
       ["2×4 Back Braces", "4"],
       ['#9 × 3" Screws', "16"],
     ]);
-    expect(resolveTokens(brace.instruction, 4, 4, config)).toContain("Use the 30\" ripped pieces as-is");
-    expect(resolveTokens(brace.instruction, 4, 4, config)).not.toMatch(/BACK_BRACE_LAYOUT|middle upright/);
-    expect(resolveTokens(brace.instruction, 6, 4, config)).toContain("2 more at the middle upright");
+    const text = resolveTokens(brace.instruction, 4, 4, config);
+    expect(text).toContain('Use 4 of your 30" ripped pieces as-is — square ends, no angle cuts');
+    expect(text).toContain("crosses the next upright");
+    expect(text).toContain("1 into the plate, 2 into the upright it crosses and 1 into the end upright");
+    expect(text).not.toMatch(/45°|BACK_BRACE_LAYOUT|BRACE_SCREWS|middle upright/);
+    expect(resolveTokens(brace.instruction, 6, 4, config)).toContain("add 2 more the same way from the middle upright");
     // 4×4: 32 rails + 4 braces = 36 pieces = 6 boards
     const rip = steps[ids.indexOf("rip-rails")];
     expect(computeMaterials(rip, 4, 4, config).find((m) => m.name === "2×4 × 8' Boards")?.qty).toBe("6");
   });
 
-  it("sizes 2×4 back braces to the frame: shorter corners at 2 high, plate-to-plate diagonals at 1 high", () => {
-    expect(braceLayout2x4(4, 4)).toMatchObject({ style: "corner", length: 30 });
-    expect(braceLayout2x4(2, 2)).toMatchObject({ style: "corner", length: 21 });
-    expect(braceLayout2x4(2, 2).segments).toHaveLength(4);
-    expect(braceLayout2x4(2, 1)).toMatchObject({ style: "diagonal", length: 24 });
-    expect(braceLayout2x4(2, 1).segments).toHaveLength(2);
-    expect(braceLayout2x4(1, 1).segments).toHaveLength(1);
+  it("lays uncut 2×4 braces across the next upright, plate to plate on 1-high frames", () => {
+    expect(braceLayout2x4(4, 4)).toMatchObject({ style: "crossing", length: 30 });
+    const { angle } = braceLayout2x4(4, 4);
+    expect(angle).toBeGreaterThanOrEqual(20);
+    expect(angle).toBeLessThanOrEqual(40);
+    expect(braceLayout2x4(4, 2)).toMatchObject({ style: "crossing", length: 30 });
+    expect(braceLayout2x4(4, 2).segments).toHaveLength(4);
+    // Two bays: both ends would cross the middle upright — opposite corners only
+    expect(braceLayout2x4(2, 2).segments).toHaveLength(2);
+    expect(braceLayout2x4(3, 1)).toMatchObject({ style: "diagonal", length: 30 });
+    expect(braceLayout2x4(3, 1).segments).toHaveLength(2);
+    expect(braceLayout2x4(1, 1).segments).toHaveLength(2);
     const config = { hasWheels: false, hasTop: true, rails: "2x4" as const };
     const brace = getStepsForConfig(config).find((s) => s.id === "install-back-supports")!;
-    expect(resolveTokens(brace.instruction, 2, 2, config)).toContain('Cut 4 of your 30" ripped pieces to 21"');
-    expect(resolveTokens(brace.instruction, 2, 1, config)).toContain("from the bottom plate at the corner up to the top plate");
-    expect(computeMaterials(brace, 2, 1, config)[0]).toEqual({ name: "2×4 Back Braces", qty: "2", detail: 'Ripped 2×4, cut to 24"' });
+    expect(resolveTokens(brace.instruction, 3, 1, config)).toContain("across the next upright at mid-height, up to the top plate");
+    expect(resolveTokens(brace.instruction, 3, 1, config)).toContain("1 into the bottom plate, 2 into the upright it crosses and 1 into the top plate");
+    expect(computeMaterials(brace, 3, 1, config)).toEqual([
+      { name: "2×4 Back Braces", qty: "2", detail: 'Ripped 2×4, 30" (no cut)' },
+      { name: '#9 × 3" Screws', qty: "8", detail: "4 per brace" },
+    ]);
   });
 
-  it("never lets 2×4 back braces cross, overlap or leave the frame", () => {
-    const pitch = 22.5;
-    // Two centerline segments intersect (or touch) — proper orientation test
-    const cross = (a: number[], b: number[]) => {
-      const o = (p: number[], q: number[], r: number[]) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
-      const [p1, p2, p3, p4] = [a.slice(0, 2), a.slice(2), b.slice(0, 2), b.slice(2)];
-      return o(p1, p2, p3) !== o(p1, p2, p4) && o(p3, p4, p1) !== o(p3, p4, p2);
+  it("keeps every brace on the frame, clear of the others, with every screw on wood", () => {
+    // Square-cut brace as a polygon
+    const rect = (g: { x1: number; y1: number; x2: number; y2: number }, hw: number) => {
+      const L = Math.hypot(g.x2 - g.x1, g.y2 - g.y1);
+      const nx = (-(g.y2 - g.y1) / L) * hw;
+      const ny = ((g.x2 - g.x1) / L) * hw;
+      return [
+        [g.x1 + nx, g.y1 + ny],
+        [g.x2 + nx, g.y2 + ny],
+        [g.x2 - nx, g.y2 - ny],
+        [g.x1 - nx, g.y1 - ny],
+      ];
     };
-    for (let cols = 1; cols <= 10; cols++) {
-      for (let rows = 1; rows <= 6; rows++) {
-        const { length, segments } = braceLayout2x4(cols, rows);
-        const d = upright2x4(rows) + 1.5;
-        expect(length).toBeLessThanOrEqual(30);
-        expect(length).toBeGreaterThanOrEqual(13);
-        const segs = segments.map((g) => [g.x1, g.y1, g.x2, g.y2]);
-        for (const [x1, y1, x2, y2] of segs) {
-          for (const x of [x1, x2]) expect(x).toBeGreaterThanOrEqual(0), expect(x).toBeLessThanOrEqual(cols * pitch);
-          for (const y of [y1, y2]) expect(y).toBeGreaterThanOrEqual(0), expect(y).toBeLessThanOrEqual(d + 1e-9);
-          expect(Math.hypot(x2 - x1, y2 - y1)).toBeCloseTo(length, 6);
+    // Separating-axis test for two convex quads
+    const overlap = (a: number[][], b: number[][]) => {
+      for (const poly of [a, b])
+        for (let i = 0; i < 4; i++) {
+          const [x1, y1] = poly[i];
+          const [x2, y2] = poly[(i + 1) % 4];
+          const ax = -(y2 - y1);
+          const ay = x2 - x1;
+          const pa = a.map(([x, y]) => x * ax + y * ay);
+          const pb = b.map(([x, y]) => x * ax + y * ay);
+          if (Math.max(...pa) <= Math.min(...pb) || Math.max(...pb) <= Math.min(...pa)) return false;
         }
-        for (let i = 0; i < segs.length; i++)
-          for (let j = i + 1; j < segs.length; j++) expect(cross(segs[i], segs[j]), `${cols}×${rows} braces ${i}/${j}`).toBe(false);
-      }
-    }
+      return true;
+    };
+    const kinds: { name: string; mini: boolean; sideways: boolean; tote?: string; pitch: number; hw: number; d: (r: number) => number }[] = [
+      { name: "2×4", mini: false, sideways: false, pitch: 22.5, hw: 1.5625 / 2, d: (r) => upright2x4(r) + 1.5 },
+      { name: "2×4 sideways", mini: false, sideways: true, pitch: 31.75, hw: 1.5625 / 2, d: (r) => upright2x4(r) + 1.5 },
+      { name: "2×4 sideways GM", mini: false, sideways: true, tote: "GM", pitch: 33.5, hw: 1.5625 / 2, d: (r) => upright2x4(r) + 1.5 },
+      { name: "mini", mini: true, sideways: false, pitch: 9.75, hw: 0.625, d: (r) => 5.75 + (r - 1) * 6.5 + 2.5 + 1.5 },
+      { name: "mini sideways", mini: true, sideways: true, pitch: 14.5, hw: 0.625, d: (r) => 5.75 + (r - 1) * 6.5 + 2.5 + 1.5 },
+    ];
+    for (const k of kinds)
+      for (let cols = 1; cols <= 8; cols++)
+        for (let rows = 1; rows <= 6; rows++) {
+          const at = `${k.name} ${cols}×${rows}`;
+          const layout = braceLayout2x4(cols, rows, k.sideways, k.mini, k.tote);
+          const d = k.d(rows);
+          const w = cols * k.pitch;
+          expect(layout.segments.length, at).toBeGreaterThanOrEqual(cols > 2 ? 2 : 1);
+          const polys = layout.segments.map((g) => rect(g, k.hw));
+          for (const [i, g] of layout.segments.entries()) {
+            expect(Math.hypot(g.x2 - g.x1, g.y2 - g.y1), at).toBeCloseTo(layout.length, 6);
+            for (const [x, y] of polys[i]) {
+              expect(x, at).toBeGreaterThanOrEqual(-0.75 - 1e-6);
+              expect(x, at).toBeLessThanOrEqual(w + 0.75 + 1e-6);
+              expect(y, at).toBeGreaterThanOrEqual(-0.75 - 1e-6);
+              expect(y, at).toBeLessThanOrEqual(d + 0.75 + 1e-6);
+            }
+            expect(g.screws, at).toHaveLength(4);
+            for (const p of g.screws) {
+              // On a plate or an upright, at least 0.3" in from its edges
+              const onPlate = Math.max(0.75 - Math.abs(p.y), 0.75 - Math.abs(p.y - d));
+              const upright = Math.round(p.x / k.pitch);
+              const onUpright =
+                upright >= 0 && upright <= cols && p.y > 0.75 && p.y < d - 0.75
+                  ? Math.min(0.75 - Math.abs(p.x - upright * k.pitch), p.y - 0.75, d - 0.75 - p.y)
+                  : -1;
+              expect(Math.max(onPlate, onUpright), `${at} screw ${p.x.toFixed(2)},${p.y.toFixed(2)}`).toBeGreaterThanOrEqual(0.3 - 1e-6);
+            }
+          }
+          for (let i = 0; i < polys.length; i++)
+            for (let j = i + 1; j < polys.length; j++) expect(overlap(polys[i], polys[j]), `${at} braces ${i}/${j}`).toBe(false);
+        }
   });
 
   it("matches the build engine's 2×4-rail heights", () => {
