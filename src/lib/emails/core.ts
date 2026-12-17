@@ -2,18 +2,56 @@ import { getAppUrl } from "@/lib/url-helper";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 import { localizeMoneyText } from "@/lib/geo/currency";
 
-// Sent straight to Resend's API with fetch. The `resend` SDK pulled an email
-// parser (mailparser, iconv-lite…, ~1.7 MB) into the Worker that sending
-// never uses, and its v6 field mapping dropped reply_to and content_type.
+// ═══════════════════════════════════════════════════════════════════════════
+// Sending: Cloudflare Email Sending first (the Worker's EMAIL binding, in
+// wrangler.jsonc; 3,000 a month come with Workers Paid), Resend as the
+// backup. Cloudflare's sending is in beta, so any error there sends the
+// same email through Resend instead, and nothing is lost.
+//
+//   EMAIL_PROVIDER=resend   (a dashboard variable) sends everything through
+//                           Resend, no deploy needed
+//
+// Emails with attachments (calendar invites) stay on Resend until
+// Cloudflare's handling of them is proven.
+//
+// Resend is called with fetch: its SDK pulled an email parser (mailparser,
+// iconv-lite…, ~1.7 MB) into the Worker, and its v6 field mapping dropped
+// reply_to and content_type.
+// ═══════════════════════════════════════════════════════════════════════════
+
 const RESEND_API = "https://api.resend.com/emails";
 
+type Attachment = { filename: string; content: Buffer | string; content_type?: string };
+
 /** An attachment as Resend's API takes it: base64 content. */
-function apiAttachment(a: { filename: string; content: Buffer | string; content_type?: string }) {
+function apiAttachment(a: Attachment) {
   return {
     filename: a.filename,
     content: typeof a.content === "string" ? Buffer.from(a.content, "utf8").toString("base64") : Buffer.from(a.content).toString("base64"),
     ...(a.content_type && { content_type: a.content_type }),
   };
+}
+
+/** The parts of a Cloudflare send_email binding we use (types: `wrangler types`). */
+interface CloudflareEmail {
+  send(message: {
+    from: { name: string; email: string };
+    to: string;
+    subject: string;
+    html: string;
+    replyTo?: string;
+    headers?: Record<string, string>;
+  }): Promise<{ messageId: string }>;
+}
+
+/** The Worker's EMAIL binding, or null off Cloudflare (local dev, tests). */
+async function cloudflareEmail(): Promise<CloudflareEmail | null> {
+  try {
+    const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+    return (getCloudflareContext().env as { EMAIL?: CloudflareEmail }).EMAIL ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export interface SendEmailParams {
@@ -26,7 +64,7 @@ export interface SendEmailParams {
   /** Extra headers, e.g. List-Unsubscribe on promotional email. */
   headers?: Record<string, string>;
   /** Files to attach, e.g. a calendar invite. */
-  attachments?: Array<{ filename: string; content: Buffer | string; content_type?: string }>;
+  attachments?: Attachment[];
   /**
    * The job's currency ("usd" | "cad"). Templates write plain "$"; for a CAD
    * job every "$<amount>" in the subject and body is sent as "CA$<amount>".
@@ -56,29 +94,64 @@ export async function sendTransactionalEmail(
 
   console.log("[Email] Attempting to send email to:", to, "| Subject:", subject);
 
+  const from = { name: senderName || SENDER_NAME, email: SENDER_EMAIL };
+  const message: OutgoingEmail = { from, to, subject, html, replyTo, headers, attachments };
+
+  if (process.env.EMAIL_PROVIDER !== "resend" && !attachments?.length) {
+    const cf = await cloudflareEmail();
+    if (cf) {
+      try {
+        const sent = await cf.send({
+          from,
+          to,
+          subject,
+          html,
+          ...(replyTo && { replyTo }),
+          ...(headers && { headers }),
+        });
+        console.log("[Email] Sent via Cloudflare:", sent.messageId);
+        return { success: true, messageId: sent.messageId };
+      } catch (err) {
+        console.warn("[Email] Cloudflare send failed, sending through Resend instead:", err instanceof Error ? err.message : err);
+      }
+    }
+  }
+
   if (process.env.NODE_ENV === "development" && !process.env.RESEND_API_KEY) {
     console.log("[Email DEV] Would send:", { to, subject, replyTo });
     return { success: true, messageId: "dev-" + Date.now() };
   }
+  return sendViaResend(message);
+}
 
+interface OutgoingEmail {
+  from: { name: string; email: string };
+  to: string;
+  subject: string;
+  html: string;
+  replyTo?: string;
+  headers?: Record<string, string>;
+  attachments?: Attachment[];
+}
+
+async function sendViaResend(m: OutgoingEmail): Promise<SendEmailResult> {
   const key = process.env.RESEND_API_KEY;
   if (!key) {
     console.error("[Email] RESEND_API_KEY not configured");
     return { success: false, error: "Email service not configured" };
   }
-
   try {
     const res = await fetch(RESEND_API, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        from: `${senderName || SENDER_NAME} <${SENDER_EMAIL}>`,
-        to: [to],
-        subject,
-        html,
-        ...(replyTo && { reply_to: replyTo }),
-        ...(headers && { headers }),
-        ...(attachments?.length && { attachments: attachments.map(apiAttachment) }),
+        from: `${m.from.name} <${m.from.email}>`,
+        to: [m.to],
+        subject: m.subject,
+        html: m.html,
+        ...(m.replyTo && { reply_to: m.replyTo }),
+        ...(m.headers && { headers: m.headers }),
+        ...(m.attachments?.length && { attachments: m.attachments.map(apiAttachment) }),
       }),
     });
     const body = (await res.json().catch(() => null)) as { id?: string; message?: string } | null;
@@ -86,6 +159,7 @@ export async function sendTransactionalEmail(
       console.error("[Email] Resend error:", res.status, body);
       return { success: false, error: body?.message || `Resend returned ${res.status}` };
     }
+    console.log("[Email] Sent via Resend:", body?.id);
     return { success: true, messageId: body?.id };
   } catch (err) {
     console.error("[Email] Send error:", err);

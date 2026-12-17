@@ -1,12 +1,19 @@
 /**
- * Sending goes straight to Resend's API (no SDK). The request must carry
+ * Cloudflare Email Sending first (the EMAIL binding), Resend as the backup.
+ *
+ * Resend is called straight through its API (no SDK). The request must carry
  * reply_to (the SDK's v6 field mapping used to drop it, so replies to a
  * business's email went to our sender address) and attachments as base64
  * with their content type (calendar invites).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sendTransactionalEmail } from "./core";
+
+// The Worker's bindings: none unless a test sets them
+let cfEnv: Record<string, unknown> = {};
+vi.mock("@opennextjs/cloudflare", () => ({ getCloudflareContext: () => ({ env: cfEnv }) }));
+
+const { sendTransactionalEmail } = await import("./core");
 
 let calls: { url: string; init: RequestInit }[];
 let reply: { status: number; body: unknown };
@@ -14,6 +21,7 @@ let reply: { status: number; body: unknown };
 beforeEach(() => {
   calls = [];
   reply = { status: 200, body: { id: "em_1" } };
+  cfEnv = {};
   vi.stubEnv("RESEND_API_KEY", "re_test");
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     calls.push({ url, init });
@@ -63,5 +71,64 @@ describe("sendTransactionalEmail", () => {
     vi.stubEnv("NODE_ENV", "production");
     expect((await sendTransactionalEmail({ to: "a@b.co", subject: "s", html: "h" })).success).toBe(false);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("Cloudflare first, Resend as the backup", () => {
+  let cfSent: Record<string, unknown>[];
+  let cfFails: boolean;
+  beforeEach(() => {
+    cfSent = [];
+    cfFails = false;
+    cfEnv = {
+      EMAIL: {
+        send: async (m: Record<string, unknown>) => {
+          if (cfFails) throw new Error("beta hiccup");
+          cfSent.push(m);
+          return { messageId: "cf_1" };
+        },
+      },
+    };
+  });
+
+  it("sends through Cloudflare when the binding is there, with reply-to and headers", async () => {
+    const r = await sendTransactionalEmail({
+      to: "pat@example.com",
+      subject: "Hi",
+      html: "<p>x</p>",
+      senderName: "Demo Totes",
+      replyTo: "owner@demo.com",
+      headers: { "List-Unsubscribe": "<https://x/u>" },
+    });
+    expect(r).toEqual({ success: true, messageId: "cf_1" });
+    expect(calls).toHaveLength(0);
+    expect(cfSent[0]).toMatchObject({
+      from: { name: "Demo Totes" },
+      to: "pat@example.com",
+      subject: "Hi",
+      html: "<p>x</p>",
+      replyTo: "owner@demo.com",
+      headers: { "List-Unsubscribe": "<https://x/u>" },
+    });
+  });
+
+  it("falls back to Resend when Cloudflare errors, so the email still goes", async () => {
+    cfFails = true;
+    const r = await sendTransactionalEmail({ to: "pat@example.com", subject: "Hi", html: "x", replyTo: "owner@demo.com" });
+    expect(r).toEqual({ success: true, messageId: "em_1" });
+    expect(sent()).toMatchObject({ to: ["pat@example.com"], reply_to: "owner@demo.com" });
+  });
+
+  it("keeps emails with attachments (calendar invites) on Resend", async () => {
+    await sendTransactionalEmail({ to: "pat@example.com", subject: "Invite", html: "x", attachments: [{ filename: "invite.ics", content: "BEGIN" }] });
+    expect(cfSent).toHaveLength(0);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("EMAIL_PROVIDER=resend sends everything through Resend", async () => {
+    vi.stubEnv("EMAIL_PROVIDER", "resend");
+    await sendTransactionalEmail({ to: "pat@example.com", subject: "Hi", html: "x" });
+    expect(cfSent).toHaveLength(0);
+    expect(calls).toHaveLength(1);
   });
 });
