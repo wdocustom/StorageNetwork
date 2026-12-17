@@ -87,7 +87,9 @@ function getLimiter(cfg: ActionRateLimitConfig): Ratelimit | null {
     limiter = new Ratelimit({
       redis,
       limiter: Ratelimit.slidingWindow(cfg.limit, cfg.window),
-      analytics: true,
+      // No analytics (extra Redis commands per call). Answer within 1.5s
+      // or allow the action.
+      timeout: 1500,
       prefix: `rl:act:${cfg.action}`,
     });
     limiterCache.set(key, limiter);
@@ -176,9 +178,17 @@ export async function enforceActionRateLimit(
 
   const limiter = getLimiter(cfg);
   if (limiter) {
-    const { success, reset } = await limiter.limit(identity);
-    if (!success) {
-      const retrySecs = Math.max(1, Math.ceil((reset - Date.now()) / 1000));
+    // Fail open: an Upstash outage or exhausted quota must not stop people
+    // booking, signing in or sending forms.
+    let outcome: { success: boolean; reset: number };
+    try {
+      outcome = await limiter.limit(identity);
+    } catch (err) {
+      console.error(`[action-rate-limit] Upstash failed for ${cfg.action}, allowing:`, err);
+      return;
+    }
+    if (!outcome.success) {
+      const retrySecs = Math.max(1, Math.ceil((outcome.reset - Date.now()) / 1000));
       throw new RateLimitError(friendlyMessage(retrySecs), retrySecs);
     }
     return;

@@ -1,27 +1,30 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// TTL Cache — Upstash Redis with In-Memory Fallback
+// TTL Cache — Cloudflare Workers KV with In-Memory Fallback
 //
-// Uses Upstash Redis as the primary backing store so cached values survive
-// across Vercel serverless cold starts. Falls back to in-memory Map when
-// Redis env vars are missing (local dev).
-//
-// SETUP: Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN env vars.
+// Workers KV (binding CACHE_KV, wrangler.jsonc) is the shared store, so
+// cached values survive across Worker instances and locations. Falls back
+// to an in-memory Map where the binding isn't available (local dev, tests).
+// KV notes: entries live at least 60 s (its minimum TTL); an invalidate is
+// immediate where it ran and reaches every location within about a minute.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { Redis } from "@upstash/redis";
+interface KvStore {
+  get(key: string, type: "json"): Promise<unknown>;
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+  delete(key: string): Promise<void>;
+}
 
-// ── Redis Client (shared across cache instances) ─────────────────────────
+const KV_MIN_TTL_S = 60;
 
-const hasRedis =
-  !!process.env.UPSTASH_REDIS_REST_URL &&
-  !!process.env.UPSTASH_REDIS_REST_TOKEN;
-
-const redis = hasRedis
-  ? new Redis({
-      url: process.env.UPSTASH_REDIS_REST_URL!,
-      token: process.env.UPSTASH_REDIS_REST_TOKEN!,
-    })
-  : null;
+/** The CACHE_KV binding, when running on Cloudflare. */
+async function kvStore(): Promise<KvStore | null> {
+  try {
+    const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+    return ((getCloudflareContext().env as { CACHE_KV?: KvStore }).CACHE_KV) ?? null;
+  } catch {
+    return null;
+  }
+}
 
 let warnedOnce = false;
 
@@ -44,17 +47,18 @@ export class TtlCache<T> {
     this.prefix = prefix;
   }
 
-  private redisKey(key: string): string {
+  private kvKey(key: string): string {
     return `${this.prefix}:${key}`;
   }
 
   async get(key: string): Promise<T | undefined> {
-    if (redis) {
+    const kv = await kvStore();
+    if (kv) {
       try {
-        const val = await redis.get<T>(this.redisKey(key));
+        const val = (await kv.get(this.kvKey(key), "json")) as T | null;
         return val ?? undefined;
       } catch {
-        // Redis error — fall through to memory
+        // KV error — fall through to memory
       }
     }
     // Fallback: in-memory
@@ -69,22 +73,20 @@ export class TtlCache<T> {
 
   async set(key: string, value: T, ttlMs?: number): Promise<void> {
     const ttl = ttlMs ?? this.defaultTtlMs;
-    if (redis) {
+    const kv = await kvStore();
+    if (kv) {
       try {
-        await redis.set(this.redisKey(key), value, {
-          ex: Math.ceil(ttl / 1000),
+        await kv.put(this.kvKey(key), JSON.stringify(value), {
+          expirationTtl: Math.max(KV_MIN_TTL_S, Math.ceil(ttl / 1000)),
         });
         return;
       } catch {
-        // Redis error — fall through to memory
+        // KV error — fall through to memory
       }
     }
     // Fallback: in-memory
     if (!warnedOnce) {
-      console.warn(
-        "[Cache] UPSTASH_REDIS_REST_URL not set — using in-memory fallback. " +
-        "This is fine for local dev but will NOT persist across Vercel cold starts."
-      );
+      console.warn("[Cache] CACHE_KV binding not available — using in-memory fallback (local dev).");
       warnedOnce = true;
     }
     this.gc();
@@ -105,11 +107,12 @@ export class TtlCache<T> {
   }
 
   async invalidate(key: string): Promise<void> {
-    if (redis) {
+    const kv = await kvStore();
+    if (kv) {
       try {
-        await redis.del(this.redisKey(key));
+        await kv.delete(this.kvKey(key));
       } catch {
-        // Redis error — fall through
+        // KV error — fall through
       }
     }
     this.memStore.delete(key);
@@ -117,7 +120,7 @@ export class TtlCache<T> {
 
   clear(): void {
     this.memStore.clear();
-    // Note: Redis keys expire via TTL; no bulk clear needed for safety
+    // Note: KV keys expire via TTL; no bulk clear needed for safety
   }
 
   get size(): number {
