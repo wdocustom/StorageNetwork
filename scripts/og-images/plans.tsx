@@ -1,7 +1,8 @@
+/** @jsxRuntime automatic */
 import { ImageResponse } from "next/og";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// OG image for the plans hub — /plans (and plan pages without one of their
+// OG image (rendered by scripts/og-images/render.tsx) for the plans hub — /plans (and plan pages without one of their
 // own): the headline, the kinds of plans, and three small builds drawn in
 // boxes: a tote rack, a shed, a chair. The tote rack plans have their own
 // card (tote-racks/opengraph-image).

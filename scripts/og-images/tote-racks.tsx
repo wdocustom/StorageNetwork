@@ -1,8 +1,9 @@
+/** @jsxRuntime automatic */
 import { ImageResponse } from "next/og";
 import { PLANS_PRICES } from "@/lib/schema/plans";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// OG Image for the tote rack plans — /plans/tote-racks (was /plans)
+// OG image (rendered by scripts/og-images/render.tsx) for the tote rack plans — /plans/tote-racks (was /plans)
 //
 // 1200×630 card for link previews: headline, tote brands, prices, and a
 // 4×4 tote rack drawn in boxes (the hero photo is WebP, which next/og

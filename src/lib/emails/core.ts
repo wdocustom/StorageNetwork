@@ -1,15 +1,19 @@
-import { Resend } from "resend";
 import { getAppUrl } from "@/lib/url-helper";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 import { localizeMoneyText } from "@/lib/geo/currency";
 
-let _resend: Resend | null = null;
-function getResend(): Resend | null {
-  if (_resend) return _resend;
-  const key = process.env.RESEND_API_KEY;
-  if (!key) return null;
-  _resend = new Resend(key);
-  return _resend;
+// Sent straight to Resend's API with fetch. The `resend` SDK pulled an email
+// parser (mailparser, iconv-lite…, ~1.7 MB) into the Worker that sending
+// never uses, and its v6 field mapping dropped reply_to and content_type.
+const RESEND_API = "https://api.resend.com/emails";
+
+/** An attachment as Resend's API takes it: base64 content. */
+function apiAttachment(a: { filename: string; content: Buffer | string; content_type?: string }) {
+  return {
+    filename: a.filename,
+    content: typeof a.content === "string" ? Buffer.from(a.content, "utf8").toString("base64") : Buffer.from(a.content).toString("base64"),
+    ...(a.content_type && { content_type: a.content_type }),
+  };
 }
 
 export interface SendEmailParams {
@@ -57,29 +61,32 @@ export async function sendTransactionalEmail(
     return { success: true, messageId: "dev-" + Date.now() };
   }
 
-  const resend = getResend();
-  if (!resend) {
+  const key = process.env.RESEND_API_KEY;
+  if (!key) {
     console.error("[Email] RESEND_API_KEY not configured");
     return { success: false, error: "Email service not configured" };
   }
 
   try {
-    const { data, error } = await resend.emails.send({
-      from: `${senderName || SENDER_NAME} <${SENDER_EMAIL}>`,
-      to: [to],
-      subject,
-      html,
-      ...(replyTo && { reply_to: replyTo }),
-      ...(headers && { headers }),
-      ...(attachments?.length && { attachments }),
+    const res = await fetch(RESEND_API, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: `${senderName || SENDER_NAME} <${SENDER_EMAIL}>`,
+        to: [to],
+        subject,
+        html,
+        ...(replyTo && { reply_to: replyTo }),
+        ...(headers && { headers }),
+        ...(attachments?.length && { attachments: attachments.map(apiAttachment) }),
+      }),
     });
-
-    if (error) {
-      console.error("[Email] Resend error:", error);
-      return { success: false, error: error.message };
+    const body = (await res.json().catch(() => null)) as { id?: string; message?: string } | null;
+    if (!res.ok) {
+      console.error("[Email] Resend error:", res.status, body);
+      return { success: false, error: body?.message || `Resend returned ${res.status}` };
     }
-
-    return { success: true, messageId: data?.id };
+    return { success: true, messageId: body?.id };
   } catch (err) {
     console.error("[Email] Send error:", err);
     return {

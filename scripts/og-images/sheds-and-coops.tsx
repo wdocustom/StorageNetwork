@@ -1,8 +1,9 @@
+/** @jsxRuntime automatic */
 import { ImageResponse } from "next/og";
 import { DESIGN_UNLOCK_PRICE_TEXT } from "@/lib/structures/design-unlock";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// OG image for /sheds-and-coops: the headline on the platform's navy, and a shed drawn as
+// OG image (rendered by scripts/og-images/render.tsx) for /sheds-and-coops: the headline on the platform's navy, and a shed drawn as
 // its frame (studs, top plate, rafters), the way the designer shows it.
 // ═══════════════════════════════════════════════════════════════════════════
 

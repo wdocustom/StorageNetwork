@@ -7,12 +7,22 @@
 // from designLayout, the same layout as the system map and the PDF.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { Suspense, lazy, useMemo } from "react";
+import { useMemo } from "react";
+import dynamic from "next/dynamic";
 import { Loader2 } from "lucide-react";
 import { CASTER_IN, designLayout, isMiniDesign, isMiniUnit, type TotePlanDesign } from "@/lib/tote-plans";
 import type { StackedModule3D } from "@/components/visualizer/Rack3D";
 
-const Rack3D = lazy(() => import("@/components/visualizer/Rack3D"));
+// Browser only (ssr: false): WebGL can't render on the server, and this
+// keeps three.js (~1 MB) out of the server bundle.
+const Rack3D = dynamic(() => import("@/components/visualizer/Rack3D"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full items-center justify-center">
+      <Loader2 className="h-6 w-6 animate-spin text-stone-400" />
+    </div>
+  ),
+});
 
 /** Every module of a design, placed for the 3D view (inches). */
 export function planModules3D(design: TotePlanDesign): StackedModule3D[] {
@@ -42,28 +52,20 @@ export default function PlanRack3D({ design }: { design: TotePlanDesign }) {
   const modules = useMemo(() => planModules3D(design), [design]);
   const first = design.units[0];
   return (
-    <Suspense
-      fallback={
-        <div className="flex h-full items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-stone-400" />
-        </div>
-      }
-    >
-      <Rack3D
-        cols={first.cols}
-        rows={first.rows}
-        toteType={first.toteType === "GM" ? "GM" : "HDX"}
-        toteColor="black"
-        unitType={isMiniDesign(design) ? "mini" : "standard"}
-        orientation={first.sideways ? "sideways" : "standard"}
-        hasTotes={false}
-        hasWheels={first.hasWheels}
-        hasTop={first.hasTop}
-        use2x4Rails
-        stackedModules={modules}
-        // The rack is the subject here: no diagonal watermark over it
-        watermarkText=""
-      />
-    </Suspense>
+    <Rack3D
+      cols={first.cols}
+      rows={first.rows}
+      toteType={first.toteType === "GM" ? "GM" : "HDX"}
+      toteColor="black"
+      unitType={isMiniDesign(design) ? "mini" : "standard"}
+      orientation={first.sideways ? "sideways" : "standard"}
+      hasTotes={false}
+      hasWheels={first.hasWheels}
+      hasTop={first.hasTop}
+      use2x4Rails
+      stackedModules={modules}
+      // The rack is the subject here: no diagonal watermark over it
+      watermarkText=""
+    />
   );
 }

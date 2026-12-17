@@ -1,8 +1,9 @@
+/** @jsxRuntime automatic */
 import { ImageResponse } from "next/og";
 import { TOTE_BUSINESS_PLANS, formatCents } from "@/lib/tote-business";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// OG image for /rentals (and the pages under it that don't set their own)
+// OG image (rendered by scripts/og-images/render.tsx) for /rentals (and the pages under it that don't set their own)
 //
 // The 1200×630 card shown when the page is shared on Instagram, Facebook,
 // iMessage, Slack…: the page's own headline, what's handled, the starting
