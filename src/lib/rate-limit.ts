@@ -52,7 +52,9 @@ function limiterFor(tier: "api" | "page", limit: number): Ratelimit | null {
     l = new Ratelimit({
       redis,
       limiter: Ratelimit.slidingWindow(limit, "60 s"),
-      analytics: true,
+      // No analytics: it costs extra Redis commands on every request.
+      // Answer within 1.5s or let the request through (see rateLimit).
+      timeout: 1500,
       prefix: `rl:${tier}`,
     });
     limiters.set(key, l);
@@ -105,12 +107,19 @@ export async function rateLimit(
   const limiter = limiterFor(tier, limit);
 
   if (limiter) {
-    const { success, remaining, reset } = await limiter.limit(key);
-    return {
-      allowed: success,
-      remaining,
-      resetAt: reset,
-    };
+    // Fail open: if Upstash is down or out of quota, visitors still get the
+    // page. Without this, an Upstash error was an error on every page.
+    try {
+      const { success, remaining, reset } = await limiter.limit(key);
+      return {
+        allowed: success,
+        remaining,
+        resetAt: reset,
+      };
+    } catch (err) {
+      console.error("[RateLimit] Upstash failed, allowing request:", err);
+      return { allowed: true, remaining: limit, resetAt: Date.now() + windowMs };
+    }
   }
 
   // Fallback: in-memory (dev/local only)

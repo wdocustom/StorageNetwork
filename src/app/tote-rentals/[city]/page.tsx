@@ -11,6 +11,7 @@
 // domain (/providers/<slug>) and to its booking site.
 
 import type { Metadata } from "next";
+import { unstable_cache } from "next/cache";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Check } from "lucide-react";
@@ -22,20 +23,38 @@ import { getInstallersForRegionSlug } from "@/lib/server/region-pages";
 import { cityRentalsJsonLd, ldJson } from "@/lib/schema/tote-rentals";
 import { TOTE_RACKS_PATH } from "@/lib/tote-plans";
 
-export const revalidate = 3600;
-export const dynamicParams = true;
+// Rendered per request from cached data. `revalidate` never took effect
+// here: the database client's no-store fetches made the page dynamic, so
+// every visit read the database. The data cache below is what's shared.
+export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ city: string }> };
+
+// A failed businesses read throws, so it isn't cached: the next visit tries again.
+const cityData = unstable_cache(
+  async (slug: string) => {
+    const city = resolveToteRentalCity(slug);
+    if (!city) return null;
+    const [businesses, installers] = await Promise.all([
+      businessesForCity(city),
+      getInstallersForRegionSlug(city.slug).catch(() => []),
+    ]);
+    const reviews = await reviewsForCity(city, businesses).catch(() => []);
+    return { city, businesses, reviews, hasInstallers: installers.length > 0 };
+  },
+  ["tote-rental-city"],
+  { revalidate: 600 },
+);
 
 async function load(slug: string) {
   const city = resolveToteRentalCity(slug);
   if (!city) return null;
-  const [businesses, installers] = await Promise.all([
-    businessesForCity(city).catch(() => [] as CityRentalBusiness[]),
-    getInstallersForRegionSlug(city.slug).catch(() => []),
-  ]);
-  const reviews = await reviewsForCity(city, businesses).catch(() => []);
-  return { city, businesses, reviews, hasInstallers: installers.length > 0 };
+  return cityData(city.slug).catch(() => ({
+    city,
+    businesses: [] as CityRentalBusiness[],
+    reviews: [],
+    hasInstallers: false,
+  }));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

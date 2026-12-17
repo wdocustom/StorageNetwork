@@ -1093,42 +1093,82 @@ export interface Storefront {
 }
 
 /** A storefront by slug: live ones for everyone, drafts only for their owner. */
-export async function getStorefront(slug: string, previewKey?: string | null): Promise<Storefront | null> {
-  const s = (slug ?? "").toLowerCase();
-  if (!/^[a-z0-9-]{3,40}$/.test(s)) return null;
+// ── Storefront data cache ────────────────────────────────────────────────
+// A storefront view read the database 6–7 times in a row, twice (page and
+// metadata), on every visit: a viral link meant tens of thousands of reads
+// and ~2s pages. Each server instance now keeps a business's storefront
+// data for STOREFRONT_TTL_MS, and visitors arriving together share one load.
+// Owner edits show on the live site within that time. Not-yet-live
+// businesses (previews) are always read fresh. Bookings never rely on this:
+// requestToteBooking prices and checks everything from the database.
+const STOREFRONT_TTL_MS = 30_000;
+const STOREFRONT_CACHE_MAX = 500;
+type StorefrontData = Awaited<ReturnType<typeof readStorefront>>;
+const storefrontCache = new Map<string, { at: number; data: Promise<StorefrontData> }>();
+
+async function readStorefront(s: string) {
   const { data: biz } = await db()
     .from("tote_businesses")
     .select(`${BUSINESS_COLUMNS}, owner_id`)
     .eq("slug", s)
     .maybeSingle();
   if (!biz) return null;
+  const [{ data: pkgs }, { data: reviews }, { count }, blocks, agreement] = await Promise.all([
+    db()
+      .from("tote_business_packages")
+      .select(PACKAGE_COLUMNS)
+      .eq("business_id", biz.id)
+      .eq("active", true)
+      .order("sort_order"),
+    biz.show_reviews
+      ? db()
+          .from("tote_business_reviews")
+          .select("customer_name, rating, body, tags, created_at")
+          .eq("business_id", biz.id)
+          .eq("shown", true)
+          .order("created_at", { ascending: false })
+          .limit(60)
+      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+    db().from("tote_business_discounts").select("id", { count: "exact", head: true }).eq("business_id", biz.id).eq("active", true),
+    blockedRanges(biz.id as string, new Date().toISOString().slice(0, 10)),
+    currentAgreement(biz.id as string),
+  ]);
+  return { biz, pkgs, reviews, count, blocks, agreement };
+}
+
+function cachedStorefront(s: string): Promise<StorefrontData> {
+  const now = Date.now();
+  const hit = storefrontCache.get(s);
+  if (hit && now - hit.at < STOREFRONT_TTL_MS) return hit.data;
+  if (storefrontCache.size >= STOREFRONT_CACHE_MAX) storefrontCache.clear();
+  const data = readStorefront(s);
+  storefrontCache.set(s, { at: now, data });
+  // A failed read isn't kept: the next visitor tries again.
+  data.catch(() => {
+    if (storefrontCache.get(s)?.data === data) storefrontCache.delete(s);
+  });
+  return data;
+}
+
+export async function getStorefront(slug: string, previewKey?: string | null): Promise<Storefront | null> {
+  const s = (slug ?? "").toLowerCase();
+  if (!/^[a-z0-9-]{3,40}$/.test(s)) return null;
+  let loaded = await cachedStorefront(s);
+  if (!loaded) return null;
   let preview = false;
-  if (biz.status !== "live" || !billingAllowsLive(biz as unknown as ToteBusiness)) {
+  if (loaded.biz.status !== "live" || !billingAllowsLive(loaded.biz as unknown as ToteBusiness)) {
     // Not public yet: the owner's Preview link (a signed key), or the owner
     // signed in on this host, sees it as a preview.
-    if (!isStorefrontPreview(biz.id as string, previewKey)) {
+    if (!isStorefrontPreview(loaded.biz.id as string, previewKey)) {
       const user = await getAuthenticatedUser().catch(() => null);
-      if (!user || user.id !== biz.owner_id) return null;
+      if (!user || user.id !== loaded.biz.owner_id) return null;
     }
     preview = true;
+    // The owner is setting it up: show their latest edits, not the cache.
+    loaded = await readStorefront(s);
+    if (!loaded) return null;
   }
-  const { data: pkgs } = await db()
-    .from("tote_business_packages")
-    .select(PACKAGE_COLUMNS)
-    .eq("business_id", biz.id)
-    .eq("active", true)
-    .order("sort_order");
-  const { data: reviews } = biz.show_reviews
-    ? await db()
-        .from("tote_business_reviews")
-        .select("customer_name, rating, body, tags, created_at")
-        .eq("business_id", biz.id)
-        .eq("shown", true)
-        .order("created_at", { ascending: false })
-        .limit(60)
-    : { data: [] };
-  const { count } = await db().from("tote_business_discounts").select("id", { count: "exact", head: true }).eq("business_id", biz.id).eq("active", true);
-  const blocks = await blockedRanges(biz.id as string, new Date().toISOString().slice(0, 10));
+  const { biz, pkgs, reviews, count, blocks, agreement } = loaded;
   return {
     business: {
       plan: biz.plan,
@@ -1155,7 +1195,7 @@ export async function getStorefront(slug: string, previewKey?: string | null): P
       date: r.created_at as string,
       tags: (r.tags as string[] | null) ?? [],
     })),
-    agreement: (await currentAgreement(biz.id as string))!,
+    agreement: agreement!,
     extras: readExtras(biz.extras),
     timeWindows: (biz.time_windows as string[] | null) ?? [],
     schedule: { closedWeekdays: normalizeWeekdays(biz.closed_weekdays), blocks },

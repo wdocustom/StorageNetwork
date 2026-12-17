@@ -4,6 +4,7 @@
 // page), and a way in for people who'd run one.
 
 import type { Metadata } from "next";
+import { unstable_cache } from "next/cache";
 import Link from "next/link";
 import { ldJson } from "@/lib/schema/tote-rentals";
 import { formatCents } from "@/lib/tote-business";
@@ -11,7 +12,20 @@ import { legible } from "@/app/fonts/legible";
 import { liveStorefronts, toteRentalDirectory, type DirectoryCity, type LiveStorefront } from "@/lib/server/tote-rental-cities";
 import ZipSearch from "./ZipSearch";
 
-export const revalidate = 3600;
+// Rendered per request from cached data. `revalidate` never took effect
+// here: the database client's no-store fetches made the page dynamic, so
+// every visit read the database. The data cache below is what's shared;
+// an error isn't cached (it throws), so the next visit tries again.
+export const dynamic = "force-dynamic";
+
+const directoryData = unstable_cache(
+  async () => {
+    const [cities, providers] = await Promise.all([toteRentalDirectory(), liveStorefronts()]);
+    return { cities, providers };
+  },
+  ["tote-rentals-directory"],
+  { revalidate: 600 },
+);
 
 export const metadata: Metadata = {
   title: "Moving tote rentals near you | Storage Network",
@@ -20,12 +34,9 @@ export const metadata: Metadata = {
 };
 
 export default async function ToteRentalsDirectory() {
-  const [cities, providers] = await Promise.all([
-    toteRentalDirectory().catch(() => [] as DirectoryCity[]),
-    liveStorefronts()
-      .then((l) => l.sort((a, b) => a.name.localeCompare(b.name)))
-      .catch(() => [] as LiveStorefront[]),
-  ]);
+  const data = await directoryData().catch(() => ({ cities: [] as DirectoryCity[], providers: [] as LiveStorefront[] }));
+  const cities = data.cities;
+  const providers = [...data.providers].sort((a, b) => a.name.localeCompare(b.name));
   const byState = new Map<string, DirectoryCity[]>();
   for (const c of cities) byState.set(c.stateName, [...(byState.get(c.stateName) ?? []), c]);
   const schema = [

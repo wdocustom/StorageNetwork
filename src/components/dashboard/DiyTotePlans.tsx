@@ -97,6 +97,14 @@ export function DiyTotePlansView({ res }: { res: InstallerDiyResult | null }) {
                 )}
               </p>
             )}
+            {asCustomer && (
+              <p className="mt-3 text-xs text-slate-400">
+                Customer view.{" "}
+                <button type="button" onClick={() => setCustomerView(false)} className="font-semibold text-[#FFC42E] underline hover:text-[#ffd25e]">
+                  Back to admin view
+                </button>
+              </p>
+            )}
             <div className="mt-3 space-y-2">
               {res.products.map((p) => (
                 <ProductRow key={p.id} p={p} included={!!res.includedWith} asOwner={asCustomer} />

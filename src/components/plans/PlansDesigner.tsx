@@ -996,6 +996,14 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
                   <IncludedPlanCard emailHint={activeMember.emailHint} loading={buying} onGenerate={handleIncluded} mini={isMini} />
                 ) : (
                   <>
+                    {adminAsVisitor && (
+                      <p className="mb-4 rounded-2xl border border-slate-600 bg-slate-800/60 px-4 py-3 text-base text-stone-300">
+                        Customer view: this is what a visitor who hasn&apos;t bought sees.{" "}
+                        <button type="button" onClick={() => setCustomerView(false)} className="font-semibold text-yellow-400 underline hover:text-yellow-300">
+                          Back to admin view
+                        </button>
+                      </p>
+                    )}
                     {memberNote && (
                       <p className="mb-4 rounded-2xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-lg text-amber-200">
                         {memberNote.text}{" "}
