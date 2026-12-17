@@ -202,17 +202,17 @@ describe("generateDIYPlan", () => {
     expect(withTop.shoppingList.find((i) => i.name === "Plywood")?.qty).toBe(1);
   });
 
-  it("notes each module type's brace cut, including shorter braces on short modules", async () => {
+  it("notes each module type's braces: uncut pieces across the next upright, plate to plate at 1 high", async () => {
     const p = await plan("H2x4t.H2x2t.H2x4t"); // Indiana Joe: 4-high ends, 2-high middle
     const braceNote = p.plywoodNotes.find((n) => n.startsWith("Back braces:"))!;
-    expect(braceNote).toContain('Modules A, C: 8 at 30" (no cut)');
-    expect(braceNote).toContain('Module B: 4 cut to 21"');
+    // 2 bays: opposite corners only (both ends would cross the middle upright)
+    expect(braceNote).toContain('Modules A, C: 4 at 30" (no cut), about 30° from the plate in the next bay across the first upright');
+    expect(braceNote).toContain('Module B: 2 at 30" (no cut)');
+    expect(braceNote).toContain("every brace screw lands on a plate or an upright");
     const b = p.moduleTypes.find((t) => t.rows === 2)!;
-    expect(b.parts.find((x) => x.name === "Back Brace")).toMatchObject({ qty: 4, length: '21"' });
-    const rip = b.steps.find((s) => s.id === "rip-rails")!;
-    expect(rip.instruction).toContain('cut to 21"');
+    expect(b.parts.find((x) => x.name === "Back Brace")).toMatchObject({ qty: 2, length: '30"' });
     const one = (await plan("H3x1w")).moduleTypes[0];
-    expect(one.steps.find((s) => s.id === "install-back-supports")!.instruction).toContain("bottom plate at the corner up to the top plate");
+    expect(one.steps.find((s) => s.id === "install-back-supports")!.instruction).toContain("across the next upright at mid-height, up to the top plate");
   });
 
   it("resolves every template token in the text customers read", async () => {

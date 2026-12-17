@@ -69,6 +69,27 @@ describe("buildGuideScene", () => {
     }
   });
 
+  it.each(CONFIGS)("lands every brace screw on a plate or an upright ($cols×$rows $toteType)", (c) => {
+    const scene = buildGuideScene(c);
+    const braces = scene.parts.filter((p) => p.group === "backSupports");
+    // Frame members under the back face: the back uprights and back plates
+    const members = scene.parts.filter(
+      (p) => p.group !== "backSupports" && !p.rz && p.size && p.pos[2] + p.size[2] / 2 > scene.depth - 0.01 && p.pos[2] < scene.depth,
+    );
+    for (const b of braces) {
+      expect(b.label).toBeTruthy();
+      const rz = b.rz ?? 0;
+      for (const s of b.screws ?? []) {
+        const x = b.pos[0] + s.pos[0] * Math.cos(rz) - s.pos[1] * Math.sin(rz);
+        const y = b.pos[1] + s.pos[0] * Math.sin(rz) + s.pos[1] * Math.cos(rz);
+        const clear = Math.max(
+          ...members.map((m) => Math.min(x - (m.pos[0] - m.size![0] / 2), m.pos[0] + m.size![0] / 2 - x, y - (m.pos[1] - m.size![1] / 2), m.pos[1] + m.size![1] / 2 - y)),
+        );
+        expect(clear, `screw at ${x.toFixed(2)},${y.toFixed(2)}`).toBeGreaterThanOrEqual(0.29);
+      }
+    }
+  });
+
   it.each(CONFIGS)("gives every joining step a close-up of real pieces and screws ($cols×$rows $toteType)", (c) => {
     const scene = buildGuideScene(c);
     const joining = ["build-ladders", "attach-bottom-plates", "attach-top-plates", "install-back-supports", "attach-casters", "attach-top"];

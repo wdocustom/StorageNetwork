@@ -18,6 +18,7 @@ import { MINI, miniDepth, miniOpening, miniPlateLength, miniRailTops, miniUprigh
 import {
   RAILS_2X4,
   braceLayout2x4,
+  braceScrewText,
   computeMaterials,
   getStepsForConfig,
   rails2x4Geometry,
@@ -315,34 +316,45 @@ export function buildGuideScene(input: GuideSceneInput): GuideScene {
         : '#9 × 1-5/8" — through brace into plate/post';
     const backZ = D + braceThick / 2;
     let braceLength = D;
-    let braces: { pos: V3; rot: number }[];
+    type BraceScrewSpot = { x: number; y: number };
+    let braces: { pos: V3; rot: number; screws: BraceScrewSpot[] }[];
+    let braceLabel = 'Plywood back brace — 30" strip';
     const layout = is2x4 || isMini ? braceLayout2x4(cols, rows, sideways, isMini, toteType) : null;
     if (layout) {
-      // Sized to the frame (short frames can't fit 30" corner braces)
+      // Uncut rail pieces at a shallow angle; each screw lands on a plate or upright
       const oy = lift + PLATE_H / 2; // bottom plate centreline
       braceLength = layout.length;
       braces = layout.segments.map((seg) => {
         const dx = seg.x2 - seg.x1;
         const dy = seg.y2 - seg.y1;
+        const rot = Math.atan2(-dx, dy); // box runs along Y; rotate Y onto the segment
+        const cx = (seg.x1 + seg.x2) / 2;
+        const cy = (seg.y1 + seg.y2) / 2;
         return {
-          pos: [firstPostX + (seg.x1 + seg.x2) / 2, oy + (seg.y1 + seg.y2) / 2, backZ],
-          // Box runs along Y; rotate Y onto the segment direction
-          rot: Math.atan2(-dx, dy),
+          pos: [firstPostX + cx, oy + cy, backZ],
+          rot,
+          // Back-face screw spots → brace-local (X across the face, Y along it)
+          screws: seg.screws.map((p) => ({
+            x: (p.x - cx) * Math.cos(rot) + (p.y - cy) * Math.sin(rot),
+            y: -(p.x - cx) * Math.sin(rot) + (p.y - cy) * Math.cos(rot),
+          })),
         };
       });
+      const piece = isMini ? "Plywood back brace" : "2×4 back brace";
+      const len = layout.length >= D - 1e-6 ? `${toFraction(D)}" uncut` : `${toFraction(layout.length)}"`;
+      braceLabel = `${piece} — ${len}, square ends, about ${layout.angle}° · ${braceScrewText(layout)}`;
     } else {
-      // Installer plywood frames: a 30" strip at 45° in each corner
+      // Installer plywood frames: a 30" strip at 45° in each corner, 2 screws per end
       const a = Math.PI / 4;
       const h = D / (2 * Math.SQRT2);
+      const ends = [D / 2 - 1.5, D / 2 - 3.5, -D / 2 + 1.5, -D / 2 + 3.5].map((y) => ({ x: 0, y }));
       braces = [
-        { pos: [firstPostX + h, bottomY + h, backZ], rot: a },
-        { pos: [lastPostX - h, bottomY + h, backZ], rot: -a },
-        { pos: [firstPostX + h, topY - h, backZ], rot: -a },
-        { pos: [lastPostX - h, topY - h, backZ], rot: a },
+        { pos: [firstPostX + h, bottomY + h, backZ], rot: a, screws: ends },
+        { pos: [lastPostX - h, bottomY + h, backZ], rot: -a, screws: ends },
+        { pos: [firstPostX + h, topY - h, backZ], rot: -a, screws: ends },
+        { pos: [lastPostX - h, topY - h, backZ], rot: a, screws: ends },
       ];
     }
-    // 2 screws per end, through the brace face into the plate/upright beneath
-    const screwYs = [braceLength / 2 - 1.5, braceLength / 2 - 3.5, -braceLength / 2 + 1.5, -braceLength / 2 + 3.5];
     for (const b of braces) {
       braceIdx.push({ idx: parts.length, pos: b.pos, rot: b.rot });
       parts.push({
@@ -351,9 +363,10 @@ export function buildGuideScene(input: GuideSceneInput): GuideScene {
         pos: v(...b.pos),
         rz: r3(b.rot),
         size: v(braceFace, braceLength, braceThick),
+        label: braceLabel,
         // Head seated on the brace's outer face, tip driven down (-Z) into the frame
-        screws: screwYs.map((y) => ({
-          pos: v(0, y, braceThick / 2 + 0.06),
+        screws: b.screws.map((p) => ({
+          pos: v(p.x, p.y, braceThick / 2 + 0.06),
           rot: [Math.PI / 2, 0, 0],
           len: braceScrewLen,
           label: braceScrewLabel,
@@ -494,7 +507,8 @@ export function buildGuideScene(input: GuideSceneInput): GuideScene {
         return {
           beats: [{ part: b.idx, from: [0, 0, 7], screws: "own" }],
           box: box([b.pos[0] - ex, b.pos[1] - ey, D - 3], [b.pos[0] + ex, b.pos[1] + ey, D + braceThick + 2]),
-          view: [0.5, -0.6, 1],
+          // Nearly square to the back face, so the members under each screw read clearly
+          view: [0.15, -0.3, 1],
         };
       }
       case "attach-casters": {

@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { OrbitControls, Html } from "@react-three/drei";
+import { OrbitControls, Html, Outlines } from "@react-three/drei";
 import { CanvasTexture, Color, Group, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector3 } from "three";
 import IndustrialCaster, { CASTER_HEIGHT } from "./IndustrialCaster";
 import { createPlywoodMaterial, createPlywoodTopMaterial, createStudioPineMaterials } from "./woodTextures";
@@ -177,6 +177,16 @@ const PartLabelContext = createContext<{
   centerOn?: (p: Vector3) => void;
 } | null>(null);
 
+/** True inside the piece whose label is showing: its meshes draw an outline. */
+const OutlinedContext = createContext(false);
+
+/** A yellow silhouette around the parent mesh while its piece is selected (or hovered with a mouse). */
+function SelectOutline() {
+  const on = useContext(OutlinedContext);
+  // Not screenspace: thickness is in pixels, so it reads the same at any zoom
+  return on ? <Outlines thickness={3.5} color="#facc15" toneMapped={false} /> : null;
+}
+
 /** Pixels a press can move and still count as a tap, not a rotate. */
 const TAP_SLOP_PX = 8;
 
@@ -224,7 +234,7 @@ function HoverablePart({
         if (!selected) shared?.centerOn?.(e.eventObject.getWorldPosition(new Vector3()));
       }}
     >
-      {children}
+      <OutlinedContext.Provider value={hovered || selected}>{children}</OutlinedContext.Provider>
       {(hovered || selected) && (
         <Html center position={[0, 2, 0]} style={{ pointerEvents: "none" }}>
           <div
@@ -762,6 +772,12 @@ function ScenePiece({
     return (
       <HoverablePart label={part.label ?? ""} position={part.pos}>
         <IndustrialCaster position={[0, 0, 0]} />
+        {/* Outline target: the caster's box (the model is many small parts) */}
+        <mesh position={[0, CASTER_HEIGHT / 2, 0]}>
+          <boxGeometry args={[3.4, CASTER_HEIGHT, 3.4]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          <SelectOutline />
+        </mesh>
       </HoverablePart>
     );
   }
@@ -771,9 +787,11 @@ function ScenePiece({
   const solid = vis === "visible";
   if (part.rz != null) {
     // Braces: rotated in the plane of the back face, screws in their own frame
-    return (
-      <group position={part.pos} rotation={[0, 0, part.rz]}>
-        <mesh geometry={geo} material={mat} castShadow={solid} receiveShadow={solid} />
+    const brace = (
+      <group rotation={[0, 0, part.rz]}>
+        <mesh geometry={geo} material={mat} castShadow={solid} receiveShadow={solid}>
+          {solid && part.label ? <SelectOutline /> : null}
+        </mesh>
         {solid &&
           !hideScrews &&
           part.screws?.map((s, k) => (
@@ -781,11 +799,20 @@ function ScenePiece({
           ))}
       </group>
     );
+    return part.label && solid ? (
+      <HoverablePart label={part.label} position={part.pos}>
+        {brace}
+      </HoverablePart>
+    ) : (
+      <group position={part.pos}>{brace}</group>
+    );
   }
   if (part.label && solid) {
     return (
       <HoverablePart label={part.label} position={part.pos}>
-        <mesh geometry={geo} material={mat} castShadow receiveShadow />
+        <mesh geometry={geo} material={mat} castShadow receiveShadow>
+          <SelectOutline />
+        </mesh>
       </HoverablePart>
     );
   }
