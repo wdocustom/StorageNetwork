@@ -86,11 +86,12 @@ const nextConfig = {
           // Stripe.js, Embedded Checkout (/plans/checkout) and card verification
           // pop-ups: hosts from Stripe's integration security guide.
           // Cloudflare Web Analytics: the beacon Cloudflare injects, and where it reports
-          "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com https://*.js.stripe.com https://checkout.stripe.com https://static.cloudflareinsights.com",
+          // Meta Pixel (/plans pages): fbevents.js, and its pixel beacons to facebook.com
+          "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com https://*.js.stripe.com https://checkout.stripe.com https://static.cloudflareinsights.com https://connect.facebook.net",
           "style-src 'self' 'unsafe-inline'",
-          "img-src 'self' data: blob: https://*.supabase.co https://replicate.delivery https://*.stripe.com",
+          "img-src 'self' data: blob: https://*.supabase.co https://replicate.delivery https://*.stripe.com https://www.facebook.com",
           "font-src 'self'",
-          "connect-src 'self' https://*.supabase.co https://api.stripe.com https://checkout.stripe.com https://*.upstash.io https://raw.githack.com https://cloudflareinsights.com",
+          "connect-src 'self' https://*.supabase.co https://api.stripe.com https://checkout.stripe.com https://*.upstash.io https://raw.githack.com https://cloudflareinsights.com https://connect.facebook.net https://www.facebook.com",
           "frame-src 'self' https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com https://checkout.stripe.com https://link.com https://*.link.com",
           "object-src 'none'",
           "base-uri 'self'",
