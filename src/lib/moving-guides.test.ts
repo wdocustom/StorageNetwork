@@ -27,16 +27,17 @@ const city = (slug: string, name: string, lat: number, lng: number, coveredZips:
 });
 
 const OMAHA = city("omaha-ne", "Omaha", 41.26, -95.94, 40, { home: true });
-const BELLEVUE = city("bellevue-ne", "Bellevue", 41.15, -95.91, 3); // ~8 mi from Omaha: joins it
+const BELLEVUE = city("bellevue-ne", "Bellevue", 41.15, -95.91, 2); // ~8 mi from Omaha: joins it
+const COUNCIL = city("council-bluffs-ia", "Council Bluffs", 41.26, -95.86, 3, { stateCode: "IA" }); // close, but big enough for its own
 const LINCOLN = city("lincoln-ne", "Lincoln", 40.81, -96.68, 20);
 const WAHOO = city("wahoo-ne", "Wahoo", 41.21, -96.62, 1); // one ZIP: joins a hub
 const FAR = city("far-ne", "Faraway", 42.9, -100.5, 1); // one ZIP, no hub near: dropped
 
 describe("planMarkets", () => {
-  const markets = planMarkets([WAHOO, FAR, BELLEVUE, LINCOLN, OMAHA]);
+  const markets = planMarkets([WAHOO, FAR, BELLEVUE, LINCOLN, OMAHA, COUNCIL]);
 
-  it("makes hubs of home cities and multi-ZIP cities, spaced apart", () => {
-    expect(markets.map((m) => m.slug)).toEqual(["omaha-ne", "lincoln-ne"]);
+  it("makes hubs of home cities and multi-ZIP cities, spaced apart unless 3+ ZIPs", () => {
+    expect(markets.map((m) => m.slug).sort()).toEqual(["council-bluffs-ia", "lincoln-ne", "omaha-ne"]);
   });
 
   it("folds small and close towns into the nearest hub", () => {

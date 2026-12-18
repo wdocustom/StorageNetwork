@@ -46,6 +46,7 @@ export interface Market {
 }
 
 const HUB_SPACING_MI = 12;
+const OWN_MARKET_ZIPS = 3;
 const ATTACH_MI = 45;
 const MAX_MARKETS = 60;
 
@@ -60,7 +61,8 @@ export function milesBetween(a: { lat: number; lng: number }, b: { lat: number; 
 
 /**
  * Group covered cities into markets. A hub is a city a business is based
- * in, or one with 2+ covered ZIPs, at least 12 miles from a bigger hub.
+ * in, or one with 2+ covered ZIPs, at least 12 miles from a bigger hub
+ * (3+ covered ZIPs: a hub however close).
  * Every other covered town joins the nearest hub within 45 miles, so
  * one-ZIP towns are mentioned in a real article instead of getting thin
  * pages of their own.
@@ -73,7 +75,8 @@ export function planMarkets(cities: CoveredCity[]): Market[] {
   for (const c of ranked) {
     if (hubs.length >= MAX_MARKETS) break;
     if (!c.home && c.coveredZips < 2) continue;
-    if (hubs.some((h) => milesBetween(h, c) < HUB_SPACING_MI)) continue;
+    // Suburbs with 3+ covered ZIPs are searched by name: they get their own guides
+    if (c.coveredZips < OWN_MARKET_ZIPS && hubs.some((h) => milesBetween(h, c) < HUB_SPACING_MI)) continue;
     hubs.push({ slug: c.slug, city: c.city, stateCode: c.stateCode, lat: c.lat, lng: c.lng, covers: [c.slug], nearby: [], businesses: [...c.businesses], weight: c.coveredZips });
   }
   for (const c of ranked) {
@@ -145,7 +148,7 @@ export function planGuides(markets: Market[], now: Date): GuidePlan[] {
     }
     if (m.weight >= 5) {
       const routes = markets
-        .filter((o) => o.slug !== m.slug && o.businesses.some((b) => m.businesses.includes(b)) && milesBetween(m, o) <= 150)
+        .filter((o) => o.slug !== m.slug && o.businesses.some((b) => m.businesses.includes(b)) && milesBetween(m, o) >= 20 && milesBetween(m, o) <= 150)
         .sort((a, b) => b.weight - a.weight)
         .slice(0, 2);
       for (const o of routes) {
