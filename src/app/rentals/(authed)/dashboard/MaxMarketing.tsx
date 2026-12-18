@@ -4,13 +4,14 @@
 // MAX Marketing: a locked add-on at the bottom of the dashboard home.
 // The tile reads as locked (muted, dashed) with just enough motion to be
 // tempting; tapping it opens the pitch: we go out and find your customers
-// on social, by email and with local pages, and bring them back to you.
+// in local conversations, among realtors, movers and property managers, on
+// moving-supply pages and by email, and send them to you.
 // "Unlock" ($249/mo, or annual at 10 months) opens Stripe Checkout for the
 // subscription; the webhook flips max_marketing_status and emails the team.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, BookOpenText, Check, Loader2, Lock, Mail, Megaphone, MessageCircle, Target, Unlock, X } from "lucide-react";
+import { AlertTriangle, BookOpenText, Check, Loader2, Lock, Mail, Megaphone, MessageCircle, Store, Unlock, Users, X } from "lucide-react";
 
 const MONTHLY = 249;
 const ANNUAL = MONTHLY * 10;
@@ -21,8 +22,18 @@ import { getMaxMarketingState, openToteBusinessBillingPortal, startMaxMarketing,
 const POINTS: { icon: React.ReactNode; title: string; body: string; live?: boolean }[] = [
   {
     icon: <MessageCircle className="h-5 w-5" />,
-    title: "We join the conversation",
-    body: "People in your area post about moving every day. We find those posts and comment, pointing them to you before they ever buy a box.",
+    title: "We start the conversation and keep it going",
+    body: "People in your area post about moving every day. We reply, stay in the conversation and encourage them to book, then send your business name and link in a DM or comment.",
+  },
+  {
+    icon: <Users className="h-5 w-5" />,
+    title: "We reach everyone around a move",
+    body: "Not just the person moving. We also talk to realtors, moving companies and property managers in your area, so your name comes up from every direction.",
+  },
+  {
+    icon: <Store className="h-5 w-5" />,
+    title: "We show up where people shop for boxes",
+    body: "On pages that sell totes and moving supplies, we make the case that renting totes is the smarter move, and that you're who to rent from.",
   },
   {
     icon: <Mail className="h-5 w-5" />,
@@ -34,11 +45,6 @@ const POINTS: { icon: React.ReactNode; title: string; body: string; live?: boole
     title: "Pages that sell against cardboard",
     body: "Local moving guides on the pain of boxes: tape, collapses, the curb pile after. They rank in your city and send readers straight to your booking site.",
     live: true,
-  },
-  {
-    icon: <Target className="h-5 w-5" />,
-    title: "Every lead lands in your bookings",
-    body: "New customers show up as bookings and requests, with a push alert, ready for you to confirm.",
   },
 ];
 
