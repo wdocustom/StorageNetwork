@@ -14,6 +14,7 @@ export const TOTE_PUSH_KINDS = [
   { kind: "pickup", label: "Ready for pickup", hint: "When a customer's totes are packed" },
   { kind: "review", label: "Reviews", hint: "Each new review, with the stars" },
   { kind: "message", label: "Booking site messages", hint: "Questions sent from your booking site" },
+  { kind: "lead", label: "Moving leads", hint: "People planning a move in your area, from Storage Network's moving guides" },
 ] as const;
 
 export type TotePushKind = (typeof TOTE_PUSH_KINDS)[number]["kind"];
@@ -70,4 +71,11 @@ export function reviewPush(r: { name: string; rating: number; body: string | nul
 
 export function messagePush(m: { name: string; body: string }): TotePush {
   return { title: `Tote site message: ${m.name}`, body: clip(m.body) };
+}
+
+export function leadPush(l: { name: string; zip: string; totes: number | null; moveDate: string | null }): TotePush {
+  return {
+    title: `Tote lead: ${l.name}`,
+    body: join([l.moveDate ? `Moving ${pushDay(l.moveDate)}` : "Planning a move", l.totes ? `~${l.totes} totes` : null, `ZIP ${l.zip}`, "In your Contacts"]),
+  };
 }

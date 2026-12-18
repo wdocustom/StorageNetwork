@@ -22,6 +22,9 @@ import { businessesForCity, resolveToteRentalCity, reviewsForCity, type CityRent
 import { getInstallersForRegionSlug } from "@/lib/server/region-pages";
 import { cityRentalsJsonLd, ldJson } from "@/lib/schema/tote-rentals";
 import { TOTE_RACKS_PATH } from "@/lib/tote-plans";
+import { fillTokens, guidePath } from "@/lib/moving-guides";
+import { waitingDemandFor } from "@/lib/server/moving-guide-leads";
+import { cachedGuidesCovering, tokenValues, TOPIC_LABEL } from "@/app/moving-guides/data";
 
 // Rendered per request from cached data. `revalidate` never took effect
 // here: the database client's no-store fetches made the page dynamic, so
@@ -91,6 +94,11 @@ export default async function ToteRentalCityPage({ params }: Props) {
   const served = businesses.length > 0;
   const schema = served ? cityRentalsJsonLd(city, businesses, (slug) => businesses.find((b) => b.slug === slug)?.zipsHere ?? []) : [];
   const finished = businesses.reduce((n, b) => n + b.completedJobs, 0);
+  // Moving guides that cover this city; for an unserved city, how many people asked
+  const [guides, waiting] = await Promise.all([
+    served ? cachedGuidesCovering(city.slug).catch(() => []) : Promise.resolve([]),
+    served ? Promise.resolve(0) : waitingDemandFor(city.slug).catch(() => 0),
+  ]);
 
   return (
     <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`}>
@@ -120,6 +128,11 @@ export default async function ToteRentalCityPage({ params }: Props) {
               <h1 className="mt-12 max-w-2xl text-[40px] font-extrabold leading-[1.05] tracking-tight sm:text-[56px]">
                 {city.city} needs a tote rental business.
               </h1>
+              {waiting >= 2 && (
+                <p className="mt-4 inline-block rounded-full bg-white/10 px-4 py-1.5 font-bold text-[#FFC42E]">
+                  {waiting} people in {city.city} are waiting for tote delivery
+                </p>
+              )}
               <p className="mt-4 max-w-xl text-xl leading-relaxed text-[#C3CEDD]">
                 No one rents moving totes in {city.city} on Storage Network yet. Be the first: your booking site, payments and scheduling are ready
                 today.
@@ -234,6 +247,24 @@ export default async function ToteRentalCityPage({ params }: Props) {
                         </Link>{" "}
                         · {new Date(r.date).toLocaleDateString("en-US", { month: "short", year: "numeric" })}
                       </p>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {guides.length > 0 && (
+              <section className="mt-14" aria-labelledby="guides">
+                <h2 id="guides" className="text-[28px] font-extrabold leading-tight">
+                  Moving guides for {city.city}
+                </h2>
+                <ul className="mt-5 grid gap-3 sm:grid-cols-2">
+                  {guides.slice(0, 6).map((g) => (
+                    <li key={`${g.market}/${g.slug}`}>
+                      <Link href={guidePath(g.market, g.slug)} className="block h-full rounded-2xl bg-white p-4 ring-1 ring-[#DCE3EC] hover:ring-[#0E1A2B]">
+                        <span className="text-xs font-bold uppercase tracking-[0.15em] text-[#8A6A00]">{TOPIC_LABEL[g.topic]}</span>
+                        <span className="mt-1 block text-lg font-extrabold leading-snug">{fillTokens(g.title, tokenValues(g.facts.market.city, businesses))}</span>
+                      </Link>
                     </li>
                   ))}
                 </ul>

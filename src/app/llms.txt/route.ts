@@ -39,6 +39,7 @@ Rent reusable plastic moving totes instead of cardboard boxes: a local rental bu
 
 - [Find moving tote rentals near you](${BASE}/tote-rentals): directory of cities with a local tote rental business, with ZIP code search
 - City pages: ${BASE}/tote-rentals/<city>-<state>, for example ${BASE}/tote-rentals/omaha-ne
+- [Moving guides by city](${BASE}/moving-guides): local guides (how many totes you need, totes vs boxes, seasonal tips, checklists) with live prices from the businesses that deliver there; ${BASE}/moving-guides/<city>-<state>
 
 Tote rental businesses on Storage Network (each has its own booking site):
 

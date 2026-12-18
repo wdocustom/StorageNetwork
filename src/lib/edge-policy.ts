@@ -52,6 +52,7 @@ const MAIN_HOST_PAGES: Array<[RegExp, number]> = [
   [new RegExp(`^/t/${SLUG}/agreement/?$`), STOREFRONT_TTL_S],
   [/^\/tote-rentals\/?$/, LISTING_TTL_S],
   [/^\/tote-rentals\/[a-z0-9-]{2,80}\/?$/, LISTING_TTL_S],
+  [/^\/moving-guides(\/[a-z0-9-]{2,80}){0,2}\/?$/, LISTING_TTL_S],
   [new RegExp(`^/providers/${SLUG}/?$`), LISTING_TTL_S],
   [/^\/rentals\/?$/, LISTING_TTL_S],
 ];

@@ -131,6 +131,14 @@ export default async function ToteRentalsDirectory() {
           </section>
         )}
 
+        <p className="mt-12 text-lg">
+          Planning the move?{" "}
+          <Link href="/moving-guides" className="font-bold underline underline-offset-4">
+            Moving guides by city
+          </Link>
+          : how many totes you need, totes vs boxes, checklists.
+        </p>
+
         <section className="mt-14 grid gap-6 rounded-2xl bg-[#0E1A2B] p-6 text-white sm:grid-cols-[1fr_auto] sm:items-center sm:p-8" aria-labelledby="operators">
           <div>
             <h2 id="operators" className="text-2xl font-extrabold">
