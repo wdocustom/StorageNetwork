@@ -92,10 +92,22 @@ insert into public.tote_business_contacts (business_id, name, company, kind, sta
 ('7feb0d1b-2d3b-415c-9a37-34460ec44193','Dana Whitfield','Prairie Home Realty','realtor','partner','dana.whitfield@example.com','(402) 555-0141',null,'Sends closing-gift totes to buyers. 4 referrals so far.',true),
 ('7feb0d1b-2d3b-415c-9a37-34460ec44193','Kevin Marsh','Riverfront Realty Group','realtor','talking','kevin.marsh@example.com','(402) 555-0152','2026-12-25','Interested in a closing-gift package for his team.',true),
 ('7feb0d1b-2d3b-415c-9a37-34460ec44193','Alicia Gomez','Heartland Homes Team','realtor','contacted','alicia.gomez@example.com','(402) 555-0163','2026-12-19','Left flyers at their office.',true),
-('7feb0d1b-2d3b-415c-9a37-34460ec44193','Brian Feeney','Blackstone Lofts','apartment','partner','leasing@example.com','(402) 555-0174',null,'Move-in packet includes our flyer and discount code.',true),
+('7feb0d1b-2d3b-415c-9a37-34460ec44193','Brian Feeney','Juniper Commons Lofts','apartment','partner','leasing@example.com','(402) 555-0174',null,'Move-in packet includes our flyer and discount code.',true),
 ('7feb0d1b-2d3b-415c-9a37-34460ec44193','Tara Lindgren','Elm Creek Apartments','apartment','talking','tara.lindgren@example.com','(402) 555-0185','2026-12-23','Wants a resident discount for move-outs.',true),
-('7feb0d1b-2d3b-415c-9a37-34460ec44193','Jim Kowal','Big Muddy Movers','mover','partner','jim.kowal@example.com','(402) 555-0196',null,'Refers customers who want totes instead of boxes.',true),
-('7feb0d1b-2d3b-415c-9a37-34460ec44193','Sara Holm','Papio Self Storage','storage','lead','sara.holm@example.com','(402) 555-0117','2026-12-20','Possible counter display.',true),
-('7feb0d1b-2d3b-415c-9a37-34460ec44193','Coach Ryan Platt','Millard West Booster Club','school','contacted','ryan.platt@example.com','(402) 555-0128','2026-12-28','Fundraiser idea: tote rental vouchers.',true),
+('7feb0d1b-2d3b-415c-9a37-34460ec44193','Jim Kowal','Bluestem Moving Co.','mover','partner','jim.kowal@example.com','(402) 555-0196',null,'Refers customers who want totes instead of boxes.',true),
+('7feb0d1b-2d3b-415c-9a37-34460ec44193','Sara Holm','Prairie Lane Storage','storage','lead','sara.holm@example.com','(402) 555-0117','2026-12-20','Possible counter display.',true),
+('7feb0d1b-2d3b-415c-9a37-34460ec44193','Ryan Platt','Westridge High Booster Club','school','contacted','ryan.platt@example.com','(402) 555-0128','2026-12-28','Fundraiser idea: tote rental vouchers.',true),
 ('7feb0d1b-2d3b-415c-9a37-34460ec44193','Megan Ortiz',null,'customer','lead','megan.ortiz@example.com','(402) 555-0139','2027-02-01','Moving in March, 3 bedroom. Follow up in February.',true),
 ('7feb0d1b-2d3b-415c-9a37-34460ec44193','Paul Andersen','Andersen Property Management','other','lead','paul.andersen@example.com','(402) 555-0110','2026-12-22','Manages 40 rentals; turnover moves.',true);
+
+-- Bookings for upcoming moves made "today" or later: book them in the last few days instead
+update public.tote_business_bookings
+set created_at = timestamptz '2026-12-18 08:00-06' - make_interval(hours => 6 + abs(hashtext(customer_name)) % 66)
+where is_seed and created_at > timestamptz '2026-12-18 08:00-06';
+update public.tote_business_bookings
+set paid_at = case when paid_at is not null then created_at end,
+    confirmed_at = case when confirmed_at is not null then created_at + interval '3 hours' end,
+    agreement_signed_at = created_at,
+    updated_at = created_at
+where is_seed and (paid_at > created_at + interval '1 minute' or agreement_signed_at <> created_at);
+
