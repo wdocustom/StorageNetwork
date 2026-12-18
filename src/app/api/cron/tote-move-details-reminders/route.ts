@@ -29,6 +29,7 @@ export async function POST(req: NextRequest) {
     .from("tote_business_bookings")
     .select("id, business_id, access_token, package_name, tote_count, customer_name, customer_email, agreement_signed_name, payment_status, delivery_date, pickup_date")
     .is("delivery_address", null)
+    .eq("is_seed", false)
     .is("details_reminded_at", null)
     .eq("status", "requested")
     .in("payment_status", ["paid", "unpaid"])

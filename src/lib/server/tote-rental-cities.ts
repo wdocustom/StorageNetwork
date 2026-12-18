@@ -137,7 +137,7 @@ async function statsFor(rows: BizRow[]): Promise<Stats> {
   const db = getServiceClient();
   const showing = rows.filter((r) => r.show_reviews).map((r) => r.id);
   const [done, rated] = await Promise.all([
-    db.from("tote_business_bookings").select("business_id").in("business_id", ids).eq("status", "returned").limit(20000),
+    db.from("tote_business_bookings").select("business_id").in("business_id", ids).eq("status", "returned").eq("is_seed", false).limit(20000),
     showing.length
       ? db.from("tote_business_reviews").select("business_id, rating").in("business_id", showing).eq("shown", true).limit(20000)
       : Promise.resolve({ data: [] as { business_id: string; rating: number }[] }),
