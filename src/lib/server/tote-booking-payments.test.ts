@@ -21,6 +21,7 @@ vi.mock("@/lib/supabase-server", () => ({
         const chain = {
           update: () => chain,
           eq: () => chain,
+          in: () => chain,
           select: () => chain,
           maybeSingle: async () => {
             state.updates++;

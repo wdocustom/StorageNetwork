@@ -18,7 +18,7 @@ import { buildAgreement, resolveTerms, validSignature, type AgreementDoc, type A
 import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 import { getBlockedEmailDomain } from "@/lib/disposable-emails";
-import { emailCustomerStatus, emailNewBooking, emailToteBusinessWelcome, emailToteMessage } from "@/lib/server/tote-business-emails";
+import { emailBookingReady, emailCustomerStatus, emailNeedsApproval, emailNewBooking, emailToteBusinessWelcome, emailToteMessage } from "@/lib/server/tote-business-emails";
 import { pushToToteOwner } from "@/lib/server/push";
 import { bookingPush, isTotePushKind, messagePush, TOTE_PUSH_KINDS, type TotePushKind } from "@/lib/tote-push";
 import { bookingStripe, businessStripeAccount, finalizeToteBookingPayment } from "@/lib/server/tote-booking-payments";
@@ -186,6 +186,13 @@ export interface ToteBusinessBooking {
   /** When it was picked up / cancelled */
   returned_at?: string | null;
   cancelled_at?: string | null;
+  /** Asked for dates when the business was short on totes: waits for the owner's OK */
+  needs_approval_at?: string | null;
+  approved_at?: string | null;
+  /** Booked by the owner from the dashboard (a phone call) */
+  entered_by_owner?: boolean;
+  /** The customer was emailed a link to sign and pay */
+  pay_requested_at?: string | null;
 }
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -946,7 +953,7 @@ export async function listMyBookings(): Promise<ToteBusinessBooking[]> {
   const { data } = await db()
     .from("tote_business_bookings")
     .select(
-      "id, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, status, payment_status, platform_fee_cents, pickup_requested_at, access_token, agreement_signed_name, agreement_signed_at, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents, created_at, returned_at, cancelled_at",
+      "id, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, status, payment_status, platform_fee_cents, pickup_requested_at, access_token, agreement_signed_name, agreement_signed_at, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents, created_at, returned_at, cancelled_at, needs_approval_at, approved_at, entered_by_owner, pay_requested_at",
     )
     .eq("business_id", id)
     // A checkout the customer never finished isn't a booking.
@@ -967,7 +974,7 @@ export async function setBookingStatus(
   const supabase = db();
   const { data: b } = await supabase
     .from("tote_business_bookings")
-    .select("status, payment_status, stripe_payment_intent_id, platform_fee_cents, network_collected_cents, access_token, agreement_signed_name, customer_name, customer_email, package_name, tote_count, delivery_date, delivery_address, pickup_date, delivery_window, pickup_window, pickup_address, pickup_zip, pickup_requested_at")
+    .select("status, payment_status, stripe_payment_intent_id, platform_fee_cents, network_collected_cents, access_token, agreement_signed_name, customer_name, customer_email, package_name, tote_count, delivery_date, delivery_address, pickup_date, delivery_window, pickup_window, pickup_address, pickup_zip, pickup_requested_at, needs_approval_at, approved_at, pay_requested_at")
     .eq("id", bookingId)
     .eq("business_id", id)
     .maybeSingle();
@@ -979,7 +986,18 @@ export async function setBookingStatus(
   // With the tote manager on and QR-labeled totes, an order goes out once
   // every tote it needs is scanned onto it (or the owner chose to go anyway,
   // with totes still unlabeled). No labeled totes yet: nothing to scan.
-  const { data: addon } = await supabase.from("tote_businesses").select("totes_addon_status, network_id").eq("id", id).single();
+  const { data: addon } = await supabase.from("tote_businesses").select("totes_addon_status, network_id, billing, subscription_status").eq("id", id).single();
+  // Per-booking pricing: our cut rides on the card payment, so a booking
+  // the customer was sent a pay link for goes out once they've paid.
+  if (
+    (next === "confirmed" || next === "delivered") &&
+    b.pay_requested_at &&
+    b.payment_status === "unpaid" &&
+    addon?.billing === "per_booking" &&
+    !subscriptionAllowsLive((addon.subscription_status as string) ?? "none")
+  ) {
+    return { ok: false, error: "Waiting on the customer's payment. We emailed them a link to pay." };
+  }
   const tracksTotes = !!addon && toteManagerOn(addon as { totes_addon_status: string | null; network_id: string | null });
   if (next === "delivered" && tracksTotes && !opts.skipScan && NEXT_BOOKING_STATUSES[current].includes(next)) {
     const { count: labeled } = await supabase.from("totes").select("id", { count: "exact", head: true }).eq("business_id", id).neq("status", "retired").eq("is_seed", false);
@@ -1024,6 +1042,8 @@ export async function setBookingStatus(
       updated_at: now,
       ...(next !== "requested" ? { [stamp[next]]: now } : {}),
       ...(pickupSkipsDelivery ? { delivered_at: now } : {}),
+      // Confirming a request that was waiting for the owner's OK is the OK
+      ...(next === "confirmed" && b.needs_approval_at && !b.approved_at ? { approved_at: now } : {}),
       ...(refunded ? { payment_status: "refunded", refunded_at: now } : {}),
     })
     .eq("id", bookingId)
@@ -1308,13 +1328,6 @@ export interface ToteDateHold {
   seconds: number;
 }
 
-/** Why the totes don't fit, in the customer's words. */
-function noRoomMessage(businessName: string, free: number | null, needed: number): string {
-  return free && free > 0
-    ? `${businessName} has only ${free} totes free on some of those days, and this rental needs ${needed}. Pick another date or a smaller package.`
-    : `${businessName} is fully booked on some of those days. Pick another date.`;
-}
-
 /**
  * The customer picked a drop-off date: hold the totes for a few minutes
  * while they finish (the on-page timer). Picking again, or changing the
@@ -1329,7 +1342,7 @@ export async function holdToteDates(input: {
   deliveryDate: string;
   holdId?: string | null;
   holdToken?: string | null;
-}): Promise<Result<{ hold: ToteDateHold | null; pickupDate: string; totes: number }>> {
+}): Promise<Result<{ hold: ToteDateHold | null; pickupDate: string; totes: number; request?: { free: number } }>> {
   const limited = await limit("tote-date-hold", 120, "1 h", "ip");
   if (limited) return { ok: false, error: limited };
   const biz = await bookableBusiness(input.slug);
@@ -1372,7 +1385,9 @@ export async function holdToteDates(input: {
     return { ok: false, error: "We couldn't check those dates. Please try again." };
   }
   const h = data as { ok: boolean; free: number | null; hold_id: string | null; hold_token: string | null; expires_at: string | null };
-  if (!h.ok) return { ok: false, error: noRoomMessage(displayName(biz), h.free, priced.totes) };
+  // Short on totes those days: no hold, but the booking still goes through,
+  // as a request the business approves (it may add totes).
+  if (!h.ok) return { ok: true, pickupDate: dates.pickupDate, totes: priced.totes, hold: null, request: { free: h.free ?? 0 } };
   return {
     ok: true,
     pickupDate: dates.pickupDate,
@@ -1407,7 +1422,7 @@ export async function requestToteBooking(input: {
   /** The hold from picking the date (holdToteDates), released into the booking */
   holdId?: string | null;
   holdToken?: string | null;
-}): Promise<Result<{ checkoutUrl?: string; token?: string }>> {
+}): Promise<Result<{ checkoutUrl?: string; token?: string; request?: boolean }>> {
   const limited = await limit("tote-booking-request", 5, "1 h", "ip");
   if (limited) return { ok: false, error: limited };
 
@@ -1430,11 +1445,10 @@ export async function requestToteBooking(input: {
     .eq("business_id", biz.id)
     .maybeSingle();
   if (!pkg || !pkg.active) return { ok: false, error: "Pick a package." };
-  // Overbooking protection: a package can't need more totes than the business owns
+  // More totes than the business owns: it still comes through, as a request
+  // the business approves (it may buy more). Never turned away.
   const stockCap = (biz as { rental_tote_stock?: number | null }).rental_tote_stock ?? null;
-  if (stockCap !== null && (pkg.tote_count as number) > stockCap) {
-    return { ok: false, error: "This package isn't available right now. Pick a smaller package." };
-  }
+  const overStock = stockCap !== null && (pkg.tote_count as number) > stockCap;
   const tier = (pkg.pricing_tiers as PricingTier[]).find((t) => t.duration_days === Math.round(Number(input.durationDays)));
   if (!tier) return { ok: false, error: "Pick a rental length." };
 
@@ -1512,16 +1526,18 @@ export async function requestToteBooking(input: {
     : 0;
   const networkCollected = payOnline ? collectibleNetworkCutCents({ totalCents, platformFeeCents, cutCents: networkCut }) : 0;
   const applicationFeeCents = platformFeeCents + networkCollected;
+  // A request waiting on the owner's OK pays later, from the emailed link.
+  const checkout = payOnline && !overStock;
 
   const { data: inserted, error } = await supabase
     .from("tote_business_bookings")
     .insert({
       ...row,
-      payment_status: payOnline ? "pending" : "unpaid",
-      platform_fee_cents: platformFeeCents,
+      payment_status: checkout ? "pending" : "unpaid",
+      platform_fee_cents: checkout ? platformFeeCents : 0,
       network_id: biz.network_id ?? null,
       network_cut_cents: networkCut,
-      network_collected_cents: networkCollected,
+      network_collected_cents: checkout ? networkCollected : 0,
     })
     .select("id, access_token")
     .single();
@@ -1534,27 +1550,65 @@ export async function requestToteBooking(input: {
   // fit on every day (atomic, per business). The customer's form hold is
   // released into it; a booking waiting on payment keeps holding the totes
   // a little longer than the payment page stays open.
-  const { data: claim, error: claimErr } = await supabase
-    .rpc("claim_tote_dates", {
-      p_booking: inserted.id,
-      p_delivery: input.deliveryDate,
-      p_pickup: dates.pickupDate,
-      p_hold: uuidOrNull(input.holdId),
-      p_token: uuidOrNull(input.holdToken),
-      p_hold_minutes: payOnline ? CHECKOUT_HOLD_MINUTES : null,
-    })
-    .single();
-  const fit = claim as { ok: boolean; free: number | null } | null;
-  if (claimErr || !fit?.ok) {
-    await supabase.from("tote_business_bookings").delete().eq("id", inserted.id);
+  let shortBy: number | null = overStock ? priced.totes - (stockCap ?? 0) : null;
+  if (!overStock) {
+    const { data: claim, error: claimErr } = await supabase
+      .rpc("claim_tote_dates", {
+        p_booking: inserted.id,
+        p_delivery: input.deliveryDate,
+        p_pickup: dates.pickupDate,
+        p_hold: uuidOrNull(input.holdId),
+        p_token: uuidOrNull(input.holdToken),
+        p_hold_minutes: checkout ? CHECKOUT_HOLD_MINUTES : null,
+      })
+      .single();
+    const fit = claim as { ok: boolean; free: number | null } | null;
     if (claimErr || !fit) {
+      await supabase.from("tote_business_bookings").delete().eq("id", inserted.id);
       console.error("[ToteBusiness] claim dates failed:", claimErr?.message);
       return { ok: false, error: "We couldn't send your request. Please try again." };
     }
-    return { ok: false, error: noRoomMessage(displayName(biz), fit.free, priced.totes) };
+    if (!fit.ok) shortBy = Math.max(priced.totes - (fit.free ?? 0), 1);
   }
 
-  if (payOnline) {
+  // Short on totes for those dates: the booking comes through unpaid, as a
+  // request in the owner's "Needs your OK". Approving it emails the customer
+  // a link to pay.
+  if (shortBy !== null) {
+    const { error: flagErr } = await supabase
+      .from("tote_business_bookings")
+      .update({
+        delivery_date: input.deliveryDate,
+        pickup_date: dates.pickupDate,
+        needs_approval_at: new Date().toISOString(),
+        payment_status: "unpaid",
+        platform_fee_cents: 0,
+        network_collected_cents: 0,
+        hold_expires_at: null,
+      })
+      .eq("id", inserted.id);
+    if (flagErr) {
+      await supabase.from("tote_business_bookings").delete().eq("id", inserted.id);
+      return { ok: false, error: "We couldn't send your request. Please try again." };
+    }
+    const bizRow = { ...biz, name: displayName(biz) };
+    await emailNeedsApproval(bizRow, {
+      ...row,
+      price_cents: totalCents,
+      delivery_date: input.deliveryDate,
+      pickup_date: dates.pickupDate,
+      access_token: inserted.access_token as string,
+    }, shortBy).catch((err: unknown) => console.error("[ToteBusiness] approval emails failed:", err));
+    await pushToToteOwner(biz.id as string, "booking", {
+      title: `Needs your OK: ${row.customer_name}`,
+      body: `${row.package_name}, ${row.tote_count} totes from ${fmtShortDate(input.deliveryDate)}. You're ${shortBy} short those days.`,
+      url: "/rentals/dashboard?tab=bookings",
+      tag: `tote-booking-${inserted.id as string}`,
+    });
+    return { ok: true, token: inserted.access_token as string, request: true };
+  }
+
+  if (checkout) {
     const back = await storefrontReturnBase(biz.slug as string);
     try {
       // The discount, as a one-time coupon on the business's own account so
@@ -1661,6 +1715,317 @@ export async function releaseToteCheckout(slug: string, token: string): Promise<
     .update({ hold_expires_at: new Date().toISOString() })
     .eq("id", b.id)
     .eq("payment_status", "pending");
+}
+
+// ── The owner: what fits, bookings by phone, requests to approve ─────────
+
+export interface ToteDailyUse {
+  /** Totes the business rents out (null: it doesn't track its stock) */
+  capacity: number | null;
+  /** Totes committed each day, from today */
+  days: { day: string; totes: number }[];
+}
+
+/** Totes committed each day ahead: the booking sheet shows what fits as the owner picks dates. */
+export async function getMyToteDailyUse(): Promise<ToteDailyUse> {
+  const id = await myBusinessId();
+  if (!id) return { capacity: null, days: [] };
+  const { data: cap } = await db().rpc("tote_rental_capacity", { p_business: id });
+  if (typeof cap !== "number") return { capacity: null, days: [] };
+  const from = todayIso();
+  const { data } = await db().rpc("tote_daily_use", { p_business: id, p_from: from, p_to: addDays(from, AVAILABILITY_DAYS) });
+  return { capacity: cap, days: ((data ?? []) as { day: string; totes: number }[]).map((d) => ({ day: d.day, totes: Number(d.totes) })) };
+}
+
+const OWNER_BIZ_COLUMNS =
+  "id, plan, name, city, slug, logo_url, contact_email, contact_phone, billing, subscription_status, intro_ends_at, payments_enabled, extras, time_windows, network_id, network_cut_type, network_cut_value";
+
+/** Can this business take the customer's card from an emailed link? Per-booking pricing needs it. */
+async function payLinkAvailable(biz: Record<string, unknown>, totalCents: number): Promise<{ payOnline: boolean; perBooking: boolean }> {
+  const perBooking = biz.billing === "per_booking" && !subscriptionAllowsLive((biz.subscription_status as string) ?? "none");
+  const stripe = biz.payments_enabled ? bookingStripe() : null;
+  const account = stripe && totalCents >= 50 ? await businessStripeAccount(biz.id as string) : null;
+  return { payOnline: !!(stripe && account), perBooking };
+}
+
+const LIST_COLUMNS =
+  "id, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, status, payment_status, platform_fee_cents, pickup_requested_at, access_token, agreement_signed_name, agreement_signed_at, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents, created_at, returned_at, cancelled_at, needs_approval_at, approved_at, entered_by_owner, pay_requested_at";
+
+/**
+ * The owner books a rental themselves (a customer on the phone). It goes
+ * through the normal process from the customer's side: we email them their
+ * booking, with one link to sign the rental agreement and pay. Totes being
+ * short those days doesn't stop it: the owner decides.
+ */
+export async function createOwnerBooking(input: {
+  packageId: string;
+  durationDays: number;
+  deliveryDate: string;
+  name: string;
+  email: string;
+  phone?: string;
+  address?: string;
+  zip?: string;
+  pickupAddress?: string;
+  pickupZip?: string;
+  deliveryWindow?: string;
+  pickupWindow?: string;
+  notes?: string;
+  extras?: Record<string, number>;
+}): Promise<Result<{ booking: ToteBusinessBooking; payLink: boolean }>> {
+  const id = await myBusinessId();
+  if (!id) return { ok: false, error: "Sign in to your rental business account." };
+  const tooMany = await limit("tote-owner-booking", 60, "1 h", "user-or-ip");
+  if (tooMany) return { ok: false, error: tooMany };
+  const supabase = db();
+  const { data: biz } = await supabase.from("tote_businesses").select(OWNER_BIZ_COLUMNS).eq("id", id).single();
+  if (!biz) return { ok: false, error: "Sign in to your rental business account." };
+  const { data: pkg } = await supabase
+    .from("tote_business_packages")
+    .select("id, name, tote_count, pricing_tiers")
+    .eq("id", input.packageId)
+    .eq("business_id", id)
+    .maybeSingle();
+  if (!pkg) return { ok: false, error: "Pick a package." };
+  const tier = (pkg.pricing_tiers as PricingTier[]).find((t) => t.duration_days === Math.round(Number(input.durationDays)));
+  if (!tier) return { ok: false, error: "Pick a rental length." };
+
+  const name = (input.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const email = (input.email ?? "").trim().toLowerCase();
+  if (!name) return { ok: false, error: "Enter the customer's name." };
+  if (!EMAIL_RE.test(email) || email.length > 200) return { ok: false, error: "Enter the customer's email. We send them their booking and the link to pay." };
+  const phone = (input.phone ?? "").replace(/\s+/g, " ").trim().slice(0, 30) || null;
+
+  const today = todayIso();
+  if (!DATE_RE.test(input.deliveryDate ?? "") || input.deliveryDate < today) return { ok: false, error: "Pick a drop-off day, today or later." };
+  if (input.deliveryDate > addDays(today, 365)) return { ok: false, error: "Pick a drop-off day within the next year." };
+
+  const address = (input.address ?? "").replace(/\s+/g, " ").trim().slice(0, 200) || null;
+  const zip = (input.zip ?? "").trim();
+  if (address && !/^\d{5}$/.test(zip)) return { ok: false, error: "Enter the delivery ZIP code." };
+  const pickupAddress = (input.pickupAddress ?? "").replace(/\s+/g, " ").trim().slice(0, 200) || null;
+  const pickupZip = (input.pickupZip ?? "").trim();
+  if (pickupAddress && !/^\d{5}$/.test(pickupZip)) return { ok: false, error: "Enter the pickup ZIP code." };
+  const windows = (biz.time_windows as string[] | null) ?? [];
+  const windowOf = (w?: string) => (w && windows.includes(w) ? w : null);
+
+  const priced = priceBooking({ price_cents: tier.price_cents, tote_count: pkg.tote_count as number, duration_days: tier.duration_days }, readExtras(biz.extras), input.extras);
+  const pickupDate = addDays(input.deliveryDate, priced.days);
+  const { payOnline, perBooking } = await payLinkAvailable(biz, priced.totalCents);
+  if (perBooking && !payOnline) {
+    return { ok: false, error: "Turn on card payments to book for customers: on per-booking pricing, our cut comes out of their card payment." };
+  }
+  const agreement = await currentAgreement(id);
+  if (!agreement) return { ok: false, error: "Couldn't load your rental agreement. Try again." };
+
+  // Booked by the owner, so it's accepted. With an address it's on the
+  // schedule now (per-booking: once the customer pays).
+  const now = new Date().toISOString();
+  const confirmed = !!address && !perBooking;
+  const { data: inserted, error } = await supabase
+    .from("tote_business_bookings")
+    .insert({
+      business_id: id,
+      package_id: pkg.id,
+      package_name: pkg.name,
+      tote_count: priced.totes,
+      duration_days: priced.days,
+      price_cents: priced.totalCents,
+      package_price_cents: tier.price_cents,
+      extras: priced.lines.map(({ name: n, unit_cents, qty }) => ({ name: n, unit_cents, qty })),
+      customer_name: name,
+      customer_email: email,
+      customer_phone: phone,
+      delivery_address: address,
+      delivery_zip: address ? zip : null,
+      pickup_address: pickupAddress,
+      pickup_zip: pickupAddress ? pickupZip : null,
+      delivery_window: windowOf(input.deliveryWindow),
+      pickup_window: windowOf(input.pickupWindow),
+      notes: (input.notes ?? "").trim().slice(0, 500) || null,
+      delivery_date: input.deliveryDate,
+      pickup_date: pickupDate,
+      discount_cents: 0,
+      agreement_doc: agreement,
+      source: "direct",
+      source_detail: "Booked in your dashboard",
+      status: confirmed ? "confirmed" : "requested",
+      ...(confirmed ? { confirmed_at: now } : {}),
+      payment_status: "unpaid",
+      platform_fee_cents: 0,
+      network_id: biz.network_id ?? null,
+      network_cut_cents: biz.network_id ? networkCutCents({ type: biz.network_cut_type as NetworkCutType, value: Number(biz.network_cut_value) }, priced.totalCents) : 0,
+      network_collected_cents: 0,
+      entered_by_owner: true,
+      approved_at: now,
+      pay_requested_at: payOnline ? now : null,
+    })
+    .select(LIST_COLUMNS)
+    .single();
+  if (error || !inserted) {
+    console.error("[ToteBusiness] owner booking insert failed:", error?.message);
+    return { ok: false, error: "Couldn't save the booking. Try again." };
+  }
+  if (confirmed) await recordOwedCut(inserted.id as string).catch((err: unknown) => console.error("[ToteBusiness] owed cut failed:", err));
+  await emailBookingReady(
+    { ...biz, name: displayName(biz), slug: biz.slug as string },
+    { ...(inserted as unknown as Parameters<typeof emailBookingReady>[1]) },
+    { kind: "entered", payOnline, mustSign: true },
+  ).catch((err: unknown) => console.error("[ToteBusiness] owner booking email failed:", err));
+  return { ok: true, booking: inserted as unknown as ToteBusinessBooking, payLink: payOnline };
+}
+
+/**
+ * Yes to a request that came in when totes were short: it's on, and the
+ * customer is emailed their confirmation, with a link to pay when the
+ * business takes cards.
+ */
+export async function approveToteBooking(bookingId: string): Promise<Result<{ booking: ToteBusinessBooking }>> {
+  const id = await myBusinessId();
+  if (!id) return { ok: false, error: "Sign in to your rental business account." };
+  const supabase = db();
+  const { data: b } = await supabase
+    .from("tote_business_bookings")
+    .select("id, status, payment_status, price_cents, needs_approval_at, approved_at, delivery_address, agreement_signed_at")
+    .eq("id", bookingId)
+    .eq("business_id", id)
+    .maybeSingle();
+  if (!b) return { ok: false, error: "Booking not found." };
+  if (b.status !== "requested" || !b.needs_approval_at || b.approved_at) return { ok: false, error: "This booking doesn't need approving." };
+  const { data: biz } = await supabase.from("tote_businesses").select(OWNER_BIZ_COLUMNS).eq("id", id).single();
+  if (!biz) return { ok: false, error: "Sign in to your rental business account." };
+  const { payOnline, perBooking } = await payLinkAvailable(biz, b.price_cents as number);
+  if (perBooking && !payOnline) return { ok: false, error: "Turn on card payments first: on per-booking pricing, customers pay by card." };
+
+  const now = new Date().toISOString();
+  const askPay = payOnline && b.payment_status === "unpaid";
+  // Nothing to pay online and the address is in: straight onto the schedule.
+  const confirm = !askPay && !!b.delivery_address && !perBooking;
+  const { data: updated, error } = await supabase
+    .from("tote_business_bookings")
+    .update({
+      approved_at: now,
+      updated_at: now,
+      ...(askPay ? { pay_requested_at: now } : {}),
+      ...(confirm ? { status: "confirmed", confirmed_at: now } : {}),
+    })
+    .eq("id", bookingId)
+    .eq("status", "requested")
+    .is("approved_at", null)
+    .select(LIST_COLUMNS)
+    .maybeSingle();
+  if (error || !updated) return { ok: false, error: "Couldn't approve it. Refresh and try again." };
+  if (confirm) await recordOwedCut(bookingId).catch((err: unknown) => console.error("[ToteBusiness] owed cut failed:", err));
+  await emailBookingReady(
+    { ...biz, name: displayName(biz), slug: biz.slug as string },
+    { ...(updated as unknown as Parameters<typeof emailBookingReady>[1]) },
+    { kind: "approved", payOnline: askPay, mustSign: !b.agreement_signed_at },
+  ).catch((err: unknown) => console.error("[ToteBusiness] approval email failed:", err));
+  return { ok: true, booking: updated as unknown as ToteBusinessBooking };
+}
+
+/**
+ * The customer's "Pay" button on their booking page (from the emailed
+ * link): a fresh secure checkout for what they owe. Paid, the booking
+ * goes through finalizeToteBookingPayment like any other.
+ */
+export async function startToteBookingPayment(slug: string, token: string): Promise<Result<{ url: string }>> {
+  const tooMany = await limit("tote-pay-link", 20, "1 h", "ip");
+  if (tooMany) return { ok: false, error: tooMany };
+  if (!UUID_RE.test(token ?? "")) return { ok: false, error: "We couldn't find this rental." };
+  const supabase = db();
+  const { data: b } = await supabase
+    .from("tote_business_bookings")
+    .select("id, business_id, access_token, status, payment_status, pay_requested_at, agreement_signed_at, price_cents, package_name, tote_count, duration_days, customer_name, customer_email, stripe_checkout_session_id")
+    .eq("access_token", token)
+    .maybeSingle();
+  if (!b) return { ok: false, error: "We couldn't find this rental." };
+  const { data: biz } = await supabase.from("tote_businesses").select(OWNER_BIZ_COLUMNS).eq("id", b.business_id).single();
+  if (!biz || biz.slug !== (slug ?? "").toLowerCase()) return { ok: false, error: "We couldn't find this rental." };
+  if (b.payment_status === "paid") return { ok: false, error: "This rental is already paid. Thank you!" };
+  if (b.payment_status !== "unpaid" || !b.pay_requested_at || !["requested", "confirmed", "delivered"].includes(b.status as string)) {
+    return { ok: false, error: "There's nothing to pay on this rental." };
+  }
+  if (!b.agreement_signed_at) return { ok: false, error: "Sign the rental agreement first." };
+  const { payOnline, perBooking } = await payLinkAvailable(biz, b.price_cents as number);
+  const stripe = bookingStripe();
+  const account = await businessStripeAccount(b.business_id as string);
+  if (!payOnline || !stripe || !account) return { ok: false, error: `${displayName(biz)} isn't taking card payments right now. Contact them to pay.` };
+
+  // One open payment page at a time: close the last one first, so two can't both be paid.
+  if (b.stripe_checkout_session_id) {
+    try {
+      const prev = await stripe.checkout.sessions.retrieve(b.stripe_checkout_session_id as string, {}, { stripeAccount: account });
+      if (prev.status === "complete") return { ok: false, error: "This rental is already paid. Thank you!" };
+      if (prev.status === "open") await stripe.checkout.sessions.expire(prev.id, {}, { stripeAccount: account });
+    } catch (err) {
+      console.error("[ToteBusiness] expire old pay link failed:", err);
+    }
+  }
+  const totalCents = b.price_cents as number;
+  const platformFeeCents = perBooking ? perBookingFeeCents(totalCents, inIntro(biz.intro_ends_at as string | null)) : 0;
+  const page = `${await storefrontReturnBase(biz.slug as string)}/booking/${token}`;
+  try {
+    const session = await stripe.checkout.sessions.create(
+      {
+        mode: "payment",
+        customer_email: b.customer_email as string,
+        customer_creation: "always",
+        line_items: [
+          {
+            quantity: 1,
+            price_data: {
+              currency: "usd",
+              unit_amount: totalCents,
+              product_data: { name: `${b.package_name as string}: ${b.tote_count as number} totes, ${b.duration_days as number} days` },
+            },
+          },
+        ],
+        payment_intent_data: {
+          description: `${displayName(biz)} tote rental — ${b.customer_name as string}`.slice(0, 200),
+          metadata: { type: "tote_booking", bookingId: b.id as string },
+          setup_future_usage: "off_session",
+          ...(platformFeeCents > 0 ? { application_fee_amount: platformFeeCents } : {}),
+        },
+        metadata: { type: "tote_booking", bookingId: b.id as string, businessId: b.business_id as string },
+        expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_MINUTES * 60,
+        success_url: `${page}?paid={CHECKOUT_SESSION_ID}`,
+        cancel_url: page,
+      },
+      { stripeAccount: account },
+    );
+    if (!session.url) throw new Error("no checkout url");
+    await supabase
+      .from("tote_business_bookings")
+      .update({ stripe_checkout_session_id: session.id, platform_fee_cents: platformFeeCents, updated_at: new Date().toISOString() })
+      .eq("id", b.id)
+      .eq("payment_status", "unpaid");
+    return { ok: true, url: session.url };
+  } catch (err) {
+    console.error("[ToteBusiness] pay link checkout failed:", err);
+    return { ok: false, error: "We couldn't open payment. Please try again." };
+  }
+}
+
+/** MAX Marketing (coming soon): whether this business asked for early access. */
+export async function getMaxMarketingInterest(): Promise<boolean> {
+  const id = await myBusinessId();
+  if (!id) return false;
+  const { data } = await db().from("tote_businesses").select("max_marketing_interest_at").eq("id", id).maybeSingle();
+  return !!data?.max_marketing_interest_at;
+}
+
+/** "Get early access" on the MAX Marketing preview. */
+export async function requestMaxMarketing(): Promise<Result> {
+  const id = await myBusinessId();
+  if (!id) return { ok: false, error: "Sign in to your rental business account." };
+  const { error } = await db()
+    .from("tote_businesses")
+    .update({ max_marketing_interest_at: new Date().toISOString() })
+    .eq("id", id)
+    .is("max_marketing_interest_at", null);
+  if (error) return { ok: false, error: "Couldn't save that. Try again." };
+  return { ok: true };
 }
 
 /** "Mar 4" for a YYYY-MM-DD date. */

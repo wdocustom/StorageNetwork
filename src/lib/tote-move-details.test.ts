@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkBookingDates, checkMoveDetails, type MoveDetailsRules } from "./tote-move-details";
-import { dropoffProblem } from "@/app/t/[slug]/DropoffCalendar";
+import { dropoffProblem, onRequest } from "@/app/t/[slug]/DropoffCalendar";
 
 const rules: MoveDetailsRules = {
   today: "2026-12-05",
@@ -68,8 +68,10 @@ describe("checkBookingDates", () => {
 
 describe("dropoffProblem", () => {
   const o = { earliest: "2027-03-03", durationDays: 7, closedWeekdays: [], blocks: [], full: [{ start_date: "2027-03-20", end_date: "2027-03-21", note: null }] };
-  it("greys out days whose rental runs into a booked-up day", () => {
-    expect(dropoffProblem("2027-03-13", o)).toBe("Booked up");
+  it("keeps busy days bookable, flagged as on request", () => {
+    expect(dropoffProblem("2027-03-13", o)).toBeNull();
+    expect(onRequest("2027-03-13", 7, o.full)).toBe(true);
+    expect(onRequest("2027-03-12", 7, o.full)).toBe(false);
     expect(dropoffProblem("2027-03-12", o)).toBeNull();
     expect(dropoffProblem("2027-03-22", o)).toBeNull();
     expect(dropoffProblem("2027-03-02", o)).toBe("Too soon");

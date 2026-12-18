@@ -18,6 +18,8 @@ let usedRows: Row[];
 let blockedRows: Row[];
 let rpcs: { name: string; args: Row }[];
 let claim: Row;
+let updates: Row[];
+let approvalEmails: Row[];
 
 const PKG = { id: "pkg-1", name: "Home", tote_count: 30, pricing_tiers: [{ duration_days: 7, price_cents: 12900 }], active: true };
 
@@ -36,7 +38,10 @@ vi.mock("@/lib/supabase-server", () => ({
         gte: () => chain,
         order: () => chain,
         limit: async () => ({ data: table === "tote_business_bookings" ? usedRows : table === "tote_business_blocked_dates" ? blockedRows : [] }),
-        update: () => chain,
+        update: (row: Row) => {
+          updates.push(row);
+          return chain;
+        },
         delete: () => chain,
         maybeSingle: async () => ({ data: table === "tote_businesses" ? business : table === "tote_business_discounts" ? discount : PKG }),
         insert: (row: Row) => {
@@ -51,7 +56,14 @@ vi.mock("@/lib/supabase-server", () => ({
 }));
 vi.mock("@/lib/server/action-rate-limit", () => ({ enforceActionRateLimit: async () => {}, RateLimitError: class extends Error {} }));
 vi.mock("@/lib/auth", () => ({ getAuthenticatedUser: async () => null }));
-vi.mock("@/lib/server/tote-business-emails", () => ({ emailNewBooking: async () => {}, emailCustomerStatus: async () => {}, emailToteBusinessWelcome: async () => {} }));
+vi.mock("@/lib/server/tote-business-emails", () => ({
+  emailNewBooking: async () => {},
+  emailCustomerStatus: async () => {},
+  emailToteBusinessWelcome: async () => {},
+  emailNeedsApproval: async (_biz: Row, b: Row, shortBy: number | null) => void approvalEmails.push({ ...b, shortBy }),
+  emailBookingReady: async () => {},
+}));
+vi.mock("@/lib/server/push", () => ({ pushToToteOwner: async () => 0 }));
 vi.mock("@/lib/server/tote-booking-payments", () => ({
   bookingStripe: () => ({
     coupons: {
@@ -98,6 +110,8 @@ beforeEach(() => {
   blockedRows = [];
   rpcs = [];
   claim = { ok: true, capacity: null, free: null };
+  updates = [];
+  approvalEmails = [];
   business = {
     id: "biz-1",
     plan: "own_brand",
@@ -230,11 +244,24 @@ describe("booking with just a name and email", () => {
     expect(inserted).toHaveLength(0);
   });
 
-  it("drops the booking when the totes don't fit those days", async () => {
+  it("never turns a customer away when the totes don't fit: it waits for the owner's OK, unpaid", async () => {
     claim = { ok: false, capacity: 100, free: 12 };
     const res = await requestToteBooking(input);
-    expect(res).toEqual({ ok: false, error: expect.stringContaining("only 12 totes free") });
+    expect(res).toEqual({ ok: true, token: "tok-1", request: true });
+    // No payment page now: they pay from the link once the owner approves
     expect(sessions).toHaveLength(0);
+    expect(updates[0]).toMatchObject({ payment_status: "unpaid", platform_fee_cents: 0, delivery_date: input.deliveryDate, hold_expires_at: null });
+    expect(updates[0].needs_approval_at).toEqual(expect.any(String));
+    expect(approvalEmails).toEqual([expect.objectContaining({ customer_name: "Pat Doe", shortBy: 18 })]);
+  });
+
+  it("asks for approval, without a claim, when the package needs more totes than the business owns", async () => {
+    business.rental_tote_stock = 20;
+    const res = await requestToteBooking(input);
+    expect(res).toMatchObject({ ok: true, request: true });
+    expect(rpcs.filter((r) => r.name === "claim_tote_dates")).toHaveLength(0);
+    expect(inserted[0]).toMatchObject({ payment_status: "unpaid", platform_fee_cents: 0 });
+    expect(approvalEmails[0]).toMatchObject({ shortBy: 10 });
   });
 
   it("needs a valid email", async () => {
