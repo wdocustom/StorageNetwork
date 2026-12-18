@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { createClient } from "@supabase/supabase-js";
 import { CATEGORIES_WITH_OWN_PAGES, categoryPath, planPagePathsAll, visibleCategories } from "@/lib/catalog";
 import { liveStorefronts, toteRentalCitySlugs } from "@/lib/server/tote-rental-cities";
+import { publishedGuides } from "@/lib/server/moving-guides";
 import { PAGE_UPDATED, type DatedPage } from "@/lib/sitemap-dates";
 import {
   getInstallerDerivedRegions,
@@ -258,5 +259,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: s.url, lastModified: s.updatedAt, changeFrequency: "weekly" as const, priority: 0.7 },
   ]);
 
-  return [...staticPages, ...installerPages, ...becomeInstallerPages, ...toteRentalPages, ...storefrontPages, ...portfolioPages];
+  // ── Moving guides (/moving-guides/...): written by the guide engine for
+  // markets with a live rental business. Retired guides aren't listed.
+  const guides = await publishedGuides().catch((err) => {
+    console.error("[sitemap] Failed to load moving guides:", err);
+    return [];
+  });
+  const latestByMarket = new Map<string, string>();
+  for (const g of guides) if ((latestByMarket.get(g.market) ?? "") < g.updatedAt) latestByMarket.set(g.market, g.updatedAt);
+  const guidePages: MetadataRoute.Sitemap = guides.length
+    ? [
+        { url: `${BASE}/moving-guides`, lastModified: [...latestByMarket.values()].sort().at(-1), changeFrequency: "daily" as const, priority: 0.7 },
+        ...[...latestByMarket.entries()].map(([m, at]) => ({ url: `${BASE}/moving-guides/${m}`, lastModified: at, changeFrequency: "weekly" as const, priority: 0.6 })),
+        ...guides.map((g) => ({ url: `${BASE}/moving-guides/${g.market}/${g.slug}`, lastModified: g.updatedAt, changeFrequency: "monthly" as const, priority: 0.6 })),
+      ]
+    : [];
+
+  return [...staticPages, ...installerPages, ...becomeInstallerPages, ...toteRentalPages, ...guidePages, ...storefrontPages, ...portfolioPages];
 }

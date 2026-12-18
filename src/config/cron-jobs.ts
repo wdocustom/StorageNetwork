@@ -37,6 +37,8 @@ export const CRON_JOBS: CronJob[] = [
   // One-time "review your plans, get the jig plans free" email to past buyers
   // (the first run after deploy sends); later runs only retry failed sends.
   { path: "/api/cron/review-for-jig", schedule: "20 * * * *" },
+  // Moving guides: write/refresh/retire SEO guides, route waiting leads.
+  { path: "/api/cron/moving-guides", schedule: "20 * * * *" },
   { path: "/api/cron/plan-check-ins", schedule: "0 16 * * *" },
   // Referral partner payouts: pays cuts whose deposit has cleared (3+ days).
   { path: "/api/cron/referral-payouts", schedule: "0 16 * * *" },

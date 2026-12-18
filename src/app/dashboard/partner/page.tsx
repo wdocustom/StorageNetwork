@@ -811,6 +811,13 @@ export default function PartnerDashboardPage() {
                 <Shield className="h-3.5 w-3.5" />
                 Tote rental businesses →
               </Link>
+              <Link
+                href="/dashboard/admin/moving-guides"
+                className="inline-flex items-center gap-2 rounded-xl border border-yellow-400/40 bg-yellow-400/10 px-4 py-2 text-xs font-bold uppercase tracking-wider text-yellow-300 transition-colors hover:bg-yellow-400/20"
+              >
+                <Shield className="h-3.5 w-3.5" />
+                Moving guides →
+              </Link>
             </div>
           </section>
         )}

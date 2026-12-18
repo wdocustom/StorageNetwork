@@ -1,6 +1,7 @@
 import zipcodes from "zipcodes";
 import { getServiceClient } from "@/lib/supabase-server";
 import { fullStateName, parseRegionSlug, regionSlug } from "@/lib/server/region-pages";
+import type { CoveredCity } from "@/lib/moving-guides";
 import { billingAllowsLive, displayName, isDemoSlug, storefrontUrl, titleCase, type ToteBusinessPlan } from "@/lib/tote-business";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -386,4 +387,63 @@ export async function liveStorefronts(): Promise<LiveStorefront[]> {
       cities: cityPagesForZips(b.service_zips ?? [], b.home_zip),
     };
   });
+}
+
+/**
+ * Every city a live business delivers to, with where it is and how much of
+ * it is covered: what the moving-guide engine groups into markets.
+ */
+export async function coveredCities(): Promise<CoveredCity[]> {
+  const byCity = new Map<string, CoveredCity & { zipSet: Set<string> }>();
+  for (const b of await liveBusinesses()) {
+    const home = b.home_zip ? citySlugForZip(b.home_zip) : null;
+    for (const zip of b.service_zips ?? []) {
+      const info = zipcodes.lookup(zip);
+      if (!info) continue;
+      const slug = regionSlug(info.city, info.state);
+      let c = byCity.get(slug);
+      if (!c) {
+        c = {
+          slug,
+          city: titleCase(info.city),
+          stateCode: info.state,
+          lat: Number(info.latitude),
+          lng: Number(info.longitude),
+          coveredZips: 0,
+          totalZips: (zipcodes.lookupByName(info.city, info.state) ?? []).length || 1,
+          businesses: [],
+          home: false,
+          zipSet: new Set(),
+        };
+        byCity.set(slug, c);
+      }
+      c.zipSet.add(zip);
+      if (!c.businesses.includes(b.slug)) c.businesses.push(b.slug);
+      if (home === slug) c.home = true;
+    }
+  }
+  return [...byCity.values()]
+    .filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lng))
+    .map(({ zipSet, ...c }) => ({ ...c, coveredZips: zipSet.size }));
+}
+
+/** Live businesses delivering to this ZIP, best first: based in its city, then covering more of it. */
+export async function businessesForZip(zip: string): Promise<(CityRentalBusiness & { id: string })[]> {
+  const slug = citySlugForZip(zip);
+  const city = slug ? resolveToteRentalCity(slug) : null;
+  if (!city) return [];
+  const rows = await liveBusinesses([zip]);
+  const stats = await statsFor(rows);
+  return rows
+    .map((b) => ({ ...toListing(b, stats, city), id: b.id }))
+    .sort((a, b) => Number(b.local) - Number(a.local) || b.zipsCovered - a.zipsCovered || b.completedJobs - a.completedJobs || a.name.localeCompare(b.name));
+}
+
+/** Which of these ZIPs some live business now delivers to. */
+export async function coveredZipsAmong(zips: string[]): Promise<Set<string>> {
+  if (!zips.length) return new Set();
+  const want = new Set(zips);
+  const out = new Set<string>();
+  for (const b of await liveBusinesses(zips)) for (const z of b.service_zips ?? []) if (want.has(z)) out.add(z);
+  return out;
 }
