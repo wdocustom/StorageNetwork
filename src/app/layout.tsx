@@ -62,6 +62,8 @@ export const metadata: Metadata = {
   },
   other: {
     "apple-mobile-web-app-capable": "yes",
+    // Meta Business domain verification (Storage-Network portfolio), for the pixel and ads.
+    "facebook-domain-verification": "fz43xu1ac9npv4th7csi2xodulgm8l",
   },
   openGraph: {
     title: "Storage Network | Custom Tote Storage Systems",
