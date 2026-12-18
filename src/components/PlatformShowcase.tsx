@@ -1,4 +1,4 @@
-import { Zap, CreditCard, Box } from "lucide-react";
+import { CreditCard, Box, Timer } from "lucide-react";
 import PhoneMockup from "@/components/PhoneMockup";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -7,7 +7,7 @@ import PhoneMockup from "@/components/PhoneMockup";
 
 const FEATURES = [
   {
-    icon: Zap,
+    icon: Timer,
     title: "Instant Quoting",
     desc: "Customers design their system in 30 seconds with our 3D tool. You get a job, not a tire-kicker.",
   },

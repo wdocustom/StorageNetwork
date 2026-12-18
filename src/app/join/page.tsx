@@ -12,7 +12,6 @@ import {
   User,
   Building2,
   MapPin,
-  Zap,
   Target,
   ClipboardList,
   Banknote,
@@ -41,6 +40,7 @@ import {
   Star,
   Shield,
   PenLine,
+  Crown,
 } from "lucide-react";
 import Image from "next/image";
 import { onboardInstaller } from "@/app/actions/onboard-installer";
@@ -319,7 +319,7 @@ export default function JoinPage() {
             {/* Standard Trial Banner */}
             <div className="mb-4 flex items-center gap-3 rounded-xl border border-yellow-400/30 bg-yellow-400/10 px-4 py-3">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-yellow-400/20">
-                <Zap className="h-4 w-4 text-yellow-400" />
+                <Crown className="h-4 w-4 text-yellow-400" />
               </div>
               <div className="min-w-0">
                 {PRO_FREE_PROMO ? (

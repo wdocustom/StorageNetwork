@@ -14,7 +14,7 @@ import {
   type VisitorSession,
   type WatchlistEntry,
 } from "@/app/actions/visitor-intel";
-import { ChevronDown, ChevronUp, Eye, Globe2, Loader2, Monitor, Plus, RefreshCw, Smartphone, Tablet, Trash2, TrendingUp, Users, Zap } from "lucide-react";
+import { ChevronDown, ChevronUp, Eye, Globe2, Loader2, Monitor, Plus, RefreshCw, Smartphone, Tablet, Trash2, TrendingUp, Users, Filter } from "lucide-react";
 import Link from "next/link";
 import PageHeader from "@/components/dashboard/PageHeader";
 
@@ -1050,7 +1050,7 @@ export default function PlatformAnalyticsPage() {
             {/* Funnel Summary */}
             <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
               <h3 className="text-xs font-bold uppercase tracking-wider text-stone-400 mb-4 flex items-center gap-2">
-                <Zap className="h-3.5 w-3.5 text-amber-400" />
+                <Filter className="h-3.5 w-3.5 text-amber-400" />
                 Conversion Funnel
               </h3>
               <div className="flex items-center gap-2">

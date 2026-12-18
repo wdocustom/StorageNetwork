@@ -2008,23 +2008,27 @@ export async function startToteBookingPayment(slug: string, token: string): Prom
 }
 
 /** MAX Marketing (coming soon): whether this business asked for early access. */
-export async function getMaxMarketingInterest(): Promise<boolean> {
+export async function getMaxMarketingInterest(): Promise<"monthly" | "annual" | null> {
   const id = await myBusinessId();
-  if (!id) return false;
-  const { data } = await db().from("tote_businesses").select("max_marketing_interest_at").eq("id", id).maybeSingle();
-  return !!data?.max_marketing_interest_at;
+  if (!id) return null;
+  const { data } = await db().from("tote_businesses").select("max_marketing_plan").eq("id", id).maybeSingle();
+  return (data?.max_marketing_plan as "monthly" | "annual" | null) ?? null;
 }
 
-/** "Get early access" on the MAX Marketing preview. */
-export async function requestMaxMarketing(): Promise<Result> {
+/** "Unlock" on the MAX Marketing card: records the plan they want; we reach out to activate. */
+export async function requestMaxMarketing(plan: "monthly" | "annual"): Promise<Result> {
+  if (plan !== "monthly" && plan !== "annual") return { ok: false, error: "Pick a plan." };
   const id = await myBusinessId();
   if (!id) return { ok: false, error: "Sign in to your rental business account." };
-  const { error } = await db()
+  const { data: biz, error } = await db()
     .from("tote_businesses")
-    .update({ max_marketing_interest_at: new Date().toISOString() })
+    .update({ max_marketing_plan: plan, max_marketing_interest_at: new Date().toISOString() })
     .eq("id", id)
-    .is("max_marketing_interest_at", null);
-  if (error) return { ok: false, error: "Couldn't save that. Try again." };
+    .select("name, slug, contact_email")
+    .single();
+  if (error || !biz) return { ok: false, error: "Couldn't save that. Try again." };
+  const { emailMaxMarketingUnlock } = await import("@/lib/server/tote-business-emails");
+  await emailMaxMarketingUnlock(biz, plan).catch((e) => console.error("[max-marketing] unlock email", e));
   return { ok: true };
 }
 

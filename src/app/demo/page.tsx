@@ -17,7 +17,7 @@ import {
   Shield,
   TrendingUp,
   Users,
-  Zap,
+  Banknote,
 } from "lucide-react";
 import { bookDemo, getAvailableSlots } from "@/app/actions/demo-booking";
 import { DEMO_TIME_SLOTS } from "@/lib/demo-constants";
@@ -41,7 +41,7 @@ const BENEFITS = [
     desc: "Every job comes with exact cut lists, material quantities, and build instructions. No math, no guesswork.",
   },
   {
-    icon: Zap,
+    icon: Banknote,
     title: "Instant Payouts",
     desc: "Deposits hit your Stripe account instantly. Collect the balance on-site via cash, Venmo, or card — your choice.",
   },

@@ -35,8 +35,8 @@ import {
   Users,
   Warehouse,
   Wrench,
-  Zap,
   Lightbulb,
+  Hammer,
 } from "lucide-react";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1398,7 +1398,7 @@ export default function FeaturesPageClient() {
       <section className="py-24">
         <div className="mx-auto max-w-3xl px-6 text-center">
           <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-yellow-400/10 ring-1 ring-yellow-400/20">
-            <Zap className="h-8 w-8 text-yellow-400" />
+            <Hammer className="h-8 w-8 text-yellow-400" />
           </div>
           <h2 className="mb-4 text-3xl font-black text-white md:text-4xl">
             Ready to Build Smarter?

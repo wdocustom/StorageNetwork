@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PRO_FREE_PROMO } from "@/config/pro-pricing";
 import { redirect } from "next/navigation";
-import { Activity, BarChart3, Eye, BookOpen, Building2, CalendarOff, ChevronRight, Compass, Handshake, DollarSign, Gift, Package, Settings, Share2, Users, Zap, type LucideIcon } from "lucide-react";
+import { Activity, BarChart3, Eye, BookOpen, Building2, CalendarOff, ChevronRight, Compass, Handshake, DollarSign, Gift, Package, Settings, Share2, Users, type LucideIcon, Crown } from "lucide-react";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { viewingAsInstaller } from "@/lib/server/view-mode";
@@ -63,7 +63,7 @@ export default async function MorePage() {
         { href: "/dashboard/profile", label: "Settings", icon: Settings },
         // Restarts the dashboard tour (components/dashboard/tour), which also ends here.
         { href: "/dashboard?tour=1", label: "Take the tour", icon: Compass, tour: "tour-retake" },
-        ...(profile && !profile.is_pro ? [{ href: "/upgrade", label: PRO_FREE_PROMO ? "Get Pro Free" : "Go Pro", icon: Zap }] : []),
+        ...(profile && !profile.is_pro ? [{ href: "/upgrade", label: PRO_FREE_PROMO ? "Get Pro Free" : "Go Pro", icon: Crown }] : []),
         ...(profile?.is_realtor ? [{ href: "/realtors/dashboard", label: "Realtor portal", icon: Building2 }] : []),
       ],
     },

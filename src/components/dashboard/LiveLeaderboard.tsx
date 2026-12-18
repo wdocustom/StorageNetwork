@@ -9,8 +9,8 @@ import {
   ChevronUp,
   ChevronDown,
   Loader2,
-  Zap,
   TrendingUp,
+  Clock,
 } from "lucide-react";
 import { getMyLeaderboard } from "@/app/actions/leaderboard";
 import type { LeaderboardData, LeaderboardEntry } from "@/lib/server/leaderboard";
@@ -194,7 +194,7 @@ export default function LiveLeaderboard({ userId }: LiveLeaderboardProps) {
       <div className="border-t border-slate-800 bg-slate-950/50 px-5 py-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
-            <Zap className="h-3 w-3 text-amber-400" />
+            <Clock className="h-3 w-3 text-amber-400" />
             <span className="text-[10px] font-bold text-stone-400">
               {daysLeft === 0
                 ? "Last day!"

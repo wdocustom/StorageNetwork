@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode, type ComponentType } from "react";
-import { BarChart3, Eye, TrendingUp, DollarSign, Monitor, Smartphone, Tablet, Globe, Loader2, Calendar, Activity, ChevronDown, QrCode, MapPin, Zap, Target, Briefcase, Users, Star, ArrowRight, TrendingDown, Pencil, User, CheckCircle, Award, Package, Filter } from "lucide-react";
+import { BarChart3, Eye, TrendingUp, DollarSign, Monitor, Smartphone, Tablet, Globe, Loader2, Calendar, Activity, ChevronDown, QrCode, MapPin, Target, Briefcase, Users, Star, ArrowRight, TrendingDown, Pencil, User, CheckCircle, Award, Package, Filter, PhoneCall } from "lucide-react";
 import { getSessionUser, getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import {
   getInstallerAnalytics,
@@ -132,7 +132,7 @@ export default function AnalyticsPage() {
   const insights: InsightItem[] = [
     {
       id: 0,
-      icon: <Zap className="h-5 w-5 text-[#F5D033]" />,
+      icon: <PhoneCall className="h-5 w-5 text-[#F5D033]" />,
       headline: "3 incomplete designs from ZIP 68130",
       body: "Calling these leads today could close $2,400 in revenue.",
       cta: { label: "View Leads", href: "/dashboard" },

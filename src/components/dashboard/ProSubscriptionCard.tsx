@@ -3,13 +3,13 @@
 import { PRO_FREE_PROMO, PRO_MONTHLY_PRICE } from "@/config/pro-pricing";
 import { useState, useEffect } from "react";
 import {
-  Zap,
   ExternalLink,
   Loader2,
   AlertTriangle,
   Calendar,
   CreditCard,
   RotateCcw,
+  Crown,
 } from "lucide-react";
 import {
   getProSubscriptionStatus,
@@ -138,7 +138,7 @@ export default function ProSubscriptionCard({
       {/* Header */}
       <div className="mb-4 flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-yellow-400">
-          <Zap className="h-5 w-5 text-gray-950" />
+          <Crown className="h-5 w-5 text-gray-950" />
         </div>
         <div className="flex-1">
           <h2 className="text-sm font-bold text-yellow-400">

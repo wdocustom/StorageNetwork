@@ -36,7 +36,6 @@ import {
   User,
   Save,
   KeyRound,
-  Zap,
   MapPin,
   Target,
   X,
@@ -1871,7 +1870,7 @@ function ProfilePageInner({
               >
                 <div className="flex items-center justify-center gap-2">
                   {proMessage.includes("active") ? (
-                    <Zap className="h-5 w-5 text-emerald-400" />
+                    <CheckCircle2 className="h-5 w-5 text-emerald-400" />
                   ) : (
                     <AlertCircle className="h-5 w-5 text-amber-400" />
                   )}
