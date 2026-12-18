@@ -1094,7 +1094,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
                             </div>
                             <blockquote className="mt-1.5 text-lg leading-snug">&ldquo;{proof.quote.text}&rdquo;</blockquote>
                             <figcaption className="mt-1 text-base text-[#C3CEDD]">
-                              {proof.quote.name}, verified buyer{proof.quote.meta ? `. ${proof.quote.meta}` : ""}
+                              {/^verified buyer$/i.test(proof.quote.name) ? "Verified buyer" : `${proof.quote.name}, verified buyer`}{proof.quote.meta ? `. ${proof.quote.meta}` : ""}
                             </figcaption>
                           </figure>
                         )}
