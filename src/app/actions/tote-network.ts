@@ -548,7 +548,7 @@ async function locationSetup(ids: string[]): Promise<Map<string, { packages: num
   if (!ids.length) return out;
   const [{ data: packages }, { data: totes }, booked] = await Promise.all([
     db().from("tote_business_packages").select("business_id").eq("active", true).in("business_id", ids).limit(5000),
-    db().from("totes").select("business_id").is("retired_at", null).in("business_id", ids).limit(50_000),
+    db().from("totes").select("business_id").is("retired_at", null).eq("is_seed", false).in("business_id", ids).limit(50_000),
     // Bookings ever (not cancelled): a head count per location
     Promise.all(
       ids.map((id) =>
