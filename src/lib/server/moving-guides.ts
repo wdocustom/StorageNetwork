@@ -245,6 +245,8 @@ export interface RunSummary {
   retired: string[];
   revived: string[];
   leadsRouted: number;
+  /** Guides imported from the seed file (written ahead of time, same gate) */
+  seeded: string[];
   errors: string[];
   skipped?: string;
 }
@@ -329,11 +331,46 @@ async function produce(plan: GuidePlan, markets: Market[], existing: Row | undef
   return report.ok ? { status: "published" } : { status: "rejected", issues: report.issues };
 }
 
+/**
+ * Guides written ahead of time (moving-guide-seed.json: same writer, same
+ * quality gate, from a business's real packages and coverage), published
+ * on the first run after they ship. Rows already in the table are left
+ * alone, so the import is idempotent; empty the file once it's imported.
+ */
+async function importSeed(now: Date): Promise<string[]> {
+  const seed = (await import("./moving-guide-seed.json")).default as unknown as (Record<string, unknown> & { market_slug: string; slug: string })[];
+  if (!seed.length) return [];
+  const { data, error } = await db().from("seo_guides").select("market_slug, slug").limit(5000);
+  if (error) throw new Error(error.message);
+  const have = new Set((data ?? []).map((r) => `${r.market_slug}/${r.slug}`));
+  const at = now.toISOString();
+  const rows = seed
+    .filter((r) => !have.has(`${r.market_slug}/${r.slug}`))
+    .map((r) => ({ ...r, status: "published", published_at: at, refreshed_at: at, attempts: 0, updated_at: at }));
+  const done: string[] = [];
+  for (let i = 0; i < rows.length; i += 10) {
+    const chunk = rows.slice(i, i + 10);
+    const { error: e } = await db().from("seo_guides").upsert(chunk, { onConflict: "market_slug,slug", ignoreDuplicates: true });
+    if (e) throw new Error(e.message);
+    done.push(...chunk.map((r) => guidePath(r.market_slug, r.slug)));
+  }
+  return done;
+}
+
 export async function runGuideEngine(opts: { force?: boolean; maxNew?: number; maxRefresh?: number; now?: Date } = {}): Promise<RunSummary> {
   const now = opts.now ?? new Date();
-  const summary: RunSummary = { at: now.toISOString(), markets: 0, planned: 0, published: [], refreshed: [], rejected: [], retired: [], revived: [], leadsRouted: 0, errors: [] };
+  const summary: RunSummary = { at: now.toISOString(), markets: 0, planned: 0, published: [], refreshed: [], rejected: [], retired: [], revived: [], leadsRouted: 0, seeded: [], errors: [] };
   const settings = await engineSettings();
-  if (!settings.enabled && !opts.force) return { ...summary, skipped: "turned off" };
+  try {
+    summary.seeded = await importSeed(now);
+  } catch (err) {
+    summary.errors.push(`seed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  if (summary.seeded.length) await submitToIndexNow([GUIDES_PATH, ...summary.seeded].map((p) => `${BASE}${p}`));
+  if (!settings.enabled && !opts.force) {
+    if (summary.seeded.length) await db().from("seo_engine_settings").update({ last_run_at: summary.at, last_run: summary }).eq("id", 1);
+    return { ...summary, skipped: "turned off" };
+  }
 
   const markets = planMarkets(await coveredCities());
   const plans = planGuides(markets, now);
