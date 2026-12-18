@@ -982,7 +982,7 @@ export async function setBookingStatus(
   const { data: addon } = await supabase.from("tote_businesses").select("totes_addon_status, network_id").eq("id", id).single();
   const tracksTotes = !!addon && toteManagerOn(addon as { totes_addon_status: string | null; network_id: string | null });
   if (next === "delivered" && tracksTotes && !opts.skipScan && NEXT_BOOKING_STATUSES[current].includes(next)) {
-    const { count: labeled } = await supabase.from("totes").select("id", { count: "exact", head: true }).eq("business_id", id).neq("status", "retired");
+    const { count: labeled } = await supabase.from("totes").select("id", { count: "exact", head: true }).eq("business_id", id).neq("status", "retired").eq("is_seed", false);
     const { count } = await supabase.from("totes").select("id", { count: "exact", head: true }).eq("booking_id", bookingId).neq("status", "retired");
     if ((labeled ?? 0) > 0 && (count ?? 0) < (b.tote_count as number)) {
       return { ok: false, error: `Only ${count ?? 0} of ${b.tote_count} totes are scanned onto this order.` };

@@ -106,7 +106,7 @@ export async function getAdminToteBusinesses(): Promise<{ ok: true; businesses: 
     d.from("profiles").select("id, email, first_name, last_name, phone, slug, service_zip, stripe_account_id").in("id", ownerIds),
     d.from("tote_business_bookings").select("business_id, status, price_cents, payment_status, delivery_date, created_at").in("business_id", ids).eq("is_seed", false),
     d.from("tote_business_packages").select("business_id").eq("active", true).in("business_id", ids),
-    d.from("totes").select("business_id").is("retired_at", null).in("business_id", ids),
+    d.from("totes").select("business_id").is("retired_at", null).eq("is_seed", false).in("business_id", ids),
     d.from("tote_business_messages").select("business_id, created_at").in("business_id", ids),
     d.from("tote_business_reviews").select("business_id, rating, created_at").in("business_id", ids),
     d.from("tote_business_contacts").select("business_id").in("business_id", ids).eq("is_seed", false),
