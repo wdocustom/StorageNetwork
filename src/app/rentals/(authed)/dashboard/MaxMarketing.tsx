@@ -1,0 +1,191 @@
+"use client";
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MAX Marketing: a coming-soon preview at the bottom of the dashboard home.
+// The tile reads as "not on yet" (muted, locked) with just enough motion
+// to be tempting; tapping it opens the pitch: we go out and find your
+// customers on social, by email and with local pages, and bring them back
+// to you. "Get early access" records the business's interest.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { useEffect, useState } from "react";
+import { BookOpenText, Check, Loader2, Lock, Mail, MessageCircle, Sparkles, Target, X, Zap } from "lucide-react";
+import { getMaxMarketingInterest, requestMaxMarketing } from "@/app/actions/tote-business";
+
+const POINTS: { icon: React.ReactNode; title: string; body: string; live?: boolean }[] = [
+  {
+    icon: <MessageCircle className="h-5 w-5" />,
+    title: "We join the conversation",
+    body: "People in your area post about moving every day. We find those posts and comment, pointing them to you before they ever buy a box.",
+  },
+  {
+    icon: <Mail className="h-5 w-5" />,
+    title: "Emails that follow up for you",
+    body: "Quote reminders, moving-day tips and win-back offers go out on their own, timed to each customer's move, so no lead goes cold.",
+  },
+  {
+    icon: <BookOpenText className="h-5 w-5" />,
+    title: "Pages that sell against cardboard",
+    body: "Local moving guides on the pain of boxes: tape, collapses, the curb pile after. They rank in your city and send readers straight to your booking site.",
+    live: true,
+  },
+  {
+    icon: <Target className="h-5 w-5" />,
+    title: "Every lead lands in your bookings",
+    body: "New customers show up as bookings and requests, with a push alert, ready for you to confirm.",
+  },
+];
+
+export default function MaxMarketing({ name }: { name: string }) {
+  const [open, setOpen] = useState(false);
+  const [joined, setJoined] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    getMaxMarketingInterest()
+      .then(setJoined)
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("keydown", esc);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", esc);
+      document.body.style.overflow = prev;
+    };
+  }, [open]);
+
+  const join = async () => {
+    setBusy(true);
+    setError("");
+    const r = await requestMaxMarketing().catch(() => ({ ok: false as const, error: "Something went wrong." }));
+    setBusy(false);
+    if (!r.ok) return setError(r.error);
+    setJoined(true);
+  };
+
+  return (
+    <>
+      {/* The tile: muted, locked, a slow shimmer */}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="group relative mt-1 flex w-full items-center gap-4 overflow-hidden rounded-2xl border border-dashed border-slate-700 bg-slate-900/40 p-4 text-left transition hover:border-yellow-400/50 hover:bg-slate-900/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400"
+        aria-label="MAX Marketing, coming soon. See what it does."
+      >
+        <span
+          className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-yellow-300/[0.07] to-transparent motion-safe:animate-[maxshine_4.5s_ease-in-out_infinite]"
+          aria-hidden
+        />
+        <span className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-yellow-400/25 to-cyan-400/10 text-yellow-300/80 ring-1 ring-yellow-400/20">
+          <Zap className="h-6 w-6" />
+        </span>
+        <span className="relative min-w-0 flex-1">
+          <span className="flex items-center gap-2">
+            <span className="text-lg font-black tracking-tight text-slate-200">
+              MAX <span className="text-yellow-300/80">Marketing</span>
+            </span>
+            <span className="flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-400">
+              <Lock className="h-3 w-3" /> Soon
+            </span>
+          </span>
+          <span className="mt-0.5 block text-sm text-slate-500">Your lead generator, outreach manager and sales team, on autopilot.</span>
+        </span>
+        <span className="relative hidden shrink-0 items-center -space-x-2 opacity-60 sm:flex" aria-hidden>
+          {[MessageCircle, Mail, BookOpenText].map((I, i) => (
+            <span key={i} className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 text-slate-400 ring-2 ring-slate-950">
+              <I className="h-4 w-4" />
+            </span>
+          ))}
+        </span>
+      </button>
+      <style>{`@keyframes maxshine { 0%, 55% { transform: translateX(0) skewX(-12deg); } 100% { transform: translateX(420%) skewX(-12deg); } }`}</style>
+
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-sm sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="max-title">
+          <div className="absolute inset-0" onClick={() => setOpen(false)} aria-hidden />
+          <div className="relative max-h-[94dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-slate-800 bg-[#0B1220] shadow-2xl sm:rounded-3xl">
+            <div className="relative">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/rentals/max-marketing.webp" alt="" className="aspect-[16/9] w-full object-cover" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0B1220] via-[#0B1220]/20 to-transparent" aria-hidden />
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close"
+                className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur hover:bg-black/70"
+              >
+                <X className="h-5 w-5" />
+              </button>
+              <span className="absolute left-4 top-4 flex items-center gap-1.5 rounded-full bg-yellow-400 px-3 py-1 text-xs font-black uppercase tracking-wider text-slate-950 shadow-lg">
+                <Sparkles className="h-3.5 w-3.5" /> Coming soon
+              </span>
+            </div>
+
+            <div className="-mt-8 px-5 pb-6 sm:px-7">
+              <h2 id="max-title" className="relative text-3xl font-black tracking-tight sm:text-4xl">
+                MAX <span className="text-yellow-400">Marketing</span>
+              </h2>
+              <p className="mt-2 text-lg leading-snug text-slate-300">
+                We go out and find {name}&apos;s customers, then bring them back to you. <b className="text-white">We are your lead generator, outreach manager and sales team.</b>
+              </p>
+
+              <ul className="mt-5 space-y-3">
+                {POINTS.map((p) => (
+                  <li key={p.title} className="flex gap-3 rounded-2xl bg-slate-900/70 p-3.5 ring-1 ring-slate-800">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-yellow-400/10 text-yellow-400">{p.icon}</span>
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-2 font-extrabold">
+                        {p.title}
+                        {p.live && <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-300">Already working for you</span>}
+                      </span>
+                      <span className="mt-0.5 block text-sm leading-relaxed text-slate-400">{p.body}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-5 grid grid-cols-3 divide-x divide-slate-800 rounded-2xl bg-slate-900/70 py-3 text-center ring-1 ring-slate-800">
+                {[
+                  ["24/7", "Outreach"],
+                  ["3", "Channels"],
+                  ["0", "Hours of your time"],
+                ].map(([v, k]) => (
+                  <div key={k} className="px-2">
+                    <p className="text-2xl font-black text-yellow-400">{v}</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{k}</p>
+                  </div>
+                ))}
+              </div>
+
+              <p className="mt-5 text-center text-sm text-slate-400">You run the totes. We bring the customers.</p>
+              {joined ? (
+                <p className="mt-3 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-400/10 px-4 font-bold text-emerald-300 ring-1 ring-emerald-400/25" role="status">
+                  <Check className="h-5 w-5" /> You&apos;re on the early access list
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={join}
+                  disabled={busy}
+                  className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 px-4 text-base font-black text-slate-950 shadow-lg shadow-yellow-400/20 hover:bg-yellow-300 disabled:opacity-60"
+                >
+                  {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Zap className="h-5 w-5" />} Get early access
+                </button>
+              )}
+              {error && (
+                <p className="mt-2 text-center text-sm text-red-400" role="alert">
+                  {error}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

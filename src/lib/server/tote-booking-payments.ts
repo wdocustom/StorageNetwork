@@ -53,10 +53,57 @@ export async function finalizeToteBookingPayment(sessionId: string, stripeAccoun
       updated_at: new Date().toISOString(),
     })
     .eq("stripe_checkout_session_id", sessionId)
-    .eq("payment_status", "pending")
-    .select("id, business_id, access_token, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_date, pickup_date, notes, agreement_signed_name, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents")
+    // pending: paid at booking. unpaid: paid later, from the emailed link.
+    .in("payment_status", ["pending", "unpaid"])
+    .select("id, business_id, access_token, status, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, agreement_signed_name, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents, pay_requested_at, approved_at, entered_by_owner")
     .maybeSingle();
   if (!booking) return "paid"; // already recorded
+
+  // Paid from the emailed link: the owner already said yes, so with the
+  // address in it goes on the schedule. A receipt, not a new-booking email.
+  if (booking.pay_requested_at) {
+    let confirmed = booking.status === "confirmed";
+    if (booking.status === "requested" && booking.delivery_address && (booking.approved_at || booking.entered_by_owner)) {
+      const now = new Date().toISOString();
+      const { data: flipped } = await db
+        .from("tote_business_bookings")
+        .update({ status: "confirmed", confirmed_at: now, updated_at: now })
+        .eq("id", booking.id)
+        .eq("status", "requested")
+        .select("id")
+        .maybeSingle();
+      if (flipped) {
+        confirmed = true;
+        const { recordOwedCut } = await import("@/lib/server/tote-networks");
+        await recordOwedCut(booking.id as string).catch((err: unknown) => console.error("[ToteBookingPayments] owed cut failed:", err));
+      }
+    }
+    const { data: biz } = await db
+      .from("tote_businesses")
+      .select("plan, name, city, slug, logo_url, contact_email, contact_phone")
+      .eq("id", booking.business_id)
+      .single();
+    if (biz) {
+      const { emailBookingPaid } = await import("@/lib/server/tote-business-emails");
+      await emailBookingPaid(
+        { ...biz, name: displayName({ plan: biz.plan as ToteBusinessPlan, name: biz.name as string, city: biz.city as string | null }), slug: biz.slug as string } as {
+          name: string;
+          slug: string;
+          contact_email: string | null;
+          contact_phone: string | null;
+        },
+        booking as unknown as Parameters<typeof emailBookingPaid>[1],
+        confirmed,
+      ).catch((err: unknown) => console.error("[ToteBookingPayments] paid emails failed:", err));
+    }
+    await pushToToteOwner(booking.business_id as string, "booking", {
+      title: `Paid: ${booking.customer_name as string}`,
+      body: `${booking.package_name as string}, ${booking.tote_count as number} totes${confirmed ? ". On your schedule." : "."}`,
+      url: "/rentals/dashboard?tab=bookings",
+      tag: `tote-booking-${booking.access_token as string}`,
+    });
+    return "paid";
+  }
 
   // A network location: the parent's cut on this payment waits out its hold.
   const { recordCollectedCut } = await import("@/lib/server/tote-networks");

@@ -366,6 +366,163 @@ export async function emailReviewRequest(biz: BizRow & { slug: string }, b: Book
   });
 }
 
+// ── Bookings that wait on the owner's OK, and bookings the owner entered ──
+
+const rentalRows = (b: BookingRow): [string, string][] => [
+  ["Package", `${escapeHtml(b.package_name)} (${b.tote_count} totes)`],
+  ["Delivery", withWindow(b.delivery_date, b.delivery_window)],
+  ["Pickup", withWindow(b.pickup_date, b.pickup_window)],
+  ...(b.delivery_address ? ([["Address", addressOf(b)]] as [string, string][]) : []),
+  ...pickupAt(b),
+  ...(b.extras?.length
+    ? ([["Extras", b.extras.map((x) => `${escapeHtml(x.name)}${x.qty > 1 ? ` × ${x.qty}` : ""}`).join(", ")]] as [string, string][])
+    : []),
+  ...(b.discount_cents ? ([["Discount", `${escapeHtml(b.discount_code ?? "")} −${formatCents(b.discount_cents)}`]] as [string, string][]) : []),
+  ["Total", `${formatCents(b.price_cents ?? 0)}${b.paid ? " · paid" : ""}`],
+];
+
+const steps = (items: string[]) =>
+  `<table role="presentation" style="width:100%;margin:4px 0 8px;border-collapse:collapse;">${items
+    .map(
+      (t, i) =>
+        `<tr><td style="width:30px;padding:6px 0;vertical-align:top;"><span style="display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:11px;background-color:#facc15;color:#1e293b;font-size:12px;font-weight:800;">${i + 1}</span></td><td style="padding:6px 0;color:#e2e8f0;font-size:14px;">${t}</td></tr>`,
+    )
+    .join("")}</table>`;
+
+/**
+ * A customer asked for dates when the business was short on totes. The
+ * request came through anyway: the owner decides (and can add totes).
+ */
+export async function emailNeedsApproval(biz: BizRow, b: BookingRow, shortBy: number | null) {
+  const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
+  const { getAppUrl } = await import("@/lib/url-helper");
+  const first = escapeHtml(b.customer_name.split(" ")[0]);
+  const sends = [];
+  if (biz.contact_email) {
+    sends.push(
+      sendTransactionalEmail({
+        to: biz.contact_email,
+        replyTo: b.customer_email,
+        subject: `Needs your OK: ${b.customer_name}, ${b.tote_count} totes${b.delivery_date ? ` from ${fmtDate(b.delivery_date)}` : ""}`,
+        html: emailShell(
+          "A booking needs your OK",
+          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> wants to book, but your totes are spoken for on some of those days${
+            shortBy ? ` (you're <strong>${shortBy} short</strong>)` : ""
+          }. We didn't turn them away. Approve it if you can make it work, more totes included, and we'll email them a link to pay.</p>
+          ${detailsTable([...rentalRows(b), ["Email", escapeHtml(b.customer_email)]])}
+          ${button(`${getAppUrl()}/rentals/dashboard?tab=bookings`, "Approve or decline")}`,
+        ),
+      }),
+    );
+  }
+  if (biz.slug && b.access_token) {
+    sends.push(
+      sendTransactionalEmail({
+        to: b.customer_email,
+        toName: b.customer_name,
+        senderName: biz.name,
+        replyTo: biz.contact_email ?? undefined,
+        subject: `We got your request — ${biz.name}`,
+        html: brandShell(biz, emailShell)(
+          "Request received",
+          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${first}, thanks for choosing <strong>${escapeHtml(biz.name)}</strong>. Your dates are popular, so we're making sure your totes are ready. You haven't been charged.</p>
+          ${steps([
+            `${escapeHtml(biz.name)} confirms your totes, usually within a day.`,
+            "You get an email with a secure link to pay and lock in your booking.",
+            "Tell us where to bring them. You can do that now, from your booking page.",
+          ])}
+          ${detailsTable(rentalRows(b))}
+          ${button(bookingPageUrl(biz.slug, b.access_token), "View your request")}
+          ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
+        ),
+      }),
+    );
+  }
+  await Promise.all(sends);
+}
+
+/**
+ * To the customer: their booking is a go. Either the owner approved their
+ * request, or the owner booked it for them (a phone call). The one button
+ * takes them to sign (if they haven't) and pay (if the business takes cards).
+ */
+export async function emailBookingReady(biz: BizRow & { slug: string }, b: BookingRow & { access_token: string }, o: { kind: "approved" | "entered"; payOnline: boolean; mustSign: boolean }) {
+  const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
+  const { getAppUrl } = await import("@/lib/url-helper");
+  const first = escapeHtml(b.customer_name.split(" ")[0]);
+  const page = bookingPageUrl(biz.slug, b.access_token);
+  const todo = [
+    ...(o.mustSign ? ["Review and sign the rental agreement."] : []),
+    ...(o.payOnline ? [`Pay ${formatCents(b.price_cents ?? 0)} by card. It's secure and takes a minute.`] : []),
+    ...(!b.delivery_address ? ["Tell us where to bring your totes."] : []),
+  ];
+  const cta = o.payOnline ? `${o.mustSign ? "Sign and pay" : "Pay"} ${formatCents(b.price_cents ?? 0)}` : o.mustSign ? "Sign your rental agreement" : "View your booking";
+  const intro =
+    o.kind === "approved"
+      ? `Good news: <strong>${escapeHtml(biz.name)}</strong> has your totes. Your booking is approved.`
+      : `<strong>${escapeHtml(biz.name)}</strong> booked your moving totes. Here's everything in one place.`;
+  await sendTransactionalEmail({
+    to: b.customer_email,
+    toName: b.customer_name,
+    senderName: biz.name,
+    replyTo: biz.contact_email ?? undefined,
+    subject: o.payOnline
+      ? `${o.kind === "approved" ? "You're approved" : "Your tote rental"}: ${o.mustSign ? "sign and pay" : "pay"} to lock it in — ${biz.name}`
+      : `${o.kind === "approved" ? "You're approved" : "Your tote rental is booked"} — ${biz.name}`,
+    html: brandShell(biz, emailShell)(
+      o.kind === "approved" ? "You're approved" : "You're booked",
+      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${first}, ${intro}${todo.length ? ` ${todo.length === 1 ? "One quick step left" : "A couple of quick steps left"}:` : ""}</p>
+      ${todo.length ? steps(todo) : ""}
+      ${button(page, cta)}
+      ${o.payOnline ? `<p style="margin:0 0 20px;color:#94a3b8;font-size:13px;text-align:center;">&#128274; Secure checkout by Stripe. Your totes are set aside for your dates.</p>` : ""}
+      ${detailsTable(rentalRows(b))}
+      ${b.delivery_address ? calendarButtons(biz, b, getAppUrl()) : ""}
+      ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
+    ),
+  });
+}
+
+/** A booking paid from its emailed link: the customer's receipt, and a heads-up to the owner. */
+export async function emailBookingPaid(biz: BizRow & { slug: string }, b: BookingRow & { access_token: string }, confirmed: boolean) {
+  const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
+  const { getAppUrl } = await import("@/lib/url-helper");
+  const rows = rentalRows({ ...b, paid: true });
+  const sends = [
+    sendTransactionalEmail({
+      to: b.customer_email,
+      toName: b.customer_name,
+      senderName: biz.name,
+      replyTo: biz.contact_email ?? undefined,
+      subject: `Payment received — ${biz.name}`,
+      html: brandShell(biz, emailShell)(
+        "Paid. You're all set.",
+        `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Thanks, ${escapeHtml(b.customer_name.split(" ")[0])}. Your payment to <strong>${escapeHtml(biz.name)}</strong> went through${
+          confirmed ? " and your rental is confirmed" : ""
+        }.${b.delivery_address ? "" : " Last step: tell us where to bring your totes."}</p>
+        ${detailsTable(rows)}
+        ${b.delivery_address ? calendarButtons(biz, b, getAppUrl()) : ""}
+        ${button(bookingPageUrl(biz.slug, b.access_token), b.delivery_address ? "View your rental" : "Add your move details")}`,
+      ),
+    }),
+  ];
+  if (biz.contact_email) {
+    sends.push(
+      sendTransactionalEmail({
+        to: biz.contact_email,
+        replyTo: b.customer_email,
+        subject: `Paid: ${b.customer_name}, ${formatCents(b.price_cents ?? 0)}`,
+        html: emailShell(
+          "Booking paid",
+          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> paid for their rental${confirmed ? ". It's confirmed on your schedule." : "."}</p>
+          ${detailsTable(rows)}
+          ${button(`${getAppUrl()}/rentals/dashboard?tab=bookings`, "Open your bookings")}`,
+        ),
+      }),
+    );
+  }
+  await Promise.all(sends);
+}
+
 
 // ── Welcome: sent once, right after a tote rental business signs up ───────
 

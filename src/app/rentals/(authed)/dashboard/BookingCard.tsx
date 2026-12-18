@@ -58,7 +58,9 @@ export default function BookingCard({
       ? `${money(b.price_cents)} paid`
       : b.payment_status === "refunded"
         ? `${money(b.price_cents)} refunded`
-        : `${money(b.price_cents)} due`;
+        : b.pay_requested_at
+          ? `${money(b.price_cents)} · pay link sent`
+          : `${money(b.price_cents)} due`;
 
   // The next step, and whether it can happen yet
   // Packed and waiting, even if never marked delivered: pick it up.
@@ -107,6 +109,8 @@ export default function BookingCard({
         {b.package_name} · {b.tote_count} totes · {span(b.duration_days)}
         {b.extras?.length > 0 && <> · {b.extras.map((x) => `${x.name}${x.qty > 1 ? ` ×${x.qty}` : ""}`).join(", ")}</>}
         {b.discount_cents > 0 && <span className="text-slate-500"> · {b.discount_code} −{money(b.discount_cents)}</span>}
+        {b.entered_by_owner && <span className="text-slate-500"> · booked by you</span>}
+        {b.entered_by_owner && !b.agreement_signed_at && b.status !== "cancelled" && <span className="text-amber-300"> · not signed yet</span>}
       </p>
 
       {/* When and where */}

@@ -11,6 +11,7 @@ import { StarRow } from "@/components/totes/Stars";
 import ReviewForm, { TagPills } from "../../ReviewForm";
 import MoveDetailsForm from "./MoveDetailsForm";
 import CalendarMenu from "./CalendarMenu";
+import LockInCard from "./LockInCard";
 import { telHref } from "../../CustomerShell";
 
 const day = (d: string | null) =>
@@ -35,7 +36,12 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const first = b.customer_name.split(" ")[0];
-  const [title, sub] = (HEADLINE[b.status] ?? HEADLINE.confirmed)(first, biz.name);
+  const [title, sub] = b.awaiting_approval
+    ? [`Request received, ${first}.`, `Your dates are popular, so ${biz.name} is making sure your totes are ready. You haven't been charged. Once they confirm, we'll email you a link to pay.`]
+    : b.pay_due || b.needs_signature
+      ? [b.status === "requested" && !b.pay_due ? `You're booked, ${first}.` : `You're in, ${first}.`, "Finish below to lock in your totes."]
+      : (HEADLINE[b.status] ?? HEADLINE.confirmed)(first, biz.name);
+  const lockIn = <LockInCard data={data} token={token} />;
   const lid = biz.plan === "network" ? NETWORK_BRAND.color : biz.brand_color;
   const live = { booking: { status: b.status, pickup_requested_at: pickupAt } };
   const readyCard = useRef<HTMLElement>(null);
@@ -62,9 +68,13 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
     return (
       <div className="space-y-5">
         <div>
-          <h1 className="text-[34px] font-extrabold leading-tight tracking-tight sm:text-[42px]">One more step, {first}.</h1>
+          <h1 className="text-[34px] font-extrabold leading-tight tracking-tight sm:text-[42px]">
+            {b.awaiting_approval ? title : b.pay_due || b.needs_signature ? `Almost there, ${first}.` : `One more step, ${first}.`}
+          </h1>
           <p className="mt-2 text-lg text-[#3F5068]">
-            {b.delivery_date && b.pickup_date ? (
+            {b.awaiting_approval ? (
+              <>{sub} Meanwhile, tell them where to bring your totes.</>
+            ) : b.delivery_date && b.pickup_date ? (
               <>
                 Your {b.tote_count} totes are reserved for {short(`${b.delivery_date}T12:00:00`)} to {short(`${b.pickup_date}T12:00:00`)}. Now tell {biz.name} where to
                 bring them, so they can schedule your drop-off.
@@ -76,6 +86,7 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
             )}
           </p>
         </div>
+        {lockIn}
         <MoveDetailsForm data={data} token={token} />
       </div>
     );
@@ -109,6 +120,8 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
         <h1 className="text-[34px] font-extrabold leading-tight tracking-tight sm:text-[42px]">{title}</h1>
         <p className="mt-2 text-lg text-[#3F5068]">{sub}</p>
       </div>
+
+      {lockIn}
 
       {editing && (
         <div>

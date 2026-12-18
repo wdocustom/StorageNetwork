@@ -127,7 +127,7 @@ export default function StorefrontBooking({
   };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ email: string; token: string | null; totes: number; paid: boolean } | null>(null);
+  const [done, setDone] = useState<{ email: string; token: string | null; totes: number; paid: boolean; request?: boolean } | null>(null);
 
   // ── The drop-off day, and the hold on the totes ──
   // Today in UTC (as the server checks), set after load: the page is cached.
@@ -141,6 +141,8 @@ export default function StorefrontBooking({
   const [expired, setExpired] = useState(false);
   const [holding, setHolding] = useState(false);
   const [dateError, setDateError] = useState("");
+  // Short on totes those dates: it books as a request the business confirms
+  const [request, setRequest] = useState<{ free: number } | null>(null);
   const [full, setFull] = useState<BlockedRange[]>([]);
   const dateRef = useRef<HTMLElement>(null);
   const pickupDate = date ? addDays(date, priced.days) : "";
@@ -191,11 +193,13 @@ export default function StorefrontBooking({
       setHolding(false);
       if (!r.ok) {
         setHeld(null);
+        setRequest(null);
         setDate("");
         setDateError(r.error);
         refreshFull(priced.totes);
         return;
       }
+      setRequest(r.request ?? null);
       setExpired(false);
       setHeld(r.hold ? { id: r.hold.id, token: r.hold.token, deadline: Date.now() + r.hold.seconds * 1000 } : null);
     },
@@ -298,7 +302,7 @@ export default function StorefrontBooking({
     if (!res.ok) {
       setError(res.error);
       refreshFull(priced.totes);
-    } else setDone({ email: form.email.trim(), token: res.token ?? null, totes: priced.totes, paid: false });
+    } else setDone({ email: form.email.trim(), token: res.token ?? null, totes: priced.totes, paid: false, request: res.request === true });
   };
 
   if (done) {
@@ -308,11 +312,39 @@ export default function StorefrontBooking({
           <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-white/90 text-[#0E1A2B]">
             <Mail className="h-8 w-8" aria-hidden />
           </span>
-          <h2 className="mt-5 text-[34px] font-extrabold leading-tight tracking-tight sm:text-[40px]">Check your email</h2>
+          <h2 className="mt-5 text-[34px] font-extrabold leading-tight tracking-tight sm:text-[40px]">{done.request ? "Request sent" : "Check your email"}</h2>
           <p className="mx-auto mt-2 max-w-sm text-lg leading-snug opacity-90">
-            {done.paid ? "You're booked and paid, and your dates are reserved." : "Your request is in, and your dates are reserved."} One more step.
+            {done.request
+              ? `${businessName} is making sure your totes are ready for those dates. You haven't been charged.`
+              : `${done.paid ? "You're booked and paid, and your dates are reserved." : "Your request is in, and your dates are reserved."} One more step.`}
           </p>
         </div>
+        {done.request ? (
+          <div className="px-6 py-7 sm:px-10">
+            <ol className="space-y-4 text-lg">
+              {[
+                `${businessName} confirms your ${done.totes} totes, usually within a day.`,
+                <>
+                  We email <strong className="break-all">{done.email}</strong> a secure link to pay and lock in your booking.
+                </>,
+                "Add where to bring them. You can do it now, from the same email.",
+              ].map((t, i) => (
+                <li key={i} className="flex gap-3">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#0E1A2B] text-sm font-extrabold text-white">{i + 1}</span>
+                  <span className="leading-snug">{t}</span>
+                </li>
+              ))}
+            </ol>
+            {done.token && base && (
+              <a
+                href={`${base}/booking/${done.token}`}
+                className="mt-6 flex min-h-12 items-center justify-center rounded-xl bg-[#0E1A2B] px-5 text-lg font-extrabold text-white hover:bg-[#1B2A40]"
+              >
+                Add your move details
+              </a>
+            )}
+          </div>
+        ) : (
         <div className="px-6 py-7 sm:px-10">
           <p className="text-lg leading-relaxed">
             We sent a link to <strong className="break-all">{done.email}</strong>. Open it and tap <strong>Add your move details</strong> to tell us where to bring your{" "}
@@ -335,15 +367,19 @@ export default function StorefrontBooking({
             )}
           </p>
         </div>
+        )}
       </section>
     );
   }
 
   const summary = date ? `${priced.totes} totes, ${nice(date)} to ${nice(pickupDate)}` : `${priced.totes} totes, ${span(priced.days)}`;
-  const action = paysOnline ? `Book and pay ${formatCents(totalCents)}` : "Book now";
-  const fine = paysOnline
-    ? `Secure card payment.${held ? " Your totes stay held while you pay." : ""} Next, you'll add your address from a link we email you.`
-    : `No payment now. Next, you'll add your address from a link we email you.`;
+  const asking = !!request && !!date;
+  const action = asking ? "Send booking request" : paysOnline ? `Book and pay ${formatCents(totalCents)}` : "Book now";
+  const fine = asking
+    ? `No payment now. ${businessName} confirms your totes, then emails you a link to ${paysOnline ? "pay" : "finish booking"}.`
+    : paysOnline
+      ? `Secure card payment.${held ? " Your totes stay held while you pay." : ""} Next, you'll add your address from a link we email you.`
+      : `No payment now. Next, you'll add your address from a link we email you.`;
   // The hold, in a few words: calm, then amber near the end; after, a gentle nudge.
   const holdBadge = (compact: boolean) =>
     held && date ? (
@@ -570,6 +606,13 @@ export default function StorefrontBooking({
                 Drop-off {nice(date)}, pickup {nice(pickupDate)}
                 {holding && <Loader2 className="ml-2 inline h-4 w-4 animate-spin align-[-2px]" aria-label="Checking" />}
               </p>
+              {request && (
+                <p className="mt-2 rounded-xl bg-amber-50 p-3 text-[15px] text-amber-900 ring-1 ring-amber-200">
+                  <strong>These dates are busy, but you can still book.</strong> {businessName} has{" "}
+                  {request.free > 0 ? `${request.free} totes free on some of those days` : "its totes out on some of those days"}, so your booking goes in as a request. They&apos;ll
+                  confirm your {priced.totes} totes and email you a link to pay. No charge until then.
+                </p>
+              )}
               {held && !expired && (
                 <HoldCountdown
                   held={held}

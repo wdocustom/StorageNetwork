@@ -20,7 +20,9 @@ import { normalizeWeekdays, type BlockedRange } from "@/lib/tote-schedule";
 import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
 import { displayName, type BookingStatus, type ToteBusinessPlan } from "@/lib/tote-business";
 import { canRequestPickup, canReview, cleanTags } from "@/lib/tote-reviews";
-import type { AgreementDoc } from "@/lib/tote-agreement";
+import { validSignature, type AgreementDoc } from "@/lib/tote-agreement";
+import { getClientIp } from "@/lib/request-meta";
+import { headers } from "next/headers";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const db = () => getServiceClient();
@@ -82,6 +84,13 @@ export interface CustomerBooking {
     pickup_requested_at: string | null;
     /** When they signed the rental agreement (older bookings: never) */
     agreement_signed_at: string | null;
+    price_cents: number;
+    /** Asked for dates when the business was short on totes; it hasn't said yes yet */
+    awaiting_approval: boolean;
+    /** The business emailed a link to pay, and it isn't paid yet */
+    pay_due: boolean;
+    /** Booked for them by the business: they still sign the agreement here */
+    needs_signature: boolean;
   };
   review: { rating: number; body: string | null; customer_name: string; tags: string[] } | null;
   /** For the move details form: what the business allows */
@@ -89,7 +98,7 @@ export interface CustomerBooking {
 }
 
 const BOOKING_COLS =
-  "id, business_id, access_token, package_name, tote_count, duration_days, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, price_cents, extras, agreement_signed_name, discount_code, discount_cents, status, payment_status, pickup_requested_at, agreement_signed_at, delivery_window, pickup_window, pickup_address, pickup_zip";
+  "id, business_id, access_token, package_name, tote_count, duration_days, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, price_cents, extras, agreement_signed_name, discount_code, discount_cents, status, payment_status, pickup_requested_at, agreement_signed_at, delivery_window, pickup_window, pickup_address, pickup_zip, needs_approval_at, approved_at, pay_requested_at, agreement_doc";
 
 /** The booking behind a customer link, if the link belongs to this business's site. */
 async function bookingFor(slug: string, token: string) {
@@ -114,7 +123,8 @@ export async function getCustomerBooking(slug: string, token: string): Promise<C
   const [{ data: review }, closed, full] = await Promise.all([
     db().from("tote_business_reviews").select("rating, body, customer_name, tags").eq("booking_id", b.id).maybeSingle(),
     blockedFrom(biz.id as string, today),
-    b.status === "requested"
+    // A request already waiting on the owner's OK isn't held to the stock
+    b.status === "requested" && !b.needs_approval_at
       ? fullyBookedFrom(biz.id as string, b.id as string, b.tote_count as number, today).catch(() => [] as BlockedRange[])
       : Promise.resolve([] as BlockedRange[]),
   ]);
@@ -152,6 +162,10 @@ export async function getCustomerBooking(slug: string, token: string): Promise<C
       payment_status: b.payment_status as string,
       pickup_requested_at: b.pickup_requested_at as string | null,
       agreement_signed_at: (b.agreement_signed_at as string | null) ?? null,
+      price_cents: b.price_cents as number,
+      awaiting_approval: !!b.needs_approval_at && !b.approved_at && b.status === "requested",
+      pay_due: !!b.pay_requested_at && b.payment_status === "unpaid" && ["requested", "confirmed", "delivered"].includes(b.status as string),
+      needs_signature: !b.agreement_signed_at && !!b.agreement_doc && ["requested", "confirmed", "delivered"].includes(b.status as string),
     },
     review: (review as CustomerBooking["review"]) ?? null,
     rules: {
@@ -236,20 +250,13 @@ export async function saveMoveDetails(slug: string, token: string, input: MoveDe
     .single();
   if (claimErr) return { ok: false, error: "We couldn't save your details. Please try again." };
   const fit = claim as { ok: boolean; capacity: number | null; free: number | null };
-  if (!fit.ok) {
-    const free = fit.free ?? 0;
-    return {
-      ok: false,
-      error:
-        free > 0
-          ? `${name} has only ${free} totes free on some of those days, and your rental needs ${b.tote_count as number}. Pick different dates, or contact ${name}.`
-          : `${name} is fully booked on some of those days. Pick different dates, or contact ${name}.`,
-    };
-  }
+  // Short on totes those days: the dates are saved anyway, and the business
+  // OKs them (it may add totes). Customers aren't turned away.
+  const recheck = !fit.ok && !b.needs_approval_at ? { needs_approval_at: new Date().toISOString(), approved_at: null } : {};
   const updated = !!b.delivery_address;
   const { error } = await db()
     .from("tote_business_bookings")
-    .update({ ...checked.row, updated_at: new Date().toISOString() })
+    .update({ ...checked.row, ...recheck, updated_at: new Date().toISOString() })
     .eq("id", b.id)
     .eq("status", "requested");
   if (error) return { ok: false, error: "We couldn't save your details. Please try again." };
@@ -303,6 +310,32 @@ export async function getSignedAgreement(
       ? `${b.package_name}, ${b.tote_count} totes, ${b.delivery_date} to ${b.pickup_date}, ${b.delivery_address}`
       : `${b.package_name}, ${b.tote_count} totes, ${b.duration_days} days (dates to be added)`,
   };
+}
+
+/**
+ * A booking the business made for the customer (a phone call): they sign
+ * the rental agreement from their booking page, their full name as the
+ * signature, before they pay.
+ */
+export async function signToteAgreement(slug: string, token: string, name: string, agree: boolean): Promise<Result> {
+  const tooMany = await limited("tote-sign-agreement", 20);
+  if (tooMany) return { ok: false, error: tooMany };
+  const found = await bookingFor(slug, token);
+  if (!found) return { ok: false, error: "We couldn't find this rental." };
+  const { booking: b } = found;
+  if (b.agreement_signed_at) return { ok: true };
+  if (!b.agreement_doc || !["requested", "confirmed", "delivered"].includes(b.status as string)) return { ok: false, error: "There's nothing to sign on this rental." };
+  if (agree !== true) return { ok: false, error: "Check the box to agree to the rental agreement." };
+  const signature = (name ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (!validSignature(signature)) return { ok: false, error: "Type your full name to sign." };
+  const ip = getClientIp(await headers());
+  const { error } = await db()
+    .from("tote_business_bookings")
+    .update({ agreement_signed_name: signature, agreement_signed_at: new Date().toISOString(), agreement_signed_ip: ip ? ip.slice(0, 60) : null })
+    .eq("id", b.id)
+    .is("agreement_signed_at", null);
+  if (error) return { ok: false, error: "We couldn't save your signature. Please try again." };
+  return { ok: true };
 }
 
 /**

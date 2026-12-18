@@ -7,8 +7,9 @@ import { addDays } from "@/lib/tote-move-details";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // The drop-off day picker on the booking page. A day is greyed out when the
-// business can't drop off then, can't pick up on the day the rental ends,
-// or doesn't have enough totes free on some day in between.
+// business can't drop off then, or can't pick up on the day the rental
+// ends. A day without enough totes free on some day in between is still
+// bookable, "on request": the business confirms the totes first.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const WD = ["S", "M", "T", "W", "T", "F", "S"];
@@ -20,7 +21,6 @@ const nextMonth = (ym: string, n: number) => {
   d.setUTCMonth(d.getUTCMonth() + n);
   return d.toISOString().slice(0, 7);
 };
-const inRanges = (day: string, ranges: BlockedRange[]) => ranges.some((r) => r.start_date <= day && day <= r.end_date);
 const overlaps = (from: string, to: string, ranges: BlockedRange[]) => ranges.some((r) => r.start_date <= to && from <= r.end_date);
 
 export function dropoffProblem(
@@ -32,8 +32,12 @@ export function dropoffProblem(
   if (closedReason(day, o.closedWeekdays, o.blocks)) return "Closed";
   const pickup = addDays(day, o.durationDays);
   if (closedReason(pickup, o.closedWeekdays, o.blocks)) return "Pickup day closed";
-  if (overlaps(day, pickup, o.full)) return "Booked up";
   return null;
+}
+
+/** Totes are short on some day of this rental: it goes through as a request. */
+export function onRequest(day: string, durationDays: number, full: BlockedRange[]): boolean {
+  return overlaps(day, addDays(day, durationDays), full);
 }
 
 export default function DropoffCalendar({
@@ -103,6 +107,7 @@ export default function DropoffCalendar({
         {cells.map((d, i) => {
           if (!d) return <span key={`x${i}`} />;
           const problem = dropoffProblem(d, opts);
+          const ask = !problem && onRequest(d, durationDays, full);
           const on = d === value;
           const between = !!value && d > value && d <= pickup;
           const isPickup = d === pickup;
@@ -115,26 +120,32 @@ export default function DropoffCalendar({
               onClick={() => onChange(d)}
               aria-pressed={on}
               aria-label={`${new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" })}${
-                problem ? `, unavailable (${problem.toLowerCase()})` : ""
+                problem ? `, unavailable (${problem.toLowerCase()})` : ask ? ", on request" : ""
               }${isPickup ? ", pickup day" : ""}`}
-              title={problem ?? undefined}
+              title={problem ?? (ask ? "On request: confirmed before you pay" : undefined)}
               className={`relative flex h-10 items-center justify-center rounded-lg text-[15px] font-semibold tabular-nums transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/25 ${
                 on
                   ? "bg-[#0E1A2B] text-white"
                   : problem
-                    ? `cursor-not-allowed text-[#B4BFCD] ${problem === "Booked up" && !inRanges(d, blocks) ? "line-through" : ""}`
+                    ? "cursor-not-allowed text-[#B4BFCD]"
                     : between
                       ? "bg-[#E9EEF5] text-[#0E1A2B] hover:bg-[#DCE2EA]"
                       : "text-[#0E1A2B] hover:bg-[#F2F4F7]"
               } ${isPickup && !on ? "ring-2 ring-inset ring-[#0E1A2B]" : ""}`}
             >
               {n}
+              {ask && <span className={`absolute bottom-1 h-1.5 w-1.5 rounded-full ${on ? "bg-amber-300" : "bg-amber-500"}`} aria-hidden />}
             </button>
           );
         })}
       </div>
       <p className="mt-3 text-sm text-[#56657B]">
         {value ? "Pickup is the outlined day. Greyed-out days aren't available." : "Greyed-out days aren't available."}
+        {full.length > 0 && (
+          <span className="mt-1 flex items-center gap-1.5">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden /> Busy dates: book on request, confirmed before you pay.
+          </span>
+        )}
       </p>
     </div>
   );
