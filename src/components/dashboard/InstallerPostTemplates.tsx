@@ -186,7 +186,7 @@ Build your design and see the price 👇
       id: "same-day",
       title: "Same-Day Install",
       getCaption: (biz, loc, link) =>
-`Most installs done in one visit. Seriously. ⚡
+`Most installs done in one visit. Seriously.
 
 I don't show up and "figure it out." Every project is pre-planned with exact measurements, pre-cut lumber, and a full material list before I even knock on your door.
 
@@ -221,7 +221,7 @@ Ready? Design yours here 👇
                 "Totes included & organized",
               ].map((item) => (
                 <div key={item} className="flex items-center gap-2">
-                  <span className="text-yellow-400 text-xs">⚡</span>
+                  <span className="text-yellow-400 text-xs">✓</span>
                   <span className="text-xs text-stone-300">{item}</span>
                 </div>
               ))}
@@ -457,7 +457,7 @@ I build custom tote-based storage systems that:
 🔧 Fit any wall size
 📦 Use heavy-duty bins (HDX or Greenmade)
 🪵 Built with real lumber — no cheap plastic shelving
-⚡ Installed in a single visit
+🔨 Installed in a single visit
 
 Every project is pre-designed in 3D so you know exactly what you're getting.
 

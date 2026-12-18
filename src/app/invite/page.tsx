@@ -11,7 +11,6 @@ import {
   Loader2,
   DollarSign,
   ClipboardList,
-  Zap,
   MapPin,
   User,
   Mail,
@@ -24,6 +23,7 @@ import {
   Rows3,
   Warehouse,
   Sprout,
+  Banknote,
 } from "lucide-react";
 import { onboardInstaller } from "@/app/actions/onboard-installer";
 import { checkTerritoryAvailability } from "@/app/actions/territory";
@@ -52,7 +52,7 @@ function FreeForever({ was, className = "" }: { was: string; className?: string 
 const HERO_BULLETS = [
   { icon: DollarSign, text: "Pre-sold customers. Deposits already collected." },
   { icon: ClipboardList, text: "Cut lists included. Zero math. Just build." },
-  { icon: Zap, text: 'Tap "Complete." Money hits your bank via Stripe.' },
+  { icon: Banknote, text: 'Tap "Complete." Money hits your bank via Stripe.' },
 ];
 
 const PRODUCT_LINES = [

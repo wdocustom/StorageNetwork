@@ -26,7 +26,6 @@ import {
   Upload,
   X,
   PenLine,
-  Zap,
   UserPlus,
 } from "lucide-react";
 import type { MaterialConfig, MaterialBreakdown, MaterialPrices } from "@/utils/calculateMaterials";
@@ -1286,7 +1285,7 @@ export default function JobTicket({
                   disabled={payLoading}
                   className="flex w-full items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3.5 text-left transition-colors hover:bg-emerald-500/20 disabled:opacity-40"
                 >
-                  <Zap className="h-5 w-5 shrink-0 text-emerald-400" />
+                  <CreditCard className="h-5 w-5 shrink-0 text-emerald-400" />
                   <div>
                     <p className="text-sm font-bold text-white">Charge Card on File</p>
                     <p className="text-[11px] text-emerald-300/80">
@@ -1343,7 +1342,7 @@ export default function JobTicket({
                   disabled={payLoading}
                   className="flex w-full items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3.5 text-left transition-colors hover:bg-emerald-500/20 disabled:opacity-40"
                 >
-                  <Zap className="h-5 w-5 shrink-0 text-emerald-400" />
+                  <CreditCard className="h-5 w-5 shrink-0 text-emerald-400" />
                   <div>
                     <p className="text-sm font-bold text-white">Charge Card on File</p>
                     <p className="text-[11px] text-emerald-300/80">
@@ -1483,7 +1482,7 @@ export default function JobTicket({
                   disabled={payLoading}
                   className="flex w-full items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3.5 text-left transition-colors hover:bg-emerald-500/20 disabled:opacity-40"
                 >
-                  <Zap className="h-5 w-5 shrink-0 text-emerald-400" />
+                  <CreditCard className="h-5 w-5 shrink-0 text-emerald-400" />
                   <div>
                     <p className="text-sm font-bold text-white">Charge Card on File</p>
                     <p className="text-[11px] text-emerald-300/80">
@@ -1610,7 +1609,7 @@ export default function JobTicket({
                   disabled={payLoading}
                   className="flex w-full items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3.5 text-left transition-colors hover:bg-emerald-500/20 disabled:opacity-40"
                 >
-                  <Zap className="h-5 w-5 shrink-0 text-emerald-400" />
+                  <CreditCard className="h-5 w-5 shrink-0 text-emerald-400" />
                   <div>
                     <p className="text-sm font-bold text-white">Charge Card on File</p>
                     <p className="text-[11px] text-emerald-300/80">
@@ -2541,7 +2540,7 @@ export default function JobTicket({
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <>
-                    <Zap className="h-4 w-4" />
+                    <CreditCard className="h-4 w-4" />
                     Charge {fmt(chargeCardTarget === "deposit" ? depositAmount : collectFromCustomer)}
                   </>
                 )}

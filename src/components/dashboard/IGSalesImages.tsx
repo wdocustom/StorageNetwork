@@ -565,7 +565,7 @@ No spreadsheets. No math. Just build.
   {
     id: "auto-marketing",
     title: "Auto-Marketing Agent (Coming Soon)",
-    caption: `⚡ Coming Soon: AI That Markets Your Business FOR You
+    caption: `Coming Soon: AI That Markets Your Business FOR You
 
 We're building an Auto-Marketing Agent exclusively for Pro subscribers.
 
@@ -592,7 +592,7 @@ Stay tuned. 👀
 
         <div className="flex flex-1 flex-col justify-center">
           <div className="mb-4 inline-flex self-start rounded-full border border-yellow-400/30 bg-yellow-400/10 px-3 py-1">
-            <span className="text-xs font-black text-yellow-400">⚡ COMING SOON</span>
+            <span className="text-xs font-black text-yellow-400">COMING SOON</span>
           </div>
 
           <p className="text-[40px] font-black leading-[1.05]">

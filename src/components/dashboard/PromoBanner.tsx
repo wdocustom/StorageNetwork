@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { X, Zap, CreditCard } from "lucide-react";
+import { X, CreditCard, Crown } from "lucide-react";
 import ProPrice from "@/components/ProPrice";
 import { PRO_FREE_PROMO } from "@/config/pro-pricing";
 
@@ -49,7 +49,7 @@ export default function PromoBanner({
       <div className="p-4">
         <div className="mb-3 flex items-center gap-2">
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-yellow-400">
-            <Zap className="h-3.5 w-3.5 text-gray-950" />
+            <Crown className="h-3.5 w-3.5 text-gray-950" />
           </div>
           <p className="text-xs font-bold uppercase tracking-wider text-yellow-400">
             {PRO_FREE_PROMO ? "Pro is free right now" : "Pro Pricing"}
@@ -84,7 +84,7 @@ export default function PromoBanner({
             href="/upgrade"
             className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 py-2.5 text-sm font-black uppercase tracking-wider text-gray-950 transition hover:bg-yellow-300"
           >
-            <Zap className="h-4 w-4" />
+            <Crown className="h-4 w-4" />
             Get Pro free
           </Link>
         )}

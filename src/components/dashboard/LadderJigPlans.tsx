@@ -13,7 +13,7 @@ import {
   Ruler,
   ShoppingCart,
   Wrench,
-  Zap,
+  Timer,
 } from "lucide-react";
 import { createJigPlanCheckout, verifyJigPlanPurchase, checkJigPlanAccess, getJigPlanContent } from "@/app/actions/jig-plans";
 import LadderJigGuide, { JigPdfCard } from "@/components/plans/LadderJigGuide";
@@ -335,7 +335,7 @@ export default function LadderJigPlans() {
         <div className="mb-4 space-y-2">
           <div className="flex items-start gap-2.5">
             <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-emerald-500/10">
-              <Zap className="h-3 w-3 text-emerald-400" />
+              <Timer className="h-3 w-3 text-emerald-400" />
             </div>
             <p className="text-xs text-stone-400">
               <span className="font-semibold text-stone-300">Cut your ladder build time in half</span>{" "}

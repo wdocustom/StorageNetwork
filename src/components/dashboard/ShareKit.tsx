@@ -8,7 +8,6 @@ import {
   Facebook,
   ChevronDown,
   ChevronUp,
-  Zap,
 } from "lucide-react";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -127,7 +126,7 @@ export default function ShareKit({
         className="flex w-full items-center gap-3 px-5 py-4 text-left"
       >
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15">
-          <Zap className="h-5 w-5 text-emerald-400" />
+          <Share2 className="h-5 w-5 text-emerald-400" />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">

@@ -20,7 +20,6 @@ import {
   ExternalLink,
   MessageCircle,
   ArrowRight,
-  Zap,
   Tag,
   X,
   Box,
@@ -30,6 +29,7 @@ import {
   Lightbulb,
   Armchair,
   PenLine,
+  Reply,
 } from "lucide-react";
 import DiscountCodesCard from "@/components/dashboard/DiscountCodesCard";
 
@@ -537,7 +537,7 @@ export default function AIScriptGenerator({
               : "text-stone-400 hover:text-stone-300"
           }`}
         >
-          <Zap className="h-3.5 w-3.5" />
+          <Reply className="h-3.5 w-3.5" />
           Follow-Up Scripts
         </button>
       </div>

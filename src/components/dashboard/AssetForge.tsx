@@ -5,7 +5,6 @@ import Image from "next/image";
 import {
   Coins,
   Loader2,
-  Wand2,
   Wrench,
   Building2,
   Sun,
@@ -21,6 +20,7 @@ import {
   RectangleHorizontal,
   RectangleVertical,
   Palette,
+  ImagePlus,
 } from "lucide-react";
 import {
   generateMarketingAsset,
@@ -354,7 +354,7 @@ export default function AssetForge() {
               </>
             ) : (
               <>
-                <Wand2 className="h-5 w-5" />
+                <ImagePlus className="h-5 w-5" />
                 Generate Ad Asset (Costs 1 Credit)
               </>
             )}

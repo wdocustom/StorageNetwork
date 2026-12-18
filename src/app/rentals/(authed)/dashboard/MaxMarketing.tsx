@@ -1,15 +1,21 @@
 "use client";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// MAX Marketing: a coming-soon preview at the bottom of the dashboard home.
-// The tile reads as "not on yet" (muted, locked) with just enough motion
-// to be tempting; tapping it opens the pitch: we go out and find your
-// customers on social, by email and with local pages, and bring them back
-// to you. "Get early access" records the business's interest.
+// MAX Marketing: a locked add-on at the bottom of the dashboard home.
+// The tile reads as locked (muted, dashed) with just enough motion to be
+// tempting; tapping it opens the pitch: we go out and find your customers
+// on social, by email and with local pages, and bring them back to you.
+// "Unlock" ($249/mo, or annual at 10 months) records the plan they want
+// and emails the platform team to activate it.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useEffect, useState } from "react";
-import { BookOpenText, Check, Loader2, Lock, Mail, MessageCircle, Sparkles, Target, X, Zap } from "lucide-react";
+import { BookOpenText, Check, Loader2, Lock, Mail, Megaphone, MessageCircle, Target, Unlock, X } from "lucide-react";
+
+const MONTHLY = 249;
+const ANNUAL = MONTHLY * 10;
+const SAVINGS = MONTHLY * 12 - ANNUAL;
+const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
 import { getMaxMarketingInterest, requestMaxMarketing } from "@/app/actions/tote-business";
 
 const POINTS: { icon: React.ReactNode; title: string; body: string; live?: boolean }[] = [
@@ -38,7 +44,8 @@ const POINTS: { icon: React.ReactNode; title: string; body: string; live?: boole
 
 export default function MaxMarketing({ name }: { name: string }) {
   const [open, setOpen] = useState(false);
-  const [joined, setJoined] = useState(false);
+  const [joined, setJoined] = useState<"monthly" | "annual" | null>(null);
+  const [plan, setPlan] = useState<"monthly" | "annual">("annual");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -62,10 +69,10 @@ export default function MaxMarketing({ name }: { name: string }) {
   const join = async () => {
     setBusy(true);
     setError("");
-    const r = await requestMaxMarketing().catch(() => ({ ok: false as const, error: "Something went wrong." }));
+    const r = await requestMaxMarketing(plan).catch(() => ({ ok: false as const, error: "Something went wrong." }));
     setBusy(false);
     if (!r.ok) return setError(r.error);
-    setJoined(true);
+    setJoined(plan);
   };
 
   return (
@@ -75,14 +82,14 @@ export default function MaxMarketing({ name }: { name: string }) {
         type="button"
         onClick={() => setOpen(true)}
         className="group relative mt-1 flex w-full items-center gap-4 overflow-hidden rounded-2xl border border-dashed border-slate-700 bg-slate-900/40 p-4 text-left transition hover:border-yellow-400/50 hover:bg-slate-900/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400"
-        aria-label="MAX Marketing, coming soon. See what it does."
+        aria-label="MAX Marketing, locked. See what it does."
       >
         <span
           className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-yellow-300/[0.07] to-transparent motion-safe:animate-[maxshine_4.5s_ease-in-out_infinite]"
           aria-hidden
         />
         <span className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-yellow-400/25 to-cyan-400/10 text-yellow-300/80 ring-1 ring-yellow-400/20">
-          <Zap className="h-6 w-6" />
+          <Megaphone className="h-6 w-6" />
         </span>
         <span className="relative min-w-0 flex-1">
           <span className="flex items-center gap-2">
@@ -90,7 +97,7 @@ export default function MaxMarketing({ name }: { name: string }) {
               MAX <span className="text-yellow-300/80">Marketing</span>
             </span>
             <span className="flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-400">
-              <Lock className="h-3 w-3" /> Soon
+              <Lock className="h-3 w-3" /> Locked
             </span>
           </span>
           <span className="mt-0.5 block text-sm text-slate-500">Your lead generator, outreach manager and sales team, on autopilot.</span>
@@ -122,7 +129,7 @@ export default function MaxMarketing({ name }: { name: string }) {
                 <X className="h-5 w-5" />
               </button>
               <span className="absolute left-4 top-4 flex items-center gap-1.5 rounded-full bg-yellow-400 px-3 py-1 text-xs font-black uppercase tracking-wider text-slate-950 shadow-lg">
-                <Sparkles className="h-3.5 w-3.5" /> Coming soon
+                <Lock className="h-3.5 w-3.5" /> Locked
               </span>
             </div>
 
@@ -132,6 +139,9 @@ export default function MaxMarketing({ name }: { name: string }) {
               </h2>
               <p className="mt-2 text-lg leading-snug text-slate-300">
                 We go out and find {name}&apos;s customers, then bring them back to you. <b className="text-white">We are your lead generator, outreach manager and sales team.</b>
+              </p>
+              <p className="mt-3 text-[15px] leading-relaxed text-slate-400">
+                Built for high achievers who want to scale fast and stay focused on the physical work. Sales and social media outreach is the biggest time suck in this business, and we all agree it has to happen to get to the next level. Hand it to us.
               </p>
 
               <ul className="mt-5 space-y-3">
@@ -164,18 +174,54 @@ export default function MaxMarketing({ name }: { name: string }) {
 
               <p className="mt-5 text-center text-sm text-slate-400">You run the totes. We bring the customers.</p>
               {joined ? (
-                <p className="mt-3 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-400/10 px-4 font-bold text-emerald-300 ring-1 ring-emerald-400/25" role="status">
-                  <Check className="h-5 w-5" /> You&apos;re on the early access list
+                <p className="mt-3 rounded-xl bg-emerald-400/10 px-4 py-3 text-center font-bold text-emerald-300 ring-1 ring-emerald-400/25" role="status">
+                  <span className="flex items-center justify-center gap-2">
+                    <Check className="h-5 w-5" /> Unlock requested ({joined === "annual" ? `${usd(ANNUAL)} / year` : `${usd(MONTHLY)} / month`})
+                  </span>
+                  <span className="mt-1 block text-sm font-medium text-emerald-200/80">We&apos;ll reach out to get you set up. Nothing is charged until we do.</span>
                 </p>
               ) : (
-                <button
-                  type="button"
-                  onClick={join}
-                  disabled={busy}
-                  className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 px-4 text-base font-black text-slate-950 shadow-lg shadow-yellow-400/20 hover:bg-yellow-300 disabled:opacity-60"
-                >
-                  {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Zap className="h-5 w-5" />} Get early access
-                </button>
+                <>
+                  <div className="mt-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Billing">
+                    {(
+                      [
+                        ["monthly", "Monthly", usd(MONTHLY), "/ month", null, "Cancel any time"],
+                        ["annual", "Annual", usd(ANNUAL), "/ year", `Save ${usd(SAVINGS)}`, "Pay for 10 months, get 12"],
+                      ] as const
+                    ).map(([v, label, price, per, save, sub]) => (
+                      <button
+                        key={v}
+                        type="button"
+                        role="radio"
+                        aria-checked={plan === v}
+                        onClick={() => setPlan(v)}
+                        className={`relative rounded-xl p-3 text-left transition ${
+                          plan === v ? "bg-yellow-400/10 ring-2 ring-yellow-400" : "bg-slate-900/70 ring-1 ring-slate-800 hover:ring-slate-600"
+                        }`}
+                      >
+                        {save && (
+                          <span className="absolute -top-2.5 right-2 rounded-full bg-emerald-400 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-950">
+                            {save}
+                          </span>
+                        )}
+                        <span className="block text-xs font-bold uppercase tracking-wider text-slate-400">{label}</span>
+                        <span className="mt-0.5 block text-xl font-black text-white">
+                          {price} <span className="text-sm font-semibold text-slate-400">{per}</span>
+                        </span>
+                        <span className="block text-xs text-slate-500">{sub}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={join}
+                    disabled={busy}
+                    className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 px-4 text-base font-black text-slate-950 shadow-lg shadow-yellow-400/20 hover:bg-yellow-300 disabled:opacity-60"
+                  >
+                    {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Unlock className="h-5 w-5" />}
+                    Unlock · {plan === "annual" ? `${usd(ANNUAL)} / year` : `${usd(MONTHLY)} / month`}
+                  </button>
+                </>
               )}
               {error && (
                 <p className="mt-2 text-center text-sm text-red-400" role="alert">
