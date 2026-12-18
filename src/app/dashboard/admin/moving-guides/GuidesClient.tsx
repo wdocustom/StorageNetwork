@@ -101,7 +101,7 @@ export default function GuidesClient({ initial }: { initial: MovingGuidesOvervie
           <div className="mt-4 rounded-lg bg-slate-950 p-3 text-xs text-slate-300">
             <p className="font-bold text-slate-400">Last run {new Date(run.at).toLocaleString()}{run.skipped ? ` · skipped: ${run.skipped}` : ""}</p>
             <p>
-              Published {run.published.length} · refreshed {run.refreshed.length} · rejected {run.rejected.length} · retired {run.retired.length} · revived {run.revived.length} · leads routed {run.leadsRouted}
+              Published {run.published.length} · refreshed {run.refreshed.length} · rejected {run.rejected.length} · retired {run.retired.length} · revived {run.revived.length} · leads routed {run.leadsRouted}{run.seeded?.length ? ` · imported ${run.seeded.length}` : ""}
             </p>
             {[...run.published, ...run.refreshed].map((p) => (
               <a key={p} href={p} target="_blank" className="block text-yellow-300 underline">

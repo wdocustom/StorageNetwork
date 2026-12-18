@@ -94,6 +94,10 @@ export interface SendEmailResult {
 const SENDER_EMAIL = process.env.RESEND_SENDER_EMAIL || "orders@storage-network.app";
 const SENDER_NAME = process.env.RESEND_SENDER_NAME || "Storage Network";
 
+/** Reserved, never-delivered domains (RFC 2606): demo and seed data uses them. */
+const UNDELIVERABLE = /@(?:[a-z0-9-]+\.)*(?:example\.(?:com|net|org)|example|test|invalid|localhost)$/i;
+export const isUndeliverableEmail = (to: string) => UNDELIVERABLE.test(to.trim());
+
 /** The From address — also the organizer on calendar invites we send. */
 export const senderEmail = () => SENDER_EMAIL;
 
@@ -105,6 +109,12 @@ export async function sendTransactionalEmail(
   const html = localizeMoneyText(params.html, currency);
 
   console.log("[Email] Attempting to send email to:", to, "| Subject:", subject);
+
+  // Demo customers (example.com): nothing to deliver to
+  if (isUndeliverableEmail(to)) {
+    console.log("[Email] Skipped: reserved demo address");
+    return { success: true, messageId: "skipped-demo-address" };
+  }
 
   const from = { name: senderName || SENDER_NAME, email: SENDER_EMAIL };
   const message: OutgoingEmail = { from, to, subject, html, replyTo, headers, attachments };

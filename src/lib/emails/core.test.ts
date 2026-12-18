@@ -37,17 +37,17 @@ const sent = () => JSON.parse(calls[0].init.body as string);
 
 describe("sendTransactionalEmail", () => {
   it("posts to Resend with the key, the sender, and reply_to", async () => {
-    const r = await sendTransactionalEmail({ to: "pat@example.com", subject: "Hi", html: "<p>x</p>", senderName: "Demo Totes", replyTo: "owner@demo.com" });
+    const r = await sendTransactionalEmail({ to: "pat@customer.test-mail.com", subject: "Hi", html: "<p>x</p>", senderName: "Demo Totes", replyTo: "owner@demo.com" });
     expect(r).toEqual({ success: true, messageId: "em_1" });
     expect(calls[0].url).toBe("https://api.resend.com/emails");
     expect(new Headers(calls[0].init.headers).get("authorization")).toBe("Bearer re_test");
-    expect(sent()).toMatchObject({ to: ["pat@example.com"], subject: "Hi", html: "<p>x</p>", reply_to: "owner@demo.com" });
+    expect(sent()).toMatchObject({ to: ["pat@customer.test-mail.com"], subject: "Hi", html: "<p>x</p>", reply_to: "owner@demo.com" });
     expect(sent().from).toMatch(/^Demo Totes </);
   });
 
   it("sends attachments as base64 with their content type", async () => {
     await sendTransactionalEmail({
-      to: "pat@example.com",
+      to: "pat@customer.test-mail.com",
       subject: "Invite",
       html: "x",
       attachments: [
@@ -93,7 +93,7 @@ describe("Cloudflare first, Resend as the backup", () => {
 
   it("sends through Cloudflare when the binding is there, with reply-to and headers", async () => {
     const r = await sendTransactionalEmail({
-      to: "pat@example.com",
+      to: "pat@customer.test-mail.com",
       subject: "Hi",
       html: "<p>x</p>",
       senderName: "Demo Totes",
@@ -104,7 +104,7 @@ describe("Cloudflare first, Resend as the backup", () => {
     expect(calls).toHaveLength(0);
     expect(cfSent[0]).toMatchObject({
       from: { name: "Demo Totes" },
-      to: "pat@example.com",
+      to: "pat@customer.test-mail.com",
       subject: "Hi",
       html: "<p>x</p>",
       replyTo: "owner@demo.com",
@@ -114,14 +114,14 @@ describe("Cloudflare first, Resend as the backup", () => {
 
   it("falls back to Resend when Cloudflare errors, so the email still goes", async () => {
     cfFails = true;
-    const r = await sendTransactionalEmail({ to: "pat@example.com", subject: "Hi", html: "x", replyTo: "owner@demo.com" });
+    const r = await sendTransactionalEmail({ to: "pat@customer.test-mail.com", subject: "Hi", html: "x", replyTo: "owner@demo.com" });
     expect(r).toEqual({ success: true, messageId: "em_1" });
-    expect(sent()).toMatchObject({ to: ["pat@example.com"], reply_to: "owner@demo.com" });
+    expect(sent()).toMatchObject({ to: ["pat@customer.test-mail.com"], reply_to: "owner@demo.com" });
   });
 
   it("sends calendar invites through Cloudflare as bytes with the full content type", async () => {
     await sendTransactionalEmail({
-      to: "pat@example.com",
+      to: "pat@customer.test-mail.com",
       subject: "Invite",
       html: "x",
       attachments: [{ filename: "invite.ics", content: Buffer.from("BEGIN:VCALENDAR"), content_type: "text/calendar; charset=UTF-8; method=REQUEST" }],
@@ -134,14 +134,25 @@ describe("Cloudflare first, Resend as the backup", () => {
 
   it("falls back to Resend with the invite when Cloudflare errors", async () => {
     cfFails = true;
-    await sendTransactionalEmail({ to: "pat@example.com", subject: "Invite", html: "x", attachments: [{ filename: "invite.ics", content: "BEGIN", content_type: "text/calendar" }] });
+    await sendTransactionalEmail({ to: "pat@customer.test-mail.com", subject: "Invite", html: "x", attachments: [{ filename: "invite.ics", content: "BEGIN", content_type: "text/calendar" }] });
     expect(sent().attachments).toEqual([{ filename: "invite.ics", content: Buffer.from("BEGIN").toString("base64"), content_type: "text/calendar" }]);
   });
 
   it("EMAIL_PROVIDER=resend sends everything through Resend", async () => {
     vi.stubEnv("EMAIL_PROVIDER", "resend");
-    await sendTransactionalEmail({ to: "pat@example.com", subject: "Hi", html: "x" });
+    await sendTransactionalEmail({ to: "pat@customer.test-mail.com", subject: "Hi", html: "x" });
     expect(cfSent).toHaveLength(0);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("demo addresses", () => {
+  it("never sends to reserved example domains (seed and demo data)", async () => {
+    const { isUndeliverableEmail } = await import("./core");
+    expect(isUndeliverableEmail("emily.carter@example.com")).toBe(true);
+    expect(isUndeliverableEmail("a@mail.example.org")).toBe(true);
+    expect(isUndeliverableEmail("a@foo.test")).toBe(true);
+    expect(isUndeliverableEmail("pat@gmail.com")).toBe(false);
+    expect(isUndeliverableEmail("pat@examples.com")).toBe(false);
   });
 });

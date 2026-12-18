@@ -104,12 +104,12 @@ export async function getAdminToteBusinesses(): Promise<{ ok: true; businesses: 
 
   const [owners, bookings, packages, totes, messages, reviews, contacts, calls] = await Promise.all([
     d.from("profiles").select("id, email, first_name, last_name, phone, slug, service_zip, stripe_account_id").in("id", ownerIds),
-    d.from("tote_business_bookings").select("business_id, status, price_cents, payment_status, delivery_date, created_at").in("business_id", ids),
+    d.from("tote_business_bookings").select("business_id, status, price_cents, payment_status, delivery_date, created_at").in("business_id", ids).eq("is_seed", false),
     d.from("tote_business_packages").select("business_id").eq("active", true).in("business_id", ids),
     d.from("totes").select("business_id").is("retired_at", null).in("business_id", ids),
     d.from("tote_business_messages").select("business_id, created_at").in("business_id", ids),
     d.from("tote_business_reviews").select("business_id, rating, created_at").in("business_id", ids),
-    d.from("tote_business_contacts").select("business_id").in("business_id", ids),
+    d.from("tote_business_contacts").select("business_id").in("business_id", ids).eq("is_seed", false),
     d.from("demo_bookings").select("business_id, date, time, created_at").eq("topic", "tote_launch").eq("status", "confirmed").in("business_id", ids).order("date", { ascending: false }),
   ]);
 
@@ -205,7 +205,7 @@ export async function getToteBusinessActivity(rangeDays: number): Promise<{ ok: 
   const ids = res.businesses.map((b) => b.id);
   const [bookings, messages, reviews, calls] = ids.length
     ? await Promise.all([
-        d.from("tote_business_bookings").select("business_id, package_name, tote_count, price_cents, payment_status, status, created_at").in("business_id", ids).gte("created_at", since),
+        d.from("tote_business_bookings").select("business_id, package_name, tote_count, price_cents, payment_status, status, created_at").in("business_id", ids).eq("is_seed", false).gte("created_at", since),
         d.from("tote_business_messages").select("business_id, name, created_at").in("business_id", ids).gte("created_at", since),
         d.from("tote_business_reviews").select("business_id, rating, created_at").in("business_id", ids).gte("created_at", since),
         d.from("demo_bookings").select("business_id, date, time, created_at").eq("topic", "tote_launch").in("business_id", ids).gte("created_at", since),
