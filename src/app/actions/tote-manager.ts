@@ -374,7 +374,7 @@ async function scannedFor(bookingId: string) {
 export async function getOrderScanCounts(): Promise<{ addonActive: boolean; counts: Record<string, number> }> {
   const biz = await myBusiness();
   if (!biz || !toteManagerOn(biz)) return { addonActive: false, counts: {} };
-  const { count: labeled } = await db().from("totes").select("id", { count: "exact", head: true }).eq("business_id", biz.id).neq("status", "retired");
+  const { count: labeled } = await db().from("totes").select("id", { count: "exact", head: true }).eq("business_id", biz.id).neq("status", "retired").eq("is_seed", false);
   if (!labeled) return { addonActive: false, counts: {} };
   const { data } = await db().from("totes").select("booking_id").eq("business_id", biz.id).not("booking_id", "is", null).neq("status", "retired");
   const counts: Record<string, number> = {};
