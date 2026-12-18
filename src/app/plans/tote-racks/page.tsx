@@ -126,9 +126,18 @@ const TOP_FAQ_QUESTIONS = [
 ];
 
 /** "A long review… that goes on" → at most `max` characters, cut at a word. */
+/** Keep whole sentences that fit; cut mid-sentence only when even the first is too long.
+ *  (Cutting at a word left "…Seems stupid to buy…" beside the price.) */
 function shorten(text: string, max: number): string {
   const t = text.trim();
   if (t.length <= max) return t;
+  let out = "";
+  for (const s of t.split(/(?<=[.!?])\s+/)) {
+    const next = out ? `${out} ${s}` : s;
+    if (next.length > max) break;
+    out = next;
+  }
+  if (out) return out;
   return `${t.slice(0, t.lastIndexOf(" ", max - 1)).replace(/[,;:.\s]+$/, "")}…`;
 }
 

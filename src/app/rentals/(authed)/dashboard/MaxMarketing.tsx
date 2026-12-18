@@ -5,18 +5,18 @@
 // The tile reads as locked (muted, dashed) with just enough motion to be
 // tempting; tapping it opens the pitch: we go out and find your customers
 // on social, by email and with local pages, and bring them back to you.
-// "Unlock" ($249/mo, or annual at 10 months) records the plan they want
-// and emails the platform team to activate it.
+// "Unlock" ($249/mo, or annual at 10 months) opens Stripe Checkout for the
+// subscription; the webhook flips max_marketing_status and emails the team.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useEffect, useState } from "react";
-import { BookOpenText, Check, Loader2, Lock, Mail, Megaphone, MessageCircle, Target, Unlock, X } from "lucide-react";
+import { AlertTriangle, BookOpenText, Check, Loader2, Lock, Mail, Megaphone, MessageCircle, Target, Unlock, X } from "lucide-react";
 
 const MONTHLY = 249;
 const ANNUAL = MONTHLY * 10;
 const SAVINGS = MONTHLY * 12 - ANNUAL;
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
-import { getMaxMarketingInterest, requestMaxMarketing } from "@/app/actions/tote-business";
+import { getMaxMarketingState, openToteBusinessBillingPortal, startMaxMarketing, type MaxMarketingState } from "@/app/actions/tote-business";
 
 const POINTS: { icon: React.ReactNode; title: string; body: string; live?: boolean }[] = [
   {
@@ -44,15 +44,36 @@ const POINTS: { icon: React.ReactNode; title: string; body: string; live?: boole
 
 export default function MaxMarketing({ name }: { name: string }) {
   const [open, setOpen] = useState(false);
-  const [joined, setJoined] = useState<"monthly" | "annual" | null>(null);
+  const [st, setSt] = useState<MaxMarketingState>({ status: "none", plan: null });
   const [plan, setPlan] = useState<"monthly" | "annual">("annual");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Back from Stripe: the webhook may land a moment after the redirect.
+  const [justPaid, setJustPaid] = useState(false);
+  const on = st.status === "active" || st.status === "trialing";
 
   useEffect(() => {
-    getMaxMarketingInterest()
-      .then(setJoined)
-      .catch(() => {});
+    const q = new URLSearchParams(window.location.search);
+    const back = q.get("max");
+    if (back) {
+      setOpen(true);
+      if (back === "success") setJustPaid(true);
+      q.delete("max");
+      const rest = q.toString();
+      window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : ""));
+    }
+    let tries = back === "success" ? 6 : 1;
+    let timer: ReturnType<typeof setTimeout>;
+    const load = () =>
+      getMaxMarketingState()
+        .then((v) => {
+          setSt(v);
+          if (v.plan) setPlan(v.plan);
+          if (--tries > 0 && v.status !== "active" && v.status !== "trialing") timer = setTimeout(load, 2500);
+        })
+        .catch(() => {});
+    load();
+    return () => clearTimeout(timer);
   }, []);
   useEffect(() => {
     if (!open) return;
@@ -66,14 +87,17 @@ export default function MaxMarketing({ name }: { name: string }) {
     };
   }, [open]);
 
-  const join = async () => {
+  const go = async (fn: () => Promise<{ ok: true; url: string } | { ok: false; error: string }>) => {
     setBusy(true);
     setError("");
-    const r = await requestMaxMarketing(plan).catch(() => ({ ok: false as const, error: "Something went wrong." }));
-    setBusy(false);
-    if (!r.ok) return setError(r.error);
-    setJoined(plan);
+    const r = await fn().catch(() => ({ ok: false as const, error: "Something went wrong. Try again." }));
+    if (!r.ok) {
+      setBusy(false);
+      return setError(r.error);
+    }
+    window.location.href = r.url;
   };
+  const priceLabel = (p: "monthly" | "annual") => (p === "annual" ? `${usd(ANNUAL)} / year` : `${usd(MONTHLY)} / month`);
 
   return (
     <>
@@ -81,8 +105,10 @@ export default function MaxMarketing({ name }: { name: string }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="group relative mt-1 flex w-full items-center gap-4 overflow-hidden rounded-2xl border border-dashed border-slate-700 bg-slate-900/40 p-4 text-left transition hover:border-yellow-400/50 hover:bg-slate-900/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400"
-        aria-label="MAX Marketing, locked. See what it does."
+        className={`group relative mt-1 flex w-full items-center gap-4 overflow-hidden rounded-2xl border p-4 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400 ${
+          on ? "border-yellow-400/40 bg-slate-900 hover:border-yellow-400/70" : "border-dashed border-slate-700 bg-slate-900/40 hover:border-yellow-400/50 hover:bg-slate-900/70"
+        }`}
+        aria-label={on ? "MAX Marketing is on. See details." : "MAX Marketing, locked. See what it does."}
       >
         <span
           className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-yellow-300/[0.07] to-transparent motion-safe:animate-[maxshine_4.5s_ease-in-out_infinite]"
@@ -93,14 +119,26 @@ export default function MaxMarketing({ name }: { name: string }) {
         </span>
         <span className="relative min-w-0 flex-1">
           <span className="flex items-center gap-2">
-            <span className="text-lg font-black tracking-tight text-slate-200">
-              MAX <span className="text-yellow-300/80">Marketing</span>
+            <span className={`text-lg font-black tracking-tight ${on ? "text-white" : "text-slate-200"}`}>
+              MAX <span className={on ? "text-yellow-400" : "text-yellow-300/80"}>Marketing</span>
             </span>
-            <span className="flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-400">
-              <Lock className="h-3 w-3" /> Locked
-            </span>
+            {on ? (
+              <span className="flex items-center gap-1 rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-300">
+                <Check className="h-3 w-3" /> Active
+              </span>
+            ) : st.status === "past_due" ? (
+              <span className="flex items-center gap-1 rounded-full bg-red-400/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-red-300">
+                <AlertTriangle className="h-3 w-3" /> Payment failed
+              </span>
+            ) : (
+              <span className="flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                <Lock className="h-3 w-3" /> Locked
+              </span>
+            )}
           </span>
-          <span className="mt-0.5 block text-sm text-slate-500">Your lead generator, outreach manager and sales team, on autopilot.</span>
+          <span className={`mt-0.5 block text-sm ${on ? "text-slate-400" : "text-slate-500"}`}>
+            {on ? "We're out finding your customers." : "Your lead generator, outreach manager and sales team, on autopilot."}
+          </span>
         </span>
         <span className="relative hidden shrink-0 items-center -space-x-2 opacity-60 sm:flex" aria-hidden>
           {[MessageCircle, Mail, BookOpenText].map((I, i) => (
@@ -129,7 +167,7 @@ export default function MaxMarketing({ name }: { name: string }) {
                 <X className="h-5 w-5" />
               </button>
               <span className="absolute left-4 top-4 flex items-center gap-1.5 rounded-full bg-yellow-400 px-3 py-1 text-xs font-black uppercase tracking-wider text-slate-950 shadow-lg">
-                <Lock className="h-3.5 w-3.5" /> Locked
+                {on ? <Check className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />} {on ? "Active" : "Locked"}
               </span>
             </div>
 
@@ -173,13 +211,28 @@ export default function MaxMarketing({ name }: { name: string }) {
               </div>
 
               <p className="mt-5 text-center text-sm text-slate-400">You run the totes. We bring the customers.</p>
-              {joined ? (
-                <p className="mt-3 rounded-xl bg-emerald-400/10 px-4 py-3 text-center font-bold text-emerald-300 ring-1 ring-emerald-400/25" role="status">
-                  <span className="flex items-center justify-center gap-2">
-                    <Check className="h-5 w-5" /> Unlock requested ({joined === "annual" ? `${usd(ANNUAL)} / year` : `${usd(MONTHLY)} / month`})
-                  </span>
-                  <span className="mt-1 block text-sm font-medium text-emerald-200/80">We&apos;ll reach out to get you set up. Nothing is charged until we do.</span>
-                </p>
+              {on || justPaid ? (
+                <div className="mt-3 rounded-xl bg-emerald-400/10 px-4 py-3 text-center ring-1 ring-emerald-400/25" role="status">
+                  <p className="flex items-center justify-center gap-2 font-bold text-emerald-300">
+                    {on ? <Check className="h-5 w-5" /> : <Loader2 className="h-5 w-5 animate-spin" />}
+                    {on ? `MAX Marketing is on${st.plan ? ` · ${priceLabel(st.plan)}` : ""}` : "Payment received. Turning it on…"}
+                  </p>
+                  <p className="mt-1 text-sm text-emerald-200/80">Our team will reach out to kick off your campaigns.</p>
+                  {on && (
+                    <button type="button" onClick={() => go(openToteBusinessBillingPortal)} disabled={busy} className="mt-2 text-sm font-semibold text-slate-300 underline underline-offset-4 hover:text-white">
+                      Manage billing
+                    </button>
+                  )}
+                </div>
+              ) : st.status === "past_due" ? (
+                <button
+                  type="button"
+                  onClick={() => go(openToteBusinessBillingPortal)}
+                  disabled={busy}
+                  className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 px-4 text-base font-black text-slate-950 hover:bg-yellow-300 disabled:opacity-60"
+                >
+                  {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <AlertTriangle className="h-5 w-5" />} Payment failed: update your card
+                </button>
               ) : (
                 <>
                   <div className="mt-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Billing">
@@ -214,13 +267,14 @@ export default function MaxMarketing({ name }: { name: string }) {
                   </div>
                   <button
                     type="button"
-                    onClick={join}
+                    onClick={() => go(() => startMaxMarketing(plan))}
                     disabled={busy}
                     className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 px-4 text-base font-black text-slate-950 shadow-lg shadow-yellow-400/20 hover:bg-yellow-300 disabled:opacity-60"
                   >
                     {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Unlock className="h-5 w-5" />}
-                    Unlock · {plan === "annual" ? `${usd(ANNUAL)} / year` : `${usd(MONTHLY)} / month`}
+                    Unlock · {priceLabel(plan)}
                   </button>
+                  <p className="mt-2 text-center text-xs text-slate-500">Secure checkout by Stripe. Cancel any time from Manage billing.</p>
                 </>
               )}
               {error && (

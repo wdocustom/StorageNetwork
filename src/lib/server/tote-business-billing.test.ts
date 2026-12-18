@@ -12,6 +12,11 @@ vi.mock("@/lib/supabase-server", () => ({
   }),
 }));
 
+const maxEmails: unknown[][] = [];
+vi.mock("@/lib/server/tote-business-emails", () => ({
+  emailMaxMarketingUnlock: async (...a: unknown[]) => void maxEmails.push(a),
+}));
+
 import { mapSubscriptionStatus, syncToteBusinessSubscription } from "./tote-business-billing";
 import type Stripe from "stripe";
 
@@ -67,5 +72,25 @@ describe("tote manager add-on", () => {
     expect(updates.at(-1)).toMatchObject({ id: "b2", values: { totes_addon_status: "canceled", totes_subscription_id: "sub_1" } });
     expect(updates.at(-1)!.values.status).toBeUndefined();
     expect(updates.at(-1)!.values.subscription_status).toBeUndefined();
+  });
+});
+
+describe("MAX Marketing subscription", () => {
+  const item = (interval: string) => ({ items: { data: [{ price: { recurring: { interval } } }] } });
+  it("records status and plan, never touching the storefront plan, and emails the team once paid", async () => {
+    await syncToteBusinessSubscription(sub("active", { toteBusinessId: "b7", addon: "max_marketing" }, item("year")));
+    expect(updates.at(-1)).toMatchObject({
+      id: "b7",
+      values: { max_marketing_status: "active", max_marketing_subscription_id: "sub_1", max_marketing_plan: "annual" },
+    });
+    expect(updates.at(-1)!.values.subscription_status).toBeUndefined();
+    expect(updates.at(-1)!.values.status).toBeUndefined();
+    expect(maxEmails.at(-1)?.[1]).toBe("annual");
+  });
+  it("records a lapsed subscription without emailing", async () => {
+    const n = maxEmails.length;
+    await syncToteBusinessSubscription(sub("past_due", { toteBusinessId: "b8", addon: "max_marketing" }, item("month")));
+    expect(updates.at(-1)!.values).toMatchObject({ max_marketing_status: "past_due", max_marketing_plan: "monthly" });
+    expect(maxEmails.length).toBe(n);
   });
 });

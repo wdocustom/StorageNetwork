@@ -80,7 +80,7 @@ export function summarizeRatings(rows: { rating: number; tags?: string[] | null 
 /** "Judy Smith" → "Judy S." ; "judy" → "Judy" ; "" → "Verified buyer" */
 export function publicName(name: string | null | undefined, fallback = "Verified buyer"): string {
   const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return fallback;
+  if (!parts.length || /^verified\s+buyer$/i.test(parts.join(" "))) return fallback;
   const first = parts[0].charAt(0).toUpperCase() + parts[0].slice(1);
   return parts[1] ? `${first} ${parts[1].charAt(0).toUpperCase()}.` : first;
 }

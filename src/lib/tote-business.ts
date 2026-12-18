@@ -114,6 +114,10 @@ export function planPriceCents(b: { plan: ToteBusinessPlan; installer_rate?: boo
 
 /** The tote manager add-on (QR codes per tote, tracking, customer move inventory). */
 export const TOTES_ADDON_PRICE_CENTS = 1499;
+
+/** MAX Marketing: $249 a month, or a year for the price of 10 months. */
+export const MAX_MARKETING_MONTHLY_CENTS = 24900;
+export const MAX_MARKETING_ANNUAL_CENTS = MAX_MARKETING_MONTHLY_CENTS * 10;
 /** What a customer pays, once per move, to inventory their totes. */
 export const MOVE_INVENTORY_PRICE_CENTS = 500;
 

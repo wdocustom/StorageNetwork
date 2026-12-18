@@ -2008,28 +2008,69 @@ export async function startToteBookingPayment(slug: string, token: string): Prom
 }
 
 /** MAX Marketing (coming soon): whether this business asked for early access. */
-export async function getMaxMarketingInterest(): Promise<"monthly" | "annual" | null> {
-  const id = await myBusinessId();
-  if (!id) return null;
-  const { data } = await db().from("tote_businesses").select("max_marketing_plan").eq("id", id).maybeSingle();
-  return (data?.max_marketing_plan as "monthly" | "annual" | null) ?? null;
+export interface MaxMarketingState {
+  status: "none" | "trialing" | "active" | "past_due" | "canceled";
+  plan: "monthly" | "annual" | null;
 }
 
-/** "Unlock" on the MAX Marketing card: records the plan they want; we reach out to activate. */
-export async function requestMaxMarketing(plan: "monthly" | "annual"): Promise<Result> {
-  if (plan !== "monthly" && plan !== "annual") return { ok: false, error: "Pick a plan." };
+export async function getMaxMarketingState(): Promise<MaxMarketingState> {
   const id = await myBusinessId();
-  if (!id) return { ok: false, error: "Sign in to your rental business account." };
-  const { data: biz, error } = await db()
+  if (!id) return { status: "none", plan: null };
+  const { data } = await db().from("tote_businesses").select("max_marketing_status, max_marketing_plan").eq("id", id).maybeSingle();
+  return {
+    status: (data?.max_marketing_status as MaxMarketingState["status"]) ?? "none",
+    plan: (data?.max_marketing_plan as MaxMarketingState["plan"]) ?? null,
+  };
+}
+
+/** "Unlock" on the MAX Marketing card: Stripe Checkout for the subscription. */
+export async function startMaxMarketing(plan: "monthly" | "annual"): Promise<Result<{ url: string }>> {
+  if (plan !== "monthly" && plan !== "annual") return { ok: false, error: "Pick a plan." };
+  const user = await getAuthenticatedUser();
+  if (!user) return { ok: false, error: "Sign in to your rental business account." };
+  const { data: biz } = await db()
+    .from("tote_businesses")
+    .select("id, contact_email, stripe_customer_id, max_marketing_status")
+    .eq("owner_id", user.id)
+    .maybeSingle();
+  if (!biz) return { ok: false, error: "Sign in to your rental business account." };
+  if (biz.max_marketing_status === "active" || biz.max_marketing_status === "trialing") {
+    return { ok: false, error: "MAX Marketing is already on." };
+  }
+  const stripe = getStripe();
+  if (!stripe) return { ok: false, error: "Billing isn't set up yet. Please contact support." };
+  const { getAppUrl } = await import("@/lib/url-helper");
+  const base = getAppUrl();
+  const { MAX_MARKETING_MONTHLY_CENTS, MAX_MARKETING_ANNUAL_CENTS } = await import("@/lib/tote-business");
+  await db()
     .from("tote_businesses")
     .update({ max_marketing_plan: plan, max_marketing_interest_at: new Date().toISOString() })
-    .eq("id", id)
-    .select("name, slug, contact_email")
-    .single();
-  if (error || !biz) return { ok: false, error: "Couldn't save that. Try again." };
-  const { emailMaxMarketingUnlock } = await import("@/lib/server/tote-business-emails");
-  await emailMaxMarketingUnlock(biz, plan).catch((e) => console.error("[max-marketing] unlock email", e));
-  return { ok: true };
+    .eq("id", biz.id);
+  const session = await stripe.checkout.sessions.create({
+    mode: "subscription",
+    ...(biz.stripe_customer_id ? { customer: biz.stripe_customer_id as string } : { customer_email: (biz.contact_email as string) || user.email }),
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          currency: "usd",
+          unit_amount: plan === "annual" ? MAX_MARKETING_ANNUAL_CENTS : MAX_MARKETING_MONTHLY_CENTS,
+          recurring: { interval: plan === "annual" ? "year" : "month" },
+          product_data: {
+            name: "Storage Network — MAX Marketing",
+            description: "Social outreach, automated follow-up emails and local pages that bring customers to your booking site",
+          },
+        },
+      },
+    ],
+    allow_promotion_codes: true,
+    metadata: { type: "tote_business_subscription", toteBusinessId: biz.id as string, addon: "max_marketing" },
+    subscription_data: { metadata: { toteBusinessId: biz.id as string, addon: "max_marketing" } },
+    success_url: `${base}/rentals/dashboard?max=success`,
+    cancel_url: `${base}/rentals/dashboard?max=open`,
+  });
+  if (!session.url) return { ok: false, error: "Couldn't open checkout." };
+  return { ok: true, url: session.url };
 }
 
 /** "Mar 4" for a YYYY-MM-DD date. */

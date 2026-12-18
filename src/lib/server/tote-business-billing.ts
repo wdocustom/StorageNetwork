@@ -42,6 +42,35 @@ export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Pr
     if (error) console.error("[ToteBusinessBilling] add-on sync failed:", businessId, error.message);
     return;
   }
+  // MAX Marketing: its own subscription too.
+  if (sub.metadata?.addon === "max_marketing") {
+    const interval = sub.items?.data?.[0]?.price?.recurring?.interval;
+    const { data: cur } = await getServiceClient()
+      .from("tote_businesses")
+      .select("name, slug, contact_email, stripe_customer_id, max_marketing_status")
+      .eq("id", businessId)
+      .maybeSingle();
+    const customer = typeof sub.customer === "string" ? sub.customer : sub.customer?.id;
+    const { error } = await getServiceClient()
+      .from("tote_businesses")
+      .update({
+        max_marketing_status: status,
+        max_marketing_subscription_id: sub.id,
+        ...(interval ? { max_marketing_plan: interval === "year" ? "annual" : "monthly" } : {}),
+        ...(!cur?.stripe_customer_id && customer ? { stripe_customer_id: customer } : {}),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", businessId);
+    if (error) console.error("[ToteBusinessBilling] MAX Marketing sync failed:", businessId, error.message);
+    // Newly paid: tell the team to get their campaigns going.
+    if (!error && cur && status === "active" && cur.max_marketing_status !== "active") {
+      const { emailMaxMarketingUnlock } = await import("@/lib/server/tote-business-emails");
+      await emailMaxMarketingUnlock(cur, interval === "year" ? "annual" : "monthly").catch((e) =>
+        console.error("[ToteBusinessBilling] MAX Marketing email failed:", e)
+      );
+    }
+    return;
+  }
   const update: Record<string, unknown> = {
     subscription_status: status,
     stripe_subscription_id: sub.id,
