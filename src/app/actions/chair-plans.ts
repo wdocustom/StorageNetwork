@@ -115,7 +115,7 @@ export async function createChairPlanCheckout(): Promise<{
             product_data: {
               name: "Low Boy Adirondack Chair — Digital Build Plans",
               description:
-                "Complete cut list, point-to-point cut profiles, angle-cut diagrams, and 6-step assembly guide.",
+                "Interactive 3D build guide, complete cut list, point-to-point cut profiles and printable plans.",
             },
             unit_amount: CHAIR_PLAN_PRICE_CENTS,
           },

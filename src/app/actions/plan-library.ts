@@ -29,6 +29,7 @@ import {
   totePlanSummary,
   TOTE_RACKS_PATH,
 } from "@/lib/tote-plans";
+import { CHAIR_BUILD_PATH, CHAIR_PLAN_ID } from "@/lib/chair/paths";
 import { LADDER_JIG_NAME, LADDER_JIG_OWNER_PRICE, LADDER_JIG_PLAN_ID, LADDER_JIG_TAGLINE, LADDER_JIG_PATH } from "@/lib/ladder-jig";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -137,9 +138,10 @@ export async function listMyPlans(token: string): Promise<LibraryResult> {
           kind: "chair",
           title: plan.name,
           subtitle: plan.tagline,
-          badge: "Build Plans",
+          badge: row.plan_id === CHAIR_PLAN_ID ? "3D guide + plans" : "Build Plans",
           purchasedAt: row.purchased_at,
-          href: `/plans/access?token=${row.access_token}`,
+          // The chair opens its 3D guide (which sends a new device through the code check)
+          href: row.plan_id === CHAIR_PLAN_ID ? `${CHAIR_BUILD_PATH}?token=${row.access_token}` : `/plans/access?token=${row.access_token}`,
         });
       }
     }

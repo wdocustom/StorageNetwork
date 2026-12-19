@@ -16,7 +16,8 @@ export const PUBLIC_PLANS: PublicPlan[] = [
     includes: [
       "Full materials & cut list",
       "Point-to-point cut profiles with exact angles",
-      "6-step photo assembly guide",
+      "Interactive 3D build guide, step by step",
+      "Printable plans with drawings for every step",
       "Pocket hole layout diagrams",
     ],
     price: 1800, // $18
