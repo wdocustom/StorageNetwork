@@ -16,9 +16,12 @@
 //                       (front) edge at the peak, so the back reclines ≈31°.
 //   Leg (2×6, 20-1/4")  ends cut parallel, 1-3/8" in: standing, both ends
 //                       are level and the leg leans back ≈14°.
-//   Armrest (ripped 4") flat on the leg tops, 2" past the leg at the front,
-//                       tapered to 2-3/8" from 14-1/2" back, its rear end
-//                       on the back support's front edge.
+//   Armrest (ripped 4") flat on the leg top, 2" past the leg at the front;
+//                       its inside edge runs along the back support's outside
+//                       face to the support's back edge, tapered to 2-3/8"
+//                       from 14-1/2" back, and a lag through its outside edge
+//                       holds it to the support. The legs sit under it, so the
+//                       bases' front ends run past the legs.
 //   Slats (2×6, 23-1/4") three in the back on the supports' front edges,
 //                       three in the seat flush with the bases' top edge,
 //                       1/4" gaps.
@@ -73,7 +76,7 @@ const ARM_TAPER_AT = 14.5; // from the front
 const ARM_REAR_W = 2.375;
 const ARM_R = 1; // front corners
 const ARM_OVERHANG = 2; // past the leg at the front
-const LAG_IN = 0.6; // the rear lag, in from the armrest's rear end
+const LAG_LEN = 3.5; // through the armrest's outside edge into the support
 
 // ── Small vector helpers (2D is (z, y) in the side view) ─────────────────
 const add2 = (a: V2, b: V2): V2 => [a[0] + b[0], a[1] + b[1]];
@@ -162,8 +165,18 @@ function supFrontZ(y: number): number {
   return PEAK[0] + t * SUP_UP[0];
 }
 
-/** The armrest's rear end sits on the support's front edge at its underside */
-const ARM_REAR_Z = supFrontZ(ARM_Y);
+/** Where the support's back edge (the tapered one) crosses height y */
+function supBackZ(y: number): number {
+  // back edge: from (a = 0, 4-1/4" back) to (a = 17-1/2", 3" back)
+  const q0 = add2(PEAK, mul2(SUP_BACK, SUP_WIDE));
+  const q1 = add2(add2(PEAK, mul2(SUP_UP, SUP_LEN)), mul2(SUP_BACK, SUP_NARROW));
+  const t = (y - q0[1]) / (q1[1] - q0[1]);
+  return q0[0] + t * (q1[0] - q0[0]);
+}
+
+/** The armrest runs along the support's outside face, its rear end flush with the support's back edge */
+const ARM_MID_Y = ARM_Y + T / 2;
+const ARM_REAR_Z = supBackZ(ARM_MID_Y);
 const ARM_FRONT_Z = ARM_REAR_Z + ARM_LEN;
 /** The leg top's front edge, 2" behind the armrest's front end */
 const LEG_TOP_FRONT = ARM_FRONT_Z - ARM_OVERHANG;
@@ -172,7 +185,7 @@ const LEG_FOOT_REAR = LEG_TOP_REAR + LEG_SHIFT;
 
 // Center the footprint on z = 0
 const Z_MIN = Math.min(REAR_TOP[0], baseToSide([0, 2.5])[0]);
-const Z_MAX = LEG_FOOT_REAR + LEG_FOOT;
+const Z_MAX = Math.max(LEG_FOOT_REAR + LEG_FOOT, FRONT_TOP[0], baseToSide([36, 0])[0]);
 const ZC = (Z_MIN + Z_MAX) / 2;
 const side = ([z, y]: V2, x: number): V3 => [x, y, z - ZC];
 
@@ -328,6 +341,15 @@ const ARM_OUTLINE: V2[] = [
   ...arc([ARM_R, ARM_W - ARM_R], ARM_R, 0.5 * Math.PI, Math.PI),
 ];
 
+/** The armrest's width at u inches back from its front end */
+function armWidthAt(u: number): number {
+  if (u <= ARM_TAPER_AT) return ARM_W;
+  return ARM_W - ((u - ARM_TAPER_AT) / (ARM_LEN - ARM_TAPER_AT)) * (ARM_W - ARM_REAR_W);
+}
+
+/** The lag goes in halfway across the support, where the armrest crosses it */
+const LAG_Z = (supFrontZ(ARM_MID_Y) + supBackZ(ARM_MID_Y)) / 2;
+
 function armParts(): ChairPart[] {
   // Right: u toward the rear (-z), v outward (+x), w down from the top
   // Left: v outward (-x), so w points up from the underside
@@ -336,12 +358,12 @@ function armParts(): ChairPart[] {
     {
       id: "arm-r",
       name: "Armrest (right)",
-      matrix: basis([0, 0, -1], X, [0, -1, 0], side([ARM_FRONT_Z, topY], HALF_IN)),
+      matrix: basis([0, 0, -1], X, [0, -1, 0], side([ARM_FRONT_Z, topY], HALF_OUT)),
     },
     {
       id: "arm-l",
       name: "Armrest (left)",
-      matrix: basis([0, 0, -1], NEG_X, [0, 1, 0], side([ARM_FRONT_Z, ARM_Y], -HALF_IN)),
+      matrix: basis([0, 0, -1], NEG_X, [0, 1, 0], side([ARM_FRONT_Z, ARM_Y], -HALF_OUT)),
     },
   ].map((p) => ({
     ...p,
@@ -363,7 +385,7 @@ const LABELS: Record<ScrewKind, { len: number; label: string }> = {
   pocket: { len: 2.5, label: '2-1/2" exterior pocket-hole screw' },
   deck2: { len: 2, label: '2" exterior deck screw' },
   deck3: { len: 3, label: '3" exterior deck screw' },
-  lag: { len: 2, label: '2" lag screw' },
+  lag: { len: LAG_LEN, label: '3-1/2" lag screw' },
 };
 
 /** Pocket screws leave the face at 15° */
@@ -434,10 +456,11 @@ function buildScrews(): { screws: ChairScrew[]; groups: ScrewGroups } {
       const z = LEG_TOP_REAR + LEG_FOOT * f;
       groups.arms.push(push(screw("deck3", side([z, ARM_Y + T], legMid), [0, -1, 0])));
     }
-    // Armrest → back support: a 2" lag, down and back into the support's front edge
-    groups.arms.push(
-      push(screw("lag", side([ARM_REAR_Z + LAG_IN, ARM_Y + T], sgn * (HALF_IN + 0.75)), [0, -1, -0.6])),
-    );
+    // Armrest → back support: a lag through the armrest's outside edge, into
+    // the support's flat face, where the two cross
+    const lagZ = LAG_Z;
+    const lagX = sgn * (HALF_OUT + armWidthAt(ARM_FRONT_Z - lagZ));
+    groups.arms.push(push(screw("lag", side([lagZ, ARM_MID_Y], lagX), [-sgn, 0, 0])));
   }
   return { screws, groups };
 }
@@ -642,19 +665,17 @@ function cutPlans(): ChairCutPlan[] {
         [ARM_LEN, ARM_W - ARM_REAR_W],
       ],
     ],
-    holes: [
-      ...[0.22, 0.5, 0.78].map((f) => ({
-        at: [round(ARM_OVERHANG + LEG_FOOT * (1 - f)), round(ARM_W - (T + T / 2))] as V2,
-        kind: "pilot" as const,
-      })),
-      { at: [round(ARM_LEN - LAG_IN), round(ARM_W - 0.75)] as V2, kind: "pilot" as const },
-    ],
+    holes: [0.22, 0.5, 0.78].map((f) => ({
+      at: [round(ARM_OVERHANG + LEG_FOOT * (1 - f)), round(ARM_W - T / 2)] as V2,
+      kind: "pilot" as const,
+    })),
     howTo: [
       `Rip a 2×6 to 4" wide and cut it to 24-1/4". The top edge is the inside edge (next to the seat); the left end is the front.`,
       `On the bottom (outside) edge, mark 14-1/2" from the front. On the rear end, mark 2-3/8" down from the top edge.`,
       `Cut the taper from mark to mark.`,
       `Round both front corners to a 1" radius: trace a 2" washer or a lid, then cut with a jigsaw and sand smooth.`,
-      `Drill and countersink 3 pilot holes in a line over where the leg will sit, and one at the rear end for the lag screw.`,
+      `Drill and countersink 3 pilot holes 3/4" from the inside edge, in a line over where the leg will sit (2-1/2" to 6-1/2" from the front).`,
+      `Drill a pilot hole through the outside edge near the back, where the armrest will cross the back support, for the lag screw.`,
       `Make the second armrest as a mirror image (taper on its outside edge too).`,
     ],
   };
@@ -869,7 +890,7 @@ function steps(g: ScrewGroups): ChairStep[] {
       summary: "Outside the bases, near the front, feet flat on the ground.",
       instructions: [
         "Set the chair on a flat floor so it leans back on the rear cut of the bases.",
-        "Hold a leg against the outside of a base near the front, its foot flat on the floor and its top leaning back. Check the top is level too.",
+        "Hold a leg against the outside of a base near the front, its foot flat on the floor and its top leaning back. The base's front end runs on past the leg. Check the leg's top is level too.",
         "Pre-drill, glue, and drive 4 × 2\" deck screws through the leg into the base.",
         "Repeat on the other side so both leg tops are the same height.",
       ],
@@ -884,15 +905,15 @@ function steps(g: ScrewGroups): ChairStep[] {
       id: "arms",
       kind: "assemble",
       title: "Add the armrests",
-      summary: "On the leg tops, 2\" past the front, lagged to the back supports.",
+      summary: "On the leg tops, along the back supports, lagged to them.",
       instructions: [
-        "Set an armrest on the leg top, inside edge in line with the inside of the base, front end 2\" past the front of the leg. Its rear end rests on the back support's front edge.",
+        "Set an armrest on the leg top with its front end 2\" past the front of the leg. Its inside edge runs along the outside face of the back support, and its rear end lines up with the support's back edge.",
         "Glue, then drive 3 × 3\" deck screws through the pilot holes into the leg.",
-        "Drive a 2\" lag screw through the rear of the armrest into the back support.",
+        "Drive a 3-1/2\" lag screw through the armrest's outside edge into the back support, where they cross.",
         "Repeat on the other side.",
       ],
       tools: ["Drill/driver", "Socket for the lag", "Clamps"],
-      materials: ["2 armrests", "6 × 3\" deck screws", "2 × 2\" lag screws", "Titebond III"],
+      materials: ["2 armrests", "6 × 3\" deck screws", "2 × 3-1/2\" lag screws", "Titebond III"],
       adds: ["arm-r", "arm-l"],
       screws: g.arms,
       view: [1.2, 1.2, 1.2],
@@ -931,7 +952,7 @@ export function lowBoyChair(): ChairModel {
     v: 1,
     name: "Low Boy Adirondack Chair",
     dims: {
-      width: round(2 * (HALF_IN + ARM_W)),
+      width: round(2 * (HALF_OUT + ARM_W)),
       depth: round(Z_MAX - Z_MIN),
       height: round(supTop[1]),
     },
@@ -949,7 +970,7 @@ export function lowBoyChair(): ChairModel {
         { qty: "30", item: `2-1/2" exterior pocket-hole screws` },
         { qty: "8", item: `2" exterior deck screws` },
         { qty: "6", item: `3" exterior deck screws` },
-        { qty: "2", item: `2" lag screws` },
+        { qty: "2", item: `3-1/2" lag screws` },
         { qty: "1", item: "Titebond III (or other waterproof wood glue)" },
       ],
       tools: ["Miter saw", "Table saw or circular saw", "Jigsaw", "Drill/driver", "Pocket-hole jig", "Clamps (2+)", "1/4\" spacer block", "Speed square", "Tape measure and pencil", "Sander"],
@@ -969,6 +990,7 @@ export const LOW_BOY_GEOMETRY = {
   LEG_LEAN,
   LEG_H,
   ARM_Y,
+  LAG_Z: LAG_Z - ZC,
   HALF_IN,
   HALF_OUT,
   ZC,

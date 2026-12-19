@@ -180,6 +180,33 @@ describe("Low Boy chair model", () => {
     expect(onBoards).toBe(needed);
   });
 
+  it("runs the armrests along the outside face of the back supports, past their front edge", () => {
+    const g = LOW_BOY_GEOMETRY;
+    for (const [arm, sup, sgn] of [["arm-r", "support-r", 1], ["arm-l", "support-l", -1]] as const) {
+      // where they cross: just inside the support's outside face is support, just outside is armrest
+      const at = (x: number): V3 => [x, g.ARM_Y + 0.75, g.LAG_Z];
+      expect(inside(part(sup), at(sgn * (g.HALF_OUT - 0.1)))).toBe(true);
+      expect(inside(part(arm), at(sgn * (g.HALF_OUT + 0.1)))).toBe(true);
+      // the armrest's rear end reaches the support's back edge
+      const rear = toWorld(part(arm).matrix, [24.25, 0, 0.75])[2];
+      expect(rear).toBeLessThan(g.LAG_Z - 1);
+    }
+  });
+
+  it("runs the bases' front ends past the legs", () => {
+    const base = part("base-r");
+    const leg = part("leg-r");
+    const baseFront = toWorld(base.matrix, [38, 4, 0]);
+    // the leg's front edge at the height of the base's front top corner
+    const legFrontAt = (y: number) => {
+      const m = leg.matrix;
+      const [a, b] = [leg.outline[1], leg.outline[2]]; // front edge, foot to top
+      const t = y / (b[1] - a[1]);
+      return m[14] + a[0] + t * (b[0] - a[0]);
+    };
+    expect(baseFront[2]).toBeGreaterThan(legFrontAt(baseFront[1]) + 1);
+  });
+
   it("writes inches like a builder", () => {
     expect(inch(17.5)).toBe('17-1/2"');
     expect(inch(1.375)).toBe('1-3/8"');
