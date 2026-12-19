@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, CheckCircle, ChevronDown, Hammer, Ruler, Wrench } from "lucide-react";
+import { ArrowRight, CheckCircle, ChevronDown, Hammer, Lock, Ruler, Wrench } from "lucide-react";
 import { formatPlanPrice, TOTE_RACKS_PATH } from "@/lib/tote-plans";
 import { getPlanPage } from "@/lib/plan-pages";
 import { categoryPath, getCategory, getItem, itemPath, PLANS_HUB_PATH } from "@/lib/catalog";
@@ -201,21 +201,28 @@ export default function FixedPlanPage({ found }: { found: ReturnType<typeof fixe
           </div>
         </section>
 
-        {/* ── Build steps ────────────────────────────────────────── */}
+        {/* ── Inside the guide: a few promo pictures, then the steps by name ── */}
         <section>
-          <h2 className="mb-4 text-xl font-black text-white">How the Build Goes: {page.steps.length} Steps</h2>
-          <ol className="grid gap-4 sm:grid-cols-2">
+          <h2 className="mb-1 text-xl font-black text-white">Inside the 3D Build Guide</h2>
+          <p className="mb-4 text-sm text-stone-400">Swipe through. Every cut and every step unlocks with the plans.</p>
+          <ul className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {page.previews.map((p) => (
+              <li key={p.image} className="w-[82%] shrink-0 snap-center overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60 sm:w-[300px]">
+                <div className="relative aspect-[4/3] w-full bg-[#e9ebed]">
+                  <Image src={p.image} alt={p.alt} fill sizes="(max-width: 640px) 82vw, 300px" className="object-cover" />
+                </div>
+                <p className="px-3 py-2.5 text-xs font-semibold text-stone-300">{p.caption}</p>
+              </li>
+            ))}
+          </ul>
+
+          <h3 className="mb-3 mt-6 text-base font-black text-white">How the Build Goes: {page.steps.length} Steps</h3>
+          <ol className="divide-y divide-slate-800 overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60">
             {page.steps.map((step, i) => (
-              <li key={step.title} className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60">
-                <div className="relative aspect-[4/3] w-full bg-[#c4c6ca]">
-                  <Image src={step.image} alt={step.imageAlt} fill sizes="(max-width: 640px) 100vw, 304px" className="object-contain" />
-                </div>
-                <div className="p-4">
-                  <h3 className="text-sm font-bold text-white">
-                    {i + 1}. {step.title}
-                  </h3>
-                  <p className="mt-1 text-xs leading-relaxed text-stone-400">{step.summary}</p>
-                </div>
+              <li key={step.title} className="flex items-center gap-3 px-4 py-2.5">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-800 text-[11px] font-bold text-yellow-400">{i + 1}</span>
+                <span className="flex-1 text-sm text-stone-300">{step.title}</span>
+                <Lock className="h-3.5 w-3.5 shrink-0 text-stone-600" aria-label="Included with the plans" />
               </li>
             ))}
           </ol>
