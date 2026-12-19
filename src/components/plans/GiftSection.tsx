@@ -1,11 +1,11 @@
 "use client";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// /plans "Give it as a gift": the gift order form, inline on the storefront
+// /plans/tote-racks "Give it as a gift": the gift order form, inline on the storefront
 //
 // Collapsed to one button so the page keeps its single main action
 // ("Design your rack"); opens in place on tap, or straight away when the
-// page is reached at /plans#gift (header link, the old /plans/gift URL).
+// page is reached at #gift (header link, /go/gift, the old /plans/gift URL).
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useEffect, useRef, useState } from "react";

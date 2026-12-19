@@ -10,7 +10,8 @@ import { TOTE_RACKS_PATH } from "@/lib/tote-plans";
 // the /plans page instead of the designer. Names: letters, digits, - and _.
 // Names in DESIGNS also open the designer on that rack; names in PROMOS
 // open it with that promo code typed in (the buyer adds their email).
-// Names in GIFTS open the gift page (/plans/gift) instead of the designer.
+// Names in GIFTS open the gift form on the tote racks page (#gift) instead
+// of the designer.
 // ═══════════════════════════════════════════════════════════════════════════
 
 /** Short link name → the design it opens (compact form, see tote-plans.ts) */
@@ -34,7 +35,8 @@ export function GET(req: NextRequest, { params }: { params: Promise<{ slug: stri
     // opened the old storefront without a design, so they still don't get one.
     const toStorefront = req.nextUrl.searchParams.get("to") === "plans";
     const gift = GIFTS.has(name) && !toStorefront;
-    const url = new URL(gift ? "/plans/gift" : TOTE_RACKS_PATH, req.nextUrl.origin);
+    const url = new URL(TOTE_RACKS_PATH, req.nextUrl.origin);
+    if (gift) url.hash = "gift"; // GiftSection opens the form on #gift
     const design = DESIGNS[name];
     if (design && !toStorefront && !gift) url.searchParams.set("design", design);
     const promo = PROMOS[name];
