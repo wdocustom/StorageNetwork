@@ -189,7 +189,7 @@ export default function AdirondackChairPlans() {
         <ul className="mb-5 space-y-2">
           {[
             "Point-to-point cut profiles — mark the dots, draw the line, make the cut",
-            "Complete cut list, pocket hole guide, and 6-step assembly",
+            "Interactive 3D build guide, cut list, cut profiles and printable plans",
             "Installer pricing + upsell notes built into the plans",
             "Optional 1/2” MDF template for batch production",
           ].map((point) => (

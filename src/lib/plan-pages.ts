@@ -42,10 +42,10 @@ const PLAN_PAGES: PlanPageContent[] = [
     planId: "adirondack-chair",
     seoTitle: "Low Adirondack Chair Plans (2×6 Build, PDF Cut List) | Storage Network",
     metaDescription:
-      "Low boy Adirondack chair plans built from five 2×6s and one 2×8: full cut list, point-to-point cut profiles with exact angles, and a 6-step photo assembly guide with pocket-hole layout. $18, instant access.",
+      "Low boy Adirondack chair plans built from five 2×6s and one 2×8: full cut list, point-to-point cut profiles with exact angles, and an interactive 3D build guide for every cut and screw. $18, instant access.",
     h1: "Low Boy Adirondack Chair Plans",
     intro:
-      "A low-slung Adirondack chair built from standard dimensional lumber: five 2×6×8' boards and one 2×8×8'. The plan gives you the full cut list, point-to-point cut profiles with every mark and angle for the base, legs, arm rests and back supports, pocket-hole layouts, and a 6-step photo assembly guide.",
+      "A low-slung Adirondack chair built from standard dimensional lumber: five 2×6×8' boards and one 2×8×8'. The plan gives you the full cut list, point-to-point cut profiles with every mark and angle for the base, legs, arm rests and back supports, pocket-hole layouts, and an interactive 3D build guide that walks every cut and every screw, with printable plans.",
     keywords: [
       "adirondack chair plans",
       "low adirondack chair plans",
@@ -131,7 +131,7 @@ const PLAN_PAGES: PlanPageContent[] = [
       {
         question: "What's in the plan?",
         answer:
-          "A prep and master cut list with every part's quantity, lumber and dimensions; point-to-point cut profiles with exact marks for the chair base, legs, arm rests and back supports; pocket hole layout; and a 6-step photo assembly guide.",
+          "A prep and master cut list with every part's quantity, lumber and dimensions; point-to-point cut profiles with exact marks for the chair base, legs, arm rests and back supports; pocket hole layout; an interactive 3D build guide that shows every cut and every screw step by step; and printable plans drawn from the same model.",
       },
       {
         question: "How do I get the plans?",

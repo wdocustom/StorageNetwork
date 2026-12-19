@@ -10,6 +10,7 @@ import {
 } from "@/app/actions/chair-plans";
 import TemplateUpsell from "./TemplateUpsell";
 import PageHeader from "@/components/dashboard/PageHeader";
+import { CHAIR_BUILD_PATH } from "@/lib/chair/paths";
 
 export default async function ChairPlansPage({
   searchParams,
@@ -77,20 +78,28 @@ export default async function ChairPlansPage({
             </div>
 
             <p className="mb-5 text-[13px] leading-relaxed text-stone-400">
-              Your plans include a cover page, tools &amp; materials list, master cut list,
-              point-to-point cut profiles for every piece, and a 6-step assembly guide.
+              The interactive 3D build guide walks every cut and every screw step by step. Its
+              printable plans have the shopping and cut lists, the cut profiles with every mark,
+              and drawings for each assembly step.
             </p>
 
             <a
-              href="/api/chair-plans"
+              href={CHAIR_BUILD_PATH}
               className="flex w-full items-center justify-between rounded-xl bg-amber-400 px-5 py-4 text-sm font-black text-gray-950 transition-all hover:bg-amber-300 active:scale-[0.98]"
             >
-              <span>Open Build Plans</span>
+              <span>Open the 3D build guide</span>
               <ArrowRight className="h-5 w-5" />
+            </a>
+            <a
+              href={`${CHAIR_BUILD_PATH}?tab=plans`}
+              className="mt-2 flex w-full items-center justify-between rounded-xl border border-slate-700 px-5 py-3 text-sm font-bold text-stone-200 transition-all hover:border-amber-400/50"
+            >
+              <span>Printable plans</span>
+              <ArrowRight className="h-4 w-4" />
             </a>
 
             <p className="mt-3 text-center text-[11px] text-stone-600">
-              Opens in this tab · Use your browser&apos;s Print menu to save as PDF
+              Plans print one sheet per page · <a href="/api/chair-plans" className="underline hover:text-stone-400">original plans</a>
             </p>
           </div>
         </section>

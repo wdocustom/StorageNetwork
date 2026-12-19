@@ -6,6 +6,7 @@ import { verifyAndCreatePlanAccess, validatePlanToken } from "@/app/actions/publ
 import { getPlanById } from "@/lib/plans-config";
 import { TOTE_PLAN_ID } from "@/lib/tote-plans";
 import { LADDER_JIG_PLAN_ID, LADDER_JIG_PATH } from "@/lib/ladder-jig";
+import { CHAIR_BUILD_PATH, CHAIR_PLAN_ID } from "@/lib/chair/paths";
 import { Loader2, CheckCircle, AlertCircle, Maximize2, BookOpen } from "lucide-react";
 import Image from "next/image";
 import DeviceVerify from "@/components/plans/DeviceVerify";
@@ -45,6 +46,9 @@ function PlansAccessInner() {
           router.replace(`/plans/build?token=${tokenParam}`);
         } else if (result.valid && result.planId === LADDER_JIG_PLAN_ID) {
           router.replace(`${LADDER_JIG_PATH}?token=${tokenParam}`);
+        } else if (result.valid && result.planId === CHAIR_PLAN_ID) {
+          // Device confirmed: the chair's 3D build guide and plans
+          router.replace(`${CHAIR_BUILD_PATH}?token=${tokenParam}`);
         } else if (result.valid && result.planId) {
           setToken(tokenParam);
           setPlanId(result.planId);
@@ -56,7 +60,9 @@ function PlansAccessInner() {
       } else if (sessionId && planIdParam) {
         // Post-purchase redirect from Stripe
         const result = await verifyAndCreatePlanAccess(sessionId, planIdParam);
-        if (result.success && result.token) {
+        if (result.success && result.token && planIdParam === CHAIR_PLAN_ID) {
+          router.replace(`${CHAIR_BUILD_PATH}?token=${result.token}`);
+        } else if (result.success && result.token) {
           setToken(result.token);
           setPlanId(planIdParam);
           setBuyerEmail(result.email ?? null);
