@@ -6,7 +6,8 @@ import { OrbitControls, ContactShadows, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { BufferGeometry, BufferAttribute, DoubleSide, MeshStandardMaterial, Color, Shape, ExtrudeGeometry, type Side } from "three";
 import IndustrialCaster, { CASTER_HEIGHT } from "./IndustrialCaster";
-import { createDougFirMaterial, createPlywoodMaterial, createPlywoodTopMaterial, createPaintedMaterial, createConstructionLumberMaterial, restoreAllTextures, disposeAllTextures } from "./woodTextures";
+import { createStudioPineMaterials, createPlywoodMaterial, createPlywoodTopMaterial, createPaintedMaterial, createConstructionLumberMaterial, restoreAllTextures, disposeAllTextures } from "./woodTextures";
+import { lumberGeometry, lumberVariant } from "./lumberGeometry";
 import type { PaintColorId } from "@/types/viewModels";
 import { PAINT_COLORS } from "@/types/viewModels";
 
@@ -276,9 +277,17 @@ function getFirstRailY(unitType: UnitType): number {
 // ── Materials ────────────────────────────────────────────────────────────
 // Procedural doug-fir and plywood textures for realistic lumber appearance.
 
-const PINE_MAT = createDougFirMaterial(42);
+// 2×4s: the same studio pine (long faces + sawn ends) and eased-edge board
+// geometry as the 3D build guide (AssemblyGuide), so a rack looks the same
+// wood in the designer and in the guide. Geometry is in inches, as there.
+const PINE_MATS = createStudioPineMaterials(7);
 const PLYWOOD_MAT = createPlywoodMaterial(137);
 const PLYWOOD_TOP_MAT = createPlywoodTopMaterial(250);
+// Plywood tops on eased-edge board geometry, texture at real scale (~24"
+// squares under its inch UVs), the same as the build guide's plytop.
+const PLYTOP_FACE = createPlywoodTopMaterial(250);
+PLYTOP_FACE.map?.repeat.set(2, 1 / 3);
+const PLYTOP_MATS = [PLYTOP_FACE, PLYTOP_FACE];
 
 // ── Cached tote & drawer slide materials (prevents GPU memory leaks) ────
 // Materials are keyed by a hash of their visual properties. Reused across
@@ -319,9 +328,7 @@ function Lumber({ position, size, material }: {
   material?: import("three").MeshStandardMaterial;
 }) {
   return (
-    <mesh position={position} material={material ?? PINE_MAT} castShadow receiveShadow>
-      <boxGeometry args={size} />
-    </mesh>
+    <mesh position={position} geometry={lumberGeometry(size, lumberVariant(position))} material={material ?? PINE_MATS} castShadow receiveShadow />
   );
 }
 
@@ -875,12 +882,11 @@ function RackAssembly({
                   frameH + PLY_TOP_H / 2,
                   unitDepth / 2
                 ]}
-                material={frameMat ?? PLYWOOD_TOP_MAT}
+                geometry={lumberGeometry([topW, PLY_TOP_H, unitDepth], 0, 0.06)}
+                material={frameMat ?? PLYTOP_MATS}
                 castShadow
                 receiveShadow
-              >
-                <boxGeometry args={[topW, PLY_TOP_H, unitDepth]} />
-              </mesh>
+              />
             );
           })()}
 
@@ -984,7 +990,6 @@ function RackAssembly({
           const slideH = 1.5;
           const slideW = 0.4;
           const slideColor = "#c0c0c0";
-          const backerMat = frameMat ?? PINE_MAT;
           const slideOffset = drawersOpen ? unitDepth * 0.6 : 0;
           const backerDepth = unitDepth - postD; // spans between front and back posts
 
@@ -1008,12 +1013,10 @@ function RackAssembly({
             for (const postIdx of Object.keys(backerPostSet).map(Number)) {
               const px = getColPostX(postIdx);
               slideElements.push(
-                <mesh key={`backer-${row}-${postIdx}`}
+                <Lumber key={`backer-${row}-${postIdx}`}
                   position={[px, slideCenterY, unitDepth / 2]}
-                  material={backerMat}
-                  castShadow>
-                  <boxGeometry args={[POST_W, POST_W, backerDepth]} />
-                </mesh>
+                  size={[POST_W, POST_W, backerDepth]}
+                  material={frameMat} />
               );
             }
 
@@ -1542,12 +1545,11 @@ function ShelvingAssembly({ config }: { config: ShelvingConfig3D }) {
         {/* Top plywood cap — sits directly on post tops, no supports */}
         <mesh
           position={[totalW / 2, postTopY + PLY_TOP_H / 2, depth / 2]}
-          material={PLYWOOD_TOP_MAT}
+          geometry={lumberGeometry([totalW, PLY_TOP_H, depth], 0, 0.06)}
+          material={PLYTOP_MATS}
           castShadow
           receiveShadow
-        >
-          <boxGeometry args={[totalW, PLY_TOP_H, depth]} />
-        </mesh>
+        />
       </group>
     </group>
   );
