@@ -63,7 +63,7 @@ describe("My Builds", () => {
     expect(res.items.map((i) => i.href)).toEqual([
       `/designs/${DESIGN}`,
       "/plans/build?token=11111111-1111-4111-8111-111111111111",
-      "/plans/access?token=22222222-2222-4222-8222-222222222222",
+      "/plans/outdoor/adirondack-chair/build?token=22222222-2222-4222-8222-222222222222",
       `/plans/builder/plan?token=${CUSTOM}`,
     ]);
     expect(res.items[0]).toMatchObject({ kind: "shed", title: "Backyard shed", badge: "Shed design" });

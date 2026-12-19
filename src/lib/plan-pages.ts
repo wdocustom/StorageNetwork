@@ -34,7 +34,8 @@ export interface PlanPageContent {
   faqs: { question: string; answer: string }[];
 }
 
-const CHAIR_IMG = "/images/chair-plans";
+/** Renders from the chair's 3D build guide, one per step */
+const CHAIR_3D = "/images/chair-plans/3d";
 
 const PLAN_PAGES: PlanPageContent[] = [
   {
@@ -63,53 +64,83 @@ const PLAN_PAGES: PlanPageContent[] = [
       '2-1/2" exterior pocket hole screws',
       '2" exterior deck screws',
       '3" exterior deck screws',
-      '2" lag screws',
+      '3-1/2" lag screws',
       "Titebond III outdoor wood glue",
     ],
-    tools: ["Pocket hole jig (Kreg)", "Miter saw", "Jigsaw", '1/4" spacer block'],
+    tools: ["Pocket hole jig (Kreg)", "Miter saw", "Circular saw or table saw", "Jigsaw", "Drill/driver", "Clamps", '1/4" spacer block'],
     parts: [
       { name: "Seat & back slats", qty: 6, from: "2×6" },
       { name: "Chair legs", qty: 2, from: "2×6" },
       { name: "Chair base (side rails)", qty: 2, from: "2×8" },
-      { name: "Back supports", qty: 2, from: "ripped 2×6" },
+      { name: "Back supports", qty: 2, from: "tapered 2×6" },
       { name: "Arm rests", qty: 2, from: "ripped 2×6" },
     ],
     steps: [
       {
-        title: "Drill the pocket holes",
-        summary: "Pocket holes in the back supports and on the hidden face of all six slats.",
-        image: `${CHAIR_IMG}/step-1-pocket-holes.png`,
-        imageAlt: "Step 1: drilling pocket holes in the Adirondack chair slats and back supports",
+        title: "Cut the two bases",
+        summary: "Two 38\" 2×8s with angled ends and a peak 19-1/2\" from the rear.",
+        image: `${CHAIR_3D}/step-01.jpg`,
+        imageAlt: "Step 1: Cutting the angled 2×8 chair base, with the marks and cut lines shown in 3D",
       },
       {
-        title: "Attach the back supports to the base",
-        summary: "Glue and pocket-screw each back support to its chair base.",
-        image: `${CHAIR_IMG}/step-2-attach-support.png`,
-        imageAlt: "Step 2: attaching the back support to the angled 2×8 chair base",
+        title: "Cut the two legs",
+        summary: "20-1/4\" 2×6s with parallel end cuts, 1-3/8\" in.",
+        image: `${CHAIR_3D}/step-02.jpg`,
+        imageAlt: "Step 2: Cutting a chair leg with parallel angled ends in the 3D guide",
+      },
+      {
+        title: "Cut the back supports",
+        summary: "17-1/2\" 2×6s tapered from 4-1/4\" to 3\", with pocket holes.",
+        image: `${CHAIR_3D}/step-03.jpg`,
+        imageAlt: "Step 3: Cutting a tapered back support with its pocket holes in the 3D guide",
+      },
+      {
+        title: "Cut and shape the armrests",
+        summary: "Rip to 4\", taper the back, round the front corners.",
+        image: `${CHAIR_3D}/step-04.jpg`,
+        imageAlt: "Step 4: Shaping an armrest with its taper, rounded front and pilot holes in the 3D guide",
+      },
+      {
+        title: "Cut the six slats",
+        summary: "Six 23-1/4\" 2×6s with pocket holes at each end.",
+        image: `${CHAIR_3D}/step-05.jpg`,
+        imageAlt: "Step 5: Cutting the seat and back slats with pocket holes in the 3D guide",
+      },
+      {
+        title: "Attach the back supports",
+        summary: "Glue and pocket-screw each support to its base, at the peak.",
+        image: `${CHAIR_3D}/step-06.jpg`,
+        imageAlt: "Step 6: Back supports pocket-screwed to the two chair bases in the 3D guide",
       },
       {
         title: "Install the back slats",
-        summary: "Three slats across the supports, gapped with a 1/4\" spacer block.",
-        image: `${CHAIR_IMG}/step-3-back-slats.png`,
-        imageAlt: "Step 3: installing three back slats with even spacer gaps",
+        summary: "Three slats across the supports, 1/4\" gaps.",
+        image: `${CHAIR_3D}/step-07.jpg`,
+        imageAlt: "Step 7: Three back slats installed with even gaps in the 3D guide",
       },
       {
         title: "Install the seat slats",
-        summary: "Flip the chair and fit the remaining three slats flush with the base.",
-        image: `${CHAIR_IMG}/step-4-seat-slats.png`,
-        imageAlt: "Step 4: installing the seat slats flush with the top of the base",
+        summary: "Three slats flush with the bases' top edge.",
+        image: `${CHAIR_3D}/step-08.jpg`,
+        imageAlt: "Step 8: Seat slats installed flush with the top of the bases in the 3D guide",
       },
       {
         title: "Attach the legs",
-        summary: "Lean the chair back on its angled base and fasten the front legs.",
-        image: `${CHAIR_IMG}/step-5-legs.png`,
-        imageAlt: "Step 5: attaching the front legs to the low Adirondack chair base",
+        summary: "Outside the bases, feet flat, the bases running past them.",
+        image: `${CHAIR_3D}/step-09.jpg`,
+        imageAlt: "Step 9: Legs screwed to the outside of the chair bases in the 3D guide",
       },
       {
-        title: "Finish with the arm rests",
-        summary: "Arm rests over the legs and back supports, lagged at the rear for strength.",
-        image: `${CHAIR_IMG}/step-6-armrests.png`,
-        imageAlt: "Step 6: fastening the arm rests to the front legs and back supports",
+        title: "Add the armrests",
+        summary: "On the leg tops, along the back supports, lagged to them.",
+        image: `${CHAIR_3D}/step-10.jpg`,
+        imageAlt: "Step 10: Armrests on the leg tops, running along the back supports, in the 3D guide",
+      },
+      {
+        title: "Sand and finish",
+        summary: "80 → 120 → 180 grit, then an exterior finish.",
+        image: `${CHAIR_3D}/step-11.jpg`,
+        imageAlt: "Step 11: The finished low boy Adirondack chair in the 3D guide",
       },
     ],
     faqs: [
