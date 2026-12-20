@@ -62,10 +62,11 @@ export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Pr
       })
       .eq("id", businessId);
     if (error) console.error("[ToteBusinessBilling] MAX Marketing sync failed:", businessId, error.message);
-    // Newly paid: tell the team to get their campaigns going.
-    if (!error && cur && status === "active" && cur.max_marketing_status !== "active") {
+    // Newly on (paid, or starting the free first month): tell the team to get their campaigns going.
+    const live = (s: unknown) => s === "active" || s === "trialing";
+    if (!error && cur && live(status) && !live(cur.max_marketing_status)) {
       const { emailMaxMarketingUnlock } = await import("@/lib/server/tote-business-emails");
-      await emailMaxMarketingUnlock(cur, interval === "year" ? "annual" : "monthly").catch((e) =>
+      await emailMaxMarketingUnlock(cur, interval === "year" ? "annual" : "monthly", status === "trialing").catch((e) =>
         console.error("[ToteBusinessBilling] MAX Marketing email failed:", e)
       );
     }

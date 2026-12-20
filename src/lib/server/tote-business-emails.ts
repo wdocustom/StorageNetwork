@@ -737,14 +737,14 @@ export async function emailDamageFailed(biz: BizRow, d: DamageEmail & { reason: 
 }
 
 /** An operator subscribed to MAX Marketing: tell the platform team to start their campaigns. */
-export async function emailMaxMarketingUnlock(biz: { name: string; slug: string; contact_email: string | null }, plan: "monthly" | "annual") {
+export async function emailMaxMarketingUnlock(biz: { name: string; slug: string; contact_email: string | null }, plan: "monthly" | "annual", trial = false) {
   const { sendTransactionalEmail } = await import("@/lib/email");
   const price = plan === "annual" ? "$2,490 / year" : "$249 / month";
   await sendTransactionalEmail({
     to: "support@storage-network.app",
     replyTo: biz.contact_email ?? undefined,
-    subject: `New MAX Marketing subscriber: ${biz.name} (${price})`,
-    html: `<p><strong>${escapeHtml(biz.name)}</strong> just subscribed to MAX Marketing, <strong>${plan}</strong> (${price}). Paid through Stripe.</p>
+    subject: `New MAX Marketing subscriber: ${biz.name} (${trial ? `free first month, then ${price}` : price})`,
+    html: `<p><strong>${escapeHtml(biz.name)}</strong> just subscribed to MAX Marketing, <strong>${plan}</strong> (${price}). ${trial ? "First month free (card on file through Stripe); billing starts when it ends." : "Paid through Stripe."}</p>
 <p>Site: <a href="${storefrontUrl(biz.slug)}">${storefrontUrl(biz.slug)}</a><br>Contact: ${escapeHtml(biz.contact_email ?? "none on file")}</p>
 <p>Reply to this email to reach them and kick off their campaigns.</p>`,
   });

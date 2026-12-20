@@ -125,6 +125,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${BASE}/pro`, lastModified: updated("/pro"), changeFrequency: "monthly", priority: 0.7 },
     // Recruiting tote rental businesses
     { url: `${BASE}/rentals`, lastModified: updated("/rentals"), changeFrequency: "monthly", priority: 0.8 },
+    { url: `${BASE}/rentals/scale`, lastModified: updated("/rentals/scale"), changeFrequency: "monthly", priority: 0.7 },
     { url: `${BASE}/blueprint`, changeFrequency: "monthly", priority: 0.7 },
 
     // About / E-E-A-T cluster

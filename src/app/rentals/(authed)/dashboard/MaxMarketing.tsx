@@ -17,6 +17,7 @@ const MONTHLY = 249;
 const ANNUAL = MONTHLY * 10;
 const SAVINGS = MONTHLY * 12 - ANNUAL;
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
+import { maxMarketingTrialEligible } from "@/lib/tote-business";
 import { getMaxMarketingState, openToteBusinessBillingPortal, startMaxMarketing, type MaxMarketingState } from "@/app/actions/tote-business";
 
 const POINTS: { icon: React.ReactNode; title: string; body: string; live?: boolean }[] = [
@@ -57,6 +58,8 @@ export default function MaxMarketing({ name }: { name: string }) {
   // Back from Stripe: the webhook may land a moment after the redirect.
   const [justPaid, setJustPaid] = useState(false);
   const on = st.status === "active" || st.status === "trialing";
+  // Never had it: the first month is free
+  const trial = maxMarketingTrialEligible(st.status);
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -241,6 +244,11 @@ export default function MaxMarketing({ name }: { name: string }) {
                 </button>
               ) : (
                 <>
+                  {trial && (
+                    <p className="mt-4 rounded-xl bg-emerald-400/10 px-4 py-2.5 text-center text-sm font-bold text-emerald-300 ring-1 ring-emerald-400/25">
+                      Your first month is free ({usd(MONTHLY)} value). Billing starts after 30 days.
+                    </p>
+                  )}
                   <div className="mt-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Billing">
                     {(
                       [
@@ -278,9 +286,11 @@ export default function MaxMarketing({ name }: { name: string }) {
                     className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 px-4 text-base font-black text-slate-950 shadow-lg shadow-yellow-400/20 hover:bg-yellow-300 disabled:opacity-60"
                   >
                     {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Unlock className="h-5 w-5" />}
-                    Unlock · {priceLabel(plan)}
+                    {trial ? "Start free month" : `Unlock · ${priceLabel(plan)}`}
                   </button>
-                  <p className="mt-2 text-center text-xs text-slate-500">Secure checkout by Stripe. Cancel any time from Manage billing.</p>
+                  <p className="mt-2 text-center text-xs text-slate-500">
+                    {trial ? `Then ${priceLabel(plan)}. Cancel before day 30 and you pay nothing. ` : ""}Secure checkout by Stripe. Cancel any time from Manage billing.
+                  </p>
                 </>
               )}
               {error && (
