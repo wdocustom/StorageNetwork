@@ -2,7 +2,7 @@
 
 // The Marketing tab's "Get found locally" playbook: which channels the
 // installer has marked done, and their Google review link. Stored on their
-// own profile (profiles.marketing_playbook, migration 220).
+// own profile (profiles.marketing_playbook, migration 219).
 
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
