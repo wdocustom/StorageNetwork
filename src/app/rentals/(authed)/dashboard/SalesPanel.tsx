@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Loader2, Mail, Phone, Plus, Tag, Trash2, UserPlus } from "lucide-react";
 import { deleteMyContact, listMyContacts, saveMyContact } from "@/app/actions/tote-ops";
 import { listMyDiscounts, type ToteBusinessBooking } from "@/app/actions/tote-business";
+import { getMyMaxLeads, type MyMaxLeads } from "@/app/actions/max-leads";
+import MaxLeadsPanel from "./MaxLeadsPanel";
 import { formatCents } from "@/lib/tote-business";
 import type { ToteDiscount } from "@/lib/tote-discounts";
 import {
@@ -42,7 +44,9 @@ const nice = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US
 const tel = (p: string) => `tel:${p.replace(/[^\d+]/g, "")}`;
 
 export default function SalesPanel({ bookings }: { bookings: ToteBusinessBooking[] }) {
-  const [view, setView] = useState<"contacts" | "customers">("contacts");
+  const [view, setView] = useState<"contacts" | "customers" | "max">("contacts");
+  // MAX Marketing leads: a tab when it's on (or there are leads from before)
+  const [max, setMax] = useState<MyMaxLeads | null>(null);
   const [contacts, setContacts] = useState<SalesContact[] | null>(null);
   const [codes, setCodes] = useState<ToteDiscount[]>([]);
   const [stage, setStage] = useState<ContactStage | "all" | "due">("all");
@@ -55,7 +59,12 @@ export default function SalesPanel({ bookings }: { bookings: ToteBusinessBooking
     listMyDiscounts()
       .then(setCodes)
       .catch(() => {});
+    getMyMaxLeads()
+      .then(setMax)
+      .catch(() => {});
   }, []);
+  const showMax = !!max && (max.enabled || max.leads.length > 0);
+  const maxNew = max?.leads.filter((l) => l.status === "new").length ?? 0;
 
   const today = isoToday();
   const customers = useMemo(() => customersFromBookings(bookings), [bookings]);
@@ -94,22 +103,23 @@ export default function SalesPanel({ bookings }: { bookings: ToteBusinessBooking
         ))}
       </div>
 
-      <div className="flex items-center gap-2">
-        {(["contacts", "customers"] as const).map((v) => (
+      <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        {(showMax ? (["contacts", "customers", "max"] as const) : (["contacts", "customers"] as const)).map((v) => (
           <button
             key={v}
             type="button"
             onClick={() => setView(v)}
-            className={`rounded-full px-4 py-1.5 text-sm font-bold ${view === v ? "bg-white text-slate-950" : "bg-slate-900 text-slate-400"}`}
+            className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-bold ${view === v ? "bg-white text-slate-950" : "bg-slate-900 text-slate-400"}`}
           >
-            {v === "contacts" ? "Contacts" : "Customers"}
+            {v === "contacts" ? "Contacts" : v === "customers" ? "Customers" : "MAX leads"}
+            {v === "max" && maxNew > 0 && <span className="rounded-full bg-yellow-400 px-1.5 text-[11px] font-black text-slate-950">{maxNew}</span>}
           </button>
         ))}
         {view === "contacts" && !editing && (
           <button
             type="button"
             onClick={() => setEditing({ name: "", kind: "realtor", stage: "lead" })}
-            className="ml-auto flex items-center gap-1.5 rounded-lg bg-yellow-400 px-3 py-2 text-sm font-bold text-slate-950 hover:bg-yellow-300"
+            className="ml-auto flex shrink-0 items-center gap-1.5 rounded-lg bg-yellow-400 px-3 py-2 text-sm font-bold text-slate-950 hover:bg-yellow-300"
           >
             <Plus className="h-4 w-4" /> Add contact
           </button>
@@ -201,6 +211,8 @@ export default function SalesPanel({ bookings }: { bookings: ToteBusinessBooking
           )}
         </>
       )}
+
+      {view === "max" && max && <MaxLeadsPanel data={max} onChange={setMax} />}
 
       {view === "customers" &&
         (customers.length === 0 ? (
