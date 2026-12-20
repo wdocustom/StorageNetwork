@@ -96,6 +96,8 @@ export {
   sendFeedbackCallInvite,
   sendInventoryAnnouncementEmail,
   sendWeeklyDigestEmail,
+  sendInstallerWinbackEmail,
+  sendInstallerWinbackFinalEmail,
   sendAssetForgeAnnouncementEmail,
   sendToteRentalAnnouncementEmail,
   type FeatureAnnouncementData,

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase-server";
-import { sendWeeklyDigestEmail } from "@/lib/email";
+import { sendWeeklyDigestEmail, sendInstallerWinbackEmail, sendInstallerWinbackFinalEmail } from "@/lib/email";
+import { winbackStep, lastActive, awayFor, WINBACK_PAUSE_AFTER_DAYS, type WinbackProfile } from "@/lib/winback";
 import { getLeaderboard } from "@/lib/server/leaderboard";
 import { getAppUrl } from "@/lib/url-helper";
 
@@ -22,6 +23,9 @@ export const maxDuration = 60;
 //     dashboard clicks, which made every scorecard count their own usage.
 //   - Contextual CTA based on behavior gaps
 //   - Top 3 leaderboard names for social proof
+//
+// Installers idle 60+ days get the win-back sequence instead of the
+// scorecard (see src/lib/winback.ts): win-back email, last notice, pause.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const db = () => getServiceClient();
@@ -42,7 +46,7 @@ async function fetchAll<T>(
   }
 }
 
-interface InstallerRow {
+interface InstallerRow extends WinbackProfile {
   id: string;
   email: string;
   first_name: string | null;
@@ -71,7 +75,7 @@ export async function POST(req: NextRequest) {
     // Order by last_digest_sent_at asc so the longest-waiting installers come first when paginating.
     const { data: installers, error: profileErr } = await db()
       .from("profiles")
-      .select("id, email, first_name, business_name")
+      .select("id, email, first_name, business_name, created_at, last_login_at, winback_sent_at, winback_final_sent_at, winback_kept_at")
       .or("is_suspended.is.null,is_suspended.eq.false")
       .or("is_realtor.is.null,is_realtor.eq.false,is_pro.eq.true")
       .eq("weekly_digest_opted_out", false)
@@ -174,10 +178,22 @@ export async function POST(req: NextRequest) {
 
     const appUrl = getAppUrl();
     let sent = 0;
+    const winback = { sent: 0, final: 0, paused: 0, waiting: 0 };
     const errors: string[] = [];
 
     for (const installer of installers as InstallerRow[]) {
       const displayName = installer.business_name || installer.first_name || "there";
+      const step = winbackStep(installer, now);
+
+      if (step !== "digest") {
+        try {
+          await runWinbackStep(installer, step, displayName, now, appUrl, winback, errors);
+        } catch (err) {
+          errors.push(`${installer.email}: ${err instanceof Error ? err.message : "Unknown"}`);
+        }
+        continue;
+      }
+
       const stats = statsMap.get(installer.id)!;
 
       // Determine best CTA based on behavior gaps
@@ -250,6 +266,7 @@ export async function POST(req: NextRequest) {
       timestamp: now.toISOString(),
       total: installers.length,
       sent,
+      winback,
       errors: errors.length > 0 ? errors : undefined,
     };
 
@@ -262,6 +279,87 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+// One installer's win-back step. "wait" sends nothing this week.
+async function runWinbackStep(
+  installer: InstallerRow,
+  step: "winback" | "final" | "pause" | "wait",
+  displayName: string,
+  now: Date,
+  appUrl: string,
+  tally: { sent: number; final: number; paused: number; waiting: number },
+  errors: string[]
+) {
+  const nowStr = now.toISOString();
+  const keepUrl = `${appUrl}/api/winback-keep?id=${installer.id}`;
+
+  if (step === "wait") {
+    tally.waiting++;
+    return;
+  }
+
+  if (step === "pause") {
+    await db()
+      .from("profiles")
+      .update({ weekly_digest_opted_out: true, winback_paused_at: nowStr })
+      .eq("id", installer.id);
+    tally.paused++;
+    return;
+  }
+
+  if (step === "final") {
+    const pauseOn = new Date(now.getTime() + WINBACK_PAUSE_AFTER_DAYS * 24 * 60 * 60 * 1000).toLocaleDateString(
+      "en-US",
+      { month: "long", day: "numeric", timeZone: "UTC" }
+    );
+    const result = await sendInstallerWinbackFinalEmail({ email: installer.email, displayName, pauseOn, keepUrl });
+    if (!result.success) {
+      errors.push(`${installer.email}: ${result.error}`);
+      return;
+    }
+    await db()
+      .from("profiles")
+      .update({ winback_final_sent_at: nowStr, last_digest_sent_at: nowStr })
+      .eq("id", installer.id);
+    tally.final++;
+    return;
+  }
+
+  // step === "winback": show what came in while they were away
+  const since = new Date(lastActive(installer)).toISOString();
+  const [views, leads] = await Promise.all([
+    db()
+      .from("page_views")
+      .select("id", { count: "exact", head: true })
+      .eq("installer_id", installer.id)
+      .gte("created_at", since),
+    db()
+      .from("leads")
+      .select("id", { count: "exact", head: true })
+      .eq("installer_id", installer.id)
+      .gte("created_at", since)
+      .or("source.is.null,source.neq.installer_manual"),
+  ]);
+
+  const result = await sendInstallerWinbackEmail({
+    email: installer.email,
+    displayName,
+    away: awayFor(installer, now),
+    pageViews: views.count ?? 0,
+    leadsReceived: leads.count ?? 0,
+    keepUrl,
+    unsubscribeUrl: `${appUrl}/api/unsubscribe-digest?id=${installer.id}`,
+  });
+  if (!result.success) {
+    errors.push(`${installer.email}: ${result.error}`);
+    return;
+  }
+  await db()
+    .from("profiles")
+    .update({ winback_sent_at: nowStr, last_digest_sent_at: nowStr })
+    .eq("id", installer.id);
+  tally.sent++;
 }
 
 export async function GET(req: NextRequest) {

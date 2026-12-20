@@ -451,6 +451,132 @@ export async function sendWeeklyDigestEmail(
   });
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// Win-back for dormant installers (lib/winback.ts): in place of the weekly
+// scorecard once they've been away 60 days, then a last notice before
+// their emails pause.
+// ═══════════════════════════════════════════════════════════════════════════
+
+export interface WinbackEmailData {
+  email: string;
+  displayName: string;
+  /** "3 months" */
+  away: string;
+  /** Since they were last around */
+  pageViews: number;
+  leadsReceived: number;
+  keepUrl: string;
+  unsubscribeUrl: string;
+}
+
+function winbackStats(pageViews: number, leadsReceived: number): string {
+  const cell = (value: number, label: string) => `
+    <td width="50%" style="text-align:center;padding:18px 8px;border:1px solid #222;">
+      <p style="margin:0;color:#facc15;font-size:28px;font-weight:900;line-height:1;">${value}</p>
+      <p style="margin:8px 0 0;color:#a3a3a3;font-size:13px;">${label}</p>
+    </td>`;
+  return `
+    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 28px;">
+      <tr>
+        ${cell(pageViews, pageViews === 1 ? "Visit to your page" : "Visits to your page")}
+        ${cell(leadsReceived, leadsReceived === 1 ? "Customer request" : "Customer requests")}
+      </tr>
+    </table>`;
+}
+
+/** Step 1: what they're missing, and one tap back in */
+export async function sendInstallerWinbackEmail(data: WinbackEmailData): Promise<SendEmailResult> {
+  const { email, displayName, away, pageViews, leadsReceived, keepUrl, unsubscribeUrl } = data;
+  const dashboardUrl = `${getAppUrl()}/dashboard`;
+  const waiting = leadsReceived > 0;
+  const html = masterEmailLayout(
+    "We saved your spot",
+    `
+    <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hey ${displayName},</p>
+    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+      It's been ${away} since you were last on Storage Network. Your page has stayed up the whole time. Here's what happened while you were away.
+    </p>
+
+    ${winbackStats(pageViews, leadsReceived)}
+
+    <p style="margin:0 0 24px;color:#ffffff;font-size:14px;line-height:1.7;">
+      ${
+        waiting
+          ? "Customers have been asking for you. Open your dashboard to see who reached out, and reply while they're still looking."
+          : "Customers in your area are pricing storage builds every week. Five minutes in your dashboard is enough to get back in front of them: check your prices, share your booking link and you're live."
+      }
+    </p>
+
+    <div style="text-align:center;margin:0 0 28px;">
+      ${ctaButton(dashboardUrl, waiting ? "See who reached out" : "Open my dashboard")}
+    </div>
+
+    <p style="margin:0 0 8px;color:#ffffff;font-size:14px;font-weight:700;">New since you left</p>
+    <p style="margin:0 0 28px;color:#a3a3a3;font-size:14px;line-height:1.7;">
+      You can now add the shed and coop designer from your dashboard. Customers design a shed or coop in 3D on your page, and you get the full materials list to build it.
+    </p>
+
+    <p style="margin:0 0 20px;color:#a3a3a3;font-size:13px;line-height:1.7;">
+      Busy, but still building? <a href="${keepUrl}" style="color:#facc15;text-decoration:underline;">Keep my emails coming</a> and we'll keep you posted.
+    </p>
+
+    <p style="margin:0;color:#555;font-size:11px;text-align:center;">
+      <a href="${unsubscribeUrl}" style="color:#555;text-decoration:underline;">Stop these emails</a>
+    </p>
+    `
+  );
+  return sendTransactionalEmail({
+    to: email,
+    subject: waiting
+      ? `${leadsReceived} customer ${leadsReceived === 1 ? "request" : "requests"} since you were last on Storage Network`
+      : `${displayName}, your Storage Network page is still up`,
+    html,
+  });
+}
+
+export interface WinbackFinalEmailData {
+  email: string;
+  displayName: string;
+  /** "January 4" */
+  pauseOn: string;
+  keepUrl: string;
+}
+
+/** Step 2: the last one before their emails pause */
+export async function sendInstallerWinbackFinalEmail(data: WinbackFinalEmailData): Promise<SendEmailResult> {
+  const { email, displayName, pauseOn, keepUrl } = data;
+  const dashboardUrl = `${getAppUrl()}/dashboard`;
+  const html = masterEmailLayout(
+    "Should we keep writing?",
+    `
+    <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hey ${displayName},</p>
+    <p style="margin:0 0 20px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+      We haven't seen you on Storage Network in a while, so we'll stop sending you emails on ${pauseOn}. Your account and your page stay exactly as they are.
+    </p>
+    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+      Still want your weekly scorecard and news about customer requests? One tap keeps them coming.
+    </p>
+
+    <div style="text-align:center;margin:0 0 16px;">
+      ${ctaButton(keepUrl, "Keep my emails coming")}
+    </div>
+    <div style="text-align:center;margin:0 0 28px;">
+      ${ghostButton(dashboardUrl, "Open my dashboard")}
+    </div>
+
+    <p style="margin:0;color:#555;font-size:12px;text-align:center;line-height:1.6;">
+      Signing in any time turns your emails back on.
+    </p>
+    `
+  );
+  return sendTransactionalEmail({
+    to: email,
+    subject: "We'll stop emailing you soon",
+    html,
+  });
+}
+
+
 // \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550
 // AI Asset Forge launch announcement
 //
