@@ -2,6 +2,8 @@ import "server-only";
 
 import { getServiceClient } from "@/lib/supabase-server";
 import { describeQuote } from "@/lib/quote-describe";
+import { readPlaybook, type PlaybookProgress } from "@/lib/marketing-playbook";
+import { cityPagesForZips } from "@/lib/server/tote-rental-cities";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Marketing tab — one parallel load:
@@ -24,6 +26,21 @@ export interface MarketingProfile {
   business_name: string | null;
   first_name: string | null;
 }
+
+/** What else the Marketing tab shows: the playbook and the tote rental cross-sell */
+export interface MarketingExtras {
+  playbook: PlaybookProgress;
+  /** Service-area cities, home first ("Omaha, NE") */
+  areas: string[];
+  /** Their tote rental business, if they've set one up */
+  toteBusiness: { live: boolean } | null;
+  hasPartners: boolean;
+  hasDiscountCodes: boolean;
+  /** Leads in the last 90 days by how they came in, biggest first */
+  sources: { source: string; count: number }[];
+}
+
+const SOURCE_WINDOW_DAYS = 90;
 
 export type QuoteHeat = "payment" | "review" | "opened" | "sent";
 
@@ -129,7 +146,41 @@ export async function loadMarketing(userId: string) {
     })
     .filter((j): j is RecentJob => !!j);
 
-  return { profile: profileRes.data as MarketingProfile | null, quotes, jobs };
+  return { profile: profileRes.data as MarketingProfile | null, quotes, jobs, extras: await loadExtras(userId) };
+}
+
+/**
+ * The playbook's progress and the rest. Each read stands alone: a missing
+ * column or table (a migration not run yet) leaves its part empty and never
+ * breaks the page.
+ */
+async function loadExtras(userId: string): Promise<MarketingExtras> {
+  const db = getServiceClient();
+  const since = new Date(Date.now() - SOURCE_WINDOW_DAYS * DAY).toISOString();
+  const [playRes, zipRes, bizRes, partnerRes, codeRes, srcRes] = await Promise.all([
+    db.from("profiles").select("marketing_playbook").eq("id", userId).maybeSingle(),
+    db.from("profiles").select("service_zip, service_zips").eq("id", userId).maybeSingle(),
+    db.from("tote_businesses").select("status").eq("owner_id", userId).maybeSingle(),
+    db.from("referral_partners").select("id", { count: "exact", head: true }).eq("installer_id", userId).eq("active", true),
+    db.from("discount_codes").select("id", { count: "exact", head: true }).eq("installer_id", userId).eq("active", true),
+    db.from("leads").select("source").eq("installer_id", userId).gte("created_at", since).limit(2000),
+  ]);
+  const zips = (zipRes.data?.service_zips as string[] | null) ?? [];
+  const home = (zipRes.data?.service_zip as string | null) ?? null;
+  const areas = cityPagesForZips(zips.length ? zips : home ? [home] : [], home).map((c) => `${c.city}, ${c.stateCode}`);
+  const counts = new Map<string, number>();
+  for (const r of srcRes.data ?? []) {
+    const k = (r.source as string | null) || "platform";
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  return {
+    playbook: readPlaybook(playRes.error ? null : playRes.data?.marketing_playbook),
+    areas,
+    toteBusiness: bizRes.data ? { live: bizRes.data.status === "live" } : null,
+    hasPartners: (partnerRes.count ?? 0) > 0,
+    hasDiscountCodes: (codeRes.count ?? 0) > 0,
+    sources: [...counts.entries()].map(([source, count]) => ({ source, count })).sort((a, b) => b.count - a.count),
+  };
 }
 
 /** Facts about one of the installer's own finished jobs, for a post. Null if it isn't theirs. */
