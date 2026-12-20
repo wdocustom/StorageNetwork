@@ -1,7 +1,7 @@
 import { getServiceClient } from "@/lib/supabase-server";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// The do-not-email list (email_suppressions, migration 219)
+// The do-not-email list (email_suppressions, migration 220)
 //
 // Addresses that bounced, or whose mailbox is gone. Every send checks here
 // first, so a dead address never reaches Cloudflare (where each bounce

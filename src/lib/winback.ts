@@ -6,7 +6,7 @@
 //   1. a win-back email: what's waiting for them, and one tap back in
 //   2. 14 days later, a last notice: we'll pause these emails unless they tap
 //   3. 7 days after that, their emails pause (weekly_digest_opted_out)
-// Signing in resets all of it (a trigger on last_login_at, migration 219),
+// Signing in resets all of it (a trigger on last_login_at, migration 220),
 // and so does tapping "Keep my emails coming" (winback_kept_at).
 //
 // Fewer emails to inboxes nobody reads is what keeps bounces down: an old
