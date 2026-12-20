@@ -11,7 +11,7 @@ export default async function MarketingPage() {
   const user = await getAuthenticatedUser();
   if (!user) redirect("/login");
 
-  const { profile, quotes, jobs } = await loadMarketing(user.id);
+  const { profile, quotes, jobs, extras } = await loadMarketing(user.id);
   const p = profile ?? {
     id: user.id,
     slug: null,
@@ -31,6 +31,7 @@ export default async function MarketingPage() {
       baseUrl={getAppUrl()}
       quotes={quotes}
       jobs={jobs}
+      extras={extras}
     />
   );
 }

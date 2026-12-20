@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { logActivityClient } from "@/lib/activity-client";
 import { Copy, Check, ExternalLink, PenLine } from "lucide-react";
-import AIScriptGenerator from "@/components/dashboard/AIScriptGenerator";
+import AIScriptGenerator, { type ScriptPlatform } from "@/components/dashboard/AIScriptGenerator";
 import { ASSET_FORGE_ENABLED } from "@/config/features";
 import dynamic from "next/dynamic";
 import IGSalesImages from "@/components/dashboard/IGSalesImages";
@@ -11,10 +11,20 @@ import InstallerPostTemplates from "@/components/dashboard/InstallerPostTemplate
 import PageHeader from "@/components/dashboard/PageHeader";
 import { useHideAdmin } from "@/lib/customer-view";
 import CloseQuotes from "@/components/dashboard/CloseQuotes";
-import type { MarketingProfile, OpenQuote, RecentJob } from "@/lib/server/marketing";
+import type { MarketingExtras, MarketingProfile, OpenQuote, RecentJob } from "@/lib/server/marketing";
+import { QUALITY_ANGLE, type Installer } from "@/lib/marketing-playbook";
+import SeasonCard from "@/components/dashboard/marketing/SeasonCard";
+import WhyMineCard from "@/components/dashboard/marketing/WhyMineCard";
+import ToteRentalCard from "@/components/dashboard/marketing/ToteRentalCard";
+import LeadSources from "@/components/dashboard/marketing/LeadSources";
+import { IconTile } from "@/components/dashboard/marketing/ui";
 
 // Loaded only when switched on, so its code isn't shipped otherwise.
 const AssetForge = dynamic(() => import("@/components/dashboard/AssetForge"));
+// The playbook's step sheets are below the fold; load them after first paint.
+const Playbook = dynamic(() => import("@/components/dashboard/marketing/Playbook"), {
+  loading: () => <div className="h-72 animate-pulse rounded-2xl border border-slate-800 bg-slate-900/60" />,
+});
 
 // The page (page.tsx) loads everything on the server and hands it in.
 export default function MarketingView({
@@ -23,17 +33,35 @@ export default function MarketingView({
   baseUrl,
   quotes,
   jobs,
+  extras,
 }: {
   profile: MarketingProfile;
   bookingLink: string;
   baseUrl: string;
   quotes: OpenQuote[];
   jobs: RecentJob[];
+  extras: MarketingExtras;
 }) {
   const [copied, setCopied] = useState(false);
   // Admin "view as installer" (lib/customer-view): hide the admin-only sections.
   const showAdmin = profile.is_admin && !useHideAdmin();
   const me = profile.business_name || profile.first_name || "your installer";
+  const installer: Installer = {
+    name: profile.business_name || profile.first_name || "me",
+    firstName: profile.first_name,
+    city: profile.city,
+    state: profile.state,
+    link: bookingLink,
+    areas: extras.areas,
+  };
+  // A one-tap post from the cards above/below the generator: hand it the
+  // angle, then bring it into view.
+  const generatorRef = useRef<HTMLElement>(null);
+  const [preset, setPreset] = useState<{ key: number; topic: string; platform?: ScriptPlatform } | null>(null);
+  const runPreset = (topic: string, platform?: ScriptPlatform) => {
+    setPreset({ key: Date.now(), topic, platform });
+    generatorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   function copyLink() {
     navigator.clipboard.writeText(bookingLink);
@@ -45,7 +73,7 @@ export default function MarketingView({
   return (
     <div className="min-h-screen bg-slate-950">
       {/* ── Header ──────────────────────────────────────────────── */}
-      <PageHeader title="Marketing" subtitle="Close your quotes, then get new leads" />
+      <PageHeader title="Marketing" subtitle="Close your quotes, then get found locally" />
 
       <main className="mx-auto max-w-lg space-y-4 p-4 pt-5 md:max-w-3xl lg:max-w-4xl">
         {/* ── Booking Link Strip ────────────────────────────────── */}
@@ -73,25 +101,30 @@ export default function MarketingView({
         {/* ── Close the quotes already sent (closest money first) ── */}
         <CloseQuotes quotes={quotes} me={me} baseUrl={baseUrl} />
 
+        {/* ── This month: a one-tap seasonal post ─────────────── */}
+        <SeasonCard onGenerate={(season) => runPreset(season.prompt)} />
+
         {/* ── AI Script Generator ─────────────────────────────── */}
-        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
-          <div className="mb-1 flex items-center gap-2">
-            <PenLine className="h-4 w-4 text-yellow-400" />
-            <h2 className="text-sm font-bold uppercase tracking-wider text-white">
-              AI Script Generator
-            </h2>
-            <span className="rounded-full bg-yellow-400/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-yellow-400">
-              AI
-            </span>
+        <section ref={generatorRef} className="scroll-mt-20 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 sm:p-5">
+          <div className="mb-4 flex items-start gap-3">
+            <IconTile>
+              <PenLine className="h-5 w-5" />
+            </IconTile>
+            <div className="min-w-0 flex-1">
+              <h2 className="flex items-center gap-2 text-lg font-extrabold leading-tight text-white">
+                AI Script Generator
+                <span className="rounded-full bg-yellow-400/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-yellow-400">AI</span>
+              </h2>
+              <p className="mt-0.5 text-sm text-slate-400">
+                A post, reply or follow-up for any platform.
+                {profile.city && profile.state && (
+                  <span className="ml-1 font-semibold text-emerald-400">
+                    Localized to {profile.city}, {profile.state}.
+                  </span>
+                )}
+              </p>
+            </div>
           </div>
-          <p className="mb-4 text-sm text-stone-500">
-            Generate a custom marketing script for any platform.
-            {profile.city && profile.state && (
-              <span className="ml-1 font-semibold text-emerald-400">
-                Localized to {profile.city}, {profile.state}.
-              </span>
-            )}
-          </p>
 
           <AIScriptGenerator
             bookingLink={bookingLink}
@@ -101,8 +134,22 @@ export default function MarketingView({
             businessName={profile.business_name}
             userId={profile.id}
             recentJobs={jobs}
+            areas={extras.areas}
+            preset={preset}
           />
         </section>
+
+        {/* ── Get found locally (beyond Marketplace) ────────────── */}
+        <Playbook installer={installer} initial={extras.playbook} hasPartners={extras.hasPartners} hasDiscountCodes={extras.hasDiscountCodes} />
+
+        {/* ── Why mine costs more ───────────────────────────────── */}
+        <WhyMineCard installer={installer} onQualityPost={() => runPreset(QUALITY_ANGLE.prompt)} />
+
+        {/* ── Tote rental business ──────────────────────────────── */}
+        <ToteRentalCard business={extras.toteBusiness} />
+
+        {/* ── Where leads came from ─────────────────────────────── */}
+        <LeadSources sources={extras.sources} />
 
         {/* ── AI Asset Forge (switched off, see config/features) ── */}
         {ASSET_FORGE_ENABLED && <AssetForge />}

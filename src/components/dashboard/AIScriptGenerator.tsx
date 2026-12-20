@@ -30,8 +30,12 @@ import {
   Armchair,
   PenLine,
   Reply,
+  Search,
+  ChevronDown,
 } from "lucide-react";
 import DiscountCodesCard from "@/components/dashboard/DiscountCodesCard";
+import { MARKETPLACE_CHECKLIST, QUALITY_ANGLE, SEASONS, marketplaceListing, seasonFor } from "@/lib/marketing-playbook";
+import { CopyText } from "@/components/dashboard/marketing/ui";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // AI Script Generator — Platform-specific marketing copy + follow-up scripts.
@@ -40,6 +44,7 @@ import DiscountCodesCard from "@/components/dashboard/DiscountCodesCard";
 type Mode = "post" | "followup";
 
 type Platform =
+  | "google-business"
   | "facebook-group"
   | "facebook-marketplace"
   | "facebook-page"
@@ -158,30 +163,44 @@ const SERVICE_CATEGORIES: ServiceCategory[] = [
   },
 ];
 
-// Seasonal occasion chips — shown below the category filter in post mode
-const SEASONAL_PRESETS = [
-  {
-    label: "Spring Cleaning",
-    prompt:
-      "Seasonal spring cleaning angle — garage season is here. Getting the wall sorted before summer means not tripping over everything all season.",
-  },
-  {
-    label: "Holiday Prep",
-    prompt:
-      "Holiday season angle — holiday decorations need a home. Overhead ceiling storage is exactly what that dead space above your head is for.",
-  },
-];
+// Additional-angle chips — shown below the tone picker in post mode. The
+// seasons come from the seasonal calendar (lib/marketing-playbook): Spring
+// Cleaning and Holiday Prep always, plus this month's season if it's another.
+function anglePresets(now = new Date()): { label: string; prompt: string }[] {
+  const pick = (id: string) => SEASONS.find((x) => x.id === id)!;
+  const current = seasonFor(now);
+  const seasons = [pick("spring"), pick("holiday")];
+  if (!seasons.includes(current)) seasons.unshift(current);
+  return [...seasons.map((x) => ({ label: x.label, prompt: x.prompt })), QUALITY_ANGLE];
+}
 
-const PLATFORMS: { value: Platform; label: string; icon: typeof Facebook; desc: string }[] = [
-  { value: "facebook-group", label: "FB Group", icon: Facebook, desc: "Local community groups" },
-  { value: "facebook-marketplace", label: "FB Market", icon: ShoppingBag, desc: "Marketplace listings" },
+// Recommended channels first. Marketplace is crowded with tote rack
+// listings now: still there, marked optional.
+const PLATFORMS: { value: Platform; label: string; icon: typeof Facebook; desc: string; badge?: "rec" | "crowded"; followUp?: false }[] = [
+  { value: "nextdoor", label: "Nextdoor", icon: MapPin, desc: "Neighborhood app", badge: "rec" },
+  { value: "google-business", label: "Google", icon: Search, desc: "Business Profile post", badge: "rec", followUp: false },
+  { value: "facebook-group", label: "FB Group", icon: Facebook, desc: "Local community groups", badge: "rec" },
+  { value: "instagram", label: "Instagram", icon: Instagram, desc: "Reels & feed posts", badge: "rec" },
+  { value: "tiktok-reels", label: "TikTok", icon: Video, desc: "A/V script format", badge: "rec" },
   { value: "facebook-page", label: "FB Page", icon: Facebook, desc: "Your business page" },
-  { value: "instagram", label: "Instagram", icon: Instagram, desc: "Reels & feed posts" },
-  { value: "nextdoor", label: "Nextdoor", icon: MapPin, desc: "Neighborhood app" },
+  { value: "facebook-marketplace", label: "FB Market", icon: ShoppingBag, desc: "Optional", badge: "crowded" },
   { value: "craigslist", label: "Craigslist", icon: List, desc: "Keyword-rich listing" },
-  { value: "tiktok-reels", label: "TikTok", icon: Video, desc: "A/V script format" },
   { value: "general", label: "General", icon: Globe, desc: "Any platform" },
 ];
+
+// One line under the platform picker: what works on that channel
+const PLATFORM_TIPS: Record<Platform, string> = {
+  nextdoor: "Write like a neighbor, not an ad. Name your neighborhood and ask for a photo of their garage wall.",
+  "google-business": "Post weekly with a real install photo. Add your booking link to the post's Book button, not the text.",
+  "facebook-group": "Read the group rules first. No links in the post; let people comment or message you.",
+  instagram: "Lead with the finished wall. Put your link in your bio and point to it.",
+  "tiktok-reels": "Film every install. The bin pulling out without moving the others is your money shot.",
+  "facebook-page": "Your page is your portfolio: post every finished job with real photos.",
+  "facebook-marketplace":
+    "Crowded with cheap kits. Lead with what makes yours different: real install photos, installed not flat-packed, bolted to studs, built for HDX totes, a local installer.",
+  craigslist: "Use a keyword-rich title with your city. Repost weekly.",
+  general: "Use a real photo of your own work, and end by asking for a photo of their wall.",
+};
 
 const TONES: { value: Tone; label: string; desc: string }[] = [
   { value: "professional", label: "Professional", desc: "Confident craftsperson" },
@@ -311,7 +330,13 @@ interface AIScriptGeneratorProps {
   onActiveTextChange?: (text: string | null) => void;
   /** The installer's recent finished jobs — a post can feature one (true facts only) */
   recentJobs?: { id: string; label: string }[];
+  /** Service-area cities, for the Marketplace refresh listing */
+  areas?: string[];
+  /** Set from outside (the "This month" card): a new key picks the angle and generates a post */
+  preset?: { key: number; topic: string; platform?: Platform } | null;
 }
+
+export type { Platform as ScriptPlatform };
 
 export default function AIScriptGenerator({
   bookingLink,
@@ -323,11 +348,13 @@ export default function AIScriptGenerator({
   enabledServices,
   onActiveTextChange,
   recentJobs = [],
+  areas = [],
+  preset = null,
 }: AIScriptGeneratorProps) {
   const [mode, setMode] = useState<Mode>("post");
 
   // Post generator state
-  const [platform, setPlatform] = useState<Platform>("facebook-group");
+  const [platform, setPlatform] = useState<Platform>("nextdoor");
   const [tone, setTone] = useState<Tone>("casual");
   const [customTopic, setCustomTopic] = useState("");
   const [realJobId, setRealJobId] = useState<string | null>(null);
@@ -364,7 +391,7 @@ export default function AIScriptGenerator({
 
   // ── AI generation ──────────────────────────────────────────────────
 
-  async function generate() {
+  async function generate(override?: { topic?: string; platform?: Platform }) {
     setLoading(true);
     setError("");
     setScript("");
@@ -390,7 +417,7 @@ export default function AIScriptGenerator({
             }
           : {
               mode: "post",
-              platform,
+              platform: override?.platform ?? platform,
               tone,
               city,
               state,
@@ -398,7 +425,7 @@ export default function AIScriptGenerator({
               bookingLink,
               businessName,
               // Category prompt feeds the custom topic slot; freetext overrides if provided
-              customTopic: customTopic.trim() || categoryPrompt || undefined,
+              customTopic: (override?.topic ?? customTopic).trim() || categoryPrompt || undefined,
               // The server loads this job's facts itself — only the id travels.
               realJobId: realJobId || undefined,
             };
@@ -514,6 +541,16 @@ export default function AIScriptGenerator({
     onActiveTextChange?.(activeText);
   }, [activeText, onActiveTextChange]);
 
+  // "Generate this week's post" from the This-month card
+  useEffect(() => {
+    if (!preset) return;
+    setMode("post");
+    setCustomTopic(preset.topic);
+    if (preset.platform) setPlatform(preset.platform);
+    generate({ topic: preset.topic, platform: preset.platform });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per new preset
+  }, [preset?.key]);
+
   return (
     <div className="space-y-4">
       {/* ── Mode tab switcher ────────────────────────────────────── */}
@@ -592,26 +629,65 @@ export default function AIScriptGenerator({
             <label className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-stone-500">
               Platform
             </label>
-            <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
+            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5 lg:grid-cols-9">
               {PLATFORMS.map((p) => {
                 const Icon = p.icon;
                 const active = platform === p.value;
                 return (
                   <button
                     key={p.value}
+                    type="button"
                     onClick={() => setPlatform(p.value)}
-                    className={`flex flex-col items-center gap-1 rounded-lg border px-2 py-2.5 text-center transition-all ${
+                    aria-pressed={active}
+                    className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2 text-center transition-all ${
                       active
                         ? "border-yellow-400 bg-yellow-400/10 text-yellow-400"
                         : "border-slate-700 bg-slate-800/50 text-stone-400 hover:border-slate-600 hover:text-stone-300"
                     }`}
                   >
                     <Icon className="h-4 w-4" />
-                    <span className="text-[10px] font-bold leading-tight">{p.label}</span>
+                    <span className="text-[11px] font-bold leading-tight">{p.label}</span>
+                    {p.badge === "rec" && <span className="rounded-full bg-emerald-400/10 px-1.5 text-[9px] font-black uppercase tracking-wider text-emerald-400">Recommended</span>}
+                    {p.badge === "crowded" && <span className="rounded-full bg-slate-800 px-1.5 text-[9px] font-black uppercase tracking-wider text-slate-400">Optional</span>}
                   </button>
                 );
               })}
             </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-stone-400">
+              <span className="font-bold text-stone-300">{platform === "facebook-marketplace" ? "Crowded channel: " : "Tip: "}</span>
+              {PLATFORM_TIPS[platform]}
+            </p>
+
+            {/* Marketplace refresh: small and collapsed, for installers who still post there */}
+            <details className="group mt-2 rounded-lg border border-slate-800 bg-slate-900/40">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 text-[11px] font-bold text-stone-400 hover:text-stone-300">
+                Still posting on Marketplace? Refresh your listing
+                <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="px-3 pb-3">
+                <ul className="space-y-1 text-[12px] text-stone-300">
+                  {MARKETPLACE_CHECKLIST.map((c) => (
+                    <li key={c} className="flex gap-2">
+                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-yellow-400" />
+                      {c}
+                    </li>
+                  ))}
+                </ul>
+                <CopyText title="Stand-out listing" text={marketplaceListing({ name: businessName || "me", firstName: null, city, state, link: bookingLink, areas })} />
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => {
+                    setPlatform("facebook-marketplace");
+                    setCustomTopic(QUALITY_ANGLE.prompt);
+                    generate({ platform: "facebook-marketplace", topic: QUALITY_ANGLE.prompt });
+                  }}
+                  className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 text-xs font-bold text-white hover:bg-slate-700 disabled:opacity-50"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> Write a fresh listing that leads with quality
+                </button>
+              </div>
+            </details>
           </div>
 
           {/* ── Tone selector ────────────────────────────────────── */}
@@ -646,7 +722,7 @@ export default function AIScriptGenerator({
               Additional Angle <span className="font-normal text-stone-600">(optional)</span>
             </label>
             <div className="mb-2 flex flex-wrap gap-1.5">
-              {SEASONAL_PRESETS.map((preset) => {
+              {anglePresets().map((preset) => {
                 const active = customTopic === preset.prompt;
                 return (
                   <button
@@ -781,7 +857,7 @@ export default function AIScriptGenerator({
               Sending Via
             </label>
             <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
-              {PLATFORMS.map((p) => {
+              {PLATFORMS.filter((p) => p.followUp !== false).map((p) => {
                 const Icon = p.icon;
                 const active = followUpPlatform === p.value;
                 return (
@@ -806,7 +882,7 @@ export default function AIScriptGenerator({
 
       {/* ── Generate button (shared) ─────────────────────────────── */}
       <button
-        onClick={generate}
+        onClick={() => generate()}
         disabled={loading}
         className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-yellow-400 to-amber-500 py-3.5 text-sm font-black uppercase tracking-wider text-gray-950 transition-all hover:from-yellow-300 hover:to-amber-400 disabled:opacity-50"
       >
@@ -893,7 +969,7 @@ export default function AIScriptGenerator({
           {/* Regenerate bar */}
           <div className="flex justify-end">
             <button
-              onClick={generate}
+              onClick={() => generate()}
               disabled={loading}
               className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-slate-700 disabled:opacity-50"
             >
@@ -964,7 +1040,7 @@ export default function AIScriptGenerator({
                 </button>
 
                 <button
-                  onClick={generate}
+                  onClick={() => generate()}
                   disabled={loading}
                   className="hidden items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-slate-700 disabled:opacity-50 sm:flex"
                 >
@@ -990,7 +1066,11 @@ export default function AIScriptGenerator({
                   <Link2 className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
                     isFacebook ? "text-purple-400" : "text-blue-400"
                   }`} />
-                  {isFacebook ? (
+                  {platform === "google-business" ? (
+                    <p className="text-[11px] leading-relaxed text-blue-300">
+                      On Google, add a <span className="font-bold text-blue-200">Book</span> button to the post and paste your link there. Attach a real photo of the job.
+                    </p>
+                  ) : isFacebook ? (
                     <p className="text-[11px] leading-relaxed text-purple-300">
                       When someone <span className="font-bold text-purple-200">DMs you or comments</span>, paste your configurator link in the reply — links are fully clickable inside Messenger.
                     </p>
@@ -1011,7 +1091,7 @@ export default function AIScriptGenerator({
                   {linkCopied ? (
                     <><Check className="h-3.5 w-3.5 text-emerald-400" /><span className="text-emerald-400">Link Copied!</span></>
                   ) : (
-                    <><Copy className="h-3.5 w-3.5" />{isFacebook ? "Copy Link for DM Replies" : "Copy Link for First Comment"}</>
+                    <><Copy className="h-3.5 w-3.5" />{isFacebook ? "Copy Link for DM Replies" : platform === "google-business" ? "Copy Link for the Book Button" : "Copy Link for First Comment"}</>
                   )}
                 </button>
               </div>

@@ -76,6 +76,12 @@ ENGAGEMENT-DRIVING TECHNIQUES:
 - Use hooks that invite a reply ("Be honest —", "Anyone else have this problem...", "Real question:")
 - Reference real local details that make neighbors feel seen
 - End with TWO CTAs: one for DMing, one for commenting — give people options`
+    : platform === "google-business"
+    ? `CALL-TO-ACTION STRATEGY (GOOGLE BUSINESS PROFILE):
+- Do NOT include the booking link URL anywhere in the post
+- Google posts have a "Book" button; the installer puts the booking link there
+- The CTA points to that button: "Tap Book to design yours in 3D and see the price"
+- NEVER output the raw URL or markdown link syntax in the post`
     : `CALL-TO-ACTION STRATEGY (NON-FACEBOOK PLATFORMS):
 - Do NOT include the booking link URL anywhere in the post body
 - Direct readers to the first comment for the link: "check the first comment for the link", "link in the comments"
@@ -227,7 +233,18 @@ export function buildPlatformGuide(platform: string, city?: string): Record<stri
 - Do NOT mention external links, websites, or URLs
 - No hashtags
 - Under 200 words — Marketplace is scanned, not read
-- Sound approachable and ready to help, not salesy`,
+- Sound approachable and ready to help, not salesy
+- Marketplace is crowded with cheap flat-pack and freestanding tote rack listings. Stand out from them: installed, not flat-packed; built on the wall and bolted to studs; 2x4 framing; built for 27-gallon HDX totes; a local installer who measures and installs. Do NOT name or trash other sellers.
+- Pro-Tips must be about standing out from the cheap listings: use your own install photos (never stock or renders), say "installed, not flat-packed" in the first line, list it as a service, and reply to messages fast.`,
+
+    "google-business": `This is a Google Business Profile post (an "update" on the installer's Google listing, shown in Google Search and Maps). It should:
+- Read like a short update from a local business owner, first person
+- Lead with what people search for: garage storage, tote racks, garage organization, and the city by name
+- 100-200 words, plain sentences, no hashtags, no emojis
+- Feature one concrete thing: a job type, a season, or a common garage problem and how the rack solves it
+- Do NOT put a URL in the text — Google posts have a "Book" button; the installer adds the booking link there
+- End with a CTA that fits the button: "Tap Book to design yours in 3D and see the price"
+- Pro-Tips must say: attach a real photo from the job, add the booking link to the post's Book button, post once a week, and ask happy customers for a Google review`,
 
     "facebook-page": `This is for the installer's own Facebook business page:
 - First person as the installer/business owner
@@ -253,7 +270,8 @@ export function buildPlatformGuide(platform: string, city?: string): Record<stri
 - Helpful and community-oriented — maybe a useful tip before the pitch
 - Short and direct — Nextdoor users scan fast
 - Do NOT put the booking link URL in the post
-- Under 150 words (before pro-tips)`,
+- Under 150 words (before pro-tips)
+- Pro-Tips must be Nextdoor-specific: post in the Services or Recommendations area for your neighborhood, reply to "anyone recommend a garage organizer?" threads, and ask happy customers to recommend you on Nextdoor`,
 
     craigslist: `This is for a Craigslist services listing:
 - First person as the installer advertising their service
