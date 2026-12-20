@@ -1,6 +1,7 @@
 import { getAppUrl } from "@/lib/url-helper";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 import { localizeMoneyText } from "@/lib/geo/currency";
+import { isSuppressedEmail } from "./suppressions";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Sending: Cloudflare Email Sending first (the Worker's EMAIL binding, in
@@ -114,6 +115,12 @@ export async function sendTransactionalEmail(
   if (isUndeliverableEmail(to)) {
     console.log("[Email] Skipped: reserved demo address");
     return { success: true, messageId: "skipped-demo-address" };
+  }
+
+  // On the do-not-email list (bounced before): not sent anywhere, Resend included
+  if (await isSuppressedEmail(to)) {
+    console.log("[Email] Skipped: address is on the do-not-email list");
+    return { success: true, messageId: "skipped-suppressed" };
   }
 
   const from = { name: senderName || SENDER_NAME, email: SENDER_EMAIL };
