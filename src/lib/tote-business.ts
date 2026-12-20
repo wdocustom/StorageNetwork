@@ -118,6 +118,14 @@ export const TOTES_ADDON_PRICE_CENTS = 1499;
 /** MAX Marketing: $249 a month, or a year for the price of 10 months. */
 export const MAX_MARKETING_MONTHLY_CENTS = 24900;
 export const MAX_MARKETING_ANNUAL_CENTS = MAX_MARKETING_MONTHLY_CENTS * 10;
+/**
+ * The first month free: a business's first MAX Marketing checkout (it has
+ * never had it) starts with this many days free, card on file, then bills
+ * the plan picked. Promoted on /rentals/scale. 0 turns the offer off.
+ */
+export const MAX_MARKETING_TRIAL_DAYS = 30;
+/** Whether a business with this MAX Marketing status gets the free first month */
+export const maxMarketingTrialEligible = (status: string | null | undefined) => MAX_MARKETING_TRIAL_DAYS > 0 && (!status || status === "none");
 /** What a customer pays, once per move, to inventory their totes. */
 export const MOVE_INVENTORY_PRICE_CENTS = 500;
 

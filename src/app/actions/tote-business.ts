@@ -2041,7 +2041,9 @@ export async function startMaxMarketing(plan: "monthly" | "annual"): Promise<Res
   if (!stripe) return { ok: false, error: "Billing isn't set up yet. Please contact support." };
   const { getAppUrl } = await import("@/lib/url-helper");
   const base = getAppUrl();
-  const { MAX_MARKETING_MONTHLY_CENTS, MAX_MARKETING_ANNUAL_CENTS } = await import("@/lib/tote-business");
+  const { MAX_MARKETING_MONTHLY_CENTS, MAX_MARKETING_ANNUAL_CENTS, MAX_MARKETING_TRIAL_DAYS, maxMarketingTrialEligible } = await import("@/lib/tote-business");
+  // Never had it: the first month is free (once; a cancelled one pays from day one)
+  const trial = maxMarketingTrialEligible(biz.max_marketing_status as string | null);
   await db()
     .from("tote_businesses")
     .update({ max_marketing_plan: plan, max_marketing_interest_at: new Date().toISOString() })
@@ -2065,7 +2067,11 @@ export async function startMaxMarketing(plan: "monthly" | "annual"): Promise<Res
     ],
     allow_promotion_codes: true,
     metadata: { type: "tote_business_subscription", toteBusinessId: biz.id as string, addon: "max_marketing" },
-    subscription_data: { metadata: { toteBusinessId: biz.id as string, addon: "max_marketing" } },
+    subscription_data: {
+      metadata: { toteBusinessId: biz.id as string, addon: "max_marketing" },
+      ...(trial ? { trial_period_days: MAX_MARKETING_TRIAL_DAYS } : {}),
+    },
+    ...(trial ? { payment_method_collection: "always" as const } : {}),
     success_url: `${base}/rentals/dashboard?max=success`,
     cancel_url: `${base}/rentals/dashboard?max=open`,
   });
