@@ -98,7 +98,9 @@ export async function POST(request: NextRequest) {
     const toneGuide = TONE_GUIDES[tone] || TONE_GUIDES.professional;
     const systemMessage = buildSystemMessage(platform);
 
-    const ctaReminder = isFacebook
+    const ctaReminder = platform === "google-business"
+      ? `IMPORTANT: This is a GOOGLE BUSINESS PROFILE post. Do NOT include any URL in the text. Google posts have a "Book" button where the installer puts the booking link. End with a CTA that fits that button, e.g. "Tap Book to design yours in 3D and see the price."`
+      : isFacebook
       ? `IMPORTANT: This is a FACEBOOK post. Do NOT include any URL or booking link anywhere in the post.
 Facebook algorithmically suppresses posts and comments that contain links. The ONLY reliable way to get someone to the configurator is via Messenger DM.
 - The CTA must drive DMs and/or comments: "Shoot me a DM", "Send me a message", "Drop a comment and I'll reach out"
