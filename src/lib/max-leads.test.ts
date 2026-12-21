@@ -1,82 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
   agentDrafts,
+  agentFromFind,
+  agentKey,
   canonicalPostUrl,
   cityKey,
-  matchPost,
-  pickAgentLeads,
+  matchFind,
   postReply,
+  sameAgent,
   scorePost,
-  type RawListing,
-  type RawPost,
+  type RawFind,
   type ServiceArea,
 } from "./max-leads";
 
-const listing = (over: Partial<RawListing> = {}): RawListing => ({
-  id: "L1",
-  address: "123 Main St, Omaha, NE 68105",
-  city: "Omaha",
-  state: "NE",
-  zip: "68105",
-  listedOn: "2026-12-18",
-  agent: { name: "Jamie Rivera", email: "Jamie@Brokerage.com", phone: "402-555-0100" },
-  office: { name: "Prairie Realty" },
-  ...over,
-});
-
-const covered = new Set(["68105", "68106"]);
-
-describe("pickAgentLeads", () => {
-  it("ignores listings outside the business's ZIPs", () => {
-    const r = pickAgentLeads([listing({ id: "far", zip: "68022" }), listing({ id: "in" })], covered, new Set(), 10);
-    expect(r.leads).toHaveLength(1);
-    expect(r.leads[0].listings.map((l) => l.id)).toEqual(["in"]);
-    expect(r.skipped.outsideArea).toBe(1);
-  });
-
-  it("makes one lead per agent, however many listings, newest first", () => {
-    const r = pickAgentLeads(
-      [listing({ id: "a", listedOn: "2026-12-10" }), listing({ id: "b", listedOn: "2026-12-19", agent: { name: "Jamie Rivera", email: "jamie@brokerage.com" } })],
-      covered,
-      new Set(),
-      10
-    );
-    expect(r.leads).toHaveLength(1);
-    expect(r.leads[0].listings.map((l) => l.id)).toEqual(["b", "a"]);
-    expect(r.leads[0].key).toBe("email:jamie@brokerage.com");
-  });
-
-  it("skips an agent seen within the cooldown", () => {
-    const r = pickAgentLeads([listing()], covered, new Set(["email:jamie@brokerage.com"]), 10);
-    expect(r.leads).toHaveLength(0);
-    expect(r.skipped.cooldown).toBe(1);
-  });
-
-  it("keys agents without email by name and brokerage", () => {
-    const r = pickAgentLeads([listing({ agent: { name: "Pat  Lee", phone: "402-555-0101" }, office: { name: "Big Sky, LLC" } })], covered, new Set(["name:pat lee|big sky llc"]), 10);
-    expect(r.skipped.cooldown).toBe(1);
-  });
-
-  it("drops agents with no way to reach them, and stops at the cap", () => {
-    const r = pickAgentLeads(
-      [
-        listing({ id: "x", agent: { name: "No Contact" }, office: null }),
-        listing({ id: "1", agent: { name: "A One", email: "a@x.com" } }),
-        listing({ id: "2", agent: { name: "B Two", email: "b@x.com" } }),
-        listing({ id: "3", agent: { name: "C Three", email: "c@x.com" } }),
-      ],
-      covered,
-      new Set(),
-      2
-    );
-    expect(r.skipped.noContact).toBe(1);
-    expect(r.leads).toHaveLength(2);
-    expect(r.skipped.overCap).toBe(1);
-  });
-});
-
 const NOW = new Date("2026-12-20T12:00:00Z");
-const post = (over: Partial<RawPost> = {}): RawPost => ({
+const post = (over: Partial<RawFind> = {}): RawFind => ({
+  kind: "moving_post",
   source: "reddit",
   url: "https://www.reddit.com/r/Omaha/comments/abc123/where_to_get_moving_boxes/?utm_source=share",
   title: "Where can I get moving boxes?",
@@ -86,6 +25,45 @@ const post = (over: Partial<RawPost> = {}): RawPost => ({
   state: "NE",
   ...over,
 });
+const listing = (over: Partial<RawFind> = {}): RawFind => ({
+  kind: "listing_agent",
+  source: "instagram",
+  url: "https://www.instagram.com/p/XYZ/",
+  postedAt: "2026-12-19T15:00:00Z",
+  agentName: "Jamie Rivera",
+  brokerage: "Prairie Realty",
+  profileUrl: "https://www.instagram.com/jamierivera.realtor/",
+  email: null,
+  phone: "402-555-0100",
+  address: "4821 Leavenworth St",
+  city: "Omaha",
+  state: "NE",
+  zip: "68106",
+  ...over,
+});
+
+describe("agents", () => {
+  it("reads the agent from a listing find, and needs a name", () => {
+    expect(agentFromFind(listing())).toEqual({
+      name: "Jamie Rivera",
+      email: null,
+      phone: "402-555-0100",
+      url: "https://instagram.com/jamierivera.realtor",
+      brokerage: "Prairie Realty",
+    });
+    expect(agentFromFind(listing({ agentName: "  " }))).toBeNull();
+    expect(agentFromFind(listing({ email: "not an email" }))?.email).toBeNull();
+  });
+
+  it("knows the same agent by email, profile, or name and brokerage", () => {
+    const a = agentFromFind(listing())!;
+    expect(agentKey(a)).toBe("profile:https://instagram.com/jamierivera.realtor");
+    expect(sameAgent(a, agentFromFind(listing({ url: "https://www.instagram.com/p/OTHER/", profileUrl: "https://instagram.com/jamierivera.realtor" }))!)).toBe(true);
+    expect(sameAgent(a, agentFromFind(listing({ profileUrl: "https://facebook.com/jamie.rivera.homes" }))!)).toBe(true);
+    expect(sameAgent(a, agentFromFind(listing({ agentName: "Pat Lee", profileUrl: null }))!)).toBe(false);
+    expect(sameAgent(agentFromFind(listing({ email: "a@x.com" }))!, agentFromFind(listing({ email: "b@x.com" }))!)).toBe(false);
+  });
+});
 
 describe("scorePost", () => {
   it("qualifies someone asking for boxes", () => {
@@ -93,16 +71,13 @@ describe("scorePost", () => {
     expect(s.qualified).toBe(true);
     expect(s.intents).toContain("moving boxes");
   });
-
   it("ignores posts older than 7 days", () => {
     expect(scorePost(post({ postedAt: "2026-12-10T08:00:00Z" }), NOW).reason).toBe("stale");
   });
-
   it("ignores ads and people giving boxes away", () => {
     expect(scorePost(post({ title: "Moving boxes for sale", body: "Call us today for moving boxes" }), NOW).reason).toBe("ad_or_offer");
     expect(scorePost(post({ title: "Giving away moving boxes", body: "Curb alert, free boxes" }), NOW).reason).toBe("ad_or_offer");
   });
-
   it("ignores posts with no moving intent", () => {
     expect(scorePost(post({ title: "Best tacos?", body: "Where should we eat?" }), NOW).reason).toBe("no_intent");
   });
@@ -111,32 +86,33 @@ describe("scorePost", () => {
 describe("canonicalPostUrl", () => {
   it("drops tracking and host variants", () => {
     expect(canonicalPostUrl("https://old.reddit.com/r/Omaha/comments/abc123/x/?utm_source=share")).toBe("https://reddit.com/r/Omaha/comments/abc123/x");
-    expect(canonicalPostUrl("https://www.reddit.com/r/Omaha/comments/abc123/x/")).toBe("https://reddit.com/r/Omaha/comments/abc123/x");
-    expect(canonicalPostUrl("https://www.facebook.com/groups/1/permalink/2/?ref=share")).toBe("https://facebook.com/groups/1/permalink/2");
+    expect(canonicalPostUrl("https://www.instagram.com/p/XYZ/?igsh=abc")).toBe("https://instagram.com/p/XYZ");
+    expect(canonicalPostUrl("https://m.facebook.com/groups/1/permalink/2/?ref=share")).toBe("https://facebook.com/groups/1/permalink/2");
     expect(canonicalPostUrl("javascript:alert(1)")).toBeNull();
   });
 });
 
-describe("matchPost", () => {
+describe("matchFind", () => {
   const isZip = (z: string) => ["68105", "68106", "68022", "51501"].includes(z);
   const omaha: ServiceArea = { businessId: "omaha-biz", zips: new Set(["68105", "68106"]), cities: new Map([[cityKey("Omaha", "NE"), 2]]), homeCity: cityKey("Omaha", "NE") };
   const cb: ServiceArea = { businessId: "cb-biz", zips: new Set(["51501"]), cities: new Map([[cityKey("Council Bluffs", "IA"), 1]]), homeCity: cityKey("Council Bluffs", "IA") };
 
+  it("routes a listing by its ZIP", () => {
+    expect(matchFind(listing(), [cb, omaha], isZip)).toEqual({ businessId: "omaha-biz", zip: "68106", cityKey: "omaha|NE" });
+  });
   it("routes a city post to the business covering that city", () => {
-    expect(matchPost(post(), [cb, omaha], isZip)?.businessId).toBe("omaha-biz");
+    expect(matchFind(post(), [cb, omaha], isZip)?.businessId).toBe("omaha-biz");
   });
-
   it("routes by a ZIP in the text", () => {
-    const m = matchPost(post({ city: null, state: null, body: "Moving to 51501 next month, need boxes" }), [omaha, cb], isZip);
-    expect(m).toEqual({ businessId: "cb-biz", zip: "51501", cityKey: null });
+    expect(matchFind(post({ city: null, state: null, body: "Moving to 51501 next month, need boxes" }), [omaha, cb], isZip)?.businessId).toBe("cb-biz");
   });
-
-  it("ignores a post naming a ZIP nobody covers, even in a covered city", () => {
-    expect(matchPost(post({ body: "Moving to 68022 next week, need boxes" }), [omaha, cb], isZip)).toBeNull();
+  it("ignores a ZIP nobody covers, even in a covered city", () => {
+    expect(matchFind(listing({ zip: "68022" }), [omaha, cb], isZip)).toBeNull();
+    expect(matchFind(post({ body: "Moving to 68022 next week, need boxes" }), [omaha, cb], isZip)).toBeNull();
   });
-
-  it("ignores a post from a city nobody covers", () => {
-    expect(matchPost(post({ city: "Lincoln", state: "NE" }), [omaha, cb], isZip)).toBeNull();
+  it("ignores a city nobody covers, or no place at all", () => {
+    expect(matchFind(post({ city: "Lincoln", state: "NE" }), [omaha, cb], isZip)).toBeNull();
+    expect(matchFind(post({ city: null, state: null }), [omaha, cb], isZip)).toBeNull();
   });
 });
 
@@ -145,7 +121,6 @@ describe("drafts", () => {
     agentName: "Jamie Rivera",
     street: "123 Main St",
     city: "Omaha",
-    listingCount: 1,
     businessName: "WDO Totes",
     phone: "402-555-0199",
     storefrontUrl: "https://wdo.storage-network.app",
@@ -158,10 +133,11 @@ describe("drafts", () => {
     expect(d.email).toContain(base.giftsUrl);
     expect(d.social).toContain(base.giftsUrl);
   });
-  it("links the booking site otherwise", () => {
-    const d = agentDrafts({ ...base, giftsOn: false, listingCount: 3 });
+  it("links the booking site otherwise, and works without an address", () => {
+    const d = agentDrafts({ ...base, street: null, giftsOn: false });
+    expect(d.subject).toBe("Congrats on the new listing");
+    expect(d.email).toContain("Congrats on your new listing.");
     expect(d.email).toContain(base.storefrontUrl);
-    expect(d.email).toContain("your other 2 new listings");
   });
   it("never says AI, in any draft", () => {
     const all = [

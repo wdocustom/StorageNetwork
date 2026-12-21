@@ -39,9 +39,6 @@ export const CRON_JOBS: CronJob[] = [
   { path: "/api/cron/review-for-jig", schedule: "20 * * * *" },
   // Moving guides: write/refresh/retire SEO guides, route waiting leads.
   { path: "/api/cron/moving-guides", schedule: "20 * * * *" },
-  // MAX Marketing leads: listing agents (daily per business) and public
-  // moving posts (every few hours), inside each business's ZIPs only.
-  { path: "/api/cron/max-leads", schedule: "20 * * * *" },
   { path: "/api/cron/plan-check-ins", schedule: "0 16 * * *" },
   // Referral partner payouts: pays cuts whose deposit has cleared (3+ days).
   { path: "/api/cron/referral-payouts", schedule: "0 16 * * *" },

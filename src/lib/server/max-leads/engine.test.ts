@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { RawListing, RawPost } from "@/lib/max-leads";
+import type { RawFind } from "@/lib/max-leads";
 
 // ── An in-memory stand-in for the few Supabase calls the engine makes ─────
 
@@ -60,8 +60,8 @@ vi.mock("@/lib/server/push", () => ({ pushToToteOwner: vi.fn(async () => 0) }));
 const send = vi.fn(async (_p: Record<string, unknown>) => ({ success: true, messageId: "m1" }));
 vi.mock("@/lib/emails/core", () => ({ sendTransactionalEmail: (p: Record<string, unknown>) => send(p) }));
 
-const { routePosts, runListingAgents, serviceArea } = await import("./engine");
-type Biz = Parameters<typeof runListingAgents>[0];
+const { ingestFinds, marketsFor, serviceArea } = await import("./engine");
+type Biz = Parameters<typeof marketsFor>[0][number];
 
 const biz = (over: Partial<Biz> = {}): Biz => ({
   id: "omaha",
@@ -71,26 +71,42 @@ const biz = (over: Partial<Biz> = {}): Biz => ({
   state: "NE",
   home_zip: "68105",
   service_zips: ["68105", "68106", "68131"],
-  service_radius_miles: 15,
   contact_email: "owner@omahatotes.test",
   contact_phone: "402-555-0199",
   realtor_gifts_opt_in: true,
   max_leads_auto_send: false,
-  max_listings_scanned_at: null,
-  max_posts_scanned_at: null,
   ...over,
 });
 const lincoln = biz({ id: "lincoln", name: "Lincoln Totes", slug: "lincoln-totes", city: "Lincoln", home_zip: "68508", service_zips: ["68508", "68510"] });
 
 const NOW = new Date("2026-12-20T12:00:00Z");
-const post = (n: number, over: Partial<RawPost> = {}): RawPost => ({
-  source: "reddit",
-  url: `https://www.reddit.com/r/Omaha/comments/p${n}/moving/`,
-  title: "Where can I get moving boxes?",
+const run = (finds: RawFind[], businesses: Biz[] = [biz(), lincoln], dryRun = false) => ingestFinds(finds, businesses, { dryRun, now: NOW });
+
+const post = (n: number, over: Partial<RawFind> = {}): RawFind => ({
+  kind: "moving_post",
+  source: "facebook",
+  url: `https://www.facebook.com/groups/omaha/posts/${n}/`,
+  title: "Omaha Moms",
   body: "We're moving next month and need boxes. Any recommendations?",
   postedAt: "2026-12-20T09:00:00Z",
   city: "Omaha",
   state: "NE",
+  ...over,
+});
+const listing = (n: number, over: Partial<RawFind> = {}): RawFind => ({
+  kind: "listing_agent",
+  source: "instagram",
+  url: `https://www.instagram.com/p/L${n}/`,
+  postedAt: "2026-12-19T15:00:00Z",
+  agentName: "Jamie Rivera",
+  brokerage: "Prairie Realty",
+  profileUrl: "https://www.instagram.com/jamierivera.realtor/",
+  email: "jamie@prairie.test",
+  phone: "402-555-0100",
+  address: `${n} Main St`,
+  city: "Omaha",
+  state: "NE",
+  zip: "68105",
   ...over,
 });
 
@@ -99,94 +115,82 @@ beforeEach(() => {
   send.mockClear();
 });
 
-describe("serviceArea", () => {
+describe("areas", () => {
+  it("lists every covered city and its ZIPs, without business details", () => {
+    const m = marketsFor([biz(), lincoln]);
+    expect(m.map((x) => x.city)).toEqual(["Omaha", "Lincoln"]);
+    expect(m[0]).toEqual({ city: "Omaha", state: "NE", zips: ["68105", "68106", "68131"] });
+    expect(JSON.stringify(m)).not.toContain("Omaha Totes");
+  });
   it("knows the cities a business's ZIPs are in", () => {
-    const a = serviceArea(biz());
-    expect(a.cities.get("omaha|NE")).toBe(3);
-    expect(a.homeCity).toBe("omaha|NE");
+    expect(serviceArea(biz()).cities.get("omaha|NE")).toBe(3);
   });
 });
 
-describe("routePosts", () => {
+describe("moving posts", () => {
   it("routes each post to the business covering it, and only once", async () => {
-    const out = await routePosts(
-      [post(1), post(2, { city: "Lincoln", state: "NE", url: "https://www.reddit.com/r/lincoln/comments/p2/x/" }), post(3, { city: "Des Moines", state: "IA", url: "https://www.reddit.com/r/desmoines/comments/p3/x/" })],
-      [biz(), lincoln],
-      { dryRun: false, now: NOW }
-    );
-    expect(out.map((o) => [o.result, o.businessId ?? null])).toEqual([
-      ["routed", "omaha"],
-      ["routed", "lincoln"],
-      ["outside_area", null],
-    ]);
-    const saved = tables.max_leads.find((r) => r.business_id === "omaha")!;
-    expect(saved.draft_reply).toContain("https://omaha-totes.storage-network.app");
-    expect(saved.matched_city).toBe("Omaha");
+    const out = await run([post(1), post(2, { city: "Lincoln", url: "https://facebook.com/groups/lnk/posts/2" }), post(3, { city: "Des Moines", state: "IA", url: "https://facebook.com/groups/dsm/posts/3" })]);
+    expect(out.map((o) => o.result)).toEqual(["added", "added", "outside_area"]);
+    expect(tables.max_leads.map((r) => r.business_id)).toEqual(["omaha", "lincoln"]);
+    expect(tables.max_leads[0].draft_reply).toContain("https://omaha-totes.storage-network.app");
 
-    // Same post again, linked differently: not routed twice
-    const again = await routePosts([post(1, { url: "https://old.reddit.com/r/Omaha/comments/p1/moving?utm_source=x" })], [biz(), lincoln], { dryRun: false, now: NOW });
+    // Same post again, linked differently: not added twice
+    const again = await run([post(1, { url: "https://m.facebook.com/groups/omaha/posts/1?ref=share" })]);
     expect(again[0].result).toBe("duplicate");
     expect(tables.max_leads).toHaveLength(2);
   });
 
-  it("ignores a post naming a ZIP outside every business's area", async () => {
-    const out = await routePosts([post(1, { body: "Moving to 68022 next week, need boxes!" })], [biz()], { dryRun: false, now: NOW });
+  it("ignores a post naming a ZIP outside every area", async () => {
+    const out = await run([post(1, { body: "Moving to 68022 next week, need boxes!" })]);
     expect(out[0].result).toBe("outside_area");
     expect(tables.max_leads ?? []).toHaveLength(0);
   });
 
+  it("drops ads and stale posts", async () => {
+    const out = await run([post(1, { body: "We rent moving totes, book now!" }), post(2, { postedAt: "2026-12-01T00:00:00Z" })]);
+    expect(out.map((o) => o.result)).toEqual(["not_a_lead", "not_a_lead"]);
+  });
+
   it("stops at the daily cap", async () => {
-    const out = await routePosts(Array.from({ length: 17 }, (_, i) => post(i)), [biz()], { dryRun: false, now: NOW });
-    expect(out.filter((o) => o.result === "routed")).toHaveLength(15);
+    const out = await run(Array.from({ length: 32 }, (_, i) => post(i)));
+    expect(out.filter((o) => o.result === "added")).toHaveLength(30);
     expect(out.filter((o) => o.result === "over_cap")).toHaveLength(2);
   });
 
   it("writes nothing on a dry run", async () => {
-    const out = await routePosts([post(1)], [biz()], { dryRun: true, now: NOW });
-    expect(out[0].result).toBe("would_route");
+    const out = await run([post(1), listing(1)], undefined, true);
+    expect(out.map((o) => o.result)).toEqual(["would_add", "would_add"]);
     expect(tables.max_leads ?? []).toHaveLength(0);
   });
 });
 
-const listing = (id: string, zip: string, email: string, name = "Jamie Rivera"): RawListing => ({
-  id,
-  address: `${id} Main St, Omaha, NE ${zip}`,
-  city: "Omaha",
-  state: "NE",
-  zip,
-  listedOn: "2026-12-19",
-  agent: { name, email, phone: "402-555-0100" },
-  office: { name: "Prairie Realty" },
-});
-const provider = (listings: RawListing[]) => ({ name: "test", fetchNewListings: vi.fn(async () => listings) });
-
-describe("runListingAgents", () => {
-  it("adds agents inside the area to Sales with drafts, and skips them again within the cooldown", async () => {
-    const p = provider([listing("1", "68105", "jamie@prairie.test"), listing("2", "68106", "jamie@prairie.test"), listing("3", "68022", "far@away.test", "Far Away")]);
-    const r = await runListingAgents(biz(), p, { dryRun: false, now: NOW });
-    expect(r.created).toBe(1);
-    expect(r.skipped.outsideArea).toBe(1);
+describe("listing agents", () => {
+  it("adds the agent to Sales with drafts, once per 30 days however many posts", async () => {
+    const out = await run([listing(1), listing(2, { profileUrl: null, email: "jamie@prairie.test" }), listing(3, { agentName: "Far Away", email: "far@x.test", profileUrl: null, zip: "68022" })]);
+    expect(out.map((o) => o.result)).toEqual(["added", "agent_cooldown", "outside_area"]);
     const lead = tables.max_leads[0];
-    expect(lead).toMatchObject({ business_id: "omaha", kind: "listing_agent", agent_email: "jamie@prairie.test", brokerage: "Prairie Realty" });
+    expect(lead).toMatchObject({ business_id: "omaha", kind: "listing_agent", agent_email: "jamie@prairie.test", brokerage: "Prairie Realty", source: "instagram", source_url: "https://instagram.com/p/L1" });
     expect(String(lead.draft_email)).toContain("https://storage-network.app/realtors/join");
+    expect(lead.contact_id).toBeTruthy();
     expect(tables.tote_business_contacts[0]).toMatchObject({ business_id: "omaha", kind: "realtor", stage: "lead", source: "just_listed_agent", email: "jamie@prairie.test" });
     expect(send).not.toHaveBeenCalled();
 
-    const again = await runListingAgents(biz(), provider([listing("9", "68131", "jamie@prairie.test")]), { dryRun: false, now: NOW });
-    expect(again.created).toBe(0);
-    expect(again.skipped.cooldown).toBe(1);
+    // A later batch: still within the cooldown
+    expect((await run([listing(9, { email: null })]))[0].result).toBe("agent_cooldown");
   });
 
   it("skips agents on the do-not-email list", async () => {
     tables.email_suppressions = [{ email: "jamie@prairie.test" }];
-    const r = await runListingAgents(biz(), provider([listing("1", "68105", "jamie@prairie.test")]), { dryRun: false, now: NOW });
-    expect(r.created).toBe(0);
-    expect(r.skipped.optedOut).toBe(1);
+    expect((await run([listing(1)]))[0].result).toBe("opted_out");
+  });
+
+  it("needs the agent's name", async () => {
+    expect((await run([listing(1, { agentName: null })]))[0]).toMatchObject({ result: "bad_input", reason: "agentName" });
   });
 
   it("emails the agent from the business when auto-send is on", async () => {
-    const r = await runListingAgents(biz({ max_leads_auto_send: true }), provider([listing("1", "68105", "jamie@prairie.test")]), { dryRun: false, now: NOW });
-    expect(r.sent).toBe(1);
+    const out = await run([listing(1)], [biz({ max_leads_auto_send: true })]);
+    expect(out[0].result).toBe("added");
     const p = send.mock.calls[0][0];
     expect(p).toMatchObject({ to: "jamie@prairie.test", senderName: "Omaha Totes", replyTo: "owner@omahatotes.test", subject: "Congrats on 1 Main St" });
     expect((p.headers as Record<string, string>)["List-Unsubscribe"]).toContain("/api/max-leads/unsubscribe?t=");

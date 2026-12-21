@@ -70,7 +70,7 @@ export default function MaxLeadsPanel({ data, onChange }: { data: MyMaxLeads; on
             <p className="text-sm font-bold">Email new listing agents for me</p>
             <p className="text-xs text-slate-400">
               {data.autoSend
-                ? "On: each new agent with an email gets your note as soon as we find them, up to 10 a day. Replies come to your contact email."
+                ? "On: each new agent with a public email gets your note as soon as we find them, up to 10 a day. Replies come to your contact email."
                 : "Off: notes wait here for you to read and send."}
             </p>
             {autoError && <p className="mt-1 text-xs text-red-400">{autoError}</p>}
@@ -112,8 +112,8 @@ export default function MaxLeadsPanel({ data, onChange }: { data: MyMaxLeads; on
           {!ofKind.length && (
             <p className="mx-auto mt-1 max-w-sm text-sm text-slate-400">
               {kind === "listing_agent"
-                ? "When a home is listed in a ZIP you deliver to, the listing agent shows up here with a note ready to send. We check once a day."
-                : "When someone near you posts that they're moving or need boxes, it shows up here with a reply ready to copy. We check every few hours."}
+                ? "When a realtor posts a new listing in an area you deliver to, they show up here with a note and a comment ready to send."
+                : "When someone near you posts that they're moving or need boxes, it shows up here with a reply ready to copy."}
             </p>
           )}
         </div>

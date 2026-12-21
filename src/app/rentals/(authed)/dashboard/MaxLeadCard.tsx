@@ -15,7 +15,7 @@ export const STATUS_STYLE: Record<MaxLeadStatus, string> = {
   dismissed: "bg-slate-800/60 text-slate-500",
 };
 
-const SOURCE_LABEL: Record<string, string> = { reddit: "Reddit", facebook: "Facebook", nextdoor: "Nextdoor", rentcast: "New listing" };
+const SOURCE_LABEL: Record<string, string> = { reddit: "Reddit", facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", nextdoor: "Nextdoor", web: "Web" };
 const sourceLabel = (s: string) => SOURCE_LABEL[s] ?? s.charAt(0).toUpperCase() + s.slice(1);
 const tel = (p: string) => `tel:${p.replace(/[^\d+]/g, "")}`;
 const day = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -89,8 +89,10 @@ export default function MaxLeadCard({ lead, onStatus, onSend, now }: MaxLeadCard
             <>
               {lead.brokerage && <span className="mt-0.5 block truncate text-sm text-slate-400">{lead.brokerage}</span>}
               <span className="mt-1 block text-sm text-slate-300">
-                Just listed {lead.listing_address}
-                {lead.listed_on && <span className="text-slate-500">, {day(lead.listed_on)}</span>}
+                {lead.listing_address ? `Just listed ${lead.listing_address}` : "Posted a new listing"}
+                <span className="text-slate-500">
+                  {[lead.listed_on ? day(lead.listed_on) : null, `on ${sourceLabel(lead.source)}`].filter(Boolean).map((t) => `, ${t}`).join("")}
+                </span>
               </span>
             </>
           ) : (
@@ -161,8 +163,13 @@ export default function MaxLeadCard({ lead, onStatus, onSend, now }: MaxLeadCard
                 <div>
                   <p className="mb-1 text-xs font-bold text-slate-400">Comment for their listing post</p>
                   <p className="whitespace-pre-line rounded-lg bg-slate-950/60 p-3 text-sm text-slate-200">{lead.draft_social}</p>
-                  <div className="mt-2">
+                  <div className="mt-2 flex flex-wrap gap-2">
                     <CopyButton text={lead.draft_social} label="Copy comment" />
+                    {lead.source_url && (
+                      <a href={lead.source_url} target="_blank" rel="noopener noreferrer" className={`${smallBtn} bg-slate-800 text-white hover:bg-slate-700`}>
+                        <ExternalLink className="h-4 w-4" /> Open post
+                      </a>
+                    )}
                   </div>
                 </div>
               )}
