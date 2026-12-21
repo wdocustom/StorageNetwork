@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Check, Copy, ExternalLink, Plus } from "lucide-react";
-import { listMaxClients, saveMaxClient, type MaxClient, type MaxClientInput } from "@/app/actions/admin-max-clients";
+import { Check, Copy, ExternalLink, Mail, Plus } from "lucide-react";
+import { emailMaxClientLink, listMaxClients, saveMaxClient, type MaxClient, type MaxClientInput } from "@/app/actions/admin-max-clients";
+import { MAX_CLIENT_PRICE_LABEL } from "@/lib/max-clients";
 
 const field = "w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-yellow-400";
-const blank: MaxClientInput = { name: "", email: "", phone: "", website: "", homeZip: "", radiusMiles: 15, fromPrice: "", active: true, notes: "" };
+const blank: MaxClientInput = { name: "", email: "", phone: "", website: "", homeZip: "", radiusMiles: 15, fromPrice: "", billing: "paid", paused: false, notes: "" };
 
 function CopyLink({ link }: { link: string }) {
   const [done, setDone] = useState(false);
@@ -21,6 +22,25 @@ function CopyLink({ link }: { link: string }) {
       className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-slate-800 px-3 text-sm font-bold hover:bg-slate-700"
     >
       {done ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />} {done ? "Copied" : "Copy their private link"}
+    </button>
+  );
+}
+
+function EmailLink({ id }: { id: string }) {
+  const [state, setState] = useState<"idle" | "sending" | "sent" | string>("idle");
+  return (
+    <button
+      type="button"
+      disabled={state === "sending"}
+      onClick={async () => {
+        setState("sending");
+        const r = await emailMaxClientLink(id).catch(() => ({ ok: false as const, error: "Something went wrong." }));
+        setState(r.ok ? "sent" : r.error);
+      }}
+      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-slate-800 px-3 text-sm font-bold hover:bg-slate-700 disabled:opacity-60"
+    >
+      {state === "sent" ? <Check className="h-4 w-4 text-emerald-400" /> : <Mail className="h-4 w-4" />}
+      {state === "sending" ? "Sending…" : state === "sent" ? "Emailed" : state === "idle" ? "Email them their link" : state}
     </button>
   );
 }
@@ -73,10 +93,28 @@ function ClientForm({ value, onCancel, onSaved }: { value: MaxClientInput; onCan
           <span className="mb-1 block font-bold text-slate-300">Packages start at ($, optional)</span>
           <input inputMode="decimal" value={v.fromPrice} onChange={(e) => set("fromPrice", e.target.value)} placeholder="99" className={field} />
         </label>
-        <label className="flex items-center gap-2 self-end pb-2 text-sm font-bold">
-          <input type="checkbox" checked={v.active} onChange={(e) => set("active", e.target.checked)} className="h-5 w-5" /> MAX Marketing on
-        </label>
       </div>
+      <fieldset className="text-sm">
+        <legend className="mb-1 font-bold text-slate-300">Billing</legend>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          <label className="inline-flex items-center gap-2">
+            <input type="radio" name="billing" checked={v.billing === "paid"} onChange={() => set("billing", "paid")} className="h-5 w-5" /> They pay {MAX_CLIENT_PRICE_LABEL}
+          </label>
+          <label className="inline-flex items-center gap-2">
+            <input type="radio" name="billing" checked={v.billing === "free"} onChange={() => set("billing", "free")} className="h-5 w-5" /> Free
+          </label>
+          {v.billing === "free" && (
+            <label className="inline-flex items-center gap-2">
+              <input type="checkbox" checked={v.paused} onChange={(e) => set("paused", e.target.checked)} className="h-5 w-5" /> Paused
+            </label>
+          )}
+        </div>
+        <p className="mt-1 text-xs text-slate-500">
+          {v.billing === "paid"
+            ? "They start on their private page with a card through Stripe. Grokbot begins once they've paid, and stops if the subscription lapses."
+            : "On right away, no charge. Pause it here any time."}
+        </p>
+      </fieldset>
       <label className="block text-sm">
         <span className="mb-1 block font-bold text-slate-300">Notes (only admins see these)</span>
         <textarea rows={2} value={v.notes} onChange={(e) => set("notes", e.target.value)} placeholder="Free for the first 3 months; prefers calls" className={field} />
@@ -110,7 +148,8 @@ export default function MaxClientsClient({ initial }: { initial: MaxClient[] }) 
     homeZip: c.homeZip ?? "",
     radiusMiles: c.radiusMiles,
     fromPrice: c.fromPrice,
-    active: c.active,
+    billing: c.billing,
+    paused: c.paused,
     notes: c.notes,
   });
 
@@ -130,7 +169,7 @@ export default function MaxClientsClient({ initial }: { initial: MaxClient[] }) 
           <li key={c.id} className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-lg font-extrabold">{c.name}</span>
-              <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${c.active ? "bg-emerald-400/15 text-emerald-300" : "bg-slate-800 text-slate-400"}`}>{c.active ? "On" : "Paused"}</span>
+              <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${c.active ? "bg-emerald-400/15 text-emerald-300" : "bg-slate-800 text-slate-400"}`}>{c.billingLabel}</span>
               <span className="text-sm text-slate-400">
                 {[c.city && c.state ? `${c.city}, ${c.state}` : null, `${c.zipCount} ZIPs`, c.email].filter(Boolean).join(", ")}
               </span>
@@ -141,6 +180,7 @@ export default function MaxClientsClient({ initial }: { initial: MaxClient[] }) 
             {c.notes && <p className="mt-1 text-sm text-slate-500">{c.notes}</p>}
             <div className="mt-3 flex flex-wrap gap-2">
               <CopyLink link={c.link} />
+              <EmailLink id={c.id} />
               <a href={c.link} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-slate-800 px-3 text-sm font-bold hover:bg-slate-700">
                 <ExternalLink className="h-4 w-4" /> Open their page
               </a>

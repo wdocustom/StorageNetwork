@@ -33,3 +33,20 @@ export function parsePrice(raw: string): number | null {
   const cents = Math.round(parseFloat(m[0]) * 100);
   return cents > 0 && cents < 10_000_000 ? cents : null;
 }
+
+/** MAX Marketing on its own, for a business with its own website */
+export const MAX_CLIENT_MONTHLY_CENTS = 17900;
+export const MAX_CLIENT_PRICE_LABEL = "$179/month";
+
+export type ClientBilling = "paid" | "free";
+
+/** Where a client stands, for the admin list and their page */
+export function clientBillingState(status: string | null | undefined, comped: boolean): { on: boolean; label: string; needsPayment: boolean } {
+  const s = status ?? "none";
+  const on = s === "active" || s === "trialing";
+  if (comped) return { on, label: on ? "Free, on" : "Free, paused", needsPayment: false };
+  if (on) return { on, label: `Paid ${MAX_CLIENT_PRICE_LABEL}`, needsPayment: false };
+  if (s === "past_due") return { on, label: "Payment failed", needsPayment: true };
+  if (s === "canceled") return { on, label: "Canceled", needsPayment: true };
+  return { on, label: "Waiting for payment", needsPayment: true };
+}

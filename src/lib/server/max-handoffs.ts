@@ -280,16 +280,31 @@ export async function setHandoffStatus(businessId: string, id: string, status: H
 
 // ── An outside client's private page (/max/<token>) ──────────────────────
 
-export async function clientBusiness(token: string): Promise<{ id: string; name: string; active: boolean } | null> {
+export async function clientBusiness(token: string): Promise<{ id: string; name: string; active: boolean; status: string; comped: boolean; hasBilling: boolean } | null> {
   if (!UUID.test(token)) return null;
-  const { data } = await db().from("tote_businesses").select("id, name, max_marketing_status").eq("max_link_token", token).eq("max_only", true).maybeSingle();
+  const { data } = await db()
+    .from("tote_businesses")
+    .select("id, name, max_marketing_status, max_comped, stripe_customer_id")
+    .eq("max_link_token", token)
+    .eq("max_only", true)
+    .maybeSingle();
   if (!data) return null;
-  return { id: data.id as string, name: data.name as string, active: ["active", "trialing"].includes(data.max_marketing_status as string) };
+  return {
+    id: data.id as string,
+    name: data.name as string,
+    active: ["active", "trialing"].includes(data.max_marketing_status as string),
+    status: (data.max_marketing_status as string) ?? "none",
+    comped: !!data.max_comped,
+    hasBilling: !!data.stripe_customer_id,
+  };
 }
 
 export interface ClientPage {
   name: string;
   active: boolean;
+  status: string;
+  comped: boolean;
+  hasBilling: boolean;
   week: { found: number; reached: number; handedOff: number };
   handoffs: HandoffView[];
 }
@@ -306,6 +321,9 @@ export async function clientPage(token: string, now: Date = new Date()): Promise
   return {
     name: biz.name,
     active: biz.active,
+    status: biz.status,
+    comped: biz.comped,
+    hasBilling: biz.hasBilling,
     week: { found: found.count ?? 0, reached: reached.count ?? 0, handedOff: handoffs.filter((h) => h.createdAt >= weekAgo).length },
     handoffs,
   };
