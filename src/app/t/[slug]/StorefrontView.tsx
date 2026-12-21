@@ -6,6 +6,7 @@ import { ToteStacks } from "@/components/totes/ToteArt";
 import StorefrontBooking from "./StorefrontBooking";
 import StorefrontReviews from "./StorefrontReviews";
 import StorefrontHelp from "./StorefrontHelp";
+import VisitBeacon from "./VisitBeacon";
 
 // The storefront a rental business's customers see. Quiet everywhere but
 // the totes: charcoal bodies with lids in the business's own color.
@@ -27,6 +28,7 @@ export default function StorefrontView({ storefront: s }: { storefront: Storefro
       className={`${legible.className} min-h-screen bg-[#F2F4F7] text-[#0E1A2B]`}
       style={{ ["--brand" as string]: color, ["--brand-ink" as string]: brandInk(color) }}
     >
+      {!s.preview && <VisitBeacon slug={b.slug} />}
       {s.preview && (
         <div className="bg-[#0E1A2B] px-4 py-2 text-center text-sm text-white">Preview: only you can see this page until you go live in your dashboard.</div>
       )}
