@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { CATEGORIES_WITH_OWN_PAGES, categoryPath, planPagePathsAll, visibleCategories } from "@/lib/catalog";
 import { liveStorefronts, toteRentalCitySlugs } from "@/lib/server/tote-rental-cities";
 import { publishedGuides } from "@/lib/server/moving-guides";
+import { publishedStorySlugs } from "@/lib/server/success-stories";
 import { PAGE_UPDATED, type DatedPage } from "@/lib/sitemap-dates";
 import {
   getInstallerDerivedRegions,
@@ -276,5 +277,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ]
     : [];
 
-  return [...staticPages, ...installerPages, ...becomeInstallerPages, ...toteRentalPages, ...guidePages, ...storefrontPages, ...portfolioPages];
+  // ── Success stories (/success-stories/...): published ones only ──────
+  const stories = await publishedStorySlugs().catch((err) => {
+    console.error("[sitemap] Failed to load success stories:", err);
+    return [] as Array<{ slug: string; updatedAt: string }>;
+  });
+  const storyPages: MetadataRoute.Sitemap = stories.length
+    ? [
+        { url: `${BASE}/success-stories`, lastModified: stories.map((s) => s.updatedAt).sort().at(-1), changeFrequency: "weekly" as const, priority: 0.6 },
+        ...stories.map((s) => ({ url: `${BASE}/success-stories/${s.slug}`, lastModified: s.updatedAt, changeFrequency: "weekly" as const, priority: 0.6 })),
+      ]
+    : [];
+
+  return [...staticPages, ...installerPages, ...becomeInstallerPages, ...toteRentalPages, ...guidePages, ...storyPages, ...storefrontPages, ...portfolioPages];
 }

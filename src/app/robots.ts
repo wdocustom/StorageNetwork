@@ -85,6 +85,9 @@ const ALLOWED_PATHS = [
   "/rentals",
   "/rentals/join",
   "/blueprint",
+  // How rental businesses grew (numbers only, no customer details)
+  "/success-stories",
+  "/success-stories/*",
 ];
 
 // AI answer engines and the fetchers they send when a user asks about a
@@ -117,7 +120,7 @@ const AI_TRAINING_BOTS = [
   "FacebookBot",
   "Cohere-ai",
 ];
-const TRAINING_ALLOWED_PATHS = ["/plans", "/plans/*", "/llms.txt", "/tote-rentals", "/tote-rentals/*", "/providers/*", "/t/*", "/rentals", "/rentals/join", "/blueprint"];
+const TRAINING_ALLOWED_PATHS = ["/plans", "/plans/*", "/llms.txt", "/tote-rentals", "/tote-rentals/*", "/providers/*", "/t/*", "/rentals", "/rentals/join", "/blueprint", "/success-stories", "/success-stories/*"];
 const TRAINING_BLOCKED_TOTE_PATHS = ["/t/*/booking/", "/t/*/review/", "/rentals/dashboard", "/rentals/kit"];
 // Token-gated purchase pages (noindex for search bots, which must still
 // fetch them to see that).
