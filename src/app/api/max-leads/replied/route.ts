@@ -1,0 +1,48 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getServiceClient } from "@/lib/supabase-server";
+import { finderAuthorized } from "@/lib/server/max-leads/auth";
+
+export const dynamic = "force-dynamic";
+
+// POST /api/max-leads/replied — the finder posted our reply from the
+// Storage Network account. Body: { "replies": [ { "leadId": "...",
+// "replyUrl": "https://..." } ] } (up to 100). Marks each lead contacted,
+// so the business sees we reached out and we can count what it led to.
+// Same key as /api/max-leads/ingest.
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function POST(req: NextRequest) {
+  if (!finderAuthorized(req)) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ success: false, error: 'Send JSON: { "replies": [{ "leadId": "...", "replyUrl": "..." }] }' }, { status: 400 });
+  }
+  const raw = (body as { replies?: unknown })?.replies;
+  if (!Array.isArray(raw) || raw.length > 100) return NextResponse.json({ success: false, error: 'Send JSON: { "replies": [...] }, up to 100.' }, { status: 400 });
+
+  const db = getServiceClient();
+  const now = new Date().toISOString();
+  const results: { leadId: string; result: "marked" | "not_found" | "bad_input" }[] = [];
+  for (const r of raw as { leadId?: unknown; replyUrl?: unknown }[]) {
+    const leadId = typeof r?.leadId === "string" ? r.leadId : "";
+    const replyUrl = typeof r?.replyUrl === "string" && /^https?:\/\//.test(r.replyUrl) ? r.replyUrl.slice(0, 500) : null;
+    if (!UUID.test(leadId)) {
+      results.push({ leadId, result: "bad_input" });
+      continue;
+    }
+    const { data } = await db.from("max_leads").select("id, status").eq("id", leadId).maybeSingle();
+    if (!data) {
+      results.push({ leadId, result: "not_found" });
+      continue;
+    }
+    await db
+      .from("max_leads")
+      .update({ replied_at: now, reply_url: replyUrl, ...(data.status === "new" ? { status: "contacted", status_at: now } : {}) })
+      .eq("id", leadId);
+    results.push({ leadId, result: "marked" });
+  }
+  return NextResponse.json({ success: true, results });
+}

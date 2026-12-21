@@ -3,14 +3,16 @@
 import { useState } from "react";
 import { Megaphone } from "lucide-react";
 import { MAX_LEAD_STATUS_LABEL, type MaxLead, type MaxLeadKind, type MaxLeadStatus } from "@/lib/max-leads";
-import { sendMyMaxLeadEmail, setMyMaxLeadStatus, setMyMaxLeadsAutoSend, type MyMaxLeads } from "@/app/actions/max-leads";
+import { sendMyMaxLeadEmail, setMyHandoffStatus, setMyMaxLeadStatus, setMyMaxLeadsAutoSend, type MyMaxLeads } from "@/app/actions/max-leads";
+import HandoffCard from "@/components/max/HandoffCard";
 import MaxLeadCard from "./MaxLeadCard";
 
 // MAX Marketing leads inside Sales: listing agents near you (with an email
 // and a comment drafted) and people asking about moving in your area (with
 // a reply drafted). Newest first; filter by status.
 
-const KIND_LABEL: Record<MaxLeadKind, string> = { listing_agent: "Listing agents", moving_post: "Local moving leads" };
+const KIND_LABEL: Record<MaxLeadKind, string> = { listing_agent: "Listing agents", moving_post: "Local moving leads", audience: "People to reach" };
+const KINDS: MaxLeadKind[] = ["listing_agent", "moving_post", "audience"];
 
 export default function MaxLeadsPanel({ data, onChange }: { data: MyMaxLeads; onChange: (next: MyMaxLeads) => void }) {
   const [kind, setKind] = useState<MaxLeadKind>(() => (data.leads.some((l) => l.kind === "listing_agent" && l.status === "new") || !data.leads.some((l) => l.kind === "moving_post") ? "listing_agent" : "moving_post"));
@@ -45,10 +47,45 @@ export default function MaxLeadsPanel({ data, onChange }: { data: MyMaxLeads; on
     onChange({ ...data, autoSend: !data.autoSend });
   };
 
+  const openHandoffs = data.handoffs.filter((h) => h.status === "new" || h.status === "contacted");
+  const [showAllHandoffs, setShowAllHandoffs] = useState(false);
+  const handoffsShown = showAllHandoffs ? data.handoffs : openHandoffs;
+
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2">
-        {(["listing_agent", "moving_post"] as const).map((k) => {
+      {data.handoffs.length > 0 && (
+        <section aria-labelledby="ready-to-book" className="space-y-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 id="ready-to-book" className="text-lg font-extrabold">
+              Ready to book <span className="text-yellow-400">{openHandoffs.length}</span>
+            </h3>
+            <button type="button" onClick={() => setShowAllHandoffs((v) => !v)} className="text-sm font-bold text-slate-400 hover:text-white">
+              {showAllHandoffs ? "Show open only" : `Show all ${data.handoffs.length}`}
+            </button>
+          </div>
+          <p className="text-sm text-slate-400">People we talked with who want totes. Reach out the way they asked.</p>
+          {handoffsShown.length ? (
+            <ul className="space-y-2">
+              {handoffsShown.map((h) => (
+                <HandoffCard
+                  key={h.id}
+                  handoff={h}
+                  onStatus={async (s) => {
+                    const ok = (await setMyHandoffStatus(h.id, s)).ok;
+                    if (ok) onChange({ ...data, handoffs: data.handoffs.map((x) => (x.id === h.id ? { ...x, status: s } : x)) });
+                    return ok;
+                  }}
+                />
+              ))}
+            </ul>
+          ) : (
+            <p className="rounded-2xl border border-dashed border-slate-700 p-4 text-center text-sm text-slate-400">All caught up.</p>
+          )}
+        </section>
+      )}
+
+      <div className="grid grid-cols-3 gap-2">
+        {KINDS.map((k) => {
           const fresh = data.leads.filter((l) => l.kind === k && l.status === "new").length;
           return (
             <button
@@ -108,12 +145,14 @@ export default function MaxLeadsPanel({ data, onChange }: { data: MyMaxLeads; on
       {shown.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-700 p-5 text-center">
           <Megaphone className="mx-auto h-5 w-5 text-yellow-400/70" />
-          <p className="mt-2 font-bold">{ofKind.length ? "Nothing here." : kind === "listing_agent" ? "No listing agents yet" : "No moving leads yet"}</p>
+          <p className="mt-2 font-bold">{ofKind.length ? "Nothing here." : kind === "listing_agent" ? "No listing agents yet" : kind === "audience" ? "No one to reach yet" : "No moving leads yet"}</p>
           {!ofKind.length && (
             <p className="mx-auto mt-1 max-w-sm text-sm text-slate-400">
               {kind === "listing_agent"
                 ? "When a realtor posts a new listing in an area you deliver to, they show up here with a note and a comment ready to send."
-                : "When someone near you posts that they're moving or need boxes, it shows up here with a reply ready to copy."}
+                : kind === "audience"
+                  ? "People near you who could use totes soon (renovating, clearing a home, starting college) and places that could send you customers. Each comes with a message ready to copy."
+                  : "When someone near you posts that they're moving or need boxes, it shows up here with a reply ready to copy."}
             </p>
           )}
         </div>

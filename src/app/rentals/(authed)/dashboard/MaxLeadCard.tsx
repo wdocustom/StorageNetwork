@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, Copy, ExternalLink, Loader2, Mail, Phone, Send } from "lucide-react";
 import { MAX_LEAD_STATUS_LABEL, type MaxLead, type MaxLeadStatus } from "@/lib/max-leads";
+import { AUDIENCE_BY_KEY } from "@/lib/max-audiences";
 
 // One MAX Marketing lead: a listing agent (email draft, comment for their
 // post) or someone asking about moving (reply draft, link to the post).
@@ -82,7 +83,7 @@ export default function MaxLeadCard({ lead, onStatus, onSend, now }: MaxLeadCard
       <div className="flex items-start gap-3">
         <button type="button" onClick={() => setOpen((o) => !o)} className="min-w-0 flex-1 text-left" aria-expanded={open}>
           <span className="flex flex-wrap items-center gap-2">
-            <span className="font-extrabold">{agent ? lead.agent_name : lead.title || "Asking about moving"}</span>
+            <span className="font-extrabold">{agent ? lead.agent_name : lead.org_name || lead.title || (lead.audience ? AUDIENCE_BY_KEY.get(lead.audience)?.label : null) || "Asking about moving"}</span>
             <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${STATUS_STYLE[lead.status]}`}>{MAX_LEAD_STATUS_LABEL[lead.status]}</span>
           </span>
           {agent ? (
@@ -98,12 +99,13 @@ export default function MaxLeadCard({ lead, onStatus, onSend, now }: MaxLeadCard
           ) : (
             <>
               <span className="mt-0.5 block text-xs text-slate-500">
-                {[sourceLabel(lead.source), lead.author, lead.posted_at ? ago(lead.posted_at, now) : null].filter(Boolean).join(", ")}
+                {[lead.audience ? AUDIENCE_BY_KEY.get(lead.audience)?.label : null, sourceLabel(lead.source), lead.author, lead.posted_at ? ago(lead.posted_at, now) : null].filter(Boolean).join(", ")}
               </span>
               {lead.snippet && <span className={`mt-1 block text-sm text-slate-300 ${open ? "" : "line-clamp-2"}`}>{lead.snippet}</span>}
             </>
           )}
           {where && <span className="mt-1 block text-xs text-slate-500">Near {where}</span>}
+          {lead.replied_at && <span className="mt-1 block text-xs font-bold text-sky-300">We reached out {ago(lead.replied_at, now)}. If they're ready, they'll show up under Ready to book.</span>}
         </button>
         {agent && (
           <span className="flex gap-2">

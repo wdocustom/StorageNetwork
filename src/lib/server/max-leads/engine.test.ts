@@ -197,3 +197,61 @@ describe("listing agents", () => {
     expect(tables.max_leads[0].status).toBe("contacted");
   });
 });
+
+describe("audience finds", () => {
+  const find = (n: number, over: Partial<RawFind> = {}): RawFind => ({
+    kind: "audience",
+    audience: "renovating",
+    source: "nextdoor",
+    url: `https://nextdoor.com/p/R${n}`,
+    title: "Kitchen remodel starting in January",
+    body: "Anyone know a good contractor? We have to empty the whole kitchen and dining room first.",
+    postedAt: "2026-12-15T09:00:00Z",
+    city: "Omaha",
+    state: "NE",
+    ...over,
+  });
+
+  it("stores them with the audience, how to reach them and a draft, and returns the lead id", async () => {
+    const out = await run([find(1)]);
+    expect(out[0]).toMatchObject({ result: "added", leadId: expect.any(String) });
+    const row = tables.max_leads[0];
+    expect(row).toMatchObject({ kind: "audience", audience: "renovating", approach: "reply", business_id: "omaha" });
+    expect(row.draft_reply).toContain("Omaha Totes");
+  });
+
+  it("allows older posts than moving posts (two weeks), but not stale ones", async () => {
+    const out = await run([find(1, { postedAt: "2026-12-08T09:00:00Z" }), find(2, { postedAt: "2026-11-20T09:00:00Z" })]);
+    expect(out.map((o) => o.result)).toEqual(["added", "not_a_lead"]);
+  });
+
+  it("needs a known audience, and partners need an organization", async () => {
+    const out = await run([
+      find(1, { audience: "astronauts" }),
+      find(2, { audience: "property_managers", title: null, body: null, orgName: null, postedAt: "2025-01-01T00:00:00Z" }),
+      find(3, { audience: "property_managers", orgName: "Dundee Flats", postedAt: "2025-01-01T00:00:00Z" }),
+    ]);
+    expect(out.map((o) => o.result)).toEqual(["bad_input", "bad_input", "added"]);
+    expect(tables.max_leads[0]).toMatchObject({ approach: "partner", org_name: "Dundee Flats" });
+  });
+});
+
+describe("outside clients", () => {
+  const client = biz({ id: "outside", name: "Totes Outside", slug: "max-totes-outside", max_only: true, external_url: "https://totesoutside.test", max_leads_auto_send: true });
+
+  it("links drafts to their own website and never pushes", async () => {
+    const { pushToToteOwner } = await import("@/lib/server/push");
+    vi.mocked(pushToToteOwner).mockClear();
+    await run([post(1)], [client]);
+    expect(tables.max_leads[0].draft_reply).toContain("https://totesoutside.test");
+    expect(tables.max_leads[0].draft_reply).not.toContain("storage-network.app");
+    expect(pushToToteOwner).not.toHaveBeenCalled();
+  });
+
+  it("never emails realtors or adds them to contacts", async () => {
+    await run([listing(1)], [client]);
+    expect(send).not.toHaveBeenCalled();
+    expect(tables.max_leads[0]).toMatchObject({ agent_email: null, draft_email: null, draft_subject: null });
+    expect(tables.tote_business_contacts ?? []).toHaveLength(0);
+  });
+});
