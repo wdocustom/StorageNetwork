@@ -69,6 +69,9 @@ export interface MaxLead {
   audience?: string | null;
   approach?: string | null;
   org_name?: string | null;
+  /** Our finder reached out on this find (its reply or message) */
+  replied_at?: string | null;
+  reply_url?: string | null;
 }
 
 /** One find, as the finder sends it */

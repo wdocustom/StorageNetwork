@@ -34,8 +34,10 @@ export interface Audience {
   approach: Approach;
   /** Handle with care: grief, damage, divorce. Reply only when they ask for help. */
   sensitive?: boolean;
-  /** Why totes help them, in one line (the draft's middle) */
+  /** Why totes help them, in one line (the draft's middle), in the business's voice */
   angle: string;
+  /** The same idea in a neutral voice, for replies from the Storage Network account */
+  hook: string;
 }
 
 export const APPROACH_LABEL: Record<Approach, string> = {
@@ -63,6 +65,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [5, 6, 7, 8, 9],
     approach: "reply",
     angle: "Instead of hunting for boxes, we drop off sturdy moving totes before the move and pick them up after. Nothing to tape or break down.",
+    hook: "Instead of hunting for boxes, you can rent sturdy moving totes.",
   },
   {
     key: "moving_sales",
@@ -74,6 +77,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [4, 5, 6, 7, 8, 9, 10],
     approach: "comment",
     angle: "Whatever doesn't sell has to get packed, and we can help with that part: moving totes dropped off and picked up.",
+    hook: "Whatever doesn't sell still has to get packed, and moving totes make that part easier.",
   },
   {
     key: "under_contract",
@@ -85,6 +89,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [3, 4, 5, 6, 7, 8],
     approach: "comment",
     angle: "Congrats! When packing day comes, we rent moving totes that stack and don't collapse, dropped off and picked up.",
+    hook: "Congrats! When packing day comes, moving totes stack and don't collapse like boxes.",
   },
   {
     key: "lease_ending",
@@ -96,6 +101,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [4, 5, 6, 7, 8],
     approach: "reply",
     angle: "When the move date is set, we rent moving totes: dropped off at the old place, picked up at the new one.",
+    hook: "Once the move date is set, renting moving totes saves the box hunt.",
   },
   {
     key: "college_moves",
@@ -107,6 +113,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [4, 5, 8, 12],
     approach: "reply",
     angle: "Totes beat trash bags and broken boxes for dorm moves. We drop them off and pick them up, so there's nothing to haul home after.",
+    hook: "Totes beat trash bags and broken boxes for dorm moves, and renting means nothing to haul home after.",
   },
   {
     key: "college_parents",
@@ -118,6 +125,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [4, 5, 7, 8],
     approach: "reply",
     angle: "We rent moving totes near campus: they stack in the car, survive the stairs, and we pick them up after, so they don't end up in the garage.",
+    hook: "Renting moving totes near campus helps: they stack in the car, survive the stairs, and don't end up in your garage after.",
   },
   {
     key: "military_pcs",
@@ -129,6 +137,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [5, 6, 7, 8],
     approach: "reply",
     angle: "For the boxes you pack yourself, we rent sturdy moving totes, dropped off and picked up on your schedule.",
+    hook: "For the boxes you pack yourself, rented moving totes are sturdier and there's nothing to throw out after.",
   },
   {
     key: "travel_workers",
@@ -140,6 +149,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [],
     approach: "reply",
     angle: "Between assignments, totes are easier than boxes: we drop them off and pick them up locally.",
+    hook: "Between assignments, rented totes are easier than boxes.",
   },
   {
     key: "relocating_in",
@@ -151,6 +161,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [],
     approach: "reply",
     angle: "Welcome in advance! If it helps on the local end, we rent moving totes and can have them waiting when you arrive.",
+    hook: "Welcome in advance! On the local end, you can rent moving totes and have them waiting when you arrive.",
   },
   {
     key: "downsizing",
@@ -163,6 +174,7 @@ export const AUDIENCES: Audience[] = [
     approach: "reply",
     sensitive: true,
     angle: "Totes are easier to lift and label than boxes, and we drop them off and pick them up, which helps when there's a lot to sort.",
+    hook: "Totes are easier to lift and label than boxes, which helps when there's a lot to sort.",
   },
   {
     key: "moving_in_together",
@@ -174,6 +186,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [],
     approach: "comment",
     angle: "Two homes into one is a lot of packing. We rent moving totes, dropped off and picked up, so there are no boxes left over.",
+    hook: "Two homes into one is a lot of packing. Rented moving totes mean no boxes left over.",
   },
   // ── Need it and don't know yet ───────────────────────────────────────────
   {
@@ -186,6 +199,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [3, 4, 5, 6, 9, 10],
     approach: "reply",
     angle: "Totes are handy for clearing a room during a reno: everything stays packed and stacked, and we pick them up when the work is done.",
+    hook: "Totes are handy for clearing a room during a reno: everything stays packed and stacked until the work is done.",
   },
   {
     key: "water_damage",
@@ -198,6 +212,7 @@ export const AUDIENCES: Audience[] = [
     approach: "reply",
     sensitive: true,
     angle: "Sorry you're dealing with this. Plastic totes keep things dry and off the floor while the work gets done, and we can drop some off.",
+    hook: "Sorry you're dealing with this. Plastic totes keep things dry and off the floor while the work gets done.",
   },
   {
     key: "declutter_to_sell",
@@ -209,6 +224,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [2, 3, 4, 5],
     approach: "reply",
     angle: "Packing the extra stuff into totes before listing photos makes rooms look bigger, and it's already packed for the move.",
+    hook: "Packing the extra stuff into totes before listing photos makes rooms look bigger, and it's already packed for the move.",
   },
   {
     key: "storage_unit_shoppers",
@@ -220,6 +236,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [],
     approach: "reply",
     angle: "If it's only a few weeks between places, renting moving totes can be simpler than a unit: everything stays packed and ready to move.",
+    hook: "If it's only a few weeks between places, renting moving totes can be simpler than a unit: everything stays packed and ready to move.",
   },
   {
     key: "estate_clearing",
@@ -232,6 +249,7 @@ export const AUDIENCES: Audience[] = [
     approach: "reply",
     sensitive: true,
     angle: "So sorry for your loss. If it helps, totes make sorting easier: keep, donate and family piles that stack, and we pick them up after.",
+    hook: "So sorry for your loss. If it helps, totes make sorting easier: keep, donate and family piles that stack.",
   },
   {
     key: "seasonal_homes",
@@ -243,6 +261,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [4, 5, 9, 10, 11],
     approach: "reply",
     angle: "For the seasonal back-and-forth, totes beat boxes: we drop them off for packing and pick them up after.",
+    hook: "For the seasonal back-and-forth, rented totes beat boxes.",
   },
   {
     key: "office_moves",
@@ -254,6 +273,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [],
     approach: "dm",
     angle: "Office moves go faster with totes: they stack on carts, lock shut, and we pick them up after, so there are no boxes to recycle.",
+    hook: "Office moves go faster with totes: they stack on carts and lock shut, with no boxes to recycle after.",
   },
   {
     key: "classroom_moves",
@@ -265,6 +285,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [5, 6, 8],
     approach: "reply",
     angle: "For a classroom move, totes hold up better than boxes. We drop them off and pick them up after.",
+    hook: "For a classroom move, totes hold up much better than boxes.",
   },
   // ── Could send you customers ─────────────────────────────────────────────
   {
@@ -277,6 +298,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [],
     approach: "comment",
     angle: "Congrats on the listing! When your clients start packing, we rent moving totes, dropped off and picked up.",
+    hook: "Congrats on the listing! When your clients start packing, there's a local moving tote rental that drops off and picks up.",
   },
   {
     key: "property_managers",
@@ -288,6 +310,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [],
     approach: "partner",
     angle: "We rent moving totes locally and would love to be a move-in resource for your residents, or a perk for new leases.",
+    hook: "A local moving tote rental could be a handy move-in resource for your residents, or a perk for new leases.",
   },
   {
     key: "student_housing",
@@ -299,6 +322,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [3, 4, 7, 8],
     approach: "partner",
     angle: "We rent moving totes near campus and could make move-out and move-in easier for your residents. Happy to set up a code or a table at move-in.",
+    hook: "A local moving tote rental near campus could make move-out and move-in easier for your residents, with a code or a table at move-in.",
   },
   {
     key: "moving_crews",
@@ -310,6 +334,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [],
     approach: "partner",
     angle: "Your customers pack faster with totes than boxes, and they stack better on the truck. Want to send people our way, and we'll send movers yours?",
+    hook: "Customers pack faster with totes than boxes, and totes stack better on the truck. There's a local tote rental that would love to send work your way too.",
   },
   {
     key: "organizers_stagers",
@@ -321,6 +346,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [],
     approach: "partner",
     angle: "Your clients often need somewhere to put things while you work. We rent totes that drop off and pick up. Could we be a resource for you?",
+    hook: "Your clients often need somewhere to put things while you work, and a local tote rental can drop off and pick up.",
   },
   {
     key: "senior_move_managers",
@@ -332,6 +358,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [],
     approach: "partner",
     angle: "Totes are easier to lift and label than boxes for residents moving in. We drop them off and pick them up, and would love to help your families.",
+    hook: "Totes are easier to lift and label than boxes for residents moving in, and a local rental drops them off and picks them up.",
   },
   {
     key: "restoration_remodelers",
@@ -343,6 +370,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [],
     approach: "partner",
     angle: "When your customers need a room emptied, we can drop off totes so their things are packed and out of the way. Happy to be your go-to.",
+    hook: "When your customers need a room emptied, a local tote rental can drop off totes so their things are packed and out of the way.",
   },
   {
     key: "military_support",
@@ -354,6 +382,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [3, 4, 5, 6],
     approach: "partner",
     angle: "We rent moving totes near base and would love to be a PCS resource for families. Happy to offer something for members.",
+    hook: "A local moving tote rental near base would love to be a PCS resource for families, with something special for members.",
   },
   {
     key: "relocating_employers",
@@ -365,6 +394,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [3, 4, 5, 6],
     approach: "partner",
     angle: "For new hires moving here, we rent moving totes, dropped off and picked up. Could we be on your relocation resource list?",
+    hook: "For new hires moving here, a local moving tote rental drops off and picks up. It could be a nice addition to your relocation resources.",
   },
   {
     key: "home_pros",
@@ -376,6 +406,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [],
     approach: "partner",
     angle: "Your clients are about to move. A tote rental makes a closing gift they'll actually use, and we can set that up for you.",
+    hook: "Your clients are about to move, and a tote rental makes a closing gift they'll actually use.",
   },
   {
     key: "local_voices",
@@ -387,6 +418,7 @@ export const AUDIENCES: Audience[] = [
     peakMonths: [],
     approach: "partner",
     angle: "We're a local moving tote rental. Would you be open to a feature or a giveaway for your followers who are moving?",
+    hook: "A local moving tote rental would love to do a feature or a giveaway for your followers who are moving.",
   },
 ];
 

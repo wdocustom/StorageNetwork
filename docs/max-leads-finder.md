@@ -1,20 +1,51 @@
 # MAX Marketing finder: setup
 
-Our outside finder (Grokbot) reads public social posts and sends what it finds
-to Storage Network. Each find goes to the tote rental business that delivers
-there, lands in that business's Sales under **MAX leads**, and comes with
-outreach drafted for the owner to send.
+Our finder (Grokbot) runs on its own schedule. It finds people who may need
+moving totes soon (including people who don't know it yet), talks with them
+from the Storage Network account, and warms them up. When someone is ready
+to book, or is planning a move and happy to be contacted, Grokbot hands them
+off to Storage Network. The tote rental business that delivers there sees
+the person right away: by email, and on their dashboard (or, for outside
+clients, on their private leads page).
 
-Two addresses, one key. Send the key either way:
+Four addresses, one key. Send the key either way:
 
 ```
 Authorization: Bearer <MAX_LEADS_INGEST_SECRET>
 X-API-Key: <MAX_LEADS_INGEST_SECRET>
 ```
 
+| Step | Address |
+|---|---|
+| 1. Where to look, who to look for, what each business offers | `GET /api/max-leads/areas` |
+| 2. Report what you find | `POST /api/max-leads/ingest` |
+| 3. Tell us when you've reached out | `POST /api/max-leads/replied` |
+| 4. Hand off someone who's ready | `POST /api/max-leads/handoff` |
+
+All at `https://storage-network.app`.
+
+## The flow
+
+1. **Start of each run:** fetch `areas`. Only work in those cities, and only
+   say what `businesses` says about each business (name, link, prices).
+2. **Find** people and partners (see `audiences`), and report them with
+   `ingest`. Each added find comes back with a `leadId`.
+3. **Reach out** from the Storage Network account: reply on their public post,
+   comment, or message them if they invited it. Then send `replied` with the
+   `leadId` and the link to your reply.
+4. **Warm them up** in that conversation: answer their questions, help them
+   figure out how many totes they need, share the business's link and prices,
+   ask about their move date, where they're moving and anything they're
+   worried about.
+5. **Hand off** with `handoff` once they say they'd like the business to
+   contact them. Include what you learned. If they're moving more than a few
+   weeks out, hand off as `planning`, keep in touch, and send the same `key`
+   again with `readiness: "ready"` when they're ready. The business hears
+   about it again.
+
 ## 1. Where to look
 
-`GET https://storage-network.app/api/max-leads/areas`
+`GET /api/max-leads/areas`
 
 Fetch this at the start of every run. It changes as businesses join, grow, or
 turn MAX Marketing off.
@@ -24,46 +55,100 @@ turn MAX Marketing off.
   "success": true,
   "updatedAt": "2026-12-21T14:00:00.000Z",
   "lookbackDays": 7,
+  "audienceLookbackDays": 14,
   "markets": [
     { "city": "Omaha", "state": "NE", "zips": ["68102", "68105", "68106"] }
+  ],
+  "businesses": [
+    {
+      "businessId": "6f1c…",
+      "name": "Omaha Totes",
+      "link": "https://omaha-totes.storage-network.app",
+      "city": "Omaha", "state": "NE",
+      "phone": "402-555-0199",
+      "zips": ["68105", "68106"],
+      "packages": [{ "name": "Medium", "totes": 30, "prices": [{ "days": 14, "price": "$129" }] }],
+      "fromPrice": "$99",
+      "minNoticeDays": 2,
+      "rating": { "value": 4.9, "count": 31 }
+    }
+  ],
+  "audiences": [
+    {
+      "key": "renovating",
+      "group": "hidden",
+      "label": "Renovating",
+      "who": "People clearing rooms for floors, kitchens, paint…",
+      "hook": "Totes are handy for clearing a room during a reno…",
+      "lookFor": ["kitchen remodel", "new floors", "…"],
+      "where": ["Nextdoor", "Town Facebook groups", "…"],
+      "approach": "reply",
+      "sensitive": false,
+      "inSeason": true
+    }
   ]
 }
 ```
 
-Only look in these cities. Anything outside them is thrown away.
+- **`businesses`**: the facts you may share. Never quote a price or promise
+  that isn't here. Some are outside clients with their own website: `link`
+  goes there, and `packages` is empty (use `fromPrice`).
+- **`audiences`**: who to look for, grouped into people `moving` soon, people
+  who need totes and don't know it yet (`hidden`), and organizations that could
+  send customers (`partner`). Give `inSeason` ones more time this month.
+  `hook` is a neutral opening line for your replies. `approach` is how to reach
+  them:
 
-## 2. Send what you find
+| `approach` | Meaning |
+|---|---|
+| `reply` | Answer their own public post or question. |
+| `comment` | A friendly comment on a public post (a listing, a move-in post). |
+| `dm` | A direct message, only when they invited it ("DM me", asked for recommendations). |
+| `partner` | An organization's public contact, once. |
 
-`POST https://storage-network.app/api/max-leads/ingest`
+`sensitive` audiences (water damage, estate clearing, downsizing): reply
+only when they asked for help, keep it short and kind, and no follow-ups
+unless they answer.
 
-Send up to 100 posts per call. Add `?dry=1` to test: we check everything and
-tell you what would happen, but save nothing.
+## 2. Report what you find
+
+`POST /api/max-leads/ingest`, up to 100 per call. Add `?dry=1` to test: we
+check everything and tell you what would happen, but save nothing.
 
 ```json
 {
   "posts": [
     {
-      "kind": "listing_agent",
-      "source": "instagram",
-      "url": "https://www.instagram.com/p/...",
-      "postedAt": "2026-12-20T15:00:00Z",
-      "agentName": "Jamie Rivera",
-      "brokerage": "Prairie Realty",
-      "profileUrl": "https://www.instagram.com/jamierivera.realtor",
-      "email": null,
-      "phone": "402-555-0100",
-      "address": "4821 Leavenworth St",
-      "city": "Omaha", "state": "NE", "zip": "68106"
+      "kind": "audience",
+      "audience": "renovating",
+      "source": "nextdoor",
+      "url": "https://nextdoor.com/p/…",
+      "postedAt": "2026-12-20T09:00:00Z",
+      "title": "Kitchen remodel starting in January",
+      "body": "We have to empty the whole kitchen and dining room first…",
+      "author": "Pat L.",
+      "city": "Omaha", "state": "NE", "zip": null
+    },
+    {
+      "kind": "audience",
+      "audience": "property_managers",
+      "source": "web",
+      "url": "https://dundeeflats.example/contact",
+      "postedAt": "2026-12-20T09:00:00Z",
+      "orgName": "Dundee Flats",
+      "phone": "402-555-0123",
+      "profileUrl": "https://dundeeflats.example",
+      "city": "Omaha", "state": "NE", "zip": "68132"
     },
     {
       "kind": "moving_post",
       "source": "facebook",
-      "url": "https://www.facebook.com/groups/.../posts/...",
+      "url": "https://www.facebook.com/groups/…/posts/…",
       "postedAt": "2026-12-20T09:00:00Z",
       "title": "Omaha Moms group",
       "body": "We're moving next month, where can I get boxes?",
       "author": "Sarah K.",
-      "city": "Omaha", "state": "NE", "zip": null
+      "city": "Omaha", "state": "NE"
     }
   ]
 }
@@ -71,50 +156,125 @@ tell you what would happen, but save nothing.
 
 | Field | Needed | Notes |
 |---|---|---|
-| `kind` | Yes | `listing_agent` or `moving_post` |
-| `url` | Yes | The post itself. One lead per post. |
-| `postedAt` | Yes | ISO time. Older than 7 days is dropped. |
-| `source` | Yes | `instagram`, `facebook`, `tiktok`, `reddit`, `web` |
+| `kind` | Yes | `audience`, `moving_post` or `listing_agent` |
+| `url` | Yes | The post (or, for partners, their page). One lead per URL. |
+| `postedAt` | Yes | ISO time. People's posts: `moving_post` up to 7 days old, `audience` up to 14. Partners aren't dated: send today. |
+| `source` | Yes | `facebook`, `instagram`, `nextdoor`, `reddit`, `tiktok`, `x`, `web` |
 | `zip`, or `city` and `state` | Yes, one of them | A ZIP wins, and it must be one we cover. |
-| `agentName` | Listing agents | Without it, the find is rejected. |
-| `brokerage`, `profileUrl`, `email`, `phone`, `address` | If shown publicly | `null` when not shown. Never guess. |
-| `title`, `body`, `author` | Moving posts | `body` is what we score: someone asking, not selling. |
+| `audience` | For `audience` | A key from `areas`. |
+| `approach` | Optional | Overrides the audience's usual approach. |
+| `orgName` | Partners | The organization. Partners need this or a `title`. |
+| `title`, `body`, `author` | People | `body` is what we check: someone who needs help, not an ad. |
+| `agentName`, `brokerage`, `email`, `phone`, `address`, `profileUrl` | Listing agents | Public only, `null` when not shown. |
 
-## What comes back
-
-Every post gets a result, so you can see why something wasn't added:
+### What comes back
 
 ```json
 {
   "success": true,
-  "received": 2,
-  "summary": { "added": 1, "outside_area": 1 },
+  "received": 3,
+  "summary": { "added": 2, "outside_area": 1 },
   "results": [
-    { "url": "https://instagram.com/p/...", "kind": "listing_agent", "result": "added" },
-    { "url": "https://facebook.com/groups/.../posts/...", "kind": "moving_post", "result": "outside_area" }
+    { "url": "https://nextdoor.com/p/…", "kind": "audience", "result": "added", "leadId": "8b2e…" },
+    { "url": "https://dundeeflats.example/contact", "kind": "audience", "result": "added", "leadId": "c41a…" },
+    { "url": "https://www.facebook.com/groups/…", "kind": "moving_post", "result": "outside_area" }
   ]
 }
 ```
 
 | Result | Meaning |
 |---|---|
-| `added` | In the business's Sales now. |
+| `added` | Saved, with a `leadId`. Reach out, then send `replied`. |
 | `would_add` | Dry run: it would have been added. |
-| `duplicate` | We already have this post. Fine to ignore. |
-| `outside_area` | No business delivers to that ZIP or city. |
-| `not_a_lead` | Older than 7 days, an ad or offer, or not asking for moving help (`reason` says which). |
+| `duplicate` | We already have this one. Fine to ignore. |
+| `outside_area` | No business delivers there. Don't reach out. |
+| `not_a_lead` | Too old, an ad or offer, or not someone who needs help (`reason` says which). |
 | `agent_cooldown` | This agent was already sent to that business in the last 30 days. |
 | `opted_out` | The agent asked not to be emailed. |
-| `over_cap` | That business got 30 of this kind today. Send it again tomorrow if it's still fresh. |
-| `bad_input` | Missing `kind`, `url`, `postedAt` or `agentName` (`reason` says which). |
+| `over_cap` | That business got its daily share of this kind. Try tomorrow if it's still fresh. |
+| `bad_input` | Something's missing (`reason` says what). |
 
-A `401` means the key is wrong. A `500` means try that batch again later;
-resending is safe because duplicates are ignored.
+## 3. Tell us when you've reached out
+
+`POST /api/max-leads/replied`, up to 100 per call.
+
+```json
+{ "replies": [ { "leadId": "8b2e…", "replyUrl": "https://nextdoor.com/p/…#comment-…" } ] }
+```
+
+The business sees that we reached out, and we count it for them.
+
+## 4. Hand off someone who's ready
+
+`POST /api/max-leads/handoff`, up to 50 per call. Only hand off people who
+said it's OK for the business to contact them.
+
+```json
+{
+  "handoffs": [
+    {
+      "key": "grok-conv-58213",
+      "leadId": "8b2e…",
+      "readiness": "ready",
+      "name": "Pat Lee",
+      "email": "pat@example.com",
+      "phone": "402-555-0144",
+      "contactBy": "call",
+      "source": "nextdoor",
+      "handle": "Pat L.",
+      "profileUrl": "https://nextdoor.com/profile/…",
+      "conversationUrl": "https://nextdoor.com/p/…#comment-…",
+      "zip": "68132",
+      "toZip": "68132",
+      "moveDate": "2027-01-12",
+      "homeSize": "3br",
+      "totes": 25,
+      "worries": ["timing", "between"],
+      "summary": "Kitchen and dining room remodel starting Jan 12. Needs everything boxed and out of the way for about 3 weeks, then back in. Asked about keeping totes longer than 2 weeks.",
+      "audience": "renovating"
+    }
+  ]
+}
+```
+
+| Field | Needed | Notes |
+|---|---|---|
+| `key` | Yes | Your own id for this person. Sending the same key again updates them, never duplicates. |
+| `leadId`, `businessId` or `zip` | Yes, one | `leadId` from `ingest` is best. `businessId` from `areas`. Or their ZIP. |
+| `readiness` | Yes | `ready` (wants totes now) or `planning` (moving later, happy to hear from the business). |
+| A way to reach them | Yes, one or more | `email`, `phone`, `handle`, `profileUrl`, `conversationUrl`. |
+| `contactBy` | Optional | `call`, `email` or `message` (on the platform you talked on). No texting. |
+| `name`, `zip`, `toZip`, `moveDate` (YYYY-MM-DD) | If you know them | |
+| `homeSize` | Optional | `studio`, `1br`, `2br`, `3br`, `4br`, `5br`. We estimate totes from it if you don't send `totes`. |
+| `worries` | Optional | Any of `stairs`, `timing`, `cost`, `weather`, `between`, `packing`, `kids`. |
+| `summary` | Strongly encouraged | A few sentences for the business: what they need, what they asked, what matters to them. |
+
+### What comes back
+
+```json
+{ "success": true, "results": [ { "key": "grok-conv-58213", "result": "added", "id": "…" } ] }
+```
+
+| Result | Meaning |
+|---|---|
+| `added` | The business has them now (email, plus their dashboard or leads page). |
+| `updated` | We already had this key. We updated it, and told the business again if they went from `planning` to `ready`. |
+| `no_business` | No business with MAX Marketing delivers there. |
+| `bad_input` | `error` says what to fix. |
+
+A `401` means the key is wrong. A `500` means try that batch again later.
+Resending is always safe.
 
 ## Ground rules
 
-- Read only: no likes, comments, follows or messages. The owner does the outreach.
-- Public information only, `null` when it isn't shown, never guessed.
-- Last 7 days only.
-- Each post once (we also dedupe by URL).
-- One or two runs a day is plenty.
+- Always say who you are: Storage Network, connecting people with local tote
+  rentals. Never pretend to be the business.
+- Reply to people's own public posts, and message only people who invited it
+  or organizations' public contacts. No cold mass messages and no texting.
+- One follow-up at most if someone goes quiet. "No thanks" means stop.
+- Share only what `areas` says about a business. Never promise a price,
+  date or discount it doesn't show.
+- Hand off only with the person's OK, and include only what they told you or
+  posted publicly.
+- Partners (property managers, movers, schools…): one friendly note through
+  their public contact. No follow-ups unless they answer.

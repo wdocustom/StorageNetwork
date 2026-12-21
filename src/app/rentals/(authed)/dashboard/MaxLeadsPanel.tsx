@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Megaphone } from "lucide-react";
 import { MAX_LEAD_STATUS_LABEL, type MaxLead, type MaxLeadKind, type MaxLeadStatus } from "@/lib/max-leads";
-import { sendMyMaxLeadEmail, setMyMaxLeadStatus, setMyMaxLeadsAutoSend, type MyMaxLeads } from "@/app/actions/max-leads";
+import { sendMyMaxLeadEmail, setMyHandoffStatus, setMyMaxLeadStatus, setMyMaxLeadsAutoSend, type MyMaxLeads } from "@/app/actions/max-leads";
+import HandoffCard from "@/components/max/HandoffCard";
 import MaxLeadCard from "./MaxLeadCard";
 
 // MAX Marketing leads inside Sales: listing agents near you (with an email
@@ -46,8 +47,43 @@ export default function MaxLeadsPanel({ data, onChange }: { data: MyMaxLeads; on
     onChange({ ...data, autoSend: !data.autoSend });
   };
 
+  const openHandoffs = data.handoffs.filter((h) => h.status === "new" || h.status === "contacted");
+  const [showAllHandoffs, setShowAllHandoffs] = useState(false);
+  const handoffsShown = showAllHandoffs ? data.handoffs : openHandoffs;
+
   return (
     <div className="space-y-3">
+      {data.handoffs.length > 0 && (
+        <section aria-labelledby="ready-to-book" className="space-y-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 id="ready-to-book" className="text-lg font-extrabold">
+              Ready to book <span className="text-yellow-400">{openHandoffs.length}</span>
+            </h3>
+            <button type="button" onClick={() => setShowAllHandoffs((v) => !v)} className="text-sm font-bold text-slate-400 hover:text-white">
+              {showAllHandoffs ? "Show open only" : `Show all ${data.handoffs.length}`}
+            </button>
+          </div>
+          <p className="text-sm text-slate-400">People we talked with who want totes. Reach out the way they asked.</p>
+          {handoffsShown.length ? (
+            <ul className="space-y-2">
+              {handoffsShown.map((h) => (
+                <HandoffCard
+                  key={h.id}
+                  handoff={h}
+                  onStatus={async (s) => {
+                    const ok = (await setMyHandoffStatus(h.id, s)).ok;
+                    if (ok) onChange({ ...data, handoffs: data.handoffs.map((x) => (x.id === h.id ? { ...x, status: s } : x)) });
+                    return ok;
+                  }}
+                />
+              ))}
+            </ul>
+          ) : (
+            <p className="rounded-2xl border border-dashed border-slate-700 p-4 text-center text-sm text-slate-400">All caught up.</p>
+          )}
+        </section>
+      )}
+
       <div className="grid grid-cols-3 gap-2">
         {KINDS.map((k) => {
           const fresh = data.leads.filter((l) => l.kind === k && l.status === "new").length;

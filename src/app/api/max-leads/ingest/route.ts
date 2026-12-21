@@ -14,7 +14,10 @@ export const maxDuration = 60;
 // outreach drafted. Format: docs/max-leads-finder.md.
 //
 //   Authorization: Bearer $MAX_LEADS_INGEST_SECRET  (or X-API-Key)
-//   { "posts": [ { "kind": "listing_agent" | "moving_post", ... } ] }
+//   { "posts": [ { "kind": "listing_agent" | "moving_post" | "audience", ... } ] }
+// Each added moving post or audience find comes back with "reply" (post it
+// from the Storage Network account), "link" (already in the reply) and
+// "leadId" (send it to /api/max-leads/replied once posted).
 //
 // Up to 100 per call. ?dry=1 checks without saving. Each post comes back
 // with what happened to it (added, duplicate, outside_area, ...).
@@ -48,6 +51,9 @@ function parseFind(v: unknown): RawFind | null {
     email: str(o.email, 120),
     phone: str(o.phone, 30),
     address: str(o.address, 200),
+    audience: str(o.audience, 40),
+    approach: str(o.approach, 10),
+    orgName: str(o.orgName, 120),
   };
 }
 

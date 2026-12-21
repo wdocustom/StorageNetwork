@@ -276,6 +276,15 @@ export async function providerProfile(slug: string): Promise<ProviderProfile | n
   };
 }
 
+/** One live business's listing by id (packages, rating, finished jobs), or null if it isn't live. */
+export async function listingById(id: string): Promise<CityRentalBusiness | null> {
+  const { data, error } = await getServiceClient().from("tote_businesses").select(BIZ_SELECT).eq("id", id).eq("status", "live").maybeSingle();
+  if (error || !data) return null;
+  const row = data as unknown as BizRow;
+  if (!billingAllowsLive(row) || isDemoSlug(row.slug)) return null;
+  return toListing(row, await statsFor([row]));
+}
+
 export interface CityPageLink {
   slug: string;
   city: string;

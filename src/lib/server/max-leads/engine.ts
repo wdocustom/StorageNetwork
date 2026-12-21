@@ -125,6 +125,8 @@ export interface FindOutcome {
   kind: MaxLeadKind | null;
   result: "added" | "would_add" | "duplicate" | "outside_area" | "not_a_lead" | "agent_cooldown" | "opted_out" | "over_cap" | "bad_input";
   reason?: string;
+  /** Added: the lead's id, to send back with /replied and /handoff */
+  leadId?: string;
 }
 
 const log = (event: string, data: Record<string, unknown>) => console.log(JSON.stringify({ tag: "max-leads", event, ...data }));
@@ -303,7 +305,7 @@ export async function ingestFinds(finds: RawFind[], businesses: MaxBusiness[], o
         }
       }
     }
-    out.push({ url, kind, result: "added" });
+    out.push({ url, kind, result: "added", leadId: saved.id });
   }
 
   if (!dryRun) {
@@ -388,7 +390,9 @@ async function saveAgentLead(b: MaxBusiness, a: Agent, f: RawFind, url: string, 
   return { ...(data as AgentLeadRow), contact_id: contactId };
 }
 
-async function savePostLead(b: MaxBusiness, f: RawFind, url: string, zip: string | null, city: string | null, intents: string[], score: number | null): Promise<{ id: string; agent_email: null } | "duplicate" | null> {
+type Saved = { id: string; agent_email: null };
+
+async function savePostLead(b: MaxBusiness, f: RawFind, url: string, zip: string | null, city: string | null, intents: string[], score: number | null): Promise<Saved | "duplicate" | null> {
   const { data, error } = await db()
     .from("max_leads")
     .upsert(
@@ -421,7 +425,7 @@ async function savePostLead(b: MaxBusiness, f: RawFind, url: string, zip: string
 }
 
 /** Someone who may not know they need totes yet, with a draft in the right voice for how to reach them */
-async function saveAudienceLead(b: MaxBusiness, f: RawFind, url: string, zip: string | null, city: string | null, approach: Approach): Promise<{ id: string; agent_email: null } | "duplicate" | null> {
+async function saveAudienceLead(b: MaxBusiness, f: RawFind, url: string, zip: string | null, city: string | null, approach: Approach): Promise<Saved | "duplicate" | null> {
   const a = AUDIENCE_BY_KEY.get(f.audience!)!;
   const name = (f.orgName ?? f.author ?? "").trim().split(/\s+/)[0] || undefined;
   const { data, error } = await db()
