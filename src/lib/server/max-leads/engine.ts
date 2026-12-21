@@ -5,6 +5,7 @@ import { isDemoSlug, storefrontUrl } from "@/lib/tote-business";
 import { sendTransactionalEmail } from "@/lib/emails/core";
 import { escapeHtml } from "@/lib/emails/giftTemplates";
 import { pushToToteOwner } from "@/lib/server/push";
+import { AUDIENCES, AUDIENCE_BY_KEY, audienceDraft, type Approach } from "@/lib/max-audiences";
 import {
   AGENT_COOLDOWN_DAYS,
   AUTO_SEND_DAILY,
@@ -13,6 +14,7 @@ import {
   agentFromFind,
   agentKey,
   canonicalPostUrl,
+  checkAudienceFind,
   cityKey,
   isStale,
   matchFind,
@@ -55,13 +57,25 @@ export interface MaxBusiness {
   contact_phone: string | null;
   realtor_gifts_opt_in: boolean;
   max_leads_auto_send: boolean;
+  /** An outside business we run MAX Marketing for: no booking site here, no realtor emails */
+  max_only?: boolean;
+  /** Their own website, used in drafts in place of a storefront link */
+  external_url?: string | null;
 }
 
-const BIZ_COLUMNS = "id, name, slug, city, state, home_zip, service_zips, contact_email, contact_phone, realtor_gifts_opt_in, max_leads_auto_send";
+const BIZ_COLUMNS = "id, name, slug, city, state, home_zip, service_zips, contact_email, contact_phone, realtor_gifts_opt_in, max_leads_auto_send, max_only, external_url";
 
-/** Live, real businesses with MAX Marketing on and somewhere to deliver */
+/** Where drafts send people: their storefront here, or their own site for outside clients */
+export const bookingLink = (b: Pick<MaxBusiness, "slug" | "max_only" | "external_url">) => (b.max_only && b.external_url ? b.external_url : storefrontUrl(b.slug));
+
+/** Live businesses (and outside clients) with MAX Marketing on and somewhere to deliver */
 export async function maxBusinesses(): Promise<MaxBusiness[]> {
-  const { data, error } = await db().from("tote_businesses").select(BIZ_COLUMNS).eq("status", "live").in("max_marketing_status", ["active", "trialing"]).limit(500);
+  const { data, error } = await db()
+    .from("tote_businesses")
+    .select(BIZ_COLUMNS)
+    .or("status.eq.live,max_only.eq.true")
+    .in("max_marketing_status", ["active", "trialing"])
+    .limit(500);
   if (error) throw new Error(error.message);
   return ((data ?? []) as MaxBusiness[]).filter((b) => !isDemoSlug(b.slug) && (b.service_zips ?? []).length > 0);
 }
@@ -131,9 +145,10 @@ async function loadState(b: MaxBusiness, now: Date): Promise<BizState> {
   const today = startOfDay(now);
   const count = async (kind: MaxLeadKind) =>
     (await db().from("max_leads").select("id", { count: "exact", head: true }).eq("business_id", b.id).eq("kind", kind).gte("created_at", today)).count ?? 0;
-  const [listingToday, postsToday, sentToday, recent] = await Promise.all([
+  const [listingToday, postsToday, audienceToday, sentToday, recent] = await Promise.all([
     count("listing_agent"),
     count("moving_post"),
+    count("audience"),
     db().from("max_leads").select("id", { count: "exact", head: true }).eq("business_id", b.id).gte("sent_at", today),
     db()
       .from("max_leads")
@@ -143,7 +158,7 @@ async function loadState(b: MaxBusiness, now: Date): Promise<BizState> {
       .gte("created_at", new Date(now.getTime() - AGENT_COOLDOWN_DAYS * DAY).toISOString()),
   ]);
   return {
-    room: { listing_agent: DAILY_CAP.listing_agent - listingToday, moving_post: DAILY_CAP.moving_post - postsToday },
+    room: { listing_agent: DAILY_CAP.listing_agent - listingToday, moving_post: DAILY_CAP.moving_post - postsToday, audience: DAILY_CAP.audience - audienceToday },
     autoRoom: AUTO_SEND_DAILY - (sentToday.count ?? 0),
     agents: ((recent.data ?? []) as { agent_name: string | null; agent_email: string | null; agent_url: string | null; brokerage: string | null; agent_phone: string | null }[]).map((r) => ({
       name: r.agent_name ?? "",
@@ -152,7 +167,7 @@ async function loadState(b: MaxBusiness, now: Date): Promise<BizState> {
       brokerage: r.brokerage,
       phone: r.agent_phone,
     })),
-    added: { listing_agent: 0, moving_post: 0 },
+    added: { listing_agent: 0, moving_post: 0, audience: 0 },
     sent: 0,
   };
 }
@@ -177,6 +192,7 @@ export async function ingestFinds(finds: RawFind[], businesses: MaxBusiness[], o
   };
   const seen = new Set<string>();
   const out: FindOutcome[] = [];
+  const catalog = new Map(AUDIENCES.map((a) => [a.key, { group: a.group, approach: a.approach }]));
 
   for (const f of finds) {
     const url = canonicalPostUrl(f.url ?? "");
@@ -190,7 +206,16 @@ export async function ingestFinds(finds: RawFind[], businesses: MaxBusiness[], o
       continue;
     }
     seen.add(url);
-    if (isStale(f.postedAt, now)) {
+    // Someone who may not know they need totes yet: its own checks (partners aren't dated posts)
+    let approach: Approach | null = null;
+    if (kind === "audience") {
+      const c = checkAudienceFind(f, catalog, now);
+      if (!c.ok) {
+        out.push({ url, kind, result: c.reason === "audience" || c.reason === "orgName" ? "bad_input" : "not_a_lead", reason: c.reason });
+        continue;
+      }
+      approach = c.approach as Approach;
+    } else if (isStale(f.postedAt, now)) {
       out.push({ url, kind, result: "not_a_lead", reason: "older than 7 days" });
       continue;
     }
@@ -199,7 +224,9 @@ export async function ingestFinds(finds: RawFind[], businesses: MaxBusiness[], o
     let agent: Agent | null = null;
     let intents: string[] = [];
     let score: number | null = null;
-    if (kind === "listing_agent") {
+    if (kind === "audience") {
+      // checked above
+    } else if (kind === "listing_agent") {
       agent = agentFromFind(f);
       if (!agent) {
         out.push({ url, kind, result: "bad_input", reason: "agentName" });
@@ -250,7 +277,11 @@ export async function ingestFinds(finds: RawFind[], businesses: MaxBusiness[], o
       continue;
     }
 
-    const saved = agent ? await saveAgentLead(b, agent, f, url, m.zip, city) : await savePostLead(b, f, url, m.zip, city, intents, score);
+    const saved = agent
+      ? await saveAgentLead(b, agent, f, url, m.zip, city)
+      : kind === "audience"
+        ? await saveAudienceLead(b, f, url, m.zip, city, approach!)
+        : await savePostLead(b, f, url, m.zip, city, intents, score);
     if (saved === "duplicate") {
       out.push({ url, kind, result: "duplicate" });
       continue;
@@ -263,7 +294,8 @@ export async function ingestFinds(finds: RawFind[], businesses: MaxBusiness[], o
     st.added[kind]++;
     if (agent) {
       st.agents.push(agent);
-      if (b.max_leads_auto_send && saved.agent_email && st.autoRoom > 0) {
+      // Outside clients: never email realtors for them
+      if (!b.max_only && b.max_leads_auto_send && saved.agent_email && st.autoRoom > 0) {
         const r = await sendAgentEmail(b, saved);
         if (r.ok) {
           st.autoRoom--;
@@ -276,14 +308,17 @@ export async function ingestFinds(finds: RawFind[], businesses: MaxBusiness[], o
 
   if (!dryRun) {
     for (const [id, st] of states) {
+      // Outside clients get the daily email instead
+      if (byId.get(id)?.max_only) continue;
       const parts = [
         st.added.listing_agent ? `${st.added.listing_agent} listing agent${st.added.listing_agent === 1 ? "" : "s"}` : null,
         st.added.moving_post ? `${st.added.moving_post} ${st.added.moving_post === 1 ? "person" : "people"} asking about moving` : null,
+        st.added.audience ? `${st.added.audience} more to reach out to` : null,
       ].filter(Boolean);
       if (!parts.length) continue;
       await pushToToteOwner(id, "lead", {
         title: `Tote leads: ${parts.join(", ")}`,
-        body: st.sent ? `Emailed ${st.sent} agent${st.sent === 1 ? "" : "s"}. The rest are drafted in Sales.` : "Notes are drafted for each. See them in Sales.",
+        body: st.sent ? `Emailed ${st.sent} agent${st.sent === 1 ? "" : "s"}. The rest are drafted for you.` : "Notes are drafted for each. See them on your dashboard.",
         url: "/rentals/dashboard",
         tag: `max-leads-${id}`,
       });
@@ -309,8 +344,8 @@ async function saveAgentLead(b: MaxBusiness, a: Agent, f: RawFind, url: string, 
     city,
     businessName: b.name,
     phone: b.contact_phone,
-    storefrontUrl: storefrontUrl(b.slug),
-    giftsOn: b.realtor_gifts_opt_in,
+    storefrontUrl: bookingLink(b),
+    giftsOn: !b.max_only && b.realtor_gifts_opt_in,
     giftsUrl: GIFTS_URL,
   });
   const { data, error } = await db()
@@ -324,7 +359,6 @@ async function saveAgentLead(b: MaxBusiness, a: Agent, f: RawFind, url: string, 
         source_url: url,
         agent_key: agentKey(a),
         agent_name: a.name,
-        agent_email: a.email,
         agent_phone: a.phone,
         agent_url: a.url,
         brokerage: a.brokerage,
@@ -333,8 +367,10 @@ async function saveAgentLead(b: MaxBusiness, a: Agent, f: RawFind, url: string, 
         posted_at: f.postedAt,
         matched_zip: zip,
         matched_city: city,
-        draft_subject: drafts.subject,
-        draft_email: drafts.email,
+        // Outside clients only comment on the listing post; no email to the agent
+        agent_email: b.max_only ? null : a.email,
+        draft_subject: b.max_only ? null : drafts.subject,
+        draft_email: b.max_only ? null : drafts.email,
         draft_social: drafts.social,
       },
       { onConflict: "business_id,kind,source_key", ignoreDuplicates: true }
@@ -346,6 +382,7 @@ async function saveAgentLead(b: MaxBusiness, a: Agent, f: RawFind, url: string, 
     log("save_error", { businessId: b.id, error: error?.message });
     return null;
   }
+  if (b.max_only) return data as AgentLeadRow;
   const contactId = await upsertAgentContact(b.id, a, f);
   if (contactId) await db().from("max_leads").update({ contact_id: contactId }).eq("id", data.id);
   return { ...(data as AgentLeadRow), contact_id: contactId };
@@ -368,13 +405,51 @@ async function savePostLead(b: MaxBusiness, f: RawFind, url: string, zip: string
         score,
         matched_zip: zip,
         matched_city: city,
-        draft_reply: postReply({ businessName: b.name, city, bookUrl: storefrontUrl(b.slug), intents }),
+        draft_reply: postReply({ businessName: b.name, city, bookUrl: bookingLink(b), intents }),
       },
       { onConflict: "business_id,kind,source_key", ignoreDuplicates: true }
     )
     .select("id")
     .maybeSingle();
   // Already added (to this business, or another: one business per post)
+  if (dupe(error) || (!error && !data)) return "duplicate";
+  if (error || !data) {
+    log("save_error", { businessId: b.id, error: error?.message });
+    return null;
+  }
+  return { id: data.id as string, agent_email: null };
+}
+
+/** Someone who may not know they need totes yet, with a draft in the right voice for how to reach them */
+async function saveAudienceLead(b: MaxBusiness, f: RawFind, url: string, zip: string | null, city: string | null, approach: Approach): Promise<{ id: string; agent_email: null } | "duplicate" | null> {
+  const a = AUDIENCE_BY_KEY.get(f.audience!)!;
+  const name = (f.orgName ?? f.author ?? "").trim().split(/\s+/)[0] || undefined;
+  const { data, error } = await db()
+    .from("max_leads")
+    .upsert(
+      {
+        business_id: b.id,
+        kind: "audience",
+        source: f.source,
+        source_key: url,
+        source_url: url,
+        audience: a.key,
+        approach,
+        org_name: f.orgName?.slice(0, 120) ?? null,
+        title: f.title?.slice(0, 300) ?? null,
+        snippet: (f.body ?? f.title ?? "").replace(/\s+/g, " ").trim().slice(0, 600) || null,
+        author: f.author?.slice(0, 80) ?? null,
+        agent_phone: f.phone?.slice(0, 30) ?? null,
+        agent_url: f.profileUrl?.slice(0, 500) ?? null,
+        posted_at: f.postedAt,
+        matched_zip: zip,
+        matched_city: city,
+        draft_reply: audienceDraft(a, { businessName: b.name, city: city ?? b.city ?? "your area", link: bookingLink(b), name: a.group === "partner" || approach === "dm" ? name : undefined }, approach),
+      },
+      { onConflict: "business_id,kind,source_key", ignoreDuplicates: true }
+    )
+    .select("id")
+    .maybeSingle();
   if (dupe(error) || (!error && !data)) return "duplicate";
   if (error || !data) {
     log("save_error", { businessId: b.id, error: error?.message });

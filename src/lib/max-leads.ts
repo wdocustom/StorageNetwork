@@ -15,7 +15,7 @@
 // The engine (src/lib/server/max-leads) stores, notifies and sends.
 // ═══════════════════════════════════════════════════════════════════════════
 
-export const MAX_LEAD_KINDS = ["listing_agent", "moving_post"] as const;
+export const MAX_LEAD_KINDS = ["listing_agent", "moving_post", "audience"] as const;
 export type MaxLeadKind = (typeof MAX_LEAD_KINDS)[number];
 export const MAX_LEAD_STATUSES = ["new", "contacted", "converted", "dismissed"] as const;
 export type MaxLeadStatus = (typeof MAX_LEAD_STATUSES)[number];
@@ -33,7 +33,7 @@ export const POST_MAX_AGE_DAYS = 7;
 /** Score a moving post needs to be worth a reply */
 export const MIN_POST_SCORE = 5;
 /** New leads per business per day, by kind */
-export const DAILY_CAP: Record<MaxLeadKind, number> = { listing_agent: 30, moving_post: 30 };
+export const DAILY_CAP: Record<MaxLeadKind, number> = { listing_agent: 30, moving_post: 30, audience: 40 };
 /** Agent emails sent automatically per business per day (when the owner turns it on) */
 export const AUTO_SEND_DAILY = 10;
 
@@ -65,6 +65,10 @@ export interface MaxLead {
   draft_reply: string | null;
   sent_at: string | null;
   created_at: string;
+  /** kind "audience": which audience (src/lib/max-audiences.ts), how to reach them, and the organization */
+  audience?: string | null;
+  approach?: string | null;
+  org_name?: string | null;
 }
 
 /** One find, as the finder sends it */
@@ -90,6 +94,13 @@ export interface RawFind {
   email?: string | null;
   phone?: string | null;
   address?: string | null;
+  // Audience
+  /** An audience key from src/lib/max-audiences.ts */
+  audience?: string | null;
+  /** reply, comment, dm or partner; defaults to the audience's */
+  approach?: string | null;
+  /** The organization, for partners (public business names only) */
+  orgName?: string | null;
 }
 
 const squish = (s: unknown) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim() : "");
@@ -289,4 +300,30 @@ export function postReply(d: { businessName: string; city: string | null; bookUr
       ? "If you'd rather not buy them, "
       : "If boxes end up being a hassle, ";
   return `${opener}we rent moving totes${where} (${d.businessName}). We drop them off before the move and pick them up after, so there's nothing to tape or break down: ${d.bookUrl}\n\nGood luck with the move!`;
+}
+
+// ── Audience finds ───────────────────────────────────────────────────────
+
+/** People's posts go stale after this; partner organizations don't */
+export const AUDIENCE_MAX_AGE_DAYS = 14;
+
+export function checkAudienceFind(
+  f: Pick<RawFind, "audience" | "approach" | "title" | "body" | "postedAt" | "orgName">,
+  catalog: Map<string, { group: string; approach: string }>,
+  now: Date = new Date()
+): { ok: true; approach: string } | { ok: false; reason: string } {
+  const a = f.audience ? catalog.get(f.audience) : undefined;
+  if (!a) return { ok: false, reason: "audience" };
+  const approaches = ["reply", "comment", "dm", "partner"];
+  const approach = f.approach && approaches.includes(f.approach) ? f.approach : a.approach;
+  if (a.group === "partner") {
+    if (!squish(f.orgName) && !squish(f.title)) return { ok: false, reason: "orgName" };
+    return { ok: true, approach };
+  }
+  const age = ageDays(f.postedAt, now);
+  if (!Number.isFinite(age) || age > AUDIENCE_MAX_AGE_DAYS) return { ok: false, reason: "stale" };
+  const text = `${f.title ?? ""}\n${f.body ?? ""}`.toLowerCase();
+  if (!text.trim()) return { ok: false, reason: "body" };
+  if (NOT_A_LEAD.test(text) || (text.match(/https?:\/\//g) ?? []).length >= 2) return { ok: false, reason: "ad_or_offer" };
+  return { ok: true, approach };
 }
