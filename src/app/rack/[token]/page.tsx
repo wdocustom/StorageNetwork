@@ -36,12 +36,16 @@ import {
   suggestConsolidations,
   reassignItems,
   uploadTotePhoto,
+  getMoveTargets,
+  moveTote,
   type InventoryRack,
   type InventorySlot,
   type InventoryItem,
   type ConsolidationSuggestion,
 } from "@/app/actions/tote-inventory";
 import { TOTE_RACKS_PATH } from "@/lib/tote-plans";
+import MoveTotePanel from "./MoveTotePanel";
+import type { MoveTargetRack } from "@/app/actions/tote-inventory";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Customer Inventory Page — /rack/[token]
@@ -178,6 +182,15 @@ export default function RackPage() {
   const [photoLightboxOpen, setPhotoLightboxOpen] = useState(false);
   const [photoUploading, setPhotoUploading] = useState(false);
 
+  // Move the whole tote to another spot (or trade places with the tote there)
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [moveRacks, setMoveRacks] = useState<MoveTargetRack[] | null>(null);
+  const [moveRackId, setMoveRackId] = useState<string | null>(null);
+  const [movePick, setMovePick] = useState<{ col: number; row: number } | null>(null);
+  const [moveBusy, setMoveBusy] = useState(false);
+  const [moveError, setMoveError] = useState<string | null>(null);
+  const [moveNotice, setMoveNotice] = useState<{ text: string; href?: string; linkText?: string } | null>(null);
+
   // Inline item edit (single row at a time)
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editItemName, setEditItemName] = useState("");
@@ -265,6 +278,47 @@ export default function RackPage() {
       refreshSuggestion(result.slot.id);
     }
     setSlotLoading(false);
+  };
+
+  // ── Move tote ──────────────────────────────────────────────────────
+  const openMove = async () => {
+    setMoveOpen(true);
+    setMovePick(null);
+    setMoveError(null);
+    setMoveRacks(null);
+    const res = await getMoveTargets(token);
+    if (res.error) {
+      setMoveError("Couldn't load your racks. Try again.");
+      return;
+    }
+    setMoveRacks(res.racks);
+    setMoveRackId(res.racks.find((r) => r.current)?.id ?? res.racks[0]?.id ?? null);
+  };
+
+  const handleMoveTote = async () => {
+    if (!slotData || !movePick || !moveRackId || !moveRacks) return;
+    const target = moveRacks.find((r) => r.id === moveRackId);
+    if (!target) return;
+    setMoveBusy(true);
+    setMoveError(null);
+    const res = await moveTote(token, slotData.id, { rackId: target.id, col: movePick.col, row: movePick.row });
+    setMoveBusy(false);
+    if (!res.ok) {
+      setMoveError(res.error || "Move failed. Try again.");
+      return;
+    }
+    const code = `${movePick.col + 1}-${target.rows - movePick.row}`;
+    const name = slotData.label || "Tote";
+    const verb = res.swapped ? "Swapped places with the tote in" : "Moved to";
+    setMoveOpen(false);
+    if (target.current) {
+      setMoveNotice({ text: `${name}: ${verb} spot ${code}` });
+      setHighlightSlot(`${movePick.col}-${movePick.row}`);
+      setTimeout(() => setHighlightSlot(null), 4000);
+    } else {
+      setMoveNotice({ text: `${name}: ${verb} spot ${code} on ${target.label}`, href: `/rack/${target.access_token}`, linkText: `Open ${target.label}` });
+    }
+    closeSlot();
   };
 
   // Close slot detail
@@ -533,11 +587,36 @@ export default function RackPage() {
                 <p className="text-sm text-yellow-400">{slotData.label}</p>
               )}
             </div>
-            <span className="text-xs text-slate-500">
-              {slotItems.length} item{slotItems.length !== 1 ? "s" : ""}
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-slate-500">
+                {slotItems.length} item{slotItems.length !== 1 ? "s" : ""}
+              </span>
+              <button
+                onClick={openMove}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:border-yellow-400 hover:text-yellow-400"
+              >
+                <Move className="h-3.5 w-3.5" />
+                Move tote
+              </button>
+            </div>
           </div>
         </header>
+
+        {moveOpen && (
+          <MoveTotePanel
+            racks={moveRacks}
+            rackId={moveRackId}
+            onRack={(id) => { setMoveRackId(id); setMovePick(null); }}
+            from={{ rackId: slotData.rack_id, col: slotData.col, row: slotData.row }}
+            pick={movePick}
+            onPick={setMovePick}
+            busy={moveBusy}
+            error={moveError}
+            toteName={slotData.label || `Tote ${displayCol}-${displayRow}`}
+            onConfirm={handleMoveTote}
+            onClose={() => setMoveOpen(false)}
+          />
+        )}
 
         <div className="p-4 space-y-4 max-w-lg mx-auto">
           {/* Slot Label — uses local draft + debounced save (see useEffect) */}
@@ -1050,6 +1129,27 @@ export default function RackPage() {
   // ── Main Rack Grid View ──────────────────────────────────────────
   return (
     <div className="min-h-screen bg-slate-950 text-white">
+      {moveNotice && (
+        <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4" role="status">
+          <div className="flex max-w-md items-center gap-3 rounded-xl border border-yellow-400/40 bg-slate-900 px-4 py-3 shadow-lg">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-yellow-400" />
+            <p className="text-sm text-white">
+              {moveNotice.text}
+              {moveNotice.href && (
+                <>
+                  {" "}
+                  <a href={moveNotice.href} className="font-semibold text-yellow-400 underline-offset-2 hover:underline">
+                    {moveNotice.linkText}
+                  </a>
+                </>
+              )}
+            </p>
+            <button onClick={() => setMoveNotice(null)} className="shrink-0 text-slate-500 hover:text-white" aria-label="Dismiss">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
       {/* Header */}
       <header className="border-b border-slate-800 px-4 py-4">
         <div className="max-w-lg mx-auto">
@@ -1561,3 +1661,4 @@ export default function RackPage() {
     </div>
   );
 }
+
