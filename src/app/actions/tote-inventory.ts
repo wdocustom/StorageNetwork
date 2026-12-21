@@ -752,6 +752,148 @@ export async function reassignItems(
   return { moved: safeIds.length };
 }
 
+// ── Move a whole tote to another spot ────────────────────────────────────
+//
+// Picks up the tote: its label, color, photo, notes and every item go to the
+// chosen spot, on this rack or another of the customer's racks. If a tote is
+// already there, the two trade places (like swapping totes on the shelf).
+// Customers asked for this instead of deleting and retyping everything.
+
+export interface MoveTargetRack {
+  id: string;
+  label: string;
+  access_token: string;
+  cols: number;
+  rows: number;
+  current: boolean;
+  slots: Array<{ col: number; row: number; label: string; color: string; item_count: number }>;
+}
+
+/** This rack and the customer's other racks, with what's in each spot. */
+export async function getMoveTargets(token: string): Promise<{ racks: MoveTargetRack[]; error?: string }> {
+  const { data: rack } = await db()
+    .from("inventory_racks")
+    .select("id, label, access_token, cols, rows, lead_id, customer_email")
+    .eq("access_token", token)
+    .maybeSingle();
+  if (!rack) return { racks: [], error: "Rack not found" };
+
+  const linked = await getLinkedRacks(rack as LinkableRack);
+  const all = linked.some((r) => r.id === rack.id)
+    ? linked
+    : [{ id: rack.id as string, label: rack.label as string, access_token: rack.access_token as string, cols: rack.cols as number, rows: rack.rows as number }, ...linked];
+
+  const { data: slots } = await db()
+    .from("inventory_slots")
+    .select("rack_id, col, row, label, color, inventory_items(count)")
+    .in("rack_id", all.map((r) => r.id));
+
+  const racks: MoveTargetRack[] = all.map((r) => ({
+    id: r.id,
+    label: r.label || "Storage Rack",
+    access_token: r.access_token,
+    cols: r.cols,
+    rows: r.rows,
+    current: r.id === rack.id,
+    slots: (slots || [])
+      .filter((s) => s.rack_id === r.id)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .map((s: any) => ({ col: s.col, row: s.row, label: s.label || "", color: s.color || "", item_count: s.inventory_items?.[0]?.count ?? 0 })),
+  }));
+  // This rack first, then the others in their usual order
+  racks.sort((a, b) => Number(b.current) - Number(a.current));
+  return { racks };
+}
+
+export async function moveTote(
+  token: string,
+  fromSlotId: string,
+  target: { rackId: string; col: number; row: number }
+): Promise<{ ok: boolean; swapped?: boolean; error?: string }> {
+  if (!token || !fromSlotId || !target?.rackId) return { ok: false, error: "Missing tote or spot" };
+
+  const { data: callerRack } = await db()
+    .from("inventory_racks")
+    .select("id, lead_id, customer_email")
+    .eq("access_token", token)
+    .maybeSingle();
+  if (!callerRack) return { ok: false, error: "Unauthorized" };
+
+  // The tote being moved lives on this rack (the one whose page is open).
+  const { data: from } = await db()
+    .from("inventory_slots")
+    .select("id, rack_id, col, row, label, color, photo_url, notes")
+    .eq("id", fromSlotId)
+    .maybeSingle();
+  if (!from || from.rack_id !== callerRack.id) return { ok: false, error: "Unauthorized" };
+
+  const { data: targetRack } = await db()
+    .from("inventory_racks")
+    .select("id, lead_id, customer_email, cols, rows")
+    .eq("id", target.rackId)
+    .maybeSingle();
+  if (!targetRack) return { ok: false, error: "That rack wasn't found" };
+  const callerEmail = await linkableEmail(callerRack as LinkableRack);
+  if (!sameCustomer(callerRack as LinkableRack, callerEmail, targetRack as LinkableRack)) {
+    return { ok: false, error: "Unauthorized" };
+  }
+  const { col, row } = target;
+  if (!Number.isInteger(col) || !Number.isInteger(row) || col < 0 || row < 0 || col >= (targetRack.cols as number) || row >= (targetRack.rows as number)) {
+    return { ok: false, error: "That spot isn't on the rack" };
+  }
+  if (targetRack.id === from.rack_id && col === from.col && row === from.row) return { ok: true, swapped: false };
+
+  let { data: to } = await db()
+    .from("inventory_slots")
+    .select("id, rack_id, col, row, label, color, photo_url, notes")
+    .eq("rack_id", targetRack.id)
+    .eq("col", col)
+    .eq("row", row)
+    .maybeSingle();
+  if (!to) {
+    const { data: created, error } = await db()
+      .from("inventory_slots")
+      .insert({ rack_id: targetRack.id, col, row })
+      .select("id, rack_id, col, row, label, color, photo_url, notes")
+      .single();
+    if (error || !created) return { ok: false, error: "Move failed" };
+    to = created;
+  }
+
+  // Item ids on each side, read before anything changes
+  const [{ data: fromItems }, { data: toItems }] = await Promise.all([
+    db().from("inventory_items").select("id").eq("slot_id", from.id),
+    db().from("inventory_items").select("id").eq("slot_id", to!.id),
+  ]);
+  const fromIds = (fromItems || []).map((i) => i.id as string);
+  const toIds = (toItems || []).map((i) => i.id as string);
+  const swapped = toIds.length > 0 || !!(to!.label || to!.photo_url || to!.notes || to!.color);
+
+  const now = new Date().toISOString();
+  const fields = (s: Record<string, unknown>) => ({
+    label: (s.label as string) || "",
+    color: (s.color as string) || "",
+    photo_url: (s.photo_url as string | null) ?? null,
+    notes: (s.notes as string) || "",
+    updated_at: now,
+  });
+  const steps = [
+    fromIds.length ? db().from("inventory_items").update({ slot_id: to!.id, updated_at: now }).in("id", fromIds) : null,
+    toIds.length ? db().from("inventory_items").update({ slot_id: from.id, updated_at: now }).in("id", toIds) : null,
+    db().from("inventory_slots").update(fields(from)).eq("id", to!.id),
+    db().from("inventory_slots").update(fields(to!)).eq("id", from.id),
+  ];
+  for (const step of steps) {
+    if (!step) continue;
+    const { error } = await step;
+    if (error) {
+      console.error("[ToteInventory] moveTote failed:", error);
+      return { ok: false, error: "Move failed" };
+    }
+  }
+  return { ok: true, swapped };
+}
+
 // ── Batch create racks from a job's shelf configs ────────────────────────
 
 export async function createRacksForJob(input: {
