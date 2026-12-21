@@ -12,7 +12,7 @@ import { lastFullWeek, snapshotMetrics, type SnapshotRows } from "@/lib/business
 
 const db = () => getServiceClient();
 
-async function rowsFor(businessId: string): Promise<SnapshotRows> {
+export async function rowsFor(businessId: string): Promise<SnapshotRows> {
   const [bookings, reviews, messages, contacts, visits, maxLeads] = await Promise.all([
     db().from("tote_business_bookings").select("created_at, status, price_cents, source, discount_code").eq("business_id", businessId).eq("is_seed", false).limit(5000),
     db().from("tote_business_reviews").select("created_at, rating").eq("business_id", businessId).limit(5000),
