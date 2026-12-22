@@ -5,6 +5,7 @@
 // storefront (see src/lib/tote-business.ts and migration 171).
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { readMerch, type ToteMerch } from "@/lib/tote-merch";
 import { distanceFeeFor, distanceFeeLabel, distanceFeeSummary, readDistanceFees, normalizeDistanceFees, type ToteDistanceFee } from "@/lib/tote-distance-fees";
 import { claimServiceZips, takenNote } from "@/lib/server/tote-zip-claims";
 import { PAYDOWN_COLUMNS, paydownShareFor, paydownStatus, reversePaydown, type PaydownBiz } from "@/lib/server/tote-paydown";
@@ -207,7 +208,7 @@ export interface ToteBusinessBooking {
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const BUSINESS_COLUMNS =
-  "distance_fees, paydown_percent, id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, rental_tote_stock, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan, max_marketing_status, max_only";
+  "merch, distance_fees, paydown_percent, id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, rental_tote_stock, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan, max_marketing_status, max_only";
 const PACKAGE_COLUMNS = "id, name, description, tote_count, pricing_tiers, active, features, featured";
 
 async function limit(action: string, n: number, window: "1 h" | "60 s", identify: "ip" | "user-or-ip"): Promise<string | null> {
@@ -1100,6 +1101,8 @@ export interface Storefront {
   extras: ToteExtra[];
   /** Delivery charges by distance (checkout asks for the ZIP when there are any) */
   distanceFees: ToteDistanceFee[];
+  /** Their merch and how to order it (null: none) */
+  merch: ToteMerch | null;
   /** Delivery/pickup windows to pick from (none: the business arranges a time) */
   timeWindows: string[];
   /** Days customers can't pick for drop-off or pickup */
@@ -1223,6 +1226,7 @@ export async function getStorefront(slug: string, previewKey?: string | null): P
     agreement: agreement!,
     extras: readExtras(biz.extras),
     distanceFees: readDistanceFees(biz.distance_fees),
+    merch: readMerch(biz.merch),
     timeWindows: (biz.time_windows as string[] | null) ?? [],
     schedule: { closedWeekdays: normalizeWeekdays(biz.closed_weekdays), blocks },
     hasDiscounts: (count ?? 0) > 0,

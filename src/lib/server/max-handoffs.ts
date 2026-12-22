@@ -340,16 +340,17 @@ export async function businessFacts(businesses: MaxBusiness[]) {
     // Outside clients: what we keep for them (their packages and their terms as questions and answers)
     const { data } = await db()
       .from("tote_businesses")
-      .select(b.max_only ? "distance_fees, max_from_cents, min_notice_days, faqs, tote_business_packages ( name, description, tote_count, pricing_tiers, active, sort_order )" : "distance_fees")
+      .select("distance_fees, max_from_cents, min_notice_days, faqs, tote_business_packages ( name, description, tote_count, pricing_tiers, active, sort_order )")
       .eq("id", b.id)
       .maybeSingle<Record<string, unknown>>();
     const delivery = distanceFeeSummary(readDistanceFees(data?.distance_fees), formatCents);
-    const own = ((b.max_only ? data?.tote_business_packages : null) ?? []) as { name: string; description: string | null; tote_count: number; pricing_tiers: { duration_days: number; price_cents: number }[]; active: boolean; sort_order: number | null }[];
+    // Not live yet (or an outside client): the packages and terms we keep for them
+    const own = ((l ? null : data?.tote_business_packages) ?? []) as { name: string; description: string | null; tote_count: number; pricing_tiers: { duration_days: number; price_cents: number }[]; active: boolean; sort_order: number | null }[];
     const ownPackages = own
       .filter((p) => p.active)
       .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
       .map((p) => ({ name: p.name, totes: p.tote_count, prices: (p.pricing_tiers ?? []).map((t) => ({ days: t.duration_days, price: formatCents(t.price_cents) })), ...(p.description ? { includes: p.description } : {}) }));
-    const faqs = (((b.max_only ? data?.faqs : null) ?? []) as { q?: unknown; a?: unknown }[]).filter((f) => typeof f?.q === "string" && typeof f?.a === "string") as { q: string; a: string }[];
+    const faqs = ((data?.faqs ?? []) as { q?: unknown; a?: unknown }[]).filter((f) => typeof f?.q === "string" && typeof f?.a === "string") as { q: string; a: string }[];
     out.push({
       businessId: b.id,
       name: l?.name ?? b.name,

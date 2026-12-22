@@ -17,6 +17,7 @@ import { getServiceClient } from "@/lib/supabase-server";
 import { getAdminToteBusinesses, type AdminToteBusiness, type StripeState } from "@/app/actions/admin-tote-businesses";
 import { storefrontUrl } from "@/lib/tote-business";
 import OpenFromHash from "./OpenFromHash";
+import OwnerLinkButton from "./OwnerLinkButton";
 
 const money = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 const day = (iso: string | null) =>
@@ -99,7 +100,7 @@ function BusinessCard({ b }: { b: AdminToteBusiness }) {
         <section>
           <h3 className="mb-1 text-sm font-bold text-yellow-400">Owner and contact</h3>
           <dl>
-            <Row k="Owner" v={b.owner.name} />
+            <Row k="Owner" v={b.owner.id ? b.owner.name : "No owner yet"} />
             <Row k="Account email" v={b.owner.email ? <a className="text-yellow-300 hover:underline" href={`mailto:${b.owner.email}`}>{b.owner.email}</a> : null} />
             <Row k="Business email" v={b.contactEmail} />
             <Row k="Phone" v={b.contactPhone ?? b.owner.phone} />
@@ -109,6 +110,7 @@ function BusinessCard({ b }: { b: AdminToteBusiness }) {
             <Row k="Last activity" v={ago(b.lastActivityAt)} />
             <Row k="Launch call" v={b.launchCall ? `${day(b.launchCall.date)}, ${callTime(b.launchCall.time)}` : "Not booked"} />
           </dl>
+          {!b.owner.id && <OwnerLinkButton businessId={b.id} />}
         </section>
 
         <section>
