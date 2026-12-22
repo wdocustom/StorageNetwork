@@ -737,8 +737,39 @@ export async function emailDamageFailed(biz: BizRow, d: DamageEmail & { reason: 
 }
 
 /** An operator subscribed to MAX Marketing: tell the platform team to start their campaigns. */
-export async function emailMaxMarketingUnlock(biz: { name: string; slug: string; contact_email: string | null }, plan: "monthly" | "annual", trial = false) {
+export async function emailMaxMarketingUnlock(
+  biz: { name: string; slug: string; contact_email: string | null; max_only?: boolean | null; max_link_token?: string | null },
+  plan: "monthly" | "annual",
+  trial = false
+) {
   const { sendTransactionalEmail } = await import("@/lib/email");
+  // A MAX Marketing-only client (their own website): $179/month, leads on their private page
+  if (biz.max_only && biz.max_link_token) {
+    const { MAX_CLIENT_PRICE_LABEL } = await import("@/lib/max-clients");
+    const page = `https://storage-network.app/max/${biz.max_link_token}`;
+    await sendTransactionalEmail({
+      to: "support@storage-network.app",
+      replyTo: biz.contact_email ?? undefined,
+      subject: `New MAX Marketing client: ${biz.name} (${MAX_CLIENT_PRICE_LABEL})`,
+      html: `<p><strong>${escapeHtml(biz.name)}</strong> just started MAX Marketing on its own (${MAX_CLIENT_PRICE_LABEL}, paid through Stripe). Grokbot picks up their area on its next run.</p>
+<p>Their page: <a href="${page}">${page}</a><br>Contact: ${escapeHtml(biz.contact_email ?? "none on file")}</p>`,
+    });
+    if (biz.contact_email) {
+      const { emailShell } = await import("@/lib/email");
+      await sendTransactionalEmail({
+        to: biz.contact_email,
+        replyTo: "support@storage-network.app",
+        subject: "You're on: MAX Marketing",
+        html: emailShell(
+          "You're on",
+          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Thanks for starting MAX Marketing. We're looking in your area now. When someone's ready to book, you'll get an email with their name, how to reach them, their move date and what they need. Reach out the same day if you can.</p>
+<p style="margin:24px 0;"><a href="${page}" style="display:inline-block;background:#FFC42E;color:#0E1A2B;font-weight:800;padding:12px 20px;border-radius:10px;text-decoration:none;">Your leads page</a></p>
+<p style="margin:0;color:#94a3b8;font-size:13px;">Bookmark that page and keep it private. Manage billing from the bottom of it any time.</p>`,
+        ),
+      });
+    }
+    return;
+  }
   const price = plan === "annual" ? "$2,490 / year" : "$249 / month";
   await sendTransactionalEmail({
     to: "support@storage-network.app",

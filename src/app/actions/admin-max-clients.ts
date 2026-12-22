@@ -2,14 +2,17 @@
 
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
-import { maxClientSlug, parsePrice, zipsWithin } from "@/lib/max-clients";
+import { MAX_CLIENT_PRICE_LABEL, clientBillingState, maxClientSlug, parsePrice, zipsWithin, type ClientBilling } from "@/lib/max-clients";
+import { escapeHtml } from "@/lib/emails/giftTemplates";
 import { clientLink } from "@/lib/server/max-handoffs";
 import zipcodes from "zipcodes";
 
 // Admin: outside MAX Marketing clients (/dashboard/admin/max-clients).
 // A client is a tote_businesses row with max_only on, no owner and status
-// 'draft' (so it never shows as a storefront or on city pages). MAX
-// Marketing on = max_marketing_status 'active'; paused = 'canceled'.
+// 'draft' (so it never shows as a storefront or on city pages).
+// Billing: paid clients ($179/month) start on their private page and then
+// follow their Stripe subscription; free (comped) clients are switched on
+// and off here (max_marketing_status 'active' / 'canceled').
 
 const db = () => getServiceClient();
 const DAY = 86400000;
@@ -44,7 +47,11 @@ export interface MaxClient {
   zipCount: number;
   radiusMiles: number;
   fromPrice: string;
+  billing: ClientBilling;
+  /** Free clients only: switched off here */
+  paused: boolean;
   active: boolean;
+  billingLabel: string;
   notes: string;
   link: string;
   week: { found: number; reached: number; handedOff: number; booked: number };
@@ -63,6 +70,7 @@ type Row = {
   max_from_cents: number | null;
   max_radius_miles: number | null;
   max_marketing_status: string | null;
+  max_comped: boolean;
   max_client_notes: string | null;
   max_link_token: string;
 };
@@ -71,7 +79,7 @@ export async function listMaxClients(): Promise<MaxClient[]> {
   await requireAdmin();
   const { data } = await db()
     .from("tote_businesses")
-    .select("id, name, contact_email, contact_phone, external_url, home_zip, city, state, service_zips, max_from_cents, max_radius_miles, max_marketing_status, max_client_notes, max_link_token")
+    .select("id, name, contact_email, contact_phone, external_url, home_zip, city, state, service_zips, max_from_cents, max_radius_miles, max_marketing_status, max_comped, max_client_notes, max_link_token")
     .eq("max_only", true)
     .order("created_at", { ascending: false });
   const rows = (data ?? []) as Row[];
@@ -96,7 +104,10 @@ export async function listMaxClients(): Promise<MaxClient[]> {
     zipCount: (r.service_zips ?? []).length,
     radiusMiles: r.max_radius_miles ?? 15,
     fromPrice: r.max_from_cents ? `${(r.max_from_cents / 100).toFixed(r.max_from_cents % 100 ? 2 : 0)}` : "",
-    active: r.max_marketing_status === "active" || r.max_marketing_status === "trialing",
+    billing: r.max_comped ? "free" : "paid",
+    paused: r.max_comped && !["active", "trialing"].includes(r.max_marketing_status ?? ""),
+    active: clientBillingState(r.max_marketing_status, r.max_comped).on,
+    billingLabel: clientBillingState(r.max_marketing_status, r.max_comped).label,
     notes: r.max_client_notes ?? "",
     link: clientLink(r.max_link_token),
     week: {
@@ -117,7 +128,9 @@ export interface MaxClientInput {
   homeZip: string;
   radiusMiles: number;
   fromPrice: string;
-  active: boolean;
+  billing: ClientBilling;
+  /** Free clients: off for now */
+  paused: boolean;
   notes: string;
 }
 
@@ -151,12 +164,22 @@ export async function saveMaxClient(input: MaxClientInput): Promise<Result<{ id:
     service_zips: zips,
     max_from_cents: fromCents,
     max_radius_miles: radius,
-    max_marketing_status: input.active ? "active" : "canceled",
+    max_comped: input.billing === "free",
     max_client_notes: (input.notes ?? "").trim().slice(0, 2000) || null,
   };
 
+  // Free: on or paused here. Paid: whatever their subscription says; until
+  // they've paid, off (Grokbot only works for clients who are on).
+  const { data: cur } = input.id
+    ? await db().from("tote_businesses").select("max_marketing_status, max_marketing_subscription_id").eq("id", input.id).eq("max_only", true).maybeSingle()
+    : { data: null };
+  const subscribed = !!cur?.max_marketing_subscription_id && ["active", "trialing", "past_due"].includes(cur.max_marketing_status as string);
+  if (input.billing === "free" && subscribed) return { ok: false, error: "They have a paid subscription. Cancel it in Stripe first, then switch them to free." };
+  const status = input.billing === "free" ? (input.paused ? "canceled" : "active") : subscribed ? (cur!.max_marketing_status as string) : "none";
+  const row = { ...fields, max_marketing_status: status };
+
   if (input.id) {
-    const { data, error } = await db().from("tote_businesses").update(fields).eq("id", input.id).eq("max_only", true).select("id");
+    const { data, error } = await db().from("tote_businesses").update(row).eq("id", input.id).eq("max_only", true).select("id");
     if (error || !data?.length) return { ok: false, error: "Couldn't save. Please try again." };
     return { ok: true, id: input.id };
   }
@@ -164,7 +187,7 @@ export async function saveMaxClient(input: MaxClientInput): Promise<Result<{ id:
     const slug = maxClientSlug(name, attempt ? Math.random().toString(36).slice(2, 6) : "");
     const { data, error } = await db()
       .from("tote_businesses")
-      .insert({ ...fields, slug, owner_id: null, status: "draft", max_only: true })
+      .insert({ ...row, slug, owner_id: null, status: "draft", max_only: true })
       .select("id")
       .single();
     if (data) return { ok: true, id: data.id as string };
@@ -174,4 +197,36 @@ export async function saveMaxClient(input: MaxClientInput): Promise<Result<{ id:
     }
   }
   return { ok: false, error: "Couldn't pick a unique name for them. Try a slightly different name." };
+}
+
+/** Email the client their private page (and, if they pay, how to start). */
+export async function emailMaxClientLink(id: string): Promise<Result> {
+  await requireAdmin();
+  const { data: c } = await db()
+    .from("tote_businesses")
+    .select("name, contact_email, max_link_token, max_marketing_status, max_comped")
+    .eq("id", id)
+    .eq("max_only", true)
+    .maybeSingle();
+  if (!c?.contact_email) return { ok: false, error: "Add their email first." };
+  const state = clientBillingState(c.max_marketing_status as string, c.max_comped as boolean);
+  const link = clientLink(c.max_link_token as string);
+  const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
+  const r = await sendTransactionalEmail({
+    to: c.contact_email as string,
+    subject: state.needsPayment ? `Start MAX Marketing for ${c.name}` : "Your MAX Marketing leads page",
+    replyTo: "support@storage-network.app",
+    html: emailShell(
+      "MAX Marketing",
+      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">We find people near you who are about to need moving totes, talk with them, and send you the ones who are ready to book: their contact info, move date, how many totes, and what they care about.</p>
+<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">${
+        state.needsPayment
+          ? `It's ${MAX_CLIENT_PRICE_LABEL}, cancel anytime. Start on your page below and we'll begin looking in your area right away.`
+          : "Every lead comes to this email, and they're all on your page below. Bookmark it."
+      }</p>
+<p style="margin:24px 0;"><a href="${escapeHtml(link)}" style="display:inline-block;background:#FFC42E;color:#0E1A2B;font-weight:800;padding:12px 20px;border-radius:10px;text-decoration:none;">${state.needsPayment ? "Start MAX Marketing" : "See your leads"}</a></p>
+<p style="margin:0;color:#94a3b8;font-size:13px;">Keep this link private: anyone with it can see your leads. Questions? Reply to this email.</p>`,
+    ),
+  });
+  return r.success ? { ok: true } : { ok: false, error: "The email didn't go through. Try again." };
 }

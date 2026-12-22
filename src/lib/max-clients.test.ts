@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_CLIENT_ZIP_CAP, maxClientSlug, parsePrice, zipsWithin } from "./max-clients";
+import { MAX_CLIENT_MONTHLY_CENTS, MAX_CLIENT_ZIP_CAP, clientBillingState, maxClientSlug, parsePrice, zipsWithin } from "./max-clients";
 
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{1,38})[a-z0-9]$/;
 
@@ -31,5 +31,22 @@ describe("parsePrice", () => {
     expect(parsePrice("1,299.50")).toBe(129950);
     expect(parsePrice("ninety")).toBeNull();
     expect(parsePrice("0")).toBeNull();
+  });
+});
+
+describe("clientBillingState", () => {
+  it("is $179 a month", () => {
+    expect(MAX_CLIENT_MONTHLY_CENTS).toBe(17900);
+  });
+  it("paid clients are on only while their subscription is", () => {
+    expect(clientBillingState("none", false)).toEqual({ on: false, label: "Waiting for payment", needsPayment: true });
+    expect(clientBillingState("active", false)).toEqual({ on: true, label: "Paid $179/month", needsPayment: false });
+    expect(clientBillingState("trialing", false).on).toBe(true);
+    expect(clientBillingState("past_due", false)).toMatchObject({ on: false, label: "Payment failed" });
+    expect(clientBillingState("canceled", false)).toMatchObject({ on: false, needsPayment: true });
+  });
+  it("free clients never need to pay", () => {
+    expect(clientBillingState("active", true)).toEqual({ on: true, label: "Free, on", needsPayment: false });
+    expect(clientBillingState("canceled", true)).toEqual({ on: false, label: "Free, paused", needsPayment: false });
   });
 });

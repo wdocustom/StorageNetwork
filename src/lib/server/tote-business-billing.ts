@@ -47,7 +47,7 @@ export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Pr
     const interval = sub.items?.data?.[0]?.price?.recurring?.interval;
     const { data: cur } = await getServiceClient()
       .from("tote_businesses")
-      .select("name, slug, contact_email, stripe_customer_id, max_marketing_status")
+      .select("name, slug, contact_email, stripe_customer_id, max_marketing_status, max_only, max_link_token")
       .eq("id", businessId)
       .maybeSingle();
     const customer = typeof sub.customer === "string" ? sub.customer : sub.customer?.id;
