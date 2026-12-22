@@ -472,7 +472,7 @@ export default function RentalsDashboard({
               />
             </div>
 
-            <MaxMarketing name={displayName(biz)} />
+            <MaxMarketing name={displayName(biz)} initialStatus={biz.max_marketing_status} />
           </div>
         ) : (
           <div>
