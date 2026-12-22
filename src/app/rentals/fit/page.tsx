@@ -12,8 +12,8 @@ import FitCheck, { type FitPrices } from "./FitCheck";
 
 export const revalidate = 300;
 
-const TITLE = "Which stage is your tote rental business in? | Storage Network";
-const DESCRIPTION = "Four quick questions, then a side-by-side look at basic tools and one connected platform for your stage: booking, damage protection, tote tracking and local demand.";
+const TITLE = "One tote rental booking, two ways | Storage Network";
+const DESCRIPTION = "Follow one tote rental booking from the first message to the next customer, your way today beside Storage Network, and count what you do by hand each way.";
 
 export const metadata: Metadata = {
   title: TITLE,

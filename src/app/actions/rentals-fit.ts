@@ -2,7 +2,7 @@
 
 import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
-import { cleanAnswers, parseStage, STAGE_OPENING } from "@/lib/rentals-fit";
+import { cleanAnswers, parseStage, STAGE_CHOICES } from "@/lib/rentals-fit";
 import { escapeHtml } from "@/lib/emails/giftTemplates";
 
 // /rentals/fit: record each completed check, and the Stage 3B "talk to us
@@ -81,7 +81,7 @@ export async function sendPartnerInquiry(stage: string, answers: unknown, input:
     to: "support@storage-network.app",
     replyTo: email,
     subject: `Partnering inquiry: ${row.business ?? name}`,
-    html: `<p><strong>${escapeHtml(name)}</strong> asked to talk about partnering, from the operator check (${escapeHtml(STAGE_OPENING[s].label)}).</p>
+    html: `<p><strong>${escapeHtml(name)}</strong> asked to talk about partnering, from the operator page (${escapeHtml(STAGE_CHOICES.find((c) => c.stage === s)?.title ?? s)}).</p>
 <table>${line("Email", email)}${line("Phone", row.phone)}${line("Business", row.business)}${line("Website", row.website)}${line("Locations or buyers", row.locations)}${line("Message", row.message)}${line("Answers", Object.entries(clean).map(([k, v]) => `${k}: ${v}`).join(", ") || null)}${line("Source", row.utm_source)}</table>
 <p>Reply to this email to reach them.</p>`,
   }).catch((e) => console.error("[RentalsFit] partner email failed:", e));
