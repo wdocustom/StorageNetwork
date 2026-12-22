@@ -248,11 +248,20 @@ export default function MaxLeadCard({ lead, onStatus, onSend, now }: MaxLeadCard
                   <p className="whitespace-pre-line rounded-lg bg-slate-950/60 p-3 text-sm text-slate-200">{lead.draft_reply}</p>
                 </>
               )}
-              {lead.source_url && (
-                <a href={lead.source_url} target="_blank" rel="noopener noreferrer" className={`${smallBtn} mt-2 bg-slate-800 text-white hover:bg-slate-700`}>
-                  <ExternalLink className="h-4 w-4" /> Open their post
-                </a>
+              {lead.own_draft && (
+                <div className="mt-3">
+                  <p className="mb-1 text-xs font-bold text-slate-400">{lead.replied_at ? "Want to follow up yourself? In your voice:" : "Or reach out yourself, in your voice:"}</p>
+                  <p className="whitespace-pre-line rounded-lg bg-slate-950/60 p-3 text-sm text-slate-200">{lead.own_draft}</p>
+                </div>
               )}
+              <div className="mt-2 flex flex-wrap gap-2">
+                {lead.own_draft && <CopyButton text={lead.own_draft} label="Copy" />}
+                {lead.source_url && (
+                  <a href={lead.source_url} target="_blank" rel="noopener noreferrer" className={`${smallBtn} bg-slate-800 text-white hover:bg-slate-700`}>
+                    <ExternalLink className="h-4 w-4" /> Open their post
+                  </a>
+                )}
+              </div>
             </div>
           )}
 

@@ -30,6 +30,8 @@ export async function GET(req: NextRequest) {
       label: a.label,
       who: a.who,
       hook: a.hook,
+      // Partners: what to say about the business after naming it
+      pitch: a.pitch ?? null,
       lookFor: a.lookFor,
       where: a.where,
       approach: a.approach,

@@ -72,6 +72,8 @@ export interface MaxLead {
   /** Our finder reached out on this find (its reply or message) */
   replied_at?: string | null;
   reply_url?: string | null;
+  /** The owner's own-voice version, for reaching out themselves (computed, not stored) */
+  own_draft?: string | null;
   /** How it ended: pointed them to the business, or brought them to our DMs */
   reply_via?: "dms" | "business" | null;
   /** What we posted */
@@ -320,6 +322,7 @@ export const COMMENT_GUIDE = {
     "Name the business. Use its handle only on the platform it belongs to (it tags them there); elsewhere use the name, or 'name (@handle on Instagram)' so people can find it.",
     "End every comment one of two ways: invite them to message us (we keep talking in DMs, then hand off when they're ready), or point them to the business (then send `replied` right away so the business sees them).",
     "Point to the business when they sound ready and the business has a handle on that platform. Otherwise, or if they have questions, bring them to our DMs.",
+    "Talk about the business, not as it: 'they drop off totes', 'WDO Custom can set that up'. Never 'we drop off' for the business.",
     "One comment per post. Short, kind, plain words. Adjust the templates to fit the post; keep the meaning.",
   ],
   endings: {
@@ -354,8 +357,8 @@ export const COMMENT_GUIDE = {
     },
     {
       use: "An organization's public contact (partner): one note, as a message",
-      dms: "Hi {name}! I'm with Storage Network. We work with {business}, a local moving tote rental in {city}. {hook}\n\nIf that would help, reply here and we'll set it up with them. No pressure at all.",
-      business: "Hi {name}! I'm with Storage Network. We work with {business} ({handle}), a local moving tote rental in {city}. {hook} Feel free to reach out to them directly. No pressure at all.",
+      dms: "Hi {name}! I'm with Storage Network. We work with {business}, a local moving tote rental in {city}. {pitch}\n\nIf that would help, reply here and we'll set it up with them. No pressure at all.",
+      business: "Hi {name}! I'm with Storage Network. We work with {business} ({handle}), a local moving tote rental in {city}. {pitch} Feel free to reach out to them directly. No pressure at all.",
     },
   ],
 } as const;
@@ -436,6 +439,18 @@ export function agentDrafts(d: AgentDraftInput): { subject: string; email: strin
       : `Congrats on the listing! Storage Network here: when your sellers start packing, ${who} rents moving totes${where}, dropped off and picked up. Send us a message and we'll get them set up.`
   );
   return { subject: d.street ? `Congrats on ${d.street}` : "Congrats on the new listing", email, social };
+}
+
+/** A moving post's reply in the owner's own voice, for reaching out themselves. No links. */
+export function ownPostReply(d: { businessName: string; city: string | null; intents?: string[] }): string {
+  const where = d.city ? ` around ${d.city}` : "";
+  const intents = d.intents ?? [];
+  const opener = intents.includes("free boxes")
+    ? "Free boxes are great if you can find enough sturdy ones. If not, "
+    : intents.some((i) => i.includes("totes"))
+      ? "If you'd rather not buy them, "
+      : "If boxes end up being a hassle, ";
+  return `${opener}we rent moving totes${where} (${d.businessName}). We drop them off before the move and pick them up after, so there's nothing to tape or break down. Send us a message any time.\n\nGood luck with the move!`;
 }
 
 export function postReply(d: { businessName: string; city: string | null; intents: string[]; mention?: string }): string {
