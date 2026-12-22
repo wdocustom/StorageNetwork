@@ -243,6 +243,13 @@ export default async function RentalsSalesPage() {
               </p>
               <p className="mt-1 max-w-xl text-lg font-semibold leading-snug text-[#FFC42E]">Your booking page, featured on your city&apos;s main page from day one.</p>
               <AddressBuilder />
+              <p className="mt-5 text-lg text-[#C3CEDD]">
+                Already running rentals?{" "}
+                <Link href="/rentals/fit" className="font-bold text-white underline underline-offset-4 hover:text-[#FFC42E]">
+                  Take the 20-second check
+                </Link>{" "}
+                to see what changes for your stage.
+              </p>
             </div>
 
             <figure className="rounded-2xl bg-white p-6 text-[#0E1A2B] shadow-[0_30px_60px_-20px_rgba(0,0,0,0.55)] sm:p-8 lg:rotate-[1.2deg]">

@@ -33,6 +33,7 @@ export const PAGE_UPDATED = {
   "/legal/terms": "2026-06-11",
   "/rentals": "2026-12-06",
   "/rentals/scale": "2026-12-20",
+  "/rentals/fit": "2026-12-22",
   /** The Sheds & Coops category (was /sheds-and-coops) */
   "/plans/sheds-and-coops": CATALOG_UPDATED,
   /** Its DIY pages, one per kind */
