@@ -114,7 +114,7 @@ async function liveBusinesses(zips?: string[]): Promise<BizRow[]> {
     .from("tote_businesses")
     .select(BIZ_SELECT)
     .eq("status", "live")
-    .or("subscription_status.in.(active,trialing,past_due),and(billing.eq.per_booking,payments_enabled.eq.true)");
+    .in("subscription_status", ["active", "trialing", "past_due"]);
   if (zips) q = q.overlaps("service_zips", zips);
   const { data, error } = await q.limit(500);
   if (error) throw new Error(error.message);

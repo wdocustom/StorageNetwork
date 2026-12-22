@@ -254,7 +254,7 @@ export default function MaxMarketing({ name, initialStatus }: { name: string; in
                   <p className="mt-4 rounded-xl bg-emerald-400/10 px-4 py-2.5 text-center text-sm font-bold text-emerald-300 ring-1 ring-emerald-400/25">
                     {st.networkCovered
                       ? "Your network keeps paying your plan. This adds MAX Marketing."
-                      : "Includes your Storage Network plan. Your current monthly plan stops (unused days credited) and there's no per-booking fee."}
+                      : "Includes your Storage Network plan. Your current monthly plan stops (unused days credited)."}
                     {halfOff ? ` First month half off on monthly: ${usd(FIRST_MONTH)}.` : ""}
                   </p>
                   <div className="mt-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Billing">

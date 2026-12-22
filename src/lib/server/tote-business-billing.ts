@@ -100,16 +100,11 @@ export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Pr
   // no longer decides anything.
   if (cur?.network_covers_plan || (cur && maxIncludesPlan(cur))) return;
   if (subscriptionAllowsLive(status)) {
-    // Ending at period end means they've switched to per-booking: the plan
-    // runs out what's paid for, and billing stays per-booking.
-    if (!sub.cancel_at_period_end) {
-      update.billing = "monthly";
-      // First plan, or a switch from per-booking: starts the 3-month clock.
-      if (cur?.billing !== "monthly" || !cur?.billing_changed_at) update.billing_changed_at = new Date().toISOString();
-    }
+    update.billing = "monthly";
+    if (cur?.billing !== "monthly" || !cur?.billing_changed_at) update.billing_changed_at = new Date().toISOString();
   } else {
-    // Per-booking businesses don't need a plan to stay live.
-    if (cur?.billing !== "per_booking") update.status = "draft";
+    // Every business is on a flat plan: no plan, no bookings
+    update.status = "draft";
   }
   const { error } = await getServiceClient().from("tote_businesses").update(update).eq("id", businessId);
   if (error) console.error("[ToteBusinessBilling] sync failed:", businessId, error.message);
@@ -129,12 +124,12 @@ type MaxCur = {
 /**
  * MAX with Marketing ($249) includes the Storage Network plan.
  *   Turning on: the plan's status follows MAX (so the site stays live and
- *   no per-booking fee is taken) and the business's own monthly plan is
+ *   no separate plan is charged) and the business's own monthly plan is
  *   cancelled now, prorated, so the unused part is credited to the
  *   customer and comes off its MAX invoices.
  *   While on: the plan's status keeps following MAX (past due included).
  *   Lapsing: the plan is handed back as when a network stops covering a
- *   location: per-booking pricing if it takes cards, else offline until it
+ *   location: offline until it
  *   picks a plan.
  * Outside MAX-only clients and network locations keep their own billing.
  */
@@ -166,12 +161,7 @@ export async function maxPlanHandover(businessId: string, maxSubId: string, cur:
   if (!was) return;
   // MAX ended: hand the plan back
   const update: Record<string, unknown> = { subscription_status: "canceled", updated_at: now };
-  if (cur.payments_enabled) {
-    update.billing = "per_booking";
-    update.billing_changed_at = now;
-  } else if (cur.status === "live") {
-    update.status = "draft";
-  }
+  if (cur.status === "live") update.status = "draft";
   const { error } = await getServiceClient().from("tote_businesses").update(update).eq("id", businessId);
   if (error) console.error("[ToteBusinessBilling] MAX plan hand-back failed:", businessId, error.message);
 }

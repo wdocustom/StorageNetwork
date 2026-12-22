@@ -58,7 +58,7 @@ export default function InviteJoin({ token, invite }: { token: string; invite: I
   const terms = [
     `Your booking site: ${invite.siteName}, with ${network.name}'s logo and colors`,
     `${network.name} receives ${invite.cutLabel}, taken from card payments automatically`,
-    invite.coversPlan ? `${network.name} pays your Storage Network plan` : "You pick your Storage Network plan: monthly, or 10% per booking",
+    invite.coversPlan ? `${network.name} pays your Storage Network plan` : "You pick your Storage Network plan, and bookings can pay it down",
     "Your own dashboard: packages, prices, bookings, payments into your own Stripe, schedule and reviews",
   ];
 

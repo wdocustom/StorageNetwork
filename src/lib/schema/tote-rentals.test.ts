@@ -108,8 +108,8 @@ describe("providerJsonLd", () => {
 
 describe("rentalsPlatformJsonLd", () => {
   it("prices the plans", () => {
-    const [svc] = rentalsPlatformJsonLd({ monthlyCents: [8900, 11900], perBookingPercent: 10, faqs: [] });
-    expect((svc.offers as { price: string }[]).map((o) => o.price)).toEqual(["89.00", "119.00", "0.00"]);
+    const [svc] = rentalsPlatformJsonLd({ monthlyCents: [8900, 11900], faqs: [] });
+    expect((svc.offers as { price: string }[]).map((o) => o.price)).toEqual(["89.00", "119.00"]);
   });
 });
 

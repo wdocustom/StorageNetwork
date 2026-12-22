@@ -2,11 +2,11 @@
 
 // /rentals: what a new business keeps. Drag the bookings; every booking
 // drops a tote on the shelf. The math: the popular 2–3 bedroom package,
-// minus our per-booking fee, minus a first fleet of 30 totes (one full
-// set of that package).
+// minus a month of the Own-Brand plan, minus a first fleet of 30 totes (one
+// full set of that package).
 
 import { useState } from "react";
-import { INTRO_OFFER, STARTER_PACKAGES, TOTE_BUSINESS_PLANS, TOTE_UNIT_CENTS, feePercent, formatCents, perBookingFeeCents } from "@/lib/tote-business";
+import { INTRO_OFFER, STARTER_PACKAGES, TOTE_BUSINESS_PLANS, TOTE_UNIT_CENTS, formatCents, introCents } from "@/lib/tote-business";
 
 const PKG = STARTER_PACKAGES[1]; // "Home": 2–3 bedrooms, 30 totes
 const PRICE = PKG.pricing_tiers[0].price_cents; // one week
@@ -37,14 +37,14 @@ export default function EarningsSlider({ introOpen = true }: { introOpen?: boole
   const [n, setN] = useState(5);
   const [intro, setIntro] = useState(introOpen);
   const revenue = n * PRICE;
-  const fee = n * perBookingFeeCents(PRICE, intro);
-  const net = revenue - fee - STARTUP;
-  const perBookingNet = PRICE - perBookingFeeCents(PRICE, intro);
-  const paidOffAt = Math.ceil(STARTUP / perBookingNet);
+  const plan = intro ? introCents(TOTE_BUSINESS_PLANS.own_brand.priceCents) : TOTE_BUSINESS_PLANS.own_brand.priceCents;
+  const net = revenue - plan - STARTUP;
+  const perBookingNet = PRICE;
+  const paidOffAt = Math.ceil((STARTUP + plan) / PRICE);
 
   const rows: [string, number, string?][] = [
     [`${n} booking${n === 1 ? "" : "s"} × ${formatCents(PRICE)}`, revenue],
-    [`Our fee, ${feePercent(intro)}% per booking`, -fee],
+    [`Own-Brand plan, one month`, -plan],
     [`${FLEET} totes × ${formatCents(TOTE_CENTS)} + sales tax, one time`, -STARTUP, "startup"],
   ];
 
@@ -133,12 +133,11 @@ export default function EarningsSlider({ introOpen = true }: { introOpen?: boole
           </div>
         </dl>
         <p className="mt-4 rounded-xl bg-[#FFF6DB] p-3 font-semibold">
-          {n >= paidOffAt ? `Your totes paid for themselves on booking ${paidOffAt}.` : `Your totes pay for themselves on booking ${paidOffAt}.`} After that, every
+          {n >= paidOffAt ? `Your totes and plan paid for themselves on booking ${paidOffAt}.` : `Your totes and plan pay for themselves on booking ${paidOffAt}.`} After that, every
           booking puts {formatCents(perBookingNet)} in your pocket.
         </p>
         <p className="mt-3 text-sm text-[#56657B]">
-          Before sales tax on the totes, Stripe&apos;s card fee and gas. Rather pay monthly? From {formatCents(Math.min(TOTE_BUSINESS_PLANS.network.priceCents, TOTE_BUSINESS_PLANS.own_brand.priceCents))}/month, with no cut of your
-          bookings.
+          Before sales tax on the totes, Stripe&apos;s card fee and gas. We take no cut of your bookings, unless you choose to let bookings pay down your plan.
         </p>
       </div>
     </div>

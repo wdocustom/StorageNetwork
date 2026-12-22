@@ -5,6 +5,7 @@
 // storefront (see src/lib/tote-business.ts and migration 171).
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { PAYDOWN_COLUMNS, paydownShareFor, paydownStatus, reversePaydown, type PaydownBiz } from "@/lib/server/tote-paydown";
 import { introSpotTaken, introSpotsLeft } from "@/lib/server/intro-spots";
 import { isStorefrontPreview } from "@/lib/server/storefront-preview";
 import { cookies, headers } from "next/headers";
@@ -39,14 +40,12 @@ import {
   planPriceCents,
   TOTE_BUSINESS_ROOT_DOMAIN,
   displayName,
-  inIntro,
   introEndsFrom,
-  nextBillingChange,
   subscriptionAllowsLive,
   maxIncludesPlan,
   toteManagerOn,
   billingAllowsLive,
-  perBookingFeeCents,
+  validPaydownPercent,
   type ToteBilling,
   type ToteBusinessPlan,
   TOTE_BUSINESS_LIMITS,
@@ -111,6 +110,8 @@ export interface ToteBusiness {
   installer_rate: boolean;
   /** Moves to the installer rate on this date (after intro months) */
   installer_rate_from: string | null;
+  /** Share of each card booking that pays toward the plan (null = off) */
+  paydown_percent: number | null;
   instagram_url: string | null;
   facebook_url: string | null;
   /** Their Google Business profile (reviews) */
@@ -119,7 +120,7 @@ export interface ToteBusiness {
   faqs: Faq[];
   /** 50% off until then (null: no intro offer) */
   intro_ends_at: string | null;
-  /** Last switch between monthly and per-booking (once every 3 months) */
+  /** When monthly billing last started */
   billing_changed_at: string | null;
   /** Unlocked the Business Blueprint */
   blueprint_claimed_at: string | null;
@@ -167,7 +168,7 @@ export interface ToteBusinessBooking {
   notes: string | null;
   status: BookingStatus;
   payment_status: "unpaid" | "pending" | "paid" | "refunded";
-  /** Storage Network's cut (per-booking pricing), 0 otherwise */
+  /** Pay-down: the share of this booking that went toward the operator's plan, 0 otherwise */
   platform_fee_cents: number;
   /** The customer said their totes are packed and ready */
   pickup_requested_at: string | null;
@@ -202,7 +203,7 @@ export interface ToteBusinessBooking {
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const BUSINESS_COLUMNS =
-  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, rental_tote_stock, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan, max_marketing_status, max_only";
+  "paydown_percent, id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, rental_tote_stock, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan, max_marketing_status, max_only";
 const PACKAGE_COLUMNS = "id, name, description, tote_count, pricing_tiers, active, features, featured";
 
 async function limit(action: string, n: number, window: "1 h" | "60 s", identify: "ip" | "user-or-ip"): Promise<string | null> {
@@ -557,15 +558,10 @@ export async function setToteBusinessLive(live: boolean): Promise<Result<{ statu
   const id = await myBusinessId();
   if (!id) return { ok: false, error: "Sign in to your rental business account." };
   if (live) {
-    const { data: biz } = await db().from("tote_businesses").select("contact_email, subscription_status, billing, payments_enabled").eq("id", id).single();
+    const { data: biz } = await db().from("tote_businesses").select("contact_email, subscription_status").eq("id", id).single();
     if (!biz) return { ok: false, error: "Sign in to your rental business account." };
-    if (biz.billing === "per_booking") {
-      // The 10% comes out of each card payment, so customers must pay by card.
-      if (!biz.payments_enabled || !(await getToteBusinessPaymentStatus()).chargesEnabled) {
-        return { ok: false, error: "Turn on card payments to go live: with per-booking pricing, customers pay by card when they book." };
-      }
-    } else if (!subscriptionAllowsLive((biz.subscription_status as string) ?? "none")) {
-      return { ok: false, error: "Start your monthly plan, or switch to per-booking pricing, to go live." };
+    if (!subscriptionAllowsLive((biz.subscription_status as string) ?? "none")) {
+      return { ok: false, error: "Start your monthly plan to go live." };
     }
     if (!biz?.contact_email) return { ok: false, error: "Add a contact email first: booking requests go there." };
     const { count } = await db()
@@ -576,10 +572,7 @@ export async function setToteBusinessLive(live: boolean): Promise<Result<{ statu
     if (!count) return { ok: false, error: "Add at least one active package first." };
   }
   const status = live ? "live" : "draft";
-  const cur = live ? (await db().from("tote_businesses").select("billing, billing_changed_at").eq("id", id).single()).data : null;
-  // Going live on per-booking starts the 3-month clock for switching.
-  const clock = cur?.billing === "per_booking" && !cur.billing_changed_at ? { billing_changed_at: new Date().toISOString() } : {};
-  await db().from("tote_businesses").update({ status, ...clock, updated_at: new Date().toISOString() }).eq("id", id);
+  await db().from("tote_businesses").update({ status, updated_at: new Date().toISOString() }).eq("id", id);
   // New on the city pages and its profile: tell search engines
   if (live) announceToteBusiness(id);
   return { ok: true, status };
@@ -990,18 +983,7 @@ export async function setBookingStatus(
   // With the tote manager on and QR-labeled totes, an order goes out once
   // every tote it needs is scanned onto it (or the owner chose to go anyway,
   // with totes still unlabeled). No labeled totes yet: nothing to scan.
-  const { data: addon } = await supabase.from("tote_businesses").select("totes_addon_status, network_id, billing, subscription_status").eq("id", id).single();
-  // Per-booking pricing: our cut rides on the card payment, so a booking
-  // the customer was sent a pay link for goes out once they've paid.
-  if (
-    (next === "confirmed" || next === "delivered") &&
-    b.pay_requested_at &&
-    b.payment_status === "unpaid" &&
-    addon?.billing === "per_booking" &&
-    !subscriptionAllowsLive((addon.subscription_status as string) ?? "none")
-  ) {
-    return { ok: false, error: "Waiting on the customer's payment. We emailed them a link to pay." };
-  }
+  const { data: addon } = await supabase.from("tote_businesses").select("totes_addon_status, network_id").eq("id", id).single();
   const tracksTotes = !!addon && toteManagerOn(addon as { totes_addon_status: string | null; network_id: string | null });
   if (next === "delivered" && tracksTotes && !opts.skipScan && NEXT_BOOKING_STATUSES[current].includes(next)) {
     const { count: labeled } = await supabase.from("totes").select("id", { count: "exact", head: true }).eq("business_id", id).neq("status", "retired").eq("is_seed", false);
@@ -1021,7 +1003,7 @@ export async function setBookingStatus(
         {
           payment_intent: b.stripe_payment_intent_id as string,
           reason: "requested_by_customer",
-          // Our 10% (and a network's cut) goes back too: no fee on a cancelled booking.
+          // Its pay-down share (and a network's cut) goes back too: no fee on a cancelled booking.
           ...((b.platform_fee_cents as number) + ((b.network_collected_cents as number) ?? 0) > 0 ? { refund_application_fee: true } : {}),
         },
         { stripeAccount: account, idempotencyKey: `tote-booking-refund-${bookingId}` },
@@ -1053,6 +1035,7 @@ export async function setBookingStatus(
     .eq("id", bookingId)
     .eq("business_id", id)
     .eq("status", current);
+  if (refunded) await reversePaydown(bookingId);
   if (error) return { ok: false, error: "Couldn't update the booking." };
 
   // Picked up or cancelled: its totes are back on the shelf, and out of the
@@ -1433,7 +1416,7 @@ export async function requestToteBooking(input: {
   const supabase = db();
   const { data: biz } = await supabase
     .from("tote_businesses")
-    .select("id, plan, name, city, slug, logo_url, status, subscription_status, billing, service_zips, min_notice_days, rental_tote_stock, contact_email, contact_phone, owner_id, payments_enabled, extras, time_windows, intro_ends_at, closed_weekdays, network_id, network_cut_type, network_cut_value")
+    .select("id, plan, name, city, slug, logo_url, status, subscription_status, billing, service_zips, min_notice_days, rental_tote_stock, contact_email, contact_phone, owner_id, payments_enabled, extras, time_windows, intro_ends_at, closed_weekdays, network_id, network_cut_type, network_cut_value, paydown_percent, stripe_customer_id, stripe_subscription_id, network_covers_plan, max_marketing_status, max_marketing_subscription_id, max_only, max_comped")
     .eq("slug", (input.slug ?? "").toLowerCase())
     .maybeSingle();
   if (!biz) return { ok: false, error: "This business isn't taking bookings right now." };
@@ -1517,12 +1500,8 @@ export async function requestToteBooking(input: {
   const stripe = biz.payments_enabled ? bookingStripe() : null;
   const account = stripe && totalCents >= 50 ? await businessStripeAccount(biz.id as string) : null;
   const payOnline = !!(stripe && account);
-  // Per-booking pricing: our 10% comes out of the card payment, so there's
-  // no booking without one.
-  // (A business switching from monthly keeps its plan to the end of the paid month.)
-  const perBooking = biz.billing === "per_booking" && !subscriptionAllowsLive((biz.subscription_status as string) ?? "none");
-  if (perBooking && !payOnline) return { ok: false, error: "This business isn't taking bookings right now." };
-  const platformFeeCents = perBooking ? perBookingFeeCents(totalCents, inIntro(biz.intro_ends_at as string | null)) : 0;
+  // Pay-down: the operator's chosen share of a card booking goes toward their plan.
+  const platformFeeCents = payOnline && !overStock ? await paydownShareFor(biz as unknown as PaydownBiz, totalCents) : 0;
   // A network location: the parent's cut rides on the card payment's
   // application fee with ours, and is paid on to the parent (lib/server/tote-networks).
   const networkCut = biz.network_id
@@ -1744,12 +1723,11 @@ export async function getMyToteDailyUse(): Promise<ToteDailyUse> {
 const OWNER_BIZ_COLUMNS =
   "id, plan, name, city, slug, logo_url, contact_email, contact_phone, billing, subscription_status, intro_ends_at, payments_enabled, extras, time_windows, network_id, network_cut_type, network_cut_value";
 
-/** Can this business take the customer's card from an emailed link? Per-booking pricing needs it. */
-async function payLinkAvailable(biz: Record<string, unknown>, totalCents: number): Promise<{ payOnline: boolean; perBooking: boolean }> {
-  const perBooking = biz.billing === "per_booking" && !subscriptionAllowsLive((biz.subscription_status as string) ?? "none");
+/** Can this business take the customer's card from an emailed link? */
+async function payLinkAvailable(biz: Record<string, unknown>, totalCents: number): Promise<{ payOnline: boolean }> {
   const stripe = biz.payments_enabled ? bookingStripe() : null;
   const account = stripe && totalCents >= 50 ? await businessStripeAccount(biz.id as string) : null;
-  return { payOnline: !!(stripe && account), perBooking };
+  return { payOnline: !!(stripe && account) };
 }
 
 const LIST_COLUMNS =
@@ -1815,17 +1793,14 @@ export async function createOwnerBooking(input: {
 
   const priced = priceBooking({ price_cents: tier.price_cents, tote_count: pkg.tote_count as number, duration_days: tier.duration_days }, readExtras(biz.extras), input.extras);
   const pickupDate = addDays(input.deliveryDate, priced.days);
-  const { payOnline, perBooking } = await payLinkAvailable(biz, priced.totalCents);
-  if (perBooking && !payOnline) {
-    return { ok: false, error: "Turn on card payments to book for customers: on per-booking pricing, our cut comes out of their card payment." };
-  }
+  const { payOnline } = await payLinkAvailable(biz, priced.totalCents);
   const agreement = await currentAgreement(id);
   if (!agreement) return { ok: false, error: "Couldn't load your rental agreement. Try again." };
 
   // Booked by the owner, so it's accepted. With an address it's on the
-  // schedule now (per-booking: once the customer pays).
+  // schedule now.
   const now = new Date().toISOString();
-  const confirmed = !!address && !perBooking;
+  const confirmed = !!address;
   const { data: inserted, error } = await supabase
     .from("tote_business_bookings")
     .insert({
@@ -1898,13 +1873,12 @@ export async function approveToteBooking(bookingId: string): Promise<Result<{ bo
   if (b.status !== "requested" || !b.needs_approval_at || b.approved_at) return { ok: false, error: "This booking doesn't need approving." };
   const { data: biz } = await supabase.from("tote_businesses").select(OWNER_BIZ_COLUMNS).eq("id", id).single();
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
-  const { payOnline, perBooking } = await payLinkAvailable(biz, b.price_cents as number);
-  if (perBooking && !payOnline) return { ok: false, error: "Turn on card payments first: on per-booking pricing, customers pay by card." };
+  const { payOnline } = await payLinkAvailable(biz, b.price_cents as number);
 
   const now = new Date().toISOString();
   const askPay = payOnline && b.payment_status === "unpaid";
   // Nothing to pay online and the address is in: straight onto the schedule.
-  const confirm = !askPay && !!b.delivery_address && !perBooking;
+  const confirm = !askPay && !!b.delivery_address;
   const { data: updated, error } = await supabase
     .from("tote_business_bookings")
     .update({
@@ -1951,7 +1925,7 @@ export async function startToteBookingPayment(slug: string, token: string): Prom
     return { ok: false, error: "There's nothing to pay on this rental." };
   }
   if (!b.agreement_signed_at) return { ok: false, error: "Sign the rental agreement first." };
-  const { payOnline, perBooking } = await payLinkAvailable(biz, b.price_cents as number);
+  const { payOnline } = await payLinkAvailable(biz, b.price_cents as number);
   const stripe = bookingStripe();
   const account = await businessStripeAccount(b.business_id as string);
   if (!payOnline || !stripe || !account) return { ok: false, error: `${displayName(biz)} isn't taking card payments right now. Contact them to pay.` };
@@ -1967,7 +1941,8 @@ export async function startToteBookingPayment(slug: string, token: string): Prom
     }
   }
   const totalCents = b.price_cents as number;
-  const platformFeeCents = perBooking ? perBookingFeeCents(totalCents, inIntro(biz.intro_ends_at as string | null)) : 0;
+  const { data: payBiz } = await supabase.from("tote_businesses").select(PAYDOWN_COLUMNS).eq("id", b.business_id).single();
+  const platformFeeCents = payBiz ? await paydownShareFor(payBiz as PaydownBiz, totalCents) : 0;
   const page = `${await storefrontReturnBase(biz.slug as string)}/booking/${token}`;
   try {
     const session = await stripe.checkout.sessions.create(
@@ -2155,80 +2130,43 @@ export async function setToteBusinessPlan(plan: ToteBusinessPlan): Promise<Resul
 }
 
 /**
- * Choose monthly or per-booking pricing. Only without an active monthly
- * plan: starting one moves the business to monthly by itself.
+ * Booking pay-down: the share of each card booking that pays toward the
+ * operator's plan (null = off). Card payments must be on.
  */
-export async function setToteBusinessBilling(billing: ToteBilling): Promise<Result<{ business: ToteBusiness }>> {
-  const user = await getAuthenticatedUser();
-  if (!user) return { ok: false, error: "Sign in to your rental business account." };
-  if (billing !== "monthly" && billing !== "per_booking") return { ok: false, error: "Pick how you'd like to pay." };
-  const { data: biz } = await db().from("tote_businesses").select("id, subscription_status, billing, status, installer_rate, network_covers_plan, max_marketing_status, max_only").eq("owner_id", user.id).maybeSingle();
+export async function setTotePaydownPercent(percent: number | null): Promise<Result<{ business: ToteBusiness }>> {
+  const id = await myBusinessId();
+  if (!id) return { ok: false, error: "Sign in to your rental business account." };
+  if (percent !== null && !validPaydownPercent(percent)) return { ok: false, error: "Pick a percentage." };
+  const { data: biz } = await db().from("tote_businesses").select("payments_enabled, network_covers_plan, max_only").eq("id", id).single();
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
   if (biz.network_covers_plan) return { ok: false, error: "Your network pays your plan." };
-  if (maxIncludesPlan(biz)) return { ok: false, error: "MAX with Marketing includes your plan." };
-  if (billing === "per_booking" && biz.installer_rate) return { ok: false, error: "The installer rate is monthly." };
-  if (subscriptionAllowsLive(biz.subscription_status as string)) {
-    return { ok: false, error: "You're on a monthly plan. Use “Switch to per booking” below." };
-  }
-  // A live per-booking site has no monthly plan behind it yet.
-  if (billing === "monthly" && biz.billing === "per_booking" && biz.status === "live") {
-    return { ok: false, error: "Use “Start monthly plan instead” to switch: your site stays live." };
-  }
+  if (percent !== null && !biz.payments_enabled) return { ok: false, error: "Turn on card payments first: the share comes out of customers' card payments." };
   const { data, error } = await db()
     .from("tote_businesses")
-    .update({ billing, updated_at: new Date().toISOString() })
-    .eq("id", biz.id)
+    .update({ paydown_percent: percent, updated_at: new Date().toISOString() })
+    .eq("id", id)
     .select(BUSINESS_COLUMNS)
     .single();
   if (error || !data) return { ok: false, error: "Couldn't save." };
   return { ok: true, business: data as ToteBusiness };
 }
 
-/** Stripe Checkout for the monthly subscription on the business's plan. */
-const fmtDay = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
-
-/**
- * Monthly → per booking, for a business on a paid plan. The plan ends at the
- * end of the month they've paid for (no fee on bookings until then); after
- * that Storage Network's cut comes out of each card payment. Once every 3
- * months.
- */
-export async function switchToPerBooking(): Promise<Result<{ business: ToteBusiness; endsAt: string | null }>> {
+/** This billing period's pay-down: the plan's next charge and how much bookings have covered. */
+export async function getTotePaydown(): Promise<{ nextChargeCents: number; coveredCents: number; periodEnd: string } | null> {
   const id = await myBusinessId();
-  if (!id) return { ok: false, error: "Sign in to your rental business account." };
-  const { data: biz } = await db().from("tote_businesses").select("id, billing, subscription_status, stripe_subscription_id, billing_changed_at, payments_enabled, installer_rate, network_covers_plan, max_marketing_status, max_only").eq("id", id).single();
-  if (!biz) return { ok: false, error: "Sign in to your rental business account." };
-  if (biz.network_covers_plan) return { ok: false, error: "Your network pays your plan." };
-  if (maxIncludesPlan(biz)) return { ok: false, error: "MAX with Marketing includes your plan." };
-  if (biz.installer_rate) return { ok: false, error: "The installer rate is monthly. Cancel from Manage billing instead." };
-  if (biz.billing === "per_booking") return { ok: false, error: "You're already on per-booking pricing." };
-  if (!subscriptionAllowsLive(biz.subscription_status as string) || !biz.stripe_subscription_id) return { ok: false, error: "Pick per booking above: you're not on a paid plan." };
-  const next = nextBillingChange(biz.billing_changed_at as string | null);
-  if (next) return { ok: false, error: `You can switch how you pay once every 3 months. Next switch: ${fmtDay(next)}.` };
-  // The fee comes out of card payments, so they have to be on.
-  if (!biz.payments_enabled || !(await getToteBusinessPaymentStatus()).chargesEnabled) {
-    return { ok: false, error: "Turn on card payments first: with per-booking pricing, our cut comes out of each card payment." };
-  }
-  const stripe = getStripe();
-  if (!stripe) return { ok: false, error: "Billing isn't set up yet. Please contact support." };
-  let endsAt: string | null = null;
+  if (!id) return null;
+  const { data: biz } = await db().from("tote_businesses").select(PAYDOWN_COLUMNS).eq("id", id).single();
+  if (!biz) return null;
   try {
-    const sub = await stripe.subscriptions.update(biz.stripe_subscription_id as string, { cancel_at_period_end: true });
-    const end = sub.items?.data?.[0]?.current_period_end ?? sub.cancel_at;
-    endsAt = end ? new Date(end * 1000).toISOString() : null;
+    const s = await paydownStatus(biz as PaydownBiz);
+    return s ? { nextChargeCents: s.nextChargeCents, coveredCents: Math.min(s.coveredCents, s.nextChargeCents), periodEnd: s.periodEnd } : null;
   } catch (err) {
-    console.error("[ToteBusiness] switch to per-booking failed:", err);
-    return { ok: false, error: "Couldn't update your plan. Please try again." };
+    console.error("[ToteBusiness] pay-down status failed:", err);
+    return null;
   }
-  const { data, error } = await db()
-    .from("tote_businesses")
-    .update({ billing: "per_booking", billing_changed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-    .eq("id", id)
-    .select(BUSINESS_COLUMNS)
-    .single();
-  if (error || !data) return { ok: false, error: "Couldn't save. Please try again." };
-  return { ok: true, business: data as unknown as ToteBusiness, endsAt };
 }
+
+/** Stripe Checkout for the monthly subscription on the business's plan. */
 
 export async function startToteBusinessSubscription(): Promise<Result<{ url: string }>> {
   const user = await getAuthenticatedUser();
@@ -2249,9 +2187,6 @@ async function subscriptionCheckout(biz: Record<string, unknown>, userEmail: str
   const stripe = getStripe();
   if (!stripe) return { ok: false, error: "Billing isn't set up yet. Please contact support." };
   if (subscriptionAllowsLive(biz.subscription_status as string)) return { ok: false, error: "Your subscription is already active." };
-  // Switching a live per-booking business to monthly: once every 3 months.
-  const next = biz.billing === "per_booking" && biz.status === "live" ? nextBillingChange(biz.billing_changed_at as string | null) : null;
-  if (next) return { ok: false, error: `You can switch how you pay once every 3 months. Next switch: ${fmtDay(next)}.` };
   const installer = biz.installer_rate === true;
   // The installer rate is already the discount: no intro offer on top.
   const coupon = installer ? null : await introCoupon(stripe, biz.intro_ends_at as string | null);
@@ -2443,15 +2378,10 @@ export async function setToteBusinessPayments(enabled: boolean): Promise<Result<
   if (enabled && !(await getToteBusinessPaymentStatus()).chargesEnabled) {
     return { ok: false, error: "Finish setting up Stripe first: it isn't ready to take card payments yet." };
   }
-  if (!enabled) {
-    const { data: cur } = await db().from("tote_businesses").select("billing, status").eq("id", id).single();
-    if (cur?.billing === "per_booking" && cur.status === "live") {
-      return { ok: false, error: "With per-booking pricing, customers pay by card. Switch to a monthly plan or take your site offline first." };
-    }
-  }
   const { data, error } = await db()
     .from("tote_businesses")
-    .update({ payments_enabled: enabled === true, updated_at: new Date().toISOString() })
+    // Pay-down needs card payments: turning them off turns it off
+    .update({ payments_enabled: enabled === true, ...(enabled ? {} : { paydown_percent: null }), updated_at: new Date().toISOString() })
     .eq("id", id)
     .select(BUSINESS_COLUMNS)
     .single();

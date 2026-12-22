@@ -61,8 +61,7 @@ export async function syncNetworkBranding(networkId: string, onlyBusinessId?: st
 
 /**
  * Covered locations take the parent's plan status, so "paid up" checks work
- * as for any business. A lapsed parent plan takes covered sites offline,
- * unless a location is on per-booking pricing.
+ * as for any business. A lapsed parent plan takes covered sites offline.
  */
 export async function mirrorNetworkPlan(networkId: string, onlyBusinessId?: string): Promise<void> {
   const { data: net } = await db().from("tote_networks").select("subscription_status").eq("id", networkId).maybeSingle();

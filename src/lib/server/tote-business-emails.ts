@@ -564,8 +564,8 @@ export function planComparison(picked: "network" | "own_brand", plans: Record<"n
     <p style="margin:0 0 12px;color:#94a3b8;font-size:14px;">Both plans include your booking site, unlimited bookings, card payments straight to you, city page listings and realtor gift deliveries. The difference is whose name customers see. You can switch in your dashboard until you start your plan.</p>
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:separate;border-spacing:8px 0;margin:0 -8px 12px;"><tr>${col("network")}${col("own_brand")}</tr></table>
     <div style="background-color:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px 16px;margin:0 0 32px;">
-      <div style="color:#f8fafc;font-weight:800;font-size:15px;">Or pay per booking: <span style="color:#facc15;">10%</span>, no monthly fee</div>
-      <div style="color:#94a3b8;font-size:13px;margin-top:4px;">Available on either plan. It comes out of each customer's card payment, so you only pay when you get booked. Choose in your dashboard.</div>
+      <div style="color:#f8fafc;font-weight:800;font-size:15px;">Let bookings pay your plan</div>
+      <div style="color:#94a3b8;font-size:13px;margin-top:4px;">On either plan, pick 5 to 25% of each card booking to go toward your monthly charge. Once bookings cover it, the rest are all yours. Set it in your dashboard.</div>
     </div>`;
 }
 

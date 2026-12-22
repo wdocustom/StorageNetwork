@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { legible } from "@/app/fonts/legible";
 import { introSpotsLeftCached } from "@/lib/server/intro-spots";
-import { INTRO_OFFER, MAX_FIRST_MONTH_PERCENT_OFF, MAX_MARKETING_MONTHLY_CENTS, PER_BOOKING_FEE_PERCENT, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, feePercent, formatCents, introCents } from "@/lib/tote-business";
+import { INTRO_OFFER, MAX_FIRST_MONTH_PERCENT_OFF, MAX_MARKETING_MONTHLY_CENTS, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, formatCents, introCents } from "@/lib/tote-business";
 import { parseStage } from "@/lib/rentals-fit";
 import FitCheck, { type FitPrices } from "./FitCheck";
 
@@ -34,8 +34,6 @@ export default async function RentalsFitPage({ searchParams }: { searchParams: P
     spotsLeft,
     introPercent: INTRO_OFFER.percentOff,
     introMonths: INTRO_OFFER.months,
-    feeNow: feePercent(offer),
-    fee: PER_BOOKING_FEE_PERCENT,
     own: dollars(own),
     ownIntro: formatCents(introCents(own)),
     city: dollars(city),

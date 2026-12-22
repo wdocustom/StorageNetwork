@@ -15,8 +15,6 @@ export interface FitPrices {
   spotsLeft: number;
   introPercent: number;
   introMonths: number;
-  feeNow: number;
-  fee: number;
   own: string;
   ownIntro: string;
   city: string;
@@ -258,36 +256,23 @@ function Price({ full, intro, offer, months }: { full: string; intro: string; of
 function PlanPath({ stage, prices: p }: { stage: Exclude<FitStage, "3-network">; prices: FitPrices }) {
   const go = STAGE_CTA[stage]!;
   const plan =
-    stage === "1"
-      ? null
-      : stage === "2"
-        ? { name: "Own-Brand", full: p.own, intro: p.ownIntro, what: "Your booking site at yourname.storage-network.app with your logo and color. Point your website's Book button at it." }
+    stage === "1" || stage === "2"
+        ? { name: "Own-Brand", full: p.own, intro: p.ownIntro, what: stage === "1" ? "Your own booking site with card payments, signed agreements, scheduling and customer emails, under your name and logo." : "Your booking site at yourname.storage-network.app with your logo and color. Point your website's Book button at it." }
         : { name: "City Site", full: p.city, intro: p.cityIntro, what: "Storage Network <your city>, featured on your city's main page and matched to movers by ZIP code." };
   return (
     <div className="grid gap-10 lg:grid-cols-[1.15fr_1fr]">
       <div>
         <h2 id="path" className="text-[30px] font-extrabold leading-tight sm:text-[40px]">
-          {stage === "1" ? "Start with nothing to pay up front" : stage === "2" ? "Keep your website. Swap the busywork." : "Lock in your city"}
+          {stage === "1" ? "Start small, let bookings pay for it" : stage === "2" ? "Keep your website. Swap the busywork." : "Lock in your city"}
         </h2>
         <div className="mt-6 rounded-2xl border-2 border-[#0E1A2B] p-5 sm:p-7">
-          <p className="text-lg font-extrabold">{plan ? plan.name : "Pay per booking"}</p>
+          <p className="text-lg font-extrabold">{plan.name}</p>
           <div className="mt-2">
-            {plan ? (
-              <Price full={plan.full} intro={plan.intro} offer={p.offer} months={p.introMonths} />
-            ) : (
-              <span className="block">
-                <span className="flex items-baseline gap-2">
-                  <span className="text-5xl font-extrabold">$0</span>
-                  <span className="text-lg font-semibold text-[#56657B]">/month</span>
-                </span>
-                <span className="mt-1 block text-base font-semibold text-[#56657B]">
-                  {p.feeNow}% of each booking{p.feeNow !== p.fee ? ` for ${p.introMonths} months, then ${p.fee}%` : ""}. Nothing until customers book.
-                </span>
-              </span>
-            )}
+            <Price full={plan.full} intro={plan.intro} offer={p.offer} months={p.introMonths} />
           </div>
+          <p className="mt-4 text-base leading-relaxed text-[#3F5068]">{plan.what}</p>
           <p className="mt-4 text-base leading-relaxed text-[#3F5068]">
-            {plan ? plan.what : "Your own booking site with card payments, signed agreements, scheduling and customer emails. Switch to a monthly plan whenever it costs less."}
+            <strong className="text-[#0E1A2B]">Slow months?</strong> Let bookings pay for it: pick 5 to 25% of each card booking to go toward your plan. Once your bookings cover the month, the rest are all yours.
           </p>
           <p className="mt-4 border-t border-[#D5DCE6] pt-4 text-base leading-relaxed text-[#3F5068]">
             <strong className="text-[#0E1A2B]">
@@ -309,15 +294,7 @@ function PlanPath({ stage, prices: p }: { stage: Exclude<FitStage, "3-network">;
       <div className="lg:pt-16">
         <p className="text-lg font-extrabold">Other ways to start</p>
         <ul className="mt-3 divide-y divide-[#D5DCE6] border-y border-[#D5DCE6]">
-          {stage !== "1" && (
-            <li className="py-4">
-              <p className="font-bold">Pay per booking: $0/month</p>
-              <p className="text-base text-[#3F5068]">
-                {p.feeNow}% of each booking{p.feeNow !== p.fee ? `, ${p.fee}% after ${p.introMonths} months` : ""}. Good while you&apos;re slow.
-              </p>
-            </li>
-          )}
-          {stage !== "2" && (
+          {stage !== "2" && stage !== "1" && (
             <li className="py-4">
               <p className="font-bold">Own-Brand: {p.own}/month</p>
               <p className="text-base text-[#3F5068]">Your name, logo and color on your booking site.</p>

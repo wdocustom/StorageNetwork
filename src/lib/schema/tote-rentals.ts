@@ -219,7 +219,7 @@ export function cityRentalsJsonLd(
   ];
 }
 
-export function rentalsPlatformJsonLd(o: { monthlyCents: number[]; perBookingPercent: number; faqs: { q: string; a: string }[] }): Json[] {
+export function rentalsPlatformJsonLd(o: { monthlyCents: number[]; faqs: { q: string; a: string }[] }): Json[] {
   const service: Json = {
     "@context": "https://schema.org",
     "@type": "Service",
@@ -240,13 +240,6 @@ export function rentalsPlatformJsonLd(o: { monthlyCents: number[]; perBookingPer
         priceSpecification: { "@type": "UnitPriceSpecification", price: dollars(c), priceCurrency: "USD", unitText: "MONTH" },
         url: `${BASE}/rentals`,
       })),
-      {
-        "@type": "Offer",
-        name: `Per booking: ${o.perBookingPercent}% of each booking, no monthly fee`,
-        price: "0.00",
-        priceCurrency: "USD",
-        url: `${BASE}/rentals`,
-      },
     ],
   };
   const faq = faqJsonLd(o.faqs);

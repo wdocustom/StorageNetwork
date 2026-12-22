@@ -57,6 +57,12 @@ export async function finalizeToteBookingPayment(sessionId: string, stripeAccoun
     .in("payment_status", ["pending", "unpaid"])
     .select("id, business_id, access_token, status, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, agreement_signed_name, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents, pay_requested_at, approved_at, entered_by_owner")
     .maybeSingle();
+  // Its share toward the operator's plan (pay-down), credited once paid. Idempotent.
+  const { data: paidRow } = await db.from("tote_business_bookings").select("id").eq("stripe_checkout_session_id", sessionId).eq("payment_status", "paid").maybeSingle();
+  if (paidRow) {
+    const { creditPaydown } = await import("@/lib/server/tote-paydown");
+    await creditPaydown(paidRow.id as string);
+  }
   if (!booking) return "paid"; // already recorded
 
   // Paid from the emailed link: the owner already said yes, so with the
