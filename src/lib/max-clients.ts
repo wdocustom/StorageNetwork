@@ -50,3 +50,52 @@ export function clientBillingState(status: string | null | undefined, comped: bo
   if (s === "canceled") return { on, label: "Canceled", needsPayment: true };
   return { on, label: "Waiting for payment", needsPayment: true };
 }
+
+const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+
+export interface MaxClientFieldsInput {
+  name: string;
+  email: string;
+  phone?: string;
+  website?: string;
+  homeZip: string;
+  radiusMiles: number | string;
+  fromPrice?: string;
+}
+
+/** The tote_businesses columns for a client, or what to fix (shared by the admin form and /max sign-up). */
+export function maxClientFields(
+  input: MaxClientFieldsInput,
+  opts: { requireWebsite?: boolean } = {}
+): { ok: true; fields: Record<string, unknown> } | { ok: false; error: string } {
+  const name = (input.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (name.length < 2) return { ok: false, error: "Enter the business name." };
+  const email = (input.email ?? "").trim().toLowerCase();
+  if (!EMAIL.test(email)) return { ok: false, error: "Enter the email where leads should go." };
+  const website = (input.website ?? "").trim();
+  const url = website ? (/^https?:\/\//i.test(website) ? website : `https://${website}`) : "";
+  if (url && !/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(url)) return { ok: false, error: "Enter a valid website, like yourtotes.com." };
+  if (!url && opts.requireWebsite) return { ok: false, error: "Enter your website, where customers book." };
+  const homeZip = (input.homeZip ?? "").trim();
+  const place = zipcodes.lookup(homeZip);
+  if (!place) return { ok: false, error: "Enter a valid 5-digit ZIP code." };
+  const radius = Math.max(1, Math.min(100, Math.round(Number(input.radiusMiles) || 15)));
+  const priceRaw = (input.fromPrice ?? "").trim();
+  const fromCents = priceRaw ? parsePrice(priceRaw) : null;
+  if (priceRaw && fromCents === null) return { ok: false, error: "Enter a starting price like 99, or leave it blank." };
+  return {
+    ok: true,
+    fields: {
+      name,
+      contact_email: email,
+      contact_phone: (input.phone ?? "").trim().slice(0, 30) || null,
+      external_url: url || null,
+      home_zip: homeZip,
+      city: place.city,
+      state: place.state,
+      service_zips: zipsWithin(homeZip, radius),
+      max_from_cents: fromCents,
+      max_radius_miles: radius,
+    },
+  };
+}

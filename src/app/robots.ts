@@ -22,6 +22,8 @@ import type { MetadataRoute } from "next";
 
 const BLOCKED_PATHS = [
   "/api/",
+  // Private MAX Marketing leads pages (/max/<token>); /max itself stays public
+  "/max/",
   "/dashboard/",
   "/dashboard/*",
   "/design",

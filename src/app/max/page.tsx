@@ -1,0 +1,226 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { legible } from "@/app/fonts/legible";
+import { AUDIENCES, GROUP_LABEL, type AudienceGroup } from "@/lib/max-audiences";
+import { MAX_CLIENT_PRICE_LABEL } from "@/lib/max-clients";
+import MaxSignup from "./MaxSignup";
+
+// /max — MAX Marketing on its own, for tote rental businesses with their
+// own website ($179/month). Sign-up and checkout in ./MaxSignup; each
+// client's private leads page is /max/<token>.
+
+export const revalidate = 3600;
+
+const TITLE = "MAX Marketing for tote rental businesses | Storage Network";
+const DESCRIPTION = `We find people near you who are about to move, talk with them, and send you the ones ready to book. For tote rental businesses with their own website. ${MAX_CLIENT_PRICE_LABEL}, cancel anytime.`;
+
+export const metadata: Metadata = {
+  title: TITLE,
+  description: DESCRIPTION,
+  alternates: { canonical: "/max" },
+  openGraph: { title: TITLE, description: DESCRIPTION, url: "/max", type: "website", siteName: "Storage Network", locale: "en_US" },
+};
+
+const h2 = "text-[32px] font-extrabold leading-[1.08] tracking-tight sm:text-[44px]";
+
+const STEPS = [
+  {
+    title: "We find them",
+    body: "We look for people near you who are about to need totes: someone asking for moving boxes, a family under contract, a lease ending, a kitchen remodel. Plus the people who can send you customers.",
+  },
+  {
+    title: "We talk with them",
+    body: "We reply from Storage Network's own account, answer their questions, and work out their move date, home size and how many totes they need. Never as you, never by text.",
+  },
+  {
+    title: "We hand you the ready ones",
+    body: "When someone's ready to book, you get an email with their name, how to reach them, their move date, tote count and what matters to them. Call them, and they book on your website.",
+  },
+];
+
+const FAQ: [string, string][] = [
+  [
+    "Do I have to use Storage Network for bookings?",
+    "No. This is for businesses that already have their own website and booking. Customers book with you, on your site, at your prices.",
+  ],
+  [
+    "How many leads will I get?",
+    "It depends on your area and the time of year, so we don't promise a number. Every hand-off is on your private leads page, and you can cancel any month it isn't worth it.",
+  ],
+  [
+    "Who reaches out, and how?",
+    "We do, from Storage Network's own account, on public posts and in local groups. We never post as you, never text anyone, and don't email realtors on your behalf.",
+  ],
+  ["How do I cancel?", "Open your leads page and use Manage billing at the bottom. It stops at the end of the month you've paid for."],
+  [
+    "Want a booking site, scheduling and payments too?",
+    "That's the Storage Network platform for tote rental businesses, which also offers MAX Marketing as an add-on.",
+  ],
+];
+
+export default async function MaxPage({ searchParams }: { searchParams: Promise<{ canceled?: string }> }) {
+  const { canceled } = await searchParams;
+  const groups = (["moving", "hidden", "partner"] as AudienceGroup[]).map((g) => ({
+    group: g,
+    labels: AUDIENCES.filter((a) => a.group === g).map((a) => a.label),
+  }));
+
+  return (
+    <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`}>
+      <header className="bg-[#0E1A2B] text-white">
+        <div className="mx-auto max-w-6xl px-4 pb-16 pt-5 sm:pb-24">
+          <nav className="flex items-center justify-between gap-4">
+            <Link href="/" aria-label="Storage Network home">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand-wordmark.png" alt="Storage Network" className="h-11 w-auto sm:h-12" />
+            </Link>
+            <a href="#start" className="rounded-xl bg-[#FFC42E] px-4 py-2.5 font-extrabold text-[#0E1A2B] hover:bg-[#FFD35C]">
+              Start
+            </a>
+          </nav>
+
+          <div className="mt-12 grid gap-12 lg:mt-16 lg:grid-cols-[1.05fr_1fr] lg:items-center">
+            <div>
+              <h1 className="text-[42px] font-extrabold leading-[1.03] tracking-tight sm:text-[62px]">Customers ready to book, sent to you.</h1>
+              <p className="mt-5 max-w-xl text-xl leading-relaxed text-[#C3CEDD]">
+                MAX Marketing for tote rental businesses with their own website. We find people near you who are about to move, talk with them, and hand you the ones ready to book.
+              </p>
+              <p className="mt-5 text-lg font-bold">{MAX_CLIENT_PRICE_LABEL}. Cancel anytime.</p>
+              <a
+                href="#start"
+                className="mt-6 inline-flex min-h-14 items-center justify-center rounded-xl bg-[#FFC42E] px-7 text-xl font-extrabold text-[#0E1A2B] hover:bg-[#FFD35C] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FFC42E]/40"
+              >
+                Start MAX Marketing
+              </a>
+            </div>
+            <SampleHandoff />
+          </div>
+        </div>
+      </header>
+
+      <main>
+        <section className="mx-auto max-w-6xl px-4 py-16 sm:py-24" aria-labelledby="how">
+          <h2 id="how" className={h2}>
+            How it works
+          </h2>
+          <ol className="mt-10 grid gap-8 md:grid-cols-3">
+            {STEPS.map((s, i) => (
+              <li key={s.title}>
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#0E1A2B] text-xl font-extrabold text-[#FFC42E]">{i + 1}</span>
+                <h3 className="mt-4 text-2xl font-extrabold">{s.title}</h3>
+                <p className="mt-2 text-lg leading-relaxed text-[#3F5068]">{s.body}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section className="bg-white" aria-labelledby="who">
+          <div className="mx-auto max-w-6xl px-4 py-16 sm:py-24">
+            <h2 id="who" className={`${h2} max-w-3xl`}>
+              Who we look for near you
+            </h2>
+            <p className="mt-4 max-w-2xl text-lg leading-relaxed text-[#3F5068]">
+              {AUDIENCES.length} kinds of people who need totes, or can send you the people who do. We follow the seasons: college move-out in May, military moves in summer.
+            </p>
+            <div className="mt-10 grid gap-8 md:grid-cols-3">
+              {groups.map((g) => (
+                <div key={g.group}>
+                  <h3 className="text-xl font-extrabold">{GROUP_LABEL[g.group]}</h3>
+                  <ul className="mt-3 flex flex-wrap gap-2">
+                    {g.labels.map((l) => (
+                      <li key={l} className="rounded-lg bg-[#EEF1F5] px-3 py-1.5 text-base font-semibold text-[#2A3B52]">
+                        {l}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="start" className="scroll-mt-4 bg-[#0E1A2B] text-white" aria-labelledby="start-h">
+          <div className="mx-auto grid max-w-6xl gap-12 px-4 py-16 sm:py-24 lg:grid-cols-[1fr_1.1fr]">
+            <div>
+              <h2 id="start-h" className={h2}>
+                Start MAX Marketing
+              </h2>
+              <p className="mt-4 flex items-baseline gap-2">
+                <span className="text-6xl font-extrabold text-[#FFC42E]">$179</span>
+                <span className="text-xl font-semibold text-[#C3CEDD]">/month</span>
+              </p>
+              <ul className="mt-6 space-y-3 text-lg text-[#E4E9F0]">
+                {[
+                  "Your area goes into our search as soon as you've paid",
+                  "Every ready customer emailed to you, with their details",
+                  "A private leads page to track who you've called and booked",
+                  "Your website, your prices, your customers",
+                  "No contract. Cancel from your leads page",
+                ].map((x) => (
+                  <li key={x} className="flex gap-3">
+                    <span className="mt-2.5 h-2 w-2 shrink-0 rounded-full bg-[#FFC42E]" aria-hidden />
+                    {x}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <MaxSignup canceled={canceled === "1"} />
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-6xl px-4 py-16 sm:py-24" aria-labelledby="faq">
+          <h2 id="faq" className={h2}>
+            Questions
+          </h2>
+          <dl className="mt-8 max-w-3xl divide-y divide-[#D5DCE6] border-y border-[#D5DCE6]">
+            {FAQ.map(([q, a], i) => (
+              <div key={q} className="py-5">
+                <dt className="text-xl font-extrabold">{q}</dt>
+                <dd className="mt-2 text-lg leading-relaxed text-[#3F5068]">
+                  {a}{" "}
+                  {i === FAQ.length - 1 && (
+                    <Link href="/rentals" className="font-bold text-[#0E1A2B] underline underline-offset-4">
+                      See the platform
+                    </Link>
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+/** What a hand-off looks like (sample, clearly marked). */
+function SampleHandoff() {
+  const rows: [string, string][] = [
+    ["Moving", "April 12, 3-bedroom house"],
+    ["Totes", "About 40, for 2 weeks"],
+    ["Reach them", "Call, after 5 p.m."],
+    ["What matters", "Drop-off before Saturday; stairs at the new place"],
+  ];
+  return (
+    <figure className="mx-auto w-full max-w-md rounded-2xl bg-white p-6 text-[#0E1A2B] shadow-[0_30px_60px_-20px_rgba(0,0,0,0.55)] sm:p-7 lg:-rotate-1">
+      <div className="flex items-center justify-between gap-3">
+        <span className="rounded-full bg-[#FFC42E] px-3 py-1 text-sm font-extrabold">Ready to book</span>
+        <span className="text-sm font-semibold text-[#56657B]">Sample</span>
+      </div>
+      <p className="mt-4 text-3xl font-extrabold">Jordan R.</p>
+      <p className="text-base text-[#56657B]">(402) 555-0148</p>
+      <dl className="mt-4 divide-y divide-[#E3E8EF] border-y border-[#E3E8EF]">
+        {rows.map(([k, v]) => (
+          <div key={k} className="grid grid-cols-[7.5rem_1fr] gap-3 py-2.5">
+            <dt className="text-base font-semibold text-[#56657B]">{k}</dt>
+            <dd className="text-base font-bold">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-4 text-base leading-relaxed text-[#3F5068]">
+        Asked in a neighborhood group where to get moving boxes. Liked that totes are delivered and picked up. Comparing two companies, wants to book this week.
+      </p>
+      <figcaption className="sr-only">A sample of the details you get with each customer we hand off</figcaption>
+    </figure>
+  );
+}

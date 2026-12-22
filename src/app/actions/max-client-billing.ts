@@ -4,7 +4,8 @@ import Stripe from "stripe";
 import { stripeConfig } from "@/lib/stripe/http";
 import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
-import { MAX_CLIENT_MONTHLY_CENTS, clientBillingState } from "@/lib/max-clients";
+import { clientBillingState } from "@/lib/max-clients";
+import { maxClientCheckoutUrl } from "@/lib/server/max-client-checkout";
 import { clientLink } from "@/lib/server/max-handoffs";
 
 // Billing for MAX Marketing-only clients, from their private page
@@ -47,34 +48,14 @@ export async function startClientMaxMarketing(token: string): Promise<Result<{ u
   if (!c) return { ok: false, error: "This link isn't valid." };
   if (!clientBillingState(c.max_marketing_status as string, c.max_comped as boolean).needsPayment) return { ok: false, error: "MAX Marketing is already on." };
   if (c.max_marketing_status === "past_due") return { ok: false, error: "Your last payment didn't go through. Use Manage billing to update your card." };
-  const stripe = getStripe();
-  if (!stripe) return { ok: false, error: "Billing isn't set up yet. Reply to any of our emails and we'll help." };
-  const page = clientLink(c.max_link_token as string);
-  const session = await stripe.checkout.sessions.create({
-    mode: "subscription",
-    ...(c.stripe_customer_id ? { customer: c.stripe_customer_id as string } : c.contact_email ? { customer_email: c.contact_email as string } : {}),
-    line_items: [
-      {
-        quantity: 1,
-        price_data: {
-          currency: "usd",
-          unit_amount: MAX_CLIENT_MONTHLY_CENTS,
-          recurring: { interval: "month" },
-          product_data: {
-            name: "Storage Network MAX Marketing",
-            description: "We find people near you who need moving totes, talk with them, and send you the ones ready to book",
-          },
-        },
-      },
-    ],
-    allow_promotion_codes: true,
-    metadata: { type: "tote_business_subscription", toteBusinessId: c.id as string, addon: "max_marketing", maxOnly: "true" },
-    subscription_data: { metadata: { toteBusinessId: c.id as string, addon: "max_marketing", maxOnly: "true" } },
-    success_url: `${page}?started=1`,
-    cancel_url: page,
+  const url = await maxClientCheckoutUrl({
+    id: c.id as string,
+    contact_email: (c.contact_email as string) ?? null,
+    stripe_customer_id: (c.stripe_customer_id as string) ?? null,
+    max_link_token: c.max_link_token as string,
   });
-  if (!session.url) return { ok: false, error: "Couldn't open checkout. Please try again." };
-  return { ok: true, url: session.url };
+  if (!url) return { ok: false, error: "Couldn't open checkout. Please try again." };
+  return { ok: true, url };
 }
 
 /** "Manage billing": Stripe's portal (card, invoices, cancel). */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_CLIENT_MONTHLY_CENTS, MAX_CLIENT_ZIP_CAP, clientBillingState, maxClientSlug, parsePrice, zipsWithin } from "./max-clients";
+import { MAX_CLIENT_MONTHLY_CENTS, MAX_CLIENT_ZIP_CAP, clientBillingState, maxClientFields, maxClientSlug, parsePrice, zipsWithin } from "./max-clients";
 
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{1,38})[a-z0-9]$/;
 
@@ -48,5 +48,26 @@ describe("clientBillingState", () => {
   it("free clients never need to pay", () => {
     expect(clientBillingState("active", true)).toEqual({ on: true, label: "Free, on", needsPayment: false });
     expect(clientBillingState("canceled", true)).toEqual({ on: false, label: "Free, paused", needsPayment: false });
+  });
+});
+
+describe("maxClientFields", () => {
+  const ok = { name: "  Totes  4 U ", email: "Hi@Totes4U.com ", website: "totes4u.com", homeZip: "68102", radiusMiles: "15", fromPrice: "$99" };
+  it("cleans a sign-up into client columns", () => {
+    const r = maxClientFields(ok, { requireWebsite: true });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.fields).toMatchObject({ name: "Totes 4 U", contact_email: "hi@totes4u.com", external_url: "https://totes4u.com", home_zip: "68102", city: "Omaha", max_from_cents: 9900, max_radius_miles: 15 });
+    expect((r.fields.service_zips as string[])[0]).toBe("68102");
+  });
+  it("says what to fix", () => {
+    expect(maxClientFields({ ...ok, name: "x" })).toEqual({ ok: false, error: "Enter the business name." });
+    expect(maxClientFields({ ...ok, email: "nope" }).ok).toBe(false);
+    expect(maxClientFields({ ...ok, homeZip: "00000" })).toEqual({ ok: false, error: "Enter a valid 5-digit ZIP code." });
+    expect(maxClientFields({ ...ok, fromPrice: "cheap" }).ok).toBe(false);
+  });
+  it("the public sign-up needs a website; the admin form doesn't", () => {
+    expect(maxClientFields({ ...ok, website: "" }, { requireWebsite: true }).ok).toBe(false);
+    expect(maxClientFields({ ...ok, website: "" }).ok).toBe(true);
   });
 });
