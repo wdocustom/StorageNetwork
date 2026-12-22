@@ -6,7 +6,9 @@ export const dynamic = "force-dynamic";
 
 // POST /api/max-leads/replied — the finder posted our reply from the
 // Storage Network account. Body: { "replies": [ { "leadId": "...",
-// "replyUrl": "https://..." } ] } (up to 100). Marks each lead contacted,
+// "replyUrl": "https://...", "via": "business" | "dms", "text": "..." } ] }
+// (up to 100). via: the comment pointed them to the business, or brought
+// them to our DMs (the default). text: what we posted, shown to the business. Marks each lead contacted,
 // so the business sees we reached out and we can count what it led to.
 // Same key as /api/max-leads/ingest.
 
@@ -26,7 +28,9 @@ export async function POST(req: NextRequest) {
   const db = getServiceClient();
   const now = new Date().toISOString();
   const results: { leadId: string; result: "marked" | "not_found" | "bad_input" }[] = [];
-  for (const r of raw as { leadId?: unknown; replyUrl?: unknown }[]) {
+  for (const r of raw as { leadId?: unknown; replyUrl?: unknown; via?: unknown; text?: unknown }[]) {
+    const via = r?.via === "business" ? "business" : "dms";
+    const text = typeof r?.text === "string" && r.text.trim() ? r.text.trim().slice(0, 2000) : null;
     const leadId = typeof r?.leadId === "string" ? r.leadId : "";
     const replyUrl = typeof r?.replyUrl === "string" && /^https?:\/\//.test(r.replyUrl) ? r.replyUrl.slice(0, 500) : null;
     if (!UUID.test(leadId)) {
@@ -40,7 +44,7 @@ export async function POST(req: NextRequest) {
     }
     await db
       .from("max_leads")
-      .update({ replied_at: now, reply_url: replyUrl, ...(data.status === "new" ? { status: "contacted", status_at: now } : {}) })
+      .update({ replied_at: now, reply_url: replyUrl, reply_via: via, reply_text: text, ...(data.status === "new" ? { status: "contacted", status_at: now } : {}) })
       .eq("id", leadId);
     results.push({ leadId, result: "marked" });
   }

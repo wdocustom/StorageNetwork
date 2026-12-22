@@ -1,5 +1,6 @@
 "use client";
 
+import { formatPhoneForDisplay } from "@/lib/phone";
 import { useState } from "react";
 import { Check, Copy, ExternalLink, Loader2, Mail, Phone, Send } from "lucide-react";
 import { MAX_LEAD_STATUS_LABEL, type MaxLead, type MaxLeadStatus } from "@/lib/max-leads";
@@ -62,7 +63,8 @@ export interface MaxLeadCardProps {
 }
 
 export default function MaxLeadCard({ lead, onStatus, onSend, now }: MaxLeadCardProps) {
-  const [open, setOpen] = useState(lead.status === "new");
+  // Open: new ones, and people we pointed to the business (theirs to follow up)
+  const [open, setOpen] = useState(lead.status === "new" || (lead.status === "contacted" && lead.reply_via === "business"));
   const [subject, setSubject] = useState(lead.draft_subject ?? "");
   const [body, setBody] = useState(lead.draft_email ?? "");
   const [sending, setSending] = useState(false);
@@ -105,7 +107,13 @@ export default function MaxLeadCard({ lead, onStatus, onSend, now }: MaxLeadCard
             </>
           )}
           {where && <span className="mt-1 block text-xs text-slate-500">Near {where}</span>}
-          {lead.replied_at && <span className="mt-1 block text-xs font-bold text-sky-300">We reached out {ago(lead.replied_at, now)}. If they're ready, they'll show up under Ready to book.</span>}
+          {lead.replied_at && (
+            <span className={`mt-2 block rounded-lg px-3 py-2 text-xs font-bold ${lead.reply_via === "business" ? "bg-emerald-400/10 text-emerald-300" : "bg-sky-400/10 text-sky-300"}`}>
+              {lead.reply_via === "business"
+                ? `Storage Network pointed them to you ${ago(lead.replied_at, now)}. They may reach out; you can reach out too.`
+                : `Storage Network is talking with them in messages (since ${ago(lead.replied_at, now)}). When they're ready, they'll show up under Ready to book.`}
+            </span>
+          )}
         </button>
         {agent && (
           <span className="flex gap-2">
@@ -125,6 +133,70 @@ export default function MaxLeadCard({ lead, onStatus, onSend, now }: MaxLeadCard
 
       {open && (
         <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
+          {agent && (
+            <dl className="grid gap-x-4 gap-y-1 rounded-lg bg-slate-950/60 p-3 text-sm sm:grid-cols-[auto_1fr]">
+              {(
+                [
+                  ["Agent", lead.agent_name],
+                  ["Brokerage", lead.brokerage],
+                  ["Listing", lead.listing_address],
+                  ["Listed", lead.listed_on ? day(lead.listed_on) : null],
+                  ["Phone", lead.agent_phone],
+                  ["Email", lead.agent_email],
+                ] as const
+              )
+                .filter(([, v]) => v)
+                .map(([k, v]) => (
+                  <div key={k} className="contents">
+                    <dt className="text-slate-500">{k}</dt>
+                    <dd className="min-w-0 break-words text-slate-200">
+                      {k === "Phone" ? (
+                        <a href={tel(v!)} className="underline underline-offset-2">
+                          {formatPhoneForDisplay(v) ?? v}
+                        </a>
+                      ) : k === "Email" ? (
+                        <a href={`mailto:${v}`} className="underline underline-offset-2">
+                          {v}
+                        </a>
+                      ) : (
+                        v
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              <div className="contents">
+                <dt className="text-slate-500">Links</dt>
+                <dd className="flex flex-wrap gap-x-3">
+                  {lead.agent_url && (
+                    <a href={lead.agent_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                      Their profile
+                    </a>
+                  )}
+                  {lead.source_url && (
+                    <a href={lead.source_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                      Listing post
+                    </a>
+                  )}
+                  {lead.reply_url && (
+                    <a href={lead.reply_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                      Our comment
+                    </a>
+                  )}
+                </dd>
+              </div>
+            </dl>
+          )}
+          {lead.replied_at && (
+            <div>
+              <p className="mb-1 text-xs font-bold text-slate-400">What Storage Network posted</p>
+              <p className="whitespace-pre-line rounded-lg bg-slate-950/60 p-3 text-sm text-slate-200">{lead.reply_text || (agent ? lead.draft_social : lead.draft_reply)}</p>
+              {!agent && lead.reply_url && (
+                <a href={lead.reply_url} target="_blank" rel="noopener noreferrer" className={`${smallBtn} mt-2 bg-slate-800 text-white hover:bg-slate-700`}>
+                  <ExternalLink className="h-4 w-4" /> See our comment
+                </a>
+              )}
+            </div>
+          )}
           {agent ? (
             <>
               <div>
@@ -161,34 +233,26 @@ export default function MaxLeadCard({ lead, onStatus, onSend, now }: MaxLeadCard
                   <CopyButton text={`${subject}\n\n${body}`} label="Copy email" />
                 </div>
               </div>
-              {lead.draft_social && (
+              {lead.draft_social && !lead.replied_at && (
                 <div>
-                  <p className="mb-1 text-xs font-bold text-slate-400">Comment for their listing post</p>
+                  <p className="mb-1 text-xs font-bold text-slate-400">Storage Network comments on their listing post for you, like this</p>
                   <p className="whitespace-pre-line rounded-lg bg-slate-950/60 p-3 text-sm text-slate-200">{lead.draft_social}</p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <CopyButton text={lead.draft_social} label="Copy comment" />
-                    {lead.source_url && (
-                      <a href={lead.source_url} target="_blank" rel="noopener noreferrer" className={`${smallBtn} bg-slate-800 text-white hover:bg-slate-700`}>
-                        <ExternalLink className="h-4 w-4" /> Open post
-                      </a>
-                    )}
-                  </div>
                 </div>
               )}
             </>
           ) : (
             <div>
-              <p className="mb-1 text-xs font-bold text-slate-400">Your reply</p>
-              <p className="whitespace-pre-line rounded-lg bg-slate-950/60 p-3 text-sm text-slate-200">{lead.draft_reply}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {lead.draft_reply && <CopyButton text={lead.draft_reply} label="Copy reply" />}
-                {lead.source_url && (
-                  <a href={lead.source_url} target="_blank" rel="noopener noreferrer" className={`${smallBtn} bg-slate-800 text-white hover:bg-slate-700`}>
-                    <ExternalLink className="h-4 w-4" /> Open post
-                  </a>
-                )}
-              </div>
-              <p className="mt-2 text-xs text-slate-500">Copy the reply, open the post, and paste it as a comment. Edit it to sound like you.</p>
+              {!lead.replied_at && lead.draft_reply && (
+                <>
+                  <p className="mb-1 text-xs font-bold text-slate-400">Storage Network comments for you, like this</p>
+                  <p className="whitespace-pre-line rounded-lg bg-slate-950/60 p-3 text-sm text-slate-200">{lead.draft_reply}</p>
+                </>
+              )}
+              {lead.source_url && (
+                <a href={lead.source_url} target="_blank" rel="noopener noreferrer" className={`${smallBtn} mt-2 bg-slate-800 text-white hover:bg-slate-700`}>
+                  <ExternalLink className="h-4 w-4" /> Open their post
+                </a>
+              )}
             </div>
           )}
 

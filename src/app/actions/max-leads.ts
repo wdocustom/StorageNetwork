@@ -18,7 +18,7 @@ const db = () => getServiceClient();
 const SIGN_IN = "Sign in to your rental business account.";
 
 const LEAD_COLUMNS =
-  "id, kind, status, source, source_url, agent_name, agent_email, agent_phone, agent_url, brokerage, listing_address, listed_on, title, snippet, author, posted_at, matched_zip, matched_city, draft_subject, draft_email, draft_social, draft_reply, sent_at, created_at, audience, approach, org_name, replied_at, reply_url";
+  "id, kind, status, source, source_url, agent_name, agent_email, agent_phone, agent_url, brokerage, listing_address, listed_on, title, snippet, author, posted_at, matched_zip, matched_city, draft_subject, draft_email, draft_social, draft_reply, sent_at, created_at, audience, approach, org_name, replied_at, reply_url, reply_via, reply_text";
 
 type Biz = { id: string; name: string; city: string | null; state: string | null; contact_email: string | null; max_marketing_status: string; max_leads_auto_send: boolean };
 

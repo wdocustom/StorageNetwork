@@ -5,7 +5,7 @@ import { pushToToteOwner } from "@/lib/server/push";
 import { escapeHtml } from "@/lib/emails/giftTemplates";
 import { formatCents } from "@/lib/tote-business";
 import { pickPackage } from "@/lib/moving-guides";
-import { matchFind } from "@/lib/max-leads";
+import { matchFind, socialHandle } from "@/lib/max-leads";
 import { listingById } from "@/lib/server/tote-rental-cities";
 import { bookingLink, serviceArea, type MaxBusiness } from "@/lib/server/max-leads/engine";
 import { handoffLines, handoffSubject, sourceName, type Handoff, type HandoffStatus } from "@/lib/max-handoffs";
@@ -341,6 +341,11 @@ export async function businessFacts(businesses: MaxBusiness[]) {
       businessId: b.id,
       name: l?.name ?? b.name,
       link: bookingLink(b),
+      // How comments name them: the handle tags them on its own platform
+      instagram: socialHandle(b.instagram_url),
+      facebook: socialHandle(b.facebook_url),
+      // Closing gifts for realtors: the listing template to use
+      realtorGifts: !b.max_only && !!b.realtor_gifts_opt_in,
       city: b.city,
       state: b.state,
       phone: b.contact_phone,

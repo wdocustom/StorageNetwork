@@ -149,10 +149,10 @@ export default function MaxLeadsPanel({ data, onChange }: { data: MyMaxLeads; on
           {!ofKind.length && (
             <p className="mx-auto mt-1 max-w-sm text-sm text-slate-400">
               {kind === "listing_agent"
-                ? "When a realtor posts a new listing in an area you deliver to, they show up here with a note and a comment ready to send."
+                ? "When a realtor posts a new listing in an area you deliver to, they show up here. Storage Network comments for you and you get an email ready to send."
                 : kind === "audience"
-                  ? "People near you who could use totes soon (renovating, clearing a home, starting college) and places that could send you customers. Each comes with a message ready to copy."
-                  : "When someone near you posts that they're moving or need boxes, it shows up here with a reply ready to copy."}
+                  ? "People near you who could use totes soon (renovating, clearing a home, starting college) and places that could send you customers. Storage Network reaches out for you."
+                  : "When someone near you posts that they're moving or need boxes, it shows up here, and Storage Network replies for you."}
             </p>
           )}
         </div>

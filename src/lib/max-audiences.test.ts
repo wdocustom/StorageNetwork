@@ -22,9 +22,13 @@ describe("audience catalog", () => {
     expect(ideasFor(8).map((i) => i.key)).toContain("college_in");
   });
 
-  it("drafts in the business's voice, gently for hard moments", () => {
-    const ctx = { businessName: "Omaha Totes", city: "Omaha", link: "https://x.test" };
-    expect(audienceDraft(AUDIENCE_BY_KEY.get("property_managers")!, { ...ctx, name: "Pat Jones" })).toMatch(/^Hi Pat! I'm with Omaha Totes/);
+  it("drafts as Storage Network for the business, with no links, gently for hard moments", () => {
+    const ctx = { businessName: "Omaha Totes", city: "Omaha", mention: "Omaha Totes (@omahatotes)" };
+    const partner = audienceDraft(AUDIENCE_BY_KEY.get("property_managers")!, { ...ctx, name: "Pat Jones" });
+    expect(partner).toMatch(/^Hi Pat! I'm with Storage Network. We work with Omaha Totes \(@omahatotes\)/);
+    expect(partner).toContain("reply here and we'll set it up with them");
+    expect(audienceDraft(AUDIENCE_BY_KEY.get("renovating")!, ctx)).toContain("Send us a message");
+    for (const a of AUDIENCES) expect(audienceDraft(a, ctx)).not.toMatch(/https?:/);
     const grief = audienceDraft(AUDIENCE_BY_KEY.get("estate_clearing")!, ctx);
     expect(grief).toMatch(/^So sorry/);
     expect(grief).not.toContain("No pressure");

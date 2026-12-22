@@ -6,26 +6,7 @@ import { sendTransactionalEmail } from "@/lib/emails/core";
 import { escapeHtml } from "@/lib/emails/giftTemplates";
 import { pushToToteOwner } from "@/lib/server/push";
 import { AUDIENCES, AUDIENCE_BY_KEY, audienceDraft, type Approach } from "@/lib/max-audiences";
-import {
-  AGENT_COOLDOWN_DAYS,
-  AUTO_SEND_DAILY,
-  DAILY_CAP,
-  agentDrafts,
-  agentFromFind,
-  agentKey,
-  canonicalPostUrl,
-  checkAudienceFind,
-  cityKey,
-  isStale,
-  matchFind,
-  postReply,
-  sameAgent,
-  scorePost,
-  type Agent,
-  type MaxLeadKind,
-  type RawFind,
-  type ServiceArea,
-} from "@/lib/max-leads";
+import { AGENT_COOLDOWN_DAYS, agentDrafts, agentFromFind, agentKey, AUTO_SEND_DAILY, canonicalPostUrl, checkAudienceFind, cityKey, DAILY_CAP, isStale, matchFind, operatorMention, postReply, sameAgent, scorePost, type Agent, type MaxLeadKind, type RawFind, type ServiceArea } from "@/lib/max-leads";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // MAX Marketing lead engine. Our outside finder reads public social posts
@@ -61,9 +42,16 @@ export interface MaxBusiness {
   max_only?: boolean;
   /** Their own website, used in drafts in place of a storefront link */
   external_url?: string | null;
+  /** Their social profiles: comments tag the handle */
+  instagram_url?: string | null;
+  facebook_url?: string | null;
 }
 
-const BIZ_COLUMNS = "id, name, slug, city, state, home_zip, service_zips, contact_email, contact_phone, realtor_gifts_opt_in, max_leads_auto_send, max_only, external_url";
+const BIZ_COLUMNS =
+  "id, name, slug, city, state, home_zip, service_zips, contact_email, contact_phone, realtor_gifts_opt_in, max_leads_auto_send, max_only, external_url, instagram_url, facebook_url";
+
+/** How comments on this source name the business */
+const mentionFor = (b: MaxBusiness, source: string) => operatorMention({ name: b.name, instagramUrl: b.instagram_url, facebookUrl: b.facebook_url }, source);
 
 /** Where drafts send people: their storefront here, or their own site for outside clients */
 export const bookingLink = (b: Pick<MaxBusiness, "slug" | "max_only" | "external_url">) => (b.max_only && b.external_url ? b.external_url : storefrontUrl(b.slug));
@@ -342,6 +330,7 @@ const dupe = (error: { code?: string } | null) => error?.code === "23505";
 async function saveAgentLead(b: MaxBusiness, a: Agent, f: RawFind, url: string, zip: string | null, city: string | null): Promise<AgentLeadRow | "duplicate" | null> {
   const drafts = agentDrafts({
     agentName: a.name,
+    mention: mentionFor(b, f.source),
     street: street(f.address),
     city,
     businessName: b.name,
@@ -409,7 +398,7 @@ async function savePostLead(b: MaxBusiness, f: RawFind, url: string, zip: string
         score,
         matched_zip: zip,
         matched_city: city,
-        draft_reply: postReply({ businessName: b.name, city, bookUrl: bookingLink(b), intents }),
+        draft_reply: postReply({ businessName: b.name, city, intents, mention: mentionFor(b, f.source) }),
       },
       { onConflict: "business_id,kind,source_key", ignoreDuplicates: true }
     )
@@ -450,7 +439,7 @@ async function saveAudienceLead(b: MaxBusiness, f: RawFind, url: string, zip: st
         posted_at: f.postedAt,
         matched_zip: zip,
         matched_city: city,
-        draft_reply: audienceDraft(a, { businessName: b.name, city: city ?? b.city ?? "your area", link: bookingLink(b), name: a.group === "partner" || approach === "dm" ? name : undefined, org }, approach),
+        draft_reply: audienceDraft(a, { businessName: b.name, city: city ?? b.city ?? "your area", mention: mentionFor(b, f.source), name: a.group === "partner" || approach === "dm" ? name : undefined, org }, approach),
       },
       { onConflict: "business_id,kind,source_key", ignoreDuplicates: true }
     )

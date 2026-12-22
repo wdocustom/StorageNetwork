@@ -30,13 +30,16 @@ All at `https://storage-network.app`.
    say what `businesses` says about each business (name, link, prices).
 2. **Find** people and partners (see `audiences`), and report them with
    `ingest`. Each added find comes back with a `leadId`.
-3. **Reach out** from the Storage Network account: reply on their public post,
-   comment, or message them if they invited it. Then send `replied` with the
-   `leadId` and the link to your reply.
-4. **Warm them up** in that conversation: answer their questions, help them
-   figure out how many totes they need, share the business's link and prices,
-   ask about their move date, where they're moving and anything they're
-   worried about.
+3. **Comment for the business** from the Storage Network account, using the
+   rules and templates in `areas` → `comments` (see "How to comment" below).
+   Every comment ends one of two ways: it brings them to our DMs, or it points
+   them to the business by name or handle. Then send `replied` with the
+   `leadId`, the link to your comment, which way it went (`via`) and what you
+   posted (`text`). The business sees it on its MAX leads right away.
+4. **Warm them up** in our DMs: answer their questions, help them figure out
+   how many totes they need, share the business's link and prices (in DMs
+   only, when they ask), and ask about their move date, where they're moving
+   and anything they're worried about.
 5. **Hand off** with `handoff` once they say they'd like the business to
    contact them. Include what you learned. If they're moving more than a few
    weeks out, hand off as `planning`, keep in touch, and send the same `key`
@@ -109,6 +112,30 @@ turn MAX Marketing off.
 `sensitive` audiences (water damage, estate clearing, downsizing): reply
 only when they asked for help, keep it short and kind, and no follow-ups
 unless they answer.
+
+## How to comment
+
+You comment as Storage Network, on behalf of a business with MAX Marketing,
+to start the conversation for them. `areas` sends the rules and templates
+every run in `comments` (they can change; always use the latest):
+
+- **No links in comments or replies, ever.** Links and prices go in DMs only,
+  when someone asks.
+- **Say who you are** (Storage Network) and **name the business**. Each
+  business in `businesses` has `instagram` and `facebook` handles when it has
+  them: use the handle on its own platform (it tags them), otherwise the name.
+- **End one of two ways:**
+  - **Our DMs** (`via: "dms"`): "Send us a message and we'll help you figure
+    out how many totes you need." Keep talking in DMs; hand off when they're
+    ready.
+  - **The business** (`via: "business"`): point them to the business by name
+    or handle. Use this when they sound ready and the business has a handle
+    on that platform. For listing posts from a business with `realtorGifts`,
+    this is the closing-gift note: "we also set agents up with closing gifts
+    their clients will actually use… {business} ({handle}) can do it for you."
+- Templates have `{placeholders}`: `{business}`, `{handle}`, `{city}`,
+  `{name}`, `{hook}` (the audience's hook), `{opener}` (a line answering their
+  post). Adjust the wording to fit the post; keep the meaning.
 
 ## 2. Report what you find
 
@@ -199,10 +226,28 @@ check everything and tell you what would happen, but save nothing.
 `POST /api/max-leads/replied`, up to 100 per call.
 
 ```json
-{ "replies": [ { "leadId": "8b2e…", "replyUrl": "https://nextdoor.com/p/…#comment-…" } ] }
+{
+  "replies": [
+    {
+      "leadId": "8b2e…",
+      "replyUrl": "https://www.instagram.com/p/…",
+      "via": "business",
+      "text": "Congrats on the listing! Storage Network here: we also set agents up with closing gifts…"
+    }
+  ]
+}
 ```
 
-The business sees that we reached out, and we count it for them.
+| Field | Needed | Notes |
+|---|---|---|
+| `leadId` | Yes | From `ingest`. |
+| `replyUrl` | Yes | Link to your comment or message. |
+| `via` | Yes | `business`: you pointed them to the business. `dms`: you brought them to our DMs. |
+| `text` | Yes | Exactly what you posted. The business sees it. |
+
+The lead shows up as contacted on the business's MAX leads with the person's
+details, what you posted and a link to it: "Storage Network pointed them to
+you" or "Storage Network is talking with them in messages".
 
 ## 4. Hand off someone who's ready
 
@@ -269,6 +314,7 @@ Resending is always safe.
 
 - Always say who you are: Storage Network, connecting people with local tote
   rentals. Never pretend to be the business.
+- No links in public comments or replies. Links only in DMs, when asked.
 - Reply to people's own public posts, and message only people who invited it
   or organizations' public contacts. No cold mass messages and no texting.
 - One follow-up at most if someone goes quiet. "No thanks" means stop.
