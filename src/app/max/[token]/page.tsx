@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { clientPage } from "@/lib/server/max-handoffs";
 import ClientHandoffs from "./ClientHandoffs";
 import { ManageBillingButton, StartButton } from "./ClientBilling";
-import { MAX_CLIENT_PRICE_LABEL, clientBillingState } from "@/lib/max-clients";
+import { MAX_CLIENT_INTRO_LABEL, MAX_CLIENT_PRICE_LABEL, clientBillingState, maxClientIntroEligible } from "@/lib/max-clients";
 
 // /max/<token> — an outside client's MAX Marketing page: the people our
 // finder talked with and handed to them, and what it did this week. The
@@ -51,9 +51,12 @@ export default async function MaxClientPage({ params, searchParams }: { params: 
               <li>We talk with them, answer their questions, and figure out how many totes they need.</li>
               <li>When they&apos;re ready, we send them to you: name, how to reach them, move date, tote count and what matters to them.</li>
             </ul>
-            <p className="mt-4 text-slate-400">{MAX_CLIENT_PRICE_LABEL}. Cancel anytime.</p>
+            <p className="mt-4 text-slate-400">
+              {MAX_CLIENT_PRICE_LABEL}
+              {maxClientIntroEligible(page.status) ? <span className="font-bold text-yellow-300">, {MAX_CLIENT_INTRO_LABEL}</span> : null}. Cancel anytime.
+            </p>
             <div className="mt-4">
-              <StartButton token={token} />
+              <StartButton token={token} intro={maxClientIntroEligible(page.status)} />
             </div>
           </section>
         ) : null}

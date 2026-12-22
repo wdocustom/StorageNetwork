@@ -119,17 +119,29 @@ export function planPriceCents(b: { plan: ToteBusinessPlan; installer_rate?: boo
  */
 export const TOTES_ADDON_PRICE_CENTS = 1499;
 
-/** MAX Marketing: $249 a month, or a year for the price of 10 months. */
+/**
+ * MAX with Marketing: the third package. $249 a month, or a year for the
+ * price of 10 months, and it includes the Storage Network plan: once it's
+ * on, the business's own monthly plan (or per-booking fee) stops
+ * (maxIncludesPlan; tote-business-billing hands the plan over and back).
+ */
 export const MAX_MARKETING_MONTHLY_CENTS = 24900;
 export const MAX_MARKETING_ANNUAL_CENTS = MAX_MARKETING_MONTHLY_CENTS * 10;
 /**
- * The first month free: a business's first MAX Marketing checkout (it has
- * never had it) starts with this many days free, card on file, then bills
- * the plan picked. Promoted on /rentals/scale. 0 turns the offer off.
+ * A business's first MAX checkout, monthly: the first month half off (once).
+ * Not the 3-month intro offer, which is the Core plans'.
  */
-export const MAX_MARKETING_TRIAL_DAYS = 30;
-/** Whether a business with this MAX Marketing status gets the free first month */
-export const maxMarketingTrialEligible = (status: string | null | undefined) => MAX_MARKETING_TRIAL_DAYS > 0 && (!status || status === "none");
+export const MAX_FIRST_MONTH_PERCENT_OFF = 50;
+/** Whether a business with this MAX Marketing status gets the first month half off */
+export const maxFirstMonthEligible = (status: string | null | undefined) => MAX_FIRST_MONTH_PERCENT_OFF > 0 && (!status || status === "none");
+/**
+ * MAX with Marketing is paying this business's plan: it's on (or retrying a
+ * card), and it isn't an outside MAX-only client or a network location
+ * (whose parent pays its plan).
+ */
+export function maxIncludesPlan(b: { max_marketing_status?: string | null; max_only?: boolean | null; network_covers_plan?: boolean | null }): boolean {
+  return !b.max_only && !b.network_covers_plan && subscriptionAllowsLive(b.max_marketing_status ?? "none");
+}
 /** What a customer pays, once per move, to inventory their totes. */
 export const MOVE_INVENTORY_PRICE_CENTS = 500;
 

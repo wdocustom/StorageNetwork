@@ -4,7 +4,7 @@ import { Check, Minus } from "lucide-react";
 import QRCode from "react-qr-code";
 import { legible } from "@/app/fonts/legible";
 import { ldJson, rentalsPlatformJsonLd } from "@/lib/schema/tote-rentals";
-import { INTRO_OFFER, INTRO_SPOTS, PER_BOOKING_FEE_PERCENT, PLAN_INCLUDES, STARTER_PACKAGES, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, TOTE_RACK_ADDON, TOTE_UNIT_CENTS, feePercent, formatCents, introCents } from "@/lib/tote-business";
+import { INTRO_OFFER, INTRO_SPOTS, MAX_MARKETING_MONTHLY_CENTS, PER_BOOKING_FEE_PERCENT, PLAN_INCLUDES, STARTER_PACKAGES, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, TOTE_RACK_ADDON, TOTE_UNIT_CENTS, feePercent, formatCents, introCents } from "@/lib/tote-business";
 import { encodeToteSerial, formatToteCode, toteQrUrl } from "@/lib/tote-codes";
 import { Flyer, RentLabel, type KitBrand } from "./(authed)/kit/BrandingKit";
 import AddressBuilder from "./AddressBuilder";
@@ -515,6 +515,26 @@ export default async function RentalsSalesPage() {
                 <strong className="text-[#0E1A2B]">Rather not pay monthly?</strong> Pick per-booking pricing on either plan. No monthly fee: our cut comes out of the
                 customer&apos;s card payment instead. You can switch between monthly and per booking once every 3 months.
               </p>
+            </div>
+            {/* The third plan: MAX with Marketing, the plan included */}
+            <div className="mt-5 flex flex-col gap-4 rounded-2xl border-2 border-[#0E1A2B] bg-[#0E1A2B] p-5 text-white sm:flex-row sm:items-center sm:gap-6 sm:p-6">
+              <p className="shrink-0">
+                <span className="block text-xl font-extrabold">MAX with Marketing</span>
+                <span className="mt-1 flex items-baseline gap-2">
+                  <span className="text-[56px] font-extrabold leading-none tabular-nums">{formatCents(MAX_MARKETING_MONTHLY_CENTS).replace(/\.00$/, "")}</span>
+                  <span className="text-lg font-semibold text-[#C3CEDD]">/mo</span>
+                </span>
+                <span className="mt-1 block font-semibold text-[#FFC42E]">First month half off</span>
+              </p>
+              <div className="text-lg leading-relaxed text-[#C3CEDD]">
+                <p>
+                  <strong className="text-white">Everything in either plan, plus we bring the customers.</strong> We find people near you who are about to move, talk
+                  with them, and send you the ones ready to book. Your plan is included, so there&apos;s nothing else to pay.
+                </p>
+                <Link href="/rentals/scale" className="mt-2 inline-flex font-bold text-[#FFC42E] underline underline-offset-4">
+                  How MAX with Marketing works
+                </Link>
+              </div>
             </div>
             <div className="mt-8 flex flex-col gap-3 rounded-2xl border border-[#DCE3EC] bg-[#F4F6F9] p-5 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-lg leading-relaxed text-[#3F5068]">

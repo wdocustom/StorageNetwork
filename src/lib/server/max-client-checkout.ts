@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 import { stripeConfig } from "@/lib/stripe/http";
-import { MAX_CLIENT_MONTHLY_CENTS } from "@/lib/max-clients";
+import { MAX_CLIENT_INTRO, MAX_CLIENT_MONTHLY_CENTS, maxClientIntroEligible } from "@/lib/max-clients";
 import { clientLink } from "@/lib/server/max-handoffs";
 
 // Stripe Checkout for an outside MAX Marketing client: $179/month. The
@@ -16,12 +16,23 @@ export function maxClientStripe(): Stripe | null {
 }
 
 export async function maxClientCheckoutUrl(
-  c: { id: string; contact_email: string | null; stripe_customer_id: string | null; max_link_token: string },
+  c: { id: string; contact_email: string | null; stripe_customer_id: string | null; max_link_token: string; max_marketing_status?: string | null },
   cancelUrl?: string
 ): Promise<string | null> {
   const stripe = maxClientStripe();
   if (!stripe) return null;
   const page = clientLink(c.max_link_token);
+  // A first subscription: half off the first 3 months (Checkout takes a
+  // coupon or promotion codes, not both)
+  const coupon = maxClientIntroEligible(c.max_marketing_status)
+    ? await stripe.coupons.create({
+        percent_off: MAX_CLIENT_INTRO.percentOff,
+        duration: "repeating",
+        duration_in_months: MAX_CLIENT_INTRO.months,
+        max_redemptions: 1,
+        name: `MAX Marketing: ${MAX_CLIENT_INTRO.percentOff}% off ${MAX_CLIENT_INTRO.months} months`,
+      })
+    : null;
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",
     ...(c.stripe_customer_id ? { customer: c.stripe_customer_id } : c.contact_email ? { customer_email: c.contact_email } : {}),
@@ -39,7 +50,7 @@ export async function maxClientCheckoutUrl(
         },
       },
     ],
-    allow_promotion_codes: true,
+    ...(coupon ? { discounts: [{ coupon: coupon.id }] } : { allow_promotion_codes: true }),
     metadata: { type: "tote_business_subscription", toteBusinessId: c.id, addon: "max_marketing", maxOnly: "true" },
     subscription_data: { metadata: { toteBusinessId: c.id, addon: "max_marketing", maxOnly: "true" } },
     success_url: `${page}?started=1`,

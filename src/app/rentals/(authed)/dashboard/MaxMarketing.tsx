@@ -8,6 +8,9 @@
 // moving-supply pages and by email, and send them to you.
 // "Unlock" ($249/mo, or annual at 10 months) opens Stripe Checkout for the
 // subscription; the webhook flips max_marketing_status and emails the team.
+// MAX with Marketing includes the Storage Network plan: the business's own
+// monthly plan stops when it starts (tote-business-billing maxPlanHandover).
+// A first monthly checkout gets the first month half off.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useEffect, useState } from "react";
@@ -16,8 +19,9 @@ import { AlertTriangle, BookOpenText, Check, Loader2, Lock, Mail, Megaphone, Mes
 const MONTHLY = 249;
 const ANNUAL = MONTHLY * 10;
 const SAVINGS = MONTHLY * 12 - ANNUAL;
-const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
-import { maxMarketingTrialEligible } from "@/lib/tote-business";
+const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2 })}`;
+import { MAX_FIRST_MONTH_PERCENT_OFF, maxFirstMonthEligible } from "@/lib/tote-business";
+const FIRST_MONTH = (MONTHLY * (100 - MAX_FIRST_MONTH_PERCENT_OFF)) / 100;
 import { getMaxMarketingState, openToteBusinessBillingPortal, startMaxMarketing, type MaxMarketingState } from "@/app/actions/tote-business";
 
 const POINTS: { icon: React.ReactNode; title: string; body: string; live?: boolean }[] = [
@@ -58,8 +62,9 @@ export default function MaxMarketing({ name }: { name: string }) {
   // Back from Stripe: the webhook may land a moment after the redirect.
   const [justPaid, setJustPaid] = useState(false);
   const on = st.status === "active" || st.status === "trialing";
-  // Never had it: the first month is free
-  const trial = maxMarketingTrialEligible(st.status);
+  // Never had it: the first month half off (monthly)
+  const halfOff = maxFirstMonthEligible(st.status);
+  const firstHalf = halfOff && plan === "monthly";
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -244,15 +249,16 @@ export default function MaxMarketing({ name }: { name: string }) {
                 </button>
               ) : (
                 <>
-                  {trial && (
-                    <p className="mt-4 rounded-xl bg-emerald-400/10 px-4 py-2.5 text-center text-sm font-bold text-emerald-300 ring-1 ring-emerald-400/25">
-                      Your first month is free ({usd(MONTHLY)} value). Billing starts after 30 days.
-                    </p>
-                  )}
+                  <p className="mt-4 rounded-xl bg-emerald-400/10 px-4 py-2.5 text-center text-sm font-bold text-emerald-300 ring-1 ring-emerald-400/25">
+                    {st.networkCovered
+                      ? "Your network keeps paying your plan. This adds MAX Marketing."
+                      : "Includes your Storage Network plan. Your current monthly plan stops (unused days credited) and there's no per-booking fee."}
+                    {halfOff ? ` First month half off on monthly: ${usd(FIRST_MONTH)}.` : ""}
+                  </p>
                   <div className="mt-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Billing">
                     {(
                       [
-                        ["monthly", "Monthly", usd(MONTHLY), "/ month", null, "Cancel any time"],
+                        ["monthly", "Monthly", usd(MONTHLY), "/ month", halfOff ? "1st month ½ off" : null, halfOff ? `${usd(FIRST_MONTH)} your first month` : "Cancel any time"],
                         ["annual", "Annual", usd(ANNUAL), "/ year", `Save ${usd(SAVINGS)}`, "Pay for 10 months, get 12"],
                       ] as const
                     ).map(([v, label, price, per, save, sub]) => (
@@ -286,10 +292,10 @@ export default function MaxMarketing({ name }: { name: string }) {
                     className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 px-4 text-base font-black text-slate-950 shadow-lg shadow-yellow-400/20 hover:bg-yellow-300 disabled:opacity-60"
                   >
                     {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Unlock className="h-5 w-5" />}
-                    {trial ? "Start free month" : `Unlock · ${priceLabel(plan)}`}
+                    {firstHalf ? `Start · ${usd(FIRST_MONTH)} first month` : `Unlock · ${priceLabel(plan)}`}
                   </button>
                   <p className="mt-2 text-center text-xs text-slate-500">
-                    {trial ? `Then ${priceLabel(plan)}. Cancel before day 30 and you pay nothing. ` : ""}Secure checkout by Stripe. Cancel any time from Manage billing.
+                    {firstHalf ? `Then ${priceLabel(plan)}. ` : ""}Secure checkout by Stripe. Cancel any time from Manage billing.
                   </p>
                 </>
               )}

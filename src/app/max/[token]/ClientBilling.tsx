@@ -3,12 +3,12 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { openClientBilling, startClientMaxMarketing } from "@/app/actions/max-client-billing";
-import { MAX_CLIENT_PRICE_LABEL } from "@/lib/max-clients";
+import { MAX_CLIENT_INTRO, MAX_CLIENT_MONTHLY_CENTS, MAX_CLIENT_PRICE_LABEL } from "@/lib/max-clients";
 
 // Start ($179/month through Stripe) or manage billing, from the client's
 // private page.
 
-export function StartButton({ token }: { token: string }) {
+export function StartButton({ token, intro = false }: { token: string; intro?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   return (
@@ -28,7 +28,8 @@ export function StartButton({ token }: { token: string }) {
         }}
         className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-yellow-400 px-6 text-lg font-extrabold text-slate-950 hover:bg-yellow-300 disabled:opacity-60"
       >
-        {busy && <Loader2 className="h-5 w-5 animate-spin" />} Start for {MAX_CLIENT_PRICE_LABEL}
+        {busy && <Loader2 className="h-5 w-5 animate-spin" />} Start for{" "}
+        {intro ? `$${((MAX_CLIENT_MONTHLY_CENTS * (100 - MAX_CLIENT_INTRO.percentOff)) / 10000).toFixed(2)}/month` : MAX_CLIENT_PRICE_LABEL}
       </button>
       {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
     </div>

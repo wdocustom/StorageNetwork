@@ -774,8 +774,8 @@ export async function emailMaxMarketingUnlock(
   await sendTransactionalEmail({
     to: "support@storage-network.app",
     replyTo: biz.contact_email ?? undefined,
-    subject: `New MAX Marketing subscriber: ${biz.name} (${trial ? `free first month, then ${price}` : price})`,
-    html: `<p><strong>${escapeHtml(biz.name)}</strong> just subscribed to MAX Marketing, <strong>${plan}</strong> (${price}). ${trial ? "First month free (card on file through Stripe); billing starts when it ends." : "Paid through Stripe."}</p>
+    subject: `New MAX with Marketing subscriber: ${biz.name} (${trial ? `free first month, then ${price}` : price})`,
+    html: `<p><strong>${escapeHtml(biz.name)}</strong> just started MAX with Marketing, <strong>${plan}</strong> (${price}). ${trial ? "First month free (card on file through Stripe); billing starts when it ends." : "Paid through Stripe."} It includes their Storage Network plan: their own monthly plan was cancelled with a prorated credit (a network location keeps its network's plan).</p>
 <p>Site: <a href="${storefrontUrl(biz.slug)}">${storefrontUrl(biz.slug)}</a><br>Contact: ${escapeHtml(biz.contact_email ?? "none on file")}</p>
 <p>Reply to this email to reach them and kick off their campaigns.</p>`,
   });

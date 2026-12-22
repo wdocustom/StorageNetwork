@@ -1,6 +1,14 @@
-import type Stripe from "stripe";
+import Stripe from "stripe";
 import { getServiceClient } from "@/lib/supabase-server";
-import { INTRO_OFFER, introMonthsLeft, subscriptionAllowsLive } from "@/lib/tote-business";
+import { stripeConfig } from "@/lib/stripe/http";
+import { INTRO_OFFER, introMonthsLeft, maxIncludesPlan, subscriptionAllowsLive } from "@/lib/tote-business";
+
+let _stripe: Stripe | null = null;
+function billingStripe(): Stripe | null {
+  if (!process.env.STRIPE_SECRET_KEY) return null;
+  _stripe ??= new Stripe(process.env.STRIPE_SECRET_KEY, stripeConfig());
+  return _stripe;
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Tote rental business subscriptions — Stripe → tote_businesses.
@@ -47,7 +55,9 @@ export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Pr
     const interval = sub.items?.data?.[0]?.price?.recurring?.interval;
     const { data: cur } = await getServiceClient()
       .from("tote_businesses")
-      .select("name, slug, contact_email, stripe_customer_id, max_marketing_status, max_only, max_link_token")
+      .select(
+        "name, slug, contact_email, stripe_customer_id, max_marketing_status, max_only, max_link_token, network_covers_plan, subscription_status, stripe_subscription_id, billing, payments_enabled, status"
+      )
       .eq("id", businessId)
       .maybeSingle();
     const customer = typeof sub.customer === "string" ? sub.customer : sub.customer?.id;
@@ -62,6 +72,8 @@ export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Pr
       })
       .eq("id", businessId);
     if (error) console.error("[ToteBusinessBilling] MAX Marketing sync failed:", businessId, error.message);
+    // MAX with Marketing includes the plan: it takes the plan over, or hands it back.
+    if (!error && cur) await maxPlanHandover(businessId, sub.id, cur, status);
     // Newly on (paid, or starting the free first month): tell the team to get their campaigns going.
     const live = (s: unknown) => s === "active" || s === "trialing";
     if (!error && cur && live(status) && !live(cur.max_marketing_status)) {
@@ -78,10 +90,15 @@ export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Pr
     stripe_customer_id: typeof sub.customer === "string" ? sub.customer : sub.customer?.id,
     updated_at: new Date().toISOString(),
   };
-  const { data: cur } = await getServiceClient().from("tote_businesses").select("billing, billing_changed_at, network_covers_plan").eq("id", businessId).maybeSingle();
-  // The parent network pays this location's plan: its own old subscription
-  // (cancelled when the parent took it over) no longer decides anything.
-  if (cur?.network_covers_plan) return;
+  const { data: cur } = await getServiceClient()
+    .from("tote_businesses")
+    .select("billing, billing_changed_at, network_covers_plan, max_marketing_status, max_only")
+    .eq("id", businessId)
+    .maybeSingle();
+  // The parent network pays this location's plan, or MAX with Marketing
+  // includes it: its own old subscription (cancelled when the plan moved)
+  // no longer decides anything.
+  if (cur?.network_covers_plan || (cur && maxIncludesPlan(cur))) return;
   if (subscriptionAllowsLive(status)) {
     // Ending at period end means they've switched to per-booking: the plan
     // runs out what's paid for, and billing stays per-booking.
@@ -96,6 +113,67 @@ export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Pr
   }
   const { error } = await getServiceClient().from("tote_businesses").update(update).eq("id", businessId);
   if (error) console.error("[ToteBusinessBilling] sync failed:", businessId, error.message);
+}
+
+type MaxCur = {
+  max_marketing_status?: string | null;
+  max_only?: boolean | null;
+  network_covers_plan?: boolean | null;
+  subscription_status?: string | null;
+  stripe_subscription_id?: string | null;
+  billing?: string | null;
+  payments_enabled?: boolean | null;
+  status?: string | null;
+};
+
+/**
+ * MAX with Marketing ($249) includes the Storage Network plan.
+ *   Turning on: the plan's status follows MAX (so the site stays live and
+ *   no per-booking fee is taken) and the business's own monthly plan is
+ *   cancelled now, prorated, so the unused part is credited to the
+ *   customer and comes off its MAX invoices.
+ *   While on: the plan's status keeps following MAX (past due included).
+ *   Lapsing: the plan is handed back as when a network stops covering a
+ *   location: per-booking pricing if it takes cards, else offline until it
+ *   picks a plan.
+ * Outside MAX-only clients and network locations keep their own billing.
+ */
+export async function maxPlanHandover(businessId: string, maxSubId: string, cur: MaxCur, status: string, stripe: Stripe | null = billingStripe()): Promise<void> {
+  if (cur.max_only || cur.network_covers_plan) return;
+  const was = maxIncludesPlan(cur);
+  const now = new Date().toISOString();
+  if (subscriptionAllowsLive(status)) {
+    const update: Record<string, unknown> = { subscription_status: status, billing: "monthly", updated_at: now };
+    if (cur.billing !== "monthly") update.billing_changed_at = now;
+    // Only when it first takes over: cancel the old plan (it's not this MAX subscription)
+    const own = cur.stripe_subscription_id;
+    if (!was && own && own !== maxSubId && subscriptionAllowsLive(cur.subscription_status ?? "none")) {
+      if (stripe) {
+        try {
+          await stripe.subscriptions.cancel(own, { prorate: true, invoice_now: true });
+        } catch (err) {
+          // Already gone is fine; anything else, the team needs to cancel it by hand
+          console.error(JSON.stringify({ tag: "ToteBusinessBilling", maxPlanCancelFailed: true, businessId, subscription: own, error: String((err as Error)?.message ?? err) }));
+        }
+      } else {
+        console.error(JSON.stringify({ tag: "ToteBusinessBilling", maxPlanCancelFailed: true, businessId, subscription: own, error: "no Stripe key" }));
+      }
+    }
+    const { error } = await getServiceClient().from("tote_businesses").update(update).eq("id", businessId);
+    if (error) console.error("[ToteBusinessBilling] MAX plan takeover failed:", businessId, error.message);
+    return;
+  }
+  if (!was) return;
+  // MAX ended: hand the plan back
+  const update: Record<string, unknown> = { subscription_status: "canceled", updated_at: now };
+  if (cur.payments_enabled) {
+    update.billing = "per_booking";
+    update.billing_changed_at = now;
+  } else if (cur.status === "live") {
+    update.status = "draft";
+  }
+  const { error } = await getServiceClient().from("tote_businesses").update(update).eq("id", businessId);
+  if (error) console.error("[ToteBusinessBilling] MAX plan hand-back failed:", businessId, error.message);
 }
 
 /**

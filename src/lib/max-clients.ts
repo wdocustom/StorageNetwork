@@ -37,6 +37,11 @@ export function parsePrice(raw: string): number | null {
 /** MAX Marketing on its own, for a business with its own website */
 export const MAX_CLIENT_MONTHLY_CENTS = 17900;
 export const MAX_CLIENT_PRICE_LABEL = "$179/month";
+/** A client's first subscription: half off its first 3 months */
+export const MAX_CLIENT_INTRO = { percentOff: 50, months: 3 } as const;
+export const MAX_CLIENT_INTRO_LABEL = `${MAX_CLIENT_INTRO.percentOff}% off your first ${MAX_CLIENT_INTRO.months} months`;
+/** Never subscribed: gets the intro */
+export const maxClientIntroEligible = (status: string | null | undefined) => !status || status === "none";
 
 export type ClientBilling = "paid" | "free";
 
