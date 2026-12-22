@@ -7,8 +7,8 @@
 // Every claim here is what the app does today (checked against the code):
 // damage charges are the operator's call with 48 hours' notice, realtor
 // gifts are tote rentals, Own-Brand runs on yourname.storage-network.app
-// linked from the operator's own site, scanning and photos need the Tote
-// Manager add-on. Keep it that way.
+// linked from the operator's own site, scanning and photos are the Tote
+// Manager, included free with every plan. Keep it that way.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export type FitStage = "1" | "2" | "3-volume" | "3-network";
@@ -49,7 +49,7 @@ export interface FitStep {
   todayByText?: { text: string; byHand: string[] };
   /** On Storage Network: what happens, and what's still yours to do */
   network: { text: string; byHand: string[] };
-  /** Needs the Tote Manager add-on */
+  /** Part of the Tote Manager (free with every plan) */
   toteManager?: boolean;
 }
 

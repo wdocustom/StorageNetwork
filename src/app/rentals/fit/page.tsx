@@ -41,7 +41,6 @@ export default async function RentalsFitPage({ searchParams }: { searchParams: P
     city: dollars(city),
     cityIntro: formatCents(introCents(city)),
     toteManager: formatCents(TOTES_ADDON_PRICE_CENTS),
-    toteManagerIntro: formatCents(introCents(TOTES_ADDON_PRICE_CENTS)),
     max: dollars(MAX_MARKETING_MONTHLY_CENTS),
     maxFreeMonth: MAX_MARKETING_TRIAL_DAYS > 0,
   };
