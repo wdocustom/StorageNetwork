@@ -1,4 +1,4 @@
-import { greetingName } from "@/lib/max-leads";
+import { DM_ASK, greetingName, noLinks } from "@/lib/max-leads";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // MAX Marketing audiences: who might book moving totes soon, including people
@@ -435,8 +435,8 @@ export const inSeason = (a: Audience, month: number) => !a.peakMonths.length || 
 export interface DraftContext {
   businessName: string;
   city: string | null;
-  /** Their website or booking link */
-  link: string | null;
+  /** How the comment names the business (operatorMention); its name when not given */
+  mention?: string;
   /** Organization or person's name, when known */
   name?: string | null;
   /** The name is an organization's: greet it by its full name */
@@ -451,12 +451,14 @@ export function audienceDraft(a: Audience, ctx: DraftContext, approach: Approach
   const where = ctx.city ? ` in ${ctx.city}` : "";
   const who = greetingName(ctx.name, { org: ctx.org });
   const hi = who ? `Hi ${who}! ` : "Hi there! ";
-  const link = ctx.link ? `\n\n${ctx.link}` : "";
+  const op = ctx.mention ?? ctx.businessName;
   if (approach === "partner" || approach === "dm") {
-    return `${hi}I'm with ${ctx.businessName}, a local moving tote rental${where}. ${a.angle}\n\nNo pressure at all. Happy to answer any questions.${link}`;
+    return noLinks(
+      `${hi}I'm with Storage Network. We work with ${op}, a local moving tote rental${where}. ${a.angle}\n\nIf that would help, reply here and we'll set it up with them. No pressure at all.`
+    );
   }
-  if (a.sensitive) return `${a.angle} (${ctx.businessName}${where})${link}`;
-  return `${a.angle} We're ${ctx.businessName}${where}, happy to help if it's useful.${link}`;
+  if (a.sensitive) return noLinks(`${a.angle} ${op} rents moving totes${where}. Message us any time if it would help.`);
+  return noLinks(`${a.angle} Storage Network here: we work with ${op}${where}. ${DM_ASK}`);
 }
 
 // ── Post ideas for the owner's own pages ─────────────────────────────────

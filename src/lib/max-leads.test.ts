@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   agentDrafts,
+  COMMENT_GUIDE,
+  DM_ASK,
+  noLinks,
+  operatorMention,
+  socialHandle,
   greetingName,
   agentFromFind,
   agentKey,
@@ -131,8 +136,9 @@ describe("drafts", () => {
     const d = agentDrafts({ ...base, giftsOn: true });
     expect(d.subject).toBe("Congrats on 123 Main St");
     expect(d.email).toContain("Hi Jamie,");
-    expect(d.email).toContain(base.giftsUrl);
-    expect(d.social).toContain(base.giftsUrl);
+    expect(d.email).toContain(base.giftsUrl); // the owner's email keeps its link
+    expect(d.social).toContain("closing gifts their clients will actually use");
+    expect(d.social).not.toMatch(/https?:/);
   });
   it("links the booking site otherwise, and works without an address", () => {
     const d = agentDrafts({ ...base, street: null, giftsOn: false });
@@ -144,10 +150,38 @@ describe("drafts", () => {
     const all = [
       ...Object.values(agentDrafts({ ...base, giftsOn: true })),
       ...Object.values(agentDrafts({ ...base, giftsOn: false })),
-      postReply({ businessName: "WDO Totes", city: "Omaha", bookUrl: base.storefrontUrl, intents: ["free boxes"] }),
-      postReply({ businessName: "WDO Totes", city: null, bookUrl: base.storefrontUrl, intents: [] }),
+      postReply({ businessName: "WDO Totes", city: "Omaha", intents: ["free boxes"] }),
+      postReply({ businessName: "WDO Totes", city: null, intents: [] }),
     ];
     for (const t of all) expect(t).not.toMatch(/\bAI\b|artificial intelligence/i);
+  });
+});
+
+describe("comments for the business", () => {
+  it("takes the handle from a profile link, never from a post or page id", () => {
+    expect(socialHandle("https://www.instagram.com/wdocustom")).toBe("@wdocustom");
+    expect(socialHandle("https://facebook.com/wdocustom/")).toBe("@wdocustom");
+    expect(socialHandle("https://www.instagram.com/p/ABC/")).toBeNull();
+    expect(socialHandle("https://www.facebook.com/profile.php?id=1")).toBeNull();
+    expect(socialHandle(null)).toBeNull();
+  });
+  it("tags the handle on its own platform, names it elsewhere", () => {
+    const op = { name: "WDO Custom", instagramUrl: "https://instagram.com/wdocustom", facebookUrl: "https://facebook.com/wdocustomfb" };
+    expect(operatorMention(op, "instagram")).toBe("WDO Custom (@wdocustom)");
+    expect(operatorMention(op, "facebook")).toBe("WDO Custom (@wdocustomfb)");
+    expect(operatorMention(op, "reddit")).toBe("WDO Custom (@wdocustom on Instagram)");
+    expect(operatorMention({ name: "WDO Custom" }, "instagram")).toBe("WDO Custom");
+  });
+  it("never puts a link in a comment, and always says who we are", () => {
+    const r = postReply({ businessName: "WDO Totes", city: "Omaha", intents: [], mention: "WDO Totes (@wdototes)" });
+    expect(r).toContain("WDO Totes (@wdototes) rents moving totes around Omaha");
+    expect(r).toContain("Storage Network here");
+    expect(r).toContain(DM_ASK);
+    expect(noLinks("Book here: https://x.test/a and wdo.storage-network.app now")).not.toMatch(/https?:|x\.test|storage-network/);
+  });
+  it("gives the finder rules and templates with no links in them", () => {
+    expect(JSON.stringify(COMMENT_GUIDE)).not.toMatch(/https?:|\.app\b/);
+    expect(COMMENT_GUIDE.templates.some((t) => t.business.includes("closing gifts their clients will actually use"))).toBe(true);
   });
 });
 

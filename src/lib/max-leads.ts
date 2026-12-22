@@ -72,6 +72,10 @@ export interface MaxLead {
   /** Our finder reached out on this find (its reply or message) */
   replied_at?: string | null;
   reply_url?: string | null;
+  /** How it ended: pointed them to the business, or brought them to our DMs */
+  reply_via?: "dms" | "business" | null;
+  /** What we posted */
+  reply_text?: string | null;
 }
 
 /** One find, as the finder sends it */
@@ -260,10 +264,115 @@ export function matchFind(f: Pick<RawFind, "zip" | "city" | "state" | "title" | 
   return { businessId: inCity[0].businessId, zip: null, cityKey: city };
 }
 
-// ── Drafts (the owner's voice; plain, friendly, no hard sell) ─────────────
+// ── Drafts ────────────────────────────────────────────────────────────────
+// Comments, replies and messages are posted by Storage Network (our finder,
+// from our account) for the business: they name the business, tag its
+// handle where that tags, carry no links, and ask people to message us so
+// the conversation moves to our DMs. The listing-agent email is the owner's
+// own, sent from the business, and keeps its links.
+
+/** "@wdocustom" from an Instagram or Facebook profile link; null for anything else */
+export function socialHandle(url: string | null | undefined): string | null {
+  const m = (url ?? "").trim().match(/^(?:https?:\/\/)?(?:www\.|m\.)?(instagram\.com|facebook\.com|fb\.com)\/([A-Za-z0-9._]+)\/?(?:[?#].*)?$/i);
+  if (!m) return null;
+  const h = m[2];
+  if (/^(p|reel|reels|stories|explore|profile\.php|people|pages|groups|share|watch|events|sharer)$/i.test(h)) return null;
+  return `@${h}`;
+}
+
+export interface Operator {
+  name: string;
+  instagramUrl?: string | null;
+  facebookUrl?: string | null;
+}
+
+/**
+ * How a comment names the business: "WDO Custom (@wdocustom)" where the
+ * handle tags it (on its own platform), "WDO Custom (@wdocustom on
+ * Instagram)" elsewhere so people can find it, else just the name.
+ */
+export function operatorMention(op: Operator, source: string | null | undefined): string {
+  const ig = socialHandle(op.instagramUrl);
+  const fb = socialHandle(op.facebookUrl);
+  const s = (source ?? "").toLowerCase();
+  if (s === "instagram" && ig) return `${op.name} (${ig})`;
+  if (s === "facebook" && fb) return `${op.name} (${fb})`;
+  if (ig) return `${op.name} (${ig} on Instagram)`;
+  if (fb) return `${op.name} (${fb} on Facebook)`;
+  return op.name;
+}
+
+/** Where every comment sends people: our DMs, where we help them and set them up */
+export const DM_ASK = "Send us a message and we'll help you figure out how many totes you need and get you set up.";
+
+/**
+ * How the finder comments for a business with MAX Marketing: as Storage
+ * Network, on the business's behalf, to start the conversation. Every
+ * comment ends one of two ways: bring them to our DMs (we keep talking, then
+ * hand off), or point them to the business by name or handle (we report the
+ * reply, so the business sees them right away). Sent to the finder in
+ * /api/max-leads/areas; placeholders in {braces}.
+ */
+export const COMMENT_GUIDE = {
+  rules: [
+    "Comment as Storage Network, for the business. Say who you are; never pretend to be the business.",
+    "No links in comments or replies, ever. Links and prices go only in DMs, and only when they ask.",
+    "Name the business. Use its handle only on the platform it belongs to (it tags them there); elsewhere use the name, or 'name (@handle on Instagram)' so people can find it.",
+    "End every comment one of two ways: invite them to message us (we keep talking in DMs, then hand off when they're ready), or point them to the business (then send `replied` right away so the business sees them).",
+    "Point to the business when they sound ready and the business has a handle on that platform. Otherwise, or if they have questions, bring them to our DMs.",
+    "One comment per post. Short, kind, plain words. Adjust the templates to fit the post; keep the meaning.",
+  ],
+  endings: {
+    dms: "Send us a message and we'll help you figure out how many totes you need and get you set up.",
+    business: "Give {business} a message and they'll get you sorted.",
+  },
+  templates: [
+    {
+      use: "Someone moving or asking about boxes (moving_post, moving audiences)",
+      dms: "{opener}{business} rents moving totes around {city}: dropped off before the move and picked up after, so there's nothing to tape or break down. Storage Network here, we work with them. Send us a message and we'll help you figure out how many totes you need and get you set up.",
+      business: "{opener}{business} ({handle}) rents moving totes around {city}: dropped off before the move and picked up after. Give them a message and they'll get you sorted. (Storage Network here, we work with them.)",
+    },
+    {
+      use: "Someone who could use totes and may not know it (renovating, moving sale, declutter…)",
+      dms: "{hook} Storage Network here: we work with {business} in {city}. Send us a message and we'll help you figure out how many totes you need and get you set up.",
+      business: "{hook} {business} ({handle}) does exactly this in {city}. Give them a message and they'll get you sorted. (Storage Network here, we work with them.)",
+    },
+    {
+      use: "A realtor's new listing (listing_agent), when the business does realtor gifts (realtorGifts)",
+      dms: "Congrats on the listing! Storage Network here: we also set agents up with closing gifts their clients will actually use, moving totes dropped off and picked up with your name on them. Send us a message and we'll set one up with {business}.",
+      business: "Congrats on the listing! Storage Network here: we also set agents up with closing gifts their clients will actually use, moving totes dropped off and picked up with your name on them. {business} ({handle}) can do it for you in {city}.",
+    },
+    {
+      use: "A realtor's new listing (listing_agent), otherwise",
+      dms: "Congrats on the listing! Storage Network here: when your sellers start packing, {business} rents moving totes in {city}, dropped off and picked up. Send us a message and we'll get them set up.",
+      business: "Congrats on the listing! When your sellers start packing, {business} ({handle}) rents moving totes in {city}, dropped off and picked up. (Storage Network here, we work with them.)",
+    },
+    {
+      use: "Hard moments (sensitive audiences): only when they asked for help",
+      dms: "{hook} {business} rents moving totes in {city}. Message us any time if it would help.",
+      business: "{hook} {business} ({handle}) rents moving totes in {city}, whenever you're ready.",
+    },
+    {
+      use: "An organization's public contact (partner): one note, as a message",
+      dms: "Hi {name}! I'm with Storage Network. We work with {business}, a local moving tote rental in {city}. {hook}\n\nIf that would help, reply here and we'll set it up with them. No pressure at all.",
+      business: "Hi {name}! I'm with Storage Network. We work with {business} ({handle}), a local moving tote rental in {city}. {hook} Feel free to reach out to them directly. No pressure at all.",
+    },
+  ],
+} as const;
+
+/** Comments never carry links: anything that slipped in is taken out */
+export const noLinks = (text: string) =>
+  text
+    .replace(/\s*https?:\/\/\S+/g, "")
+    .replace(/\s*\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|app|net|org|co|io)(?:\/\S*)?/gi, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\s*:\s*(?=\n|$)/g, ".")
+    .trim();
 
 export interface AgentDraftInput {
   agentName: string;
+  /** How the comment names the business (operatorMention); its name when not given */
+  mention?: string;
   /** "123 Main St", when the post says */
   street: string | null;
   city: string | null;
@@ -320,20 +429,26 @@ export function agentDrafts(d: AgentDraftInput): { subject: string; email: strin
     `Either way, good luck with the sale.`,
     [d.businessName, d.phone, d.storefrontUrl].filter(Boolean).join("\n"),
   ].join("\n\n");
-  const social = d.giftsOn
-    ? `Congrats on the listing! If you ever want a closing gift your clients will actually use, we deliver moving totes${where} and pick them up after. ${d.giftsUrl}`
-    : `Congrats on the listing! When your sellers start packing, we rent moving totes${where}, dropped off and picked up. ${d.storefrontUrl}`;
+  const who = d.mention ?? d.businessName;
+  const social = noLinks(
+    d.giftsOn
+      ? `Congrats on the listing! Storage Network here: we also set agents up with closing gifts their clients will actually use, moving totes dropped off and picked up with your name on them. Send us a message and we'll set one up with ${who}.`
+      : `Congrats on the listing! Storage Network here: when your sellers start packing, ${who} rents moving totes${where}, dropped off and picked up. Send us a message and we'll get them set up.`
+  );
   return { subject: d.street ? `Congrats on ${d.street}` : "Congrats on the new listing", email, social };
 }
 
-export function postReply(d: { businessName: string; city: string | null; bookUrl: string; intents: string[] }): string {
+export function postReply(d: { businessName: string; city: string | null; intents: string[]; mention?: string }): string {
   const where = d.city ? ` around ${d.city}` : "";
   const opener = d.intents.includes("free boxes")
     ? "Free boxes are great if you can find enough sturdy ones. If not, "
     : d.intents.some((i) => i.includes("totes"))
       ? "If you'd rather not buy them, "
       : "If boxes end up being a hassle, ";
-  return `${opener}we rent moving totes${where} (${d.businessName}). We drop them off before the move and pick them up after, so there's nothing to tape or break down: ${d.bookUrl}\n\nGood luck with the move!`;
+  const who = d.mention ?? d.businessName;
+  return noLinks(
+    `${opener}${who} rents moving totes${where}: dropped off before the move and picked up after, so there's nothing to tape or break down. Storage Network here, we work with them. ${DM_ASK}\n\nGood luck with the move!`
+  );
 }
 
 // ── Audience finds ───────────────────────────────────────────────────────

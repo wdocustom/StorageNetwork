@@ -132,7 +132,11 @@ describe("moving posts", () => {
     const out = await run([post(1), post(2, { city: "Lincoln", url: "https://facebook.com/groups/lnk/posts/2" }), post(3, { city: "Des Moines", state: "IA", url: "https://facebook.com/groups/dsm/posts/3" })]);
     expect(out.map((o) => o.result)).toEqual(["added", "added", "outside_area"]);
     expect(tables.max_leads.map((r) => r.business_id)).toEqual(["omaha", "lincoln"]);
-    expect(tables.max_leads[0].draft_reply).toContain("https://omaha-totes.storage-network.app");
+    // Our comment names the business, says who we are, invites a message, and has no link
+    expect(tables.max_leads[0].draft_reply).toContain("Omaha Totes");
+    expect(tables.max_leads[0].draft_reply).toContain("Storage Network here");
+    expect(tables.max_leads[0].draft_reply).toContain("Send us a message");
+    expect(tables.max_leads[0].draft_reply).not.toMatch(/https?:|\.app\b/);
 
     // Same post again, linked differently: not added twice
     const again = await run([post(1, { url: "https://m.facebook.com/groups/omaha/posts/1?ref=share" })]);
@@ -239,12 +243,12 @@ describe("audience finds", () => {
 describe("outside clients", () => {
   const client = biz({ id: "outside", name: "Totes Outside", slug: "max-totes-outside", max_only: true, external_url: "https://totesoutside.test", max_leads_auto_send: true });
 
-  it("links drafts to their own website and never pushes", async () => {
+  it("names them in comments, with no links, and never pushes", async () => {
     const { pushToToteOwner } = await import("@/lib/server/push");
     vi.mocked(pushToToteOwner).mockClear();
     await run([post(1)], [client]);
-    expect(tables.max_leads[0].draft_reply).toContain("https://totesoutside.test");
-    expect(tables.max_leads[0].draft_reply).not.toContain("storage-network.app");
+    expect(tables.max_leads[0].draft_reply).toContain("Totes Outside");
+    expect(tables.max_leads[0].draft_reply).not.toMatch(/https?:|totesoutside\.test|storage-network\.app/);
     expect(pushToToteOwner).not.toHaveBeenCalled();
   });
 
