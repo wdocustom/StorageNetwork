@@ -53,10 +53,58 @@ const FAQ: [string, string][] = [
     "We do, from Storage Network's own account, on public posts and in local groups. We never post as you, never text anyone, and don't email realtors on your behalf.",
   ],
   ["How do I cancel?", "Open your leads page and use Manage billing at the bottom. It stops at the end of the month you've paid for."],
-  [
-    "Want a booking site, scheduling and payments too?",
-    "That's the Storage Network platform for tote rental businesses, which also offers MAX Marketing as an add-on.",
-  ],
+];
+
+// The last question: what the full platform adds. Every item is something
+// the app does today (see src/lib/rentals-fit.ts for the same rules).
+const PLATFORM: { title: string; items: string[] }[] = [
+  {
+    title: "Booking and payments",
+    items: [
+      "Your own booking site with your logo and colors",
+      "Card payments straight to your Stripe account",
+      "A signed rental agreement and the card saved with every booking",
+      "Extras like added weeks, more totes and dollies",
+    ],
+  },
+  {
+    title: "Scheduling and customer emails",
+    items: [
+      "Drop-offs and pickups on one schedule",
+      "Confirmations and move-details reminders sent for you",
+      "Customers tap \u201cready for pickup\u201d themselves",
+    ],
+  },
+  {
+    title: "Tote management, free with every plan",
+    items: [
+      "A QR label on every tote: what's out, where, and what's due back",
+      "Scan out and in with a photo of each tote; damage gets flagged",
+      "You decide on a damage charge; the customer gets photos and 48 hours' notice",
+      "Customers log what's in each tote and search it at the new place, privately",
+    ],
+  },
+  {
+    title: "Reviews",
+    items: ["A review request after every pickup", "Reviews shown on your booking site", "Help setting up your Google Business Profile"],
+  },
+  {
+    title: "Customers who find you",
+    items: [
+      "Featured on your city's page, which sends movers nearby to your booking site",
+      "Local moving guides that show your live prices",
+      "Realtor closing gifts: tote rentals realtors send their clients, routed to you",
+    ],
+  },
+  {
+    title: "Room to grow",
+    items: [
+      "A branding kit: flyers and tote labels with your booking QR code",
+      "Several locations under one brand, each with its own site",
+      "The Business Blueprint, a step-by-step playbook",
+      "MAX Marketing as an add-on, and a tote rack business if you want one",
+    ],
+  },
 ];
 
 export default async function MaxPage({ searchParams }: { searchParams: Promise<{ canceled?: string }> }) {
@@ -203,19 +251,44 @@ export default async function MaxPage({ searchParams }: { searchParams: Promise<
             Questions
           </h2>
           <dl className="mt-8 max-w-3xl divide-y divide-[#D5DCE6] border-y border-[#D5DCE6]">
-            {FAQ.map(([q, a], i) => (
+            {FAQ.map(([q, a]) => (
               <div key={q} className="py-5">
                 <dt className="text-xl font-extrabold">{q}</dt>
-                <dd className="mt-2 text-lg leading-relaxed text-[#3F5068]">
-                  {a}{" "}
-                  {i === FAQ.length - 1 && (
-                    <Link href="/rentals" className="font-bold text-[#0E1A2B] underline underline-offset-4">
-                      See the platform
-                    </Link>
-                  )}
-                </dd>
+                <dd className="mt-2 text-lg leading-relaxed text-[#3F5068]">{a}</dd>
               </div>
             ))}
+            <div className="py-5">
+              <dt className="text-xl font-extrabold">Want the whole business run in one place?</dt>
+              <dd className="mt-2 text-lg leading-relaxed text-[#3F5068]">
+                That&apos;s the Storage Network platform for tote rental businesses. One system, from the first booking to the next referral:
+                <div className="mt-5 grid gap-x-8 gap-y-6 sm:grid-cols-2">
+                  {PLATFORM.map((g) => (
+                    <div key={g.title}>
+                      <p className="font-extrabold text-[#0E1A2B]">{g.title}</p>
+                      <ul className="mt-2 space-y-1.5 text-base">
+                        {g.items.map((x) => (
+                          <li key={x} className="flex gap-2.5">
+                            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FFC42E] ring-1 ring-[#0E1A2B]/20" aria-hidden />
+                            {x}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-6">
+                  $0 a month and a small cut of each booking, or a flat monthly plan. No contract, no setup fee.{" "}
+                  <Link href="/rentals" className="font-bold text-[#0E1A2B] underline underline-offset-4">
+                    See the platform
+                  </Link>{" "}
+                  or{" "}
+                  <Link href="/rentals/fit" className="font-bold text-[#0E1A2B] underline underline-offset-4">
+                    compare it with how you run things now
+                  </Link>
+                  .
+                </p>
+              </dd>
+            </div>
           </dl>
         </section>
       </main>
