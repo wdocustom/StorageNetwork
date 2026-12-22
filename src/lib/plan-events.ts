@@ -35,6 +35,8 @@ export const PLAN_EVENTS = {
   tote_link: "Tapped the tote store link",
   sample: "Opened a sample",
   offer_seen: "Saw the $19 offer",
+  bundle_on: "Added the Mini Tote Rack Plans (bundle)",
+  bundle_off: "Removed the Mini Tote Rack Plans (bundle)",
   buy_click: "Tapped buy",
   checkout_open: "Payment form opened",
   checkout_closed: "Closed payment without paying",

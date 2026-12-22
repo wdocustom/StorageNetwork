@@ -85,6 +85,7 @@ import {
   totePlanDesignHref,
   TOTE_PLAN_ALL_ACCESS,
   TOTE_PLAN_MINI,
+  TOTE_PLAN_MINI_BUNDLE,
   isMiniDesign,
   isMiniUnit,
   unitDepthIn,
@@ -393,10 +394,19 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
     : promo
       ? promo.price
       : Math.min(toteOfferCents, toteFriendCents);
+  // The bundle: add the Mini Tote Rack Plans ($3 off) to a 27-gallon checkout.
+  // Only for visitors who'd pay and don't own the mini; ?mini=1 keeps the
+  // choice through the Apple / Google Pay hand-off.
+  const [bundleMini, setBundleMini] = useState(() => searchParams.get("mini") === "1");
+  // (free access, as hasFree below: admins and paid Pro accounts get every plan)
+  const freeEverything = freeAccess?.hasFreeAccess === true && !adminAsVisitor && freeAccess.reason !== "pro";
+  const bundleOffered = !isMini && !freeEverything && !memberMini && !member;
+  const bundleOn = bundleOffered && bundleMini;
+  const orderCents = priceCents + (bundleOn ? TOTE_PLAN_MINI_BUNDLE.price : 0);
   // What Meta hears about: the product on screen (mini or 27-gallon) at this visitor's price.
   // A ref, so the scroll observer's AddToCart reads the current one.
   const metaProduct = useRef<MetaPlanProduct>({ value: 19, contentName: META_PLAN_NAMES.full });
-  metaProduct.current = { value: priceCents / 100, contentName: isMini ? META_PLAN_NAMES.mini : META_PLAN_NAMES.full };
+  metaProduct.current = { value: orderCents / 100, contentName: isMini ? META_PLAN_NAMES.mini : META_PLAN_NAMES.full };
 
   useEffect(() => {
     checkDIYPlanAccess().then(setFreeAccess);
@@ -566,7 +576,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
     // and the pixel there rebuilds _fbc from ?fbclid= (wallet buyers keep attribution)
     const click = storedFbclid();
     const fbclidParam = click ? `&fbclid=${encodeURIComponent(click.id)}` : "";
-    return `${window.location.origin}${totePlanDesignHref(design, source, ref)}&pay=1${offerParam}${vid ? `&vid=${vid}` : ""}${fbclidParam}`;
+    return `${window.location.origin}${totePlanDesignHref(design, source, ref)}&pay=1${offerParam}${bundleOn ? "&mini=1" : ""}${vid ? `&vid=${vid}` : ""}${fbclidParam}`;
   };
 
   const handleBuy = async (from: "offer" | "sticky" | "auto" = "offer") => {
@@ -591,8 +601,8 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
       ? // Mini: one price, no offers or codes; the plan link earns the owner price
         createDIYPlanCheckout(design, source, ref, visitorId, undefined, undefined, adminAsVisitor ? null : memberTokenRef.current, friend?.code, metaCtx)
       : promo
-        ? createDIYPlanCheckout(design, source, ref, visitorId, promo.code, promo.email, undefined, friend?.code, metaCtx)
-        : createDIYPlanCheckout(design, source, ref, visitorId, readOffer()?.code, undefined, undefined, friend?.code, metaCtx)
+        ? createDIYPlanCheckout(design, source, ref, visitorId, promo.code, promo.email, undefined, friend?.code, metaCtx, bundleOn)
+        : createDIYPlanCheckout(design, source, ref, visitorId, readOffer()?.code, undefined, undefined, friend?.code, metaCtx, bundleOn)
     ).catch(() => ({
       success: false as const,
       clientSecret: undefined,
@@ -1082,6 +1092,36 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
                           </li>
                         ))}
                       </ul>
+                      {bundleOffered && (
+                        <label
+                          className={`mb-4 flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4 transition ${
+                            bundleOn ? "border-[#FFC42E] bg-[#FFC42E]/10" : "border-[#2A3D5E] bg-[#13233A] hover:border-[#3F5068]"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={bundleOn}
+                            onChange={(e) => {
+                              setBundleMini(e.target.checked);
+                              trackPlanEvent(e.target.checked ? "bundle_on" : "bundle_off");
+                            }}
+                            className="mt-1 h-6 w-6 shrink-0 accent-[#FFC42E]"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                              <span className="text-lg font-extrabold leading-snug">Add the Mini Tote Rack Plans</span>
+                              <span className="whitespace-nowrap text-lg font-extrabold">
+                                <span className="mr-1.5 text-base font-bold text-[#C3CEDD] line-through">{formatPlanPrice(TOTE_PLAN_MINI.price)}</span>
+                                +{formatPlanPrice(TOTE_PLAN_MINI_BUNDLE.price)}
+                              </span>
+                            </span>
+                            <span className="mt-1 block text-base leading-snug text-[#C3CEDD]">
+                              Small racks for 6.5 qt totes: hardware, crafts, the pantry. Every mini size, for life.{" "}
+                              <span className="font-semibold text-[#FFC42E]">Save {formatPlanPrice(TOTE_PLAN_MINI_BUNDLE.discount)} together.</span>
+                            </span>
+                          </span>
+                        </label>
+                      )}
                       <button
                         id="plan-buy"
                         type="button"
@@ -1090,7 +1130,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
                         className="flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl bg-[#FFC42E] px-3 text-xl font-extrabold text-[#0E1A2B] shadow-[0_2px_0_#F0B200] transition hover:bg-[#FFD35C] active:translate-y-px disabled:opacity-60"
                       >
                         {buying && <Loader2 className="h-5 w-5 animate-spin" aria-hidden />}
-                        {buying ? "Opening checkout…" : `Get lifetime access — ${formatPlanPrice(priceCents)}`}
+                        {buying ? "Opening checkout…" : `Get lifetime access — ${formatPlanPrice(orderCents)}`}
                       </button>
                       <p className="mt-2 text-center text-base text-[#C3CEDD]">Instant access. Download the PDF right away.</p>
                       {inApp && inApp.os !== "other" && (
@@ -1186,7 +1226,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
                 className="flex min-h-14 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-[#FFC42E] px-4 text-[17px] font-extrabold text-[#0E1A2B] shadow-[0_2px_0_#F0B200] transition hover:bg-[#FFD35C] active:translate-y-px disabled:opacity-60 sm:px-6 sm:text-xl"
               >
                 {buying && <Loader2 className="h-5 w-5 animate-spin" aria-hidden />}
-                {buying ? "Opening…" : `Get the plans — ${formatPlanPrice(priceCents)}`}
+                {buying ? "Opening…" : `Get the plans — ${formatPlanPrice(orderCents)}`}
               </button>
             </div>
             {error && (

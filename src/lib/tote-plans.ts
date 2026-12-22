@@ -348,6 +348,19 @@ export const TOTE_PLAN_MINI = {
   ],
 } as const;
 
+/**
+ * The mini added to a 27-gallon All-Access checkout (a bundle): $3 off the
+ * Mini Tote Rack Plans, on top of whatever the 27-gallon plan costs. The buyer
+ * starts on a 4x4 mini with a top and designs any mini after it.
+ */
+export const TOTE_PLAN_MINI_BUNDLE = {
+  discount: 300,
+  /** In cents: what the mini adds to the order */
+  price: TOTE_PLAN_MINI.price - 300,
+  /** The design on the mini's purchase row (its access link opens on it) */
+  starterDesign: "M4x4t",
+} as const;
+
 /** The product a design belongs to: mini designs are TOTE_PLAN_MINI, the rest All-Access. */
 export function planIdForDesign(design: Pick<TotePlanDesign, "units">): string {
   return isMiniDesign(design) ? TOTE_PLAN_MINI.id : TOTE_PLAN_ID;

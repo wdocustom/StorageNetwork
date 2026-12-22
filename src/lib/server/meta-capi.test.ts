@@ -168,3 +168,10 @@ describe("the mini tote rack", () => {
     expect(p.customData).toMatchObject({ content_name: "Mini tote rack plans", value: 12, content_ids: ["tote-rack-mini"] });
   });
 });
+
+describe("bundle", () => {
+  it("the Purchase lists both products and the order total", () => {
+    const p = planPurchaseEvent({ id: "cs_bundle", amount_total: 2800, currency: "usd", metadata: { type: "diy_plan", plan_id: "tote-organizer", bundle_mini: "1" } } as unknown as Stripe.Checkout.Session);
+    expect(p.customData).toMatchObject({ value: 28, content_ids: ["tote-organizer", "mini-tote-rack"] });
+  });
+});

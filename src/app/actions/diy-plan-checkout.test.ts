@@ -234,3 +234,28 @@ describe("Meta match data on mini checkouts", () => {
     expect(r.metaEventId).toBe("ic_mini_1234567");
   });
 });
+
+describe("bundle: add the Mini Tote Rack Plans for $3 off", () => {
+  it("adds the mini at $9 as a second line, on top of the 27-gallon price, and marks the session", async () => {
+    await createDIYPlanCheckout(design, "t", null, null, undefined, undefined, undefined, undefined, undefined, true);
+    const items = sessions.at(-1)!.line_items!;
+    expect(items.map((i) => i.price_data!.unit_amount)).toEqual([1900, 900]);
+    expect(items[1].price_data!.product_data!.name).toContain("Mini Tote Rack Plans");
+    expect(sessions.at(-1)!.metadata).toMatchObject({ type: "diy_plan", bundle_mini: "1" });
+  });
+
+  it("stacks with the 27-gallon offer ($16 + $9)", async () => {
+    await createDIYPlanCheckout(design, "t", null, null, "save3", undefined, undefined, undefined, undefined, true);
+    expect(sessions.at(-1)!.line_items!.map((i) => i.price_data!.unit_amount)).toEqual([1600, 900]);
+  });
+
+  it("only when asked, and never on a mini design", async () => {
+    await createDIYPlanCheckout(design, "t", null, null, undefined, undefined, undefined, undefined, undefined, "yes");
+    expect(sessions.at(-1)!.line_items).toHaveLength(1);
+    expect(sessions.at(-1)!.metadata?.bundle_mini).toBeUndefined();
+    const mini = { units: [{ cols: 3, rows: 3, toteType: "MINI", hasWheels: false, hasTop: true }] };
+    await createDIYPlanCheckout(mini, "t", null, null, undefined, undefined, undefined, undefined, undefined, true);
+    expect(sessions.at(-1)!.line_items).toHaveLength(1);
+    expect(sessions.at(-1)!.metadata).toMatchObject({ type: "mini_plan" });
+  });
+});

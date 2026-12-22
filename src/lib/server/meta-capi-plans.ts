@@ -12,6 +12,7 @@ import { headers } from "next/headers";
 import { after } from "next/server";
 import { META_PLAN_CUSTOM_DATA, META_PLAN_NAMES, isMetaEventId, parseMetaBrowserContext, purchaseEventId, stripeMetaValue } from "@/lib/meta-events";
 import { getClientIp } from "@/lib/request-meta";
+import { TOTE_PLAN_MINI } from "@/lib/tote-plans";
 import { resolveFbc, sendMetaCapiEvent, type MetaCapiEvent, type MetaCapiResult } from "@/lib/server/meta-capi";
 
 interface HeaderReader {
@@ -97,7 +98,8 @@ export function planPurchaseEvent(session: Stripe.Checkout.Session): MetaCapiEve
     customData: {
       content_name: m.type === "mini_plan" ? META_PLAN_NAMES.mini : META_PLAN_NAMES.full,
       content_type: META_PLAN_CUSTOM_DATA.content_type,
-      ...(m.plan_id ? { content_ids: [m.plan_id] } : {}),
+      // A bundle is both products
+      ...(m.plan_id ? { content_ids: m.bundle_mini === "1" ? [m.plan_id, TOTE_PLAN_MINI.id] : [m.plan_id] } : {}),
       currency: (session.currency ?? "usd").toUpperCase(),
       value: amount / 100,
     },

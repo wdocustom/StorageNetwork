@@ -37,7 +37,7 @@ import { getServiceClient } from "@/lib/supabase-server";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { generateDIYPlan, type CompleteDIYPlan } from "@/app/actions/generate-plan";
 import { checkDIYPlanAccess } from "@/app/actions/diy-plan-checkout";
-import { PLAN_ROW_COLUMNS, fulfilPlanSession, isFreshPurchase, type FulfilledRow } from "@/lib/server/plan-fulfilment";
+import { PLAN_ROW_COLUMNS, bundleMiniSessionId, fulfilPlanSession, isFreshPurchase, type FulfilledRow } from "@/lib/server/plan-fulfilment";
 import { checkPlanDevice } from "@/lib/server/plan-device";
 import { recordPlanActivity } from "@/lib/server/plan-activity";
 import type { PlanOpenVia } from "@/lib/plan-activity";
@@ -87,6 +87,8 @@ export type OpenTotePlanResult =
       emailSentTo?: string;
       /** First visit from checkout: what Stripe charged, in cents (Meta Purchase value) */
       paidCents?: number;
+      /** First visit from checkout, bundle: the Mini Tote Rack Plans' access token */
+      bundleMiniToken?: string;
       /** Buyer's first name (from checkout) — the PDF cover says "Designed for …" */
       firstName?: string;
       /** Buyer email + order ref, stamped on every PDF page (purchases only) */
@@ -263,8 +265,20 @@ async function openFromCheckout(sessionId: string): Promise<OpenTotePlanResult> 
   if (result.ok) {
     paidCents ??= await checkoutAmount(sessionId);
     if (paidCents !== null) result.paidCents = paidCents;
+    const mini = await bundleMiniToken(sessionId);
+    if (mini) result.bundleMiniToken = mini;
   }
   return result;
+}
+
+/** The mini granted with a bundle checkout, if any (plan-fulfilment). */
+async function bundleMiniToken(sessionId: string): Promise<string | null> {
+  try {
+    const { data } = await getServiceClient().from("public_plan_purchases").select("access_token").eq("stripe_session_id", bundleMiniSessionId(sessionId)).maybeSingle();
+    return (data as { access_token: string } | null)?.access_token ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** What the checkout charged (logged when the session was created). */
