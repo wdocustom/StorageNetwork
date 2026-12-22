@@ -103,6 +103,15 @@ vi.mock("stripe", () => {
   return { default: MockStripe };
 });
 
+// Meta Conversions API Purchase + plan fulfilment (plans sessions)
+const mockSendPlanPurchase = vi.fn().mockResolvedValue({ sent: true });
+vi.mock("@/lib/server/meta-capi-plans", () => ({
+  META_PURCHASE_TYPES: new Set(["diy_plan", "mini_plan"]),
+  sendPlanPurchase: (...args: unknown[]) => mockSendPlanPurchase(...args),
+}));
+vi.mock("@/lib/server/plan-fulfilment", () => ({ fulfilPlanSession: vi.fn().mockResolvedValue({ ok: true }) }));
+vi.mock("@/lib/server/plan-split-payouts", () => ({ processPlanSplits: vi.fn().mockResolvedValue(undefined) }));
+
 // Set env before importing the route
 process.env.STRIPE_SECRET_KEY = "sk_test_123";
 process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_123";
@@ -431,5 +440,41 @@ describe("Idempotency set pruning", () => {
     }
 
     expect(set.size).toBe(2);
+  });
+});
+
+describe("Meta Conversions API Purchase (plans)", () => {
+  const planEvent = (type: string, metadata: Record<string, string> = {}, eventType = "checkout.session.completed"): Stripe.Event =>
+    ({
+      id: `evt_${Math.random().toString(36).slice(2)}`,
+      type: eventType,
+      data: { object: { id: "cs_plan_1", payment_status: "paid", amount_total: 1900, currency: "usd", metadata: { type, ...metadata } } },
+    }) as unknown as Stripe.Event;
+
+  beforeEach(() => mockSendPlanPurchase.mockClear());
+
+  it("sends the Purchase for an ad buyer with no promoter (before the early return)", async () => {
+    mockConstructEvent.mockReturnValue(planEvent("diy_plan"));
+    const res = await POST(makeRequest());
+    expect(res.status).toBe(200);
+    expect(mockSendPlanPurchase).toHaveBeenCalledTimes(1);
+    expect((mockSendPlanPurchase.mock.calls[0][0] as { id: string }).id).toBe("cs_plan_1");
+  });
+
+  it("sends it for mini plans and promoter sales too, and never for other sessions", async () => {
+    mockConstructEvent.mockReturnValue(planEvent("mini_plan"));
+    await POST(makeRequest());
+    mockConstructEvent.mockReturnValue(planEvent("diy_plan", { promoter_id: "p1" }));
+    await POST(makeRequest());
+    expect(mockSendPlanPurchase).toHaveBeenCalledTimes(2);
+    mockConstructEvent.mockReturnValue(planEvent("diy_plan_gift"));
+    await POST(makeRequest());
+    expect(mockSendPlanPurchase).toHaveBeenCalledTimes(2);
+  });
+
+  it("a failing Meta call never fails the webhook", async () => {
+    mockSendPlanPurchase.mockRejectedValueOnce(new Error("meta down"));
+    mockConstructEvent.mockReturnValue(planEvent("diy_plan"));
+    expect((await POST(makeRequest())).status).toBe(200);
   });
 });

@@ -45,6 +45,7 @@ import { BuildForALiving } from "@/components/plans/AllAccessOffer";
 import SaveToHomeScreen from "@/components/plans/SaveToHomeScreen";
 import { SmartInventoryCta } from "@/components/plans/SmartInventory";
 import { metaTrack } from "@/lib/meta-pixel";
+import { META_PLAN_CUSTOM_DATA, purchaseEventId } from "@/lib/meta-events";
 import { forgetPromo, readOffer, readPromo } from "@/lib/plan-offer";
 import { LADDER_JIG_OWNER_PRICE } from "@/lib/ladder-jig";
 import {
@@ -659,10 +660,11 @@ function BuildPlanInner() {
       if (!res.ok) return;
       // First open straight from checkout (the access email just went out): a sale.
       if (sessionId && res.emailSentTo && res.access === "purchase") {
-        // What they paid: the promo code if one was applied, else the retention offer.
+        // What Stripe charged (else the offer this browser had), with the
+        // webhook's event id so Meta counts the browser + server copies once.
         const promo = readPromo();
-        const cents = promo ? TOTE_PLAN_FRIDAY.price : totePlanOfferPrice(readOffer()?.code);
-        metaTrack("Purchase", { currency: "USD", value: cents / 100 });
+        const cents = res.paidCents ?? (promo ? TOTE_PLAN_FRIDAY.price : totePlanOfferPrice(readOffer()?.code));
+        metaTrack("Purchase", { content_name: META_PLAN_CUSTOM_DATA.content_name, content_type: "product", currency: "USD", value: cents / 100 }, purchaseEventId(sessionId));
         forgetPromo();
       }
       if (wantsGuide && res.tier === "interactive") {

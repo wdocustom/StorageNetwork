@@ -5,13 +5,20 @@ import type Stripe from "stripe";
 // save5 on an old link) OR the FRIDAY code, which is once per email and locks
 // that email at Stripe.
 
-const { sessions, fridayUsers } = vi.hoisted(() => ({
+const { sessions, fridayUsers, hdr } = vi.hoisted(() => ({
   sessions: [] as Stripe.Checkout.SessionCreateParams[],
   fridayUsers: new Set<string>(),
+  hdr: { fail: false },
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined }),
+  headers: async () => {
+    if (hdr.fail) throw new Error("no request");
+    return new Headers({ "user-agent": "Mozilla/5.0 (iPhone) FBAN/FBIOS", "cf-connecting-ip": "203.0.113.9" });
+  },
+}));
 vi.mock("@/lib/server/action-rate-limit", () => ({ enforceActionRateLimit: async () => {}, RateLimitError: class extends Error {} }));
 vi.mock("@/lib/auth", () => ({ getAuthenticatedUser: async () => null }));
 vi.mock("@/app/actions/promoter-program", () => ({ resolvePromoterAttributionForCheckout: async () => null }));
@@ -183,5 +190,37 @@ describe("Cyber Monday flash sale", () => {
     vi.setSystemTime(new Date("2026-11-30T05:59:59Z"));
     await createDIYPlanCheckout(design, "t");
     expect(charged()).toBe(1900);
+  });
+});
+
+describe("Meta Conversions API match data", () => {
+  const ctx = {
+    eventId: "ic_1234567890abcdef",
+    fbp: "fb.1.1766400000000.1234567890",
+    fbc: null,
+    url: `https://storage-network.app/plans/tote-racks?fbclid=IwAR0abcdefghij&utm_campaign=${"x".repeat(600)}`,
+  };
+  afterEach(() => {
+    hdr.fail = false;
+    delete process.env.META_CAPI_ACCESS_TOKEN;
+  });
+
+  it("uses the browser's InitiateCheckout id and stores match data on the session (each value ≤ 500 chars)", async () => {
+    const r = await createDIYPlanCheckout(design, "t", null, "vid_abc", undefined, undefined, undefined, undefined, ctx);
+    expect(r).toMatchObject({ success: true, metaEventId: ctx.eventId });
+    const m = sessions.at(-1)!.metadata as Record<string, string>;
+    expect(m).toMatchObject({ meta_fbp: ctx.fbp, meta_ip: "203.0.113.9", meta_ua: "Mozilla/5.0 (iPhone) FBAN/FBIOS", meta_vid: "vid_abc" });
+    expect(m.meta_fbc).toMatch(/^fb\.1\.\d+\.IwAR0abcdefghij$/);
+    expect(m.meta_url.length).toBe(500);
+    for (const v of Object.values(m)) expect(String(v).length).toBeLessThanOrEqual(500);
+  });
+
+  it("checkout still opens when Meta isn't configured or the request has no headers", async () => {
+    delete process.env.META_CAPI_ACCESS_TOKEN;
+    expect(await createDIYPlanCheckout(design, "t", null, null, undefined, undefined, undefined, undefined, ctx)).toMatchObject({ success: true });
+    hdr.fail = true;
+    const r = await createDIYPlanCheckout(design, "t", null, null, undefined, undefined, undefined, undefined, ctx);
+    expect(r).toMatchObject({ success: true, clientSecret: "secret" });
+    expect(Object.keys(sessions.at(-1)!.metadata ?? {}).some((k) => k.startsWith("meta_"))).toBe(false);
   });
 });

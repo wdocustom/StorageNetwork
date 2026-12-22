@@ -8,6 +8,7 @@ import { stripeConfig } from "@/lib/stripe/http";
 import { LADDER_JIG_NAME } from "@/lib/ladder-jig";
 import { FINAL_SALE_TEXT, createEmbeddedCheckoutSession } from "@/lib/stripe/embedded-checkout";
 import { cookies } from "next/headers";
+import { checkoutMetaSafe, sendCheckoutMetaLater } from "@/lib/server/meta-capi-plans";
 import { siteConfig } from "@/config/site";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
@@ -246,7 +247,9 @@ export async function createDIYPlanCheckout(
   rawOwnerToken?: unknown,
   /** A plan buyer's share code (/plans/friend/<code>): $3 off */
   rawFriend?: unknown,
-): Promise<{ success: boolean; clientSecret?: string; error?: string }> {
+  /** Meta: the InitiateCheckout event id + _fbp / _fbc / page (metaBrowserContext) */
+  rawMeta?: unknown,
+): Promise<{ success: boolean; clientSecret?: string; error?: string; metaEventId?: string }> {
   // SECURITY (H-3): each call provisions a Stripe Checkout Session. Cap
   // per identity to prevent scripted abuse of Stripe's session API.
   try {
@@ -275,7 +278,7 @@ export async function createDIYPlanCheckout(
     console.error("[DIYPlanCheckout] friend code lookup failed:", err);
     return null;
   });
-  if (isMiniDesign(design)) return createMiniPlanCheckout(design, source, rawRef, rawVisitorId, rawOwnerToken, friend?.code ?? null);
+  if (isMiniDesign(design)) return createMiniPlanCheckout(design, source, rawRef, rawVisitorId, rawOwnerToken, friend?.code ?? null, rawMeta);
   const product = TOTE_PLAN_ALL_ACCESS;
   // Exactly one offer: the promo code if they entered one, else a retention
   // offer, else the regular price.
@@ -324,6 +327,8 @@ export async function createDIYPlanCheckout(
 
     const name = totePlanName(design);
     const accountEmail = await guidesAccountEmail(sourceTag, buyer);
+    // Meta: InitiateCheckout (same id as the browser's pixel) + match data for the webhook's Purchase
+    const meta = await checkoutMetaSafe(rawMeta, rawVisitorId, price);
 
     // Embedded Checkout: the payment form renders inside our own page
     // (/plans/checkout) instead of sending the buyer to checkout.stripe.com.
@@ -380,6 +385,7 @@ export async function createDIYPlanCheckout(
         ...(attribution
           ? { promoter_id: attribution.promoterId, promoter_referral_code: attribution.code }
           : {}),
+        ...(meta?.metadata ?? {}),
       },
     });
 
@@ -397,8 +403,9 @@ export async function createDIYPlanCheckout(
       amountCents: price,
       visitorId: rawVisitorId,
     });
+    sendCheckoutMetaLater(meta);
 
-    return { success: true, clientSecret: session.client_secret };
+    return { success: true, clientSecret: session.client_secret, metaEventId: meta?.eventId };
   } catch (err) {
     console.error("[DIYPlanCheckout] Stripe session error:", err);
     return {
@@ -429,7 +436,8 @@ async function createMiniPlanCheckout(
   rawVisitorId: unknown,
   rawOwnerToken: unknown,
   friendCode: string | null,
-): Promise<{ success: boolean; clientSecret?: string; error?: string }> {
+  rawMeta?: unknown,
+): Promise<{ success: boolean; clientSecret?: string; error?: string; metaEventId?: string }> {
   const owner = await bigRackOwnerFor(rawOwnerToken).catch(() => null);
   // The flash sale, else the owner price or a friend's $3 off, whichever is
   // lower (never both)
@@ -445,6 +453,7 @@ async function createMiniPlanCheckout(
     const attribution = await resolvePromoterAttributionForCheckout(buyer?.id ?? null);
     const accountEmail = await guidesAccountEmail(sourceTag, buyer);
     const name = totePlanName(design);
+    const meta = await checkoutMetaSafe(rawMeta, rawVisitorId, price);
     const session = await createEmbeddedCheckoutSession(stripe, {
       mode: "payment",
       // Owner price: pay with the email that owns the 27-gal plans
@@ -480,6 +489,7 @@ async function createMiniPlanCheckout(
         ...(design.name ? { design_name: design.name } : {}),
         ...(sourceTag ? { source: sourceTag } : {}),
         ...(attribution ? { promoter_id: attribution.promoterId, promoter_referral_code: attribution.code } : {}),
+        ...(meta?.metadata ?? {}),
       },
     });
     if (!session.client_secret) return { success: false, error: "Failed to create checkout session." };
@@ -491,7 +501,8 @@ async function createMiniPlanCheckout(
       amountCents: price,
       visitorId: rawVisitorId,
     });
-    return { success: true, clientSecret: session.client_secret };
+    sendCheckoutMetaLater(meta);
+    return { success: true, clientSecret: session.client_secret, metaEventId: meta?.eventId };
   } catch (err) {
     console.error("[DIYPlanCheckout] mini Stripe session error:", err);
     return { success: false, error: "Failed to create checkout. Please try again." };
