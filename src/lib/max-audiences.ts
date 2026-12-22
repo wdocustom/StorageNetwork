@@ -1,3 +1,5 @@
+import { greetingName } from "@/lib/max-leads";
+
 // ═══════════════════════════════════════════════════════════════════════════
 // MAX Marketing audiences: who might book moving totes soon, including people
 // who don't know they need them yet, and the people who send them.
@@ -437,6 +439,8 @@ export interface DraftContext {
   link: string | null;
   /** Organization or person's name, when known */
   name?: string | null;
+  /** The name is an organization's: greet it by its full name */
+  org?: boolean;
 }
 
 /**
@@ -445,7 +449,8 @@ export interface DraftContext {
  */
 export function audienceDraft(a: Audience, ctx: DraftContext, approach: Approach = a.approach): string {
   const where = ctx.city ? ` in ${ctx.city}` : "";
-  const hi = ctx.name ? `Hi ${ctx.name.split(" ")[0]}! ` : "Hi! ";
+  const who = greetingName(ctx.name, { org: ctx.org });
+  const hi = who ? `Hi ${who}! ` : "Hi there! ";
   const link = ctx.link ? `\n\n${ctx.link}` : "";
   if (approach === "partner" || approach === "dm") {
     return `${hi}I'm with ${ctx.businessName}, a local moving tote rental${where}. ${a.angle}\n\nNo pressure at all. Happy to answer any questions.${link}`;

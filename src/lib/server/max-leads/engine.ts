@@ -427,7 +427,9 @@ async function savePostLead(b: MaxBusiness, f: RawFind, url: string, zip: string
 /** Someone who may not know they need totes yet, with a draft in the right voice for how to reach them */
 async function saveAudienceLead(b: MaxBusiness, f: RawFind, url: string, zip: string | null, city: string | null, approach: Approach): Promise<Saved | "duplicate" | null> {
   const a = AUDIENCE_BY_KEY.get(f.audience!)!;
-  const name = (f.orgName ?? f.author ?? "").trim().split(/\s+/)[0] || undefined;
+  // The whole name: the draft greets a person by first name, a business by its name
+  const name = (f.orgName ?? f.author ?? "").trim() || undefined;
+  const org = !!f.orgName?.trim();
   const { data, error } = await db()
     .from("max_leads")
     .upsert(
@@ -448,7 +450,7 @@ async function saveAudienceLead(b: MaxBusiness, f: RawFind, url: string, zip: st
         posted_at: f.postedAt,
         matched_zip: zip,
         matched_city: city,
-        draft_reply: audienceDraft(a, { businessName: b.name, city: city ?? b.city ?? "your area", link: bookingLink(b), name: a.group === "partner" || approach === "dm" ? name : undefined }, approach),
+        draft_reply: audienceDraft(a, { businessName: b.name, city: city ?? b.city ?? "your area", link: bookingLink(b), name: a.group === "partner" || approach === "dm" ? name : undefined, org }, approach),
       },
       { onConflict: "business_id,kind,source_key", ignoreDuplicates: true }
     )

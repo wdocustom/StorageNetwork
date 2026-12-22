@@ -275,15 +275,46 @@ export interface AgentDraftInput {
   giftsUrl: string;
 }
 
+/** Words that mark a business, team or place rather than a person */
+const ORG_WORDS = new Set(
+  "team group co co. company realty realtors homes home properties property real estate llc inc inc. agency partners associates brokerage moving movers organizing organizers organized storage midwest flats apartments apts living services solutions restoration cleaning construction collective studio shop club church school university college omaha lincoln council bluffs nebraska iowa the and &".split(" ")
+);
+
+/**
+ * Who a draft says hi to: a person by their first name ("Dana Whitfield" ->
+ * "Dana", "Rachel M." -> "Rachel"), a business or team by its full name
+ * ("The Key Group Omaha", "Bee Organized Omaha"), and nobody for a bare
+ * handle ("omaha_mover_22") or nothing at all (the draft then says "Hi there").
+ * org: the name is known to be an organization's.
+ */
+export function greetingName(name: string | null | undefined, opts: { org?: boolean } = {}): string | null {
+  const clean = (name ?? "")
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean || /^@/.test(clean) || /[_@\d]/.test(clean) || (!/\s/.test(clean) && /[.]/.test(clean))) return null;
+  const words = clean.split(" ");
+  const looksLikePerson =
+    !opts.org &&
+    words.length >= 1 &&
+    words.length <= 3 &&
+    words.every((w) => /^[A-Z][a-zA-Z'\-]*\.?$/.test(w)) &&
+    !words.some((w) => ORG_WORDS.has(w.toLowerCase()));
+  if (looksLikePerson) return words[0].replace(/\.$/, "");
+  // A one-word, all-lowercase name is a handle, not something to greet
+  if (words.length === 1 && clean === clean.toLowerCase()) return null;
+  return clean;
+}
+
 export function agentDrafts(d: AgentDraftInput): { subject: string; email: string; social: string } {
-  const first = d.agentName.split(" ")[0];
+  const hi = greetingName(d.agentName);
   const where = d.city ? ` in ${d.city}` : "";
   const listing = d.street ? `the new listing at ${d.street}` : "your new listing";
   const pitch = d.giftsOn
     ? `A lot of agents give a tote rental as a closing gift: their buyers or sellers get moving totes dropped off before the move and picked up after, with your name on it. If that would be useful for this sale or a future one, here's how it works: ${d.giftsUrl}`
     : `If your sellers or buyers would rather skip boxes, feel free to send them our way. We drop off sturdy moving totes before the move and pick them up after: ${d.storefrontUrl}`;
   const email = [
-    `Hi ${first},`,
+    hi ? `Hi ${hi},` : "Hi there,",
     `Congrats on ${listing}. I run ${d.businessName}, a local moving tote rental${where}.`,
     pitch,
     `Either way, good luck with the sale.`,

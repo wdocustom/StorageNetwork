@@ -53,9 +53,11 @@ const POINTS: { icon: React.ReactNode; title: string; body: string; live?: boole
   },
 ];
 
-export default function MaxMarketing({ name }: { name: string }) {
+export default function MaxMarketing({ name, initialStatus }: { name: string; initialStatus?: string | null }) {
   const [open, setOpen] = useState(false);
-  const [st, setSt] = useState<MaxMarketingState>({ status: "none", plan: null });
+  // Start from the status the dashboard already loaded, so an active tile
+  // never flashes "Locked" while the full state is fetched.
+  const [st, setSt] = useState<MaxMarketingState>({ status: (initialStatus as MaxMarketingState["status"]) ?? "none", plan: null });
   const [plan, setPlan] = useState<"monthly" | "annual">("annual");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

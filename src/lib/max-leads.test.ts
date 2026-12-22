@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   agentDrafts,
+  greetingName,
   agentFromFind,
   agentKey,
   canonicalPostUrl,
@@ -147,5 +148,35 @@ describe("drafts", () => {
       postReply({ businessName: "WDO Totes", city: null, bookUrl: base.storefrontUrl, intents: [] }),
     ];
     for (const t of all) expect(t).not.toMatch(/\bAI\b|artificial intelligence/i);
+  });
+});
+
+describe("greetingName", () => {
+  it("greets a person by first name", () => {
+    expect(greetingName("Dana Whitfield")).toBe("Dana");
+    expect(greetingName("Rachel M.")).toBe("Rachel");
+    expect(greetingName("Pat")).toBe("Pat");
+  });
+  it("greets a business or team by its full name", () => {
+    expect(greetingName("The Key Group Omaha")).toBe("The Key Group Omaha");
+    expect(greetingName("Steskal Team (liv.in.realestate)")).toBe("Steskal Team");
+    expect(greetingName("Bee Organized Omaha")).toBe("Bee Organized Omaha");
+    expect(greetingName("Omaha Moving Co")).toBe("Omaha Moving Co");
+    expect(greetingName("Smart Move Organizing")).toBe("Smart Move Organizing");
+    expect(greetingName("CRDN Midwest")).toBe("CRDN Midwest");
+    expect(greetingName("Hanover Flats")).toBe("Hanover Flats");
+    expect(greetingName("Jane Smith", { org: true })).toBe("Jane Smith");
+  });
+  it("greets nobody by name for a handle or nothing", () => {
+    expect(greetingName("omaha_mover_22")).toBeNull();
+    expect(greetingName("@totesomaha")).toBeNull();
+    expect(greetingName("liv.in.realestate")).toBeNull();
+    expect(greetingName("")).toBeNull();
+    expect(greetingName(null)).toBeNull();
+  });
+  it("the agent email uses it", () => {
+    const base = { street: "1 Main St", city: "Omaha", businessName: "WDO Totes", phone: null, storefrontUrl: "https://x.test", giftsOn: false, giftsUrl: "https://x.test/g" };
+    expect(agentDrafts({ ...base, agentName: "The Key Group Omaha" }).email).toMatch(/^Hi The Key Group Omaha,/);
+    expect(agentDrafts({ ...base, agentName: "kw_omaha" }).email).toMatch(/^Hi there,/);
   });
 });
