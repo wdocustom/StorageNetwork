@@ -19,7 +19,7 @@ import { getServiceClient } from "@/lib/supabase-server";
 export const PRE_PLATFORM_BUILDS = 422;
 
 // If the counts can't be read: the last known floors
-const FALLBACK = { buyers: 40, builds: 500 };
+const FALLBACK = { buyers: 60, builds: 500 };
 
 /** 46 → "40+", 503 → "500+" */
 export const floorPlus = (n: number) => `${Math.max(10, Math.floor(n / 10) * 10)}+`;
