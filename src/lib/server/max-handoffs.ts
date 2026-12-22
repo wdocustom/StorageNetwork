@@ -7,6 +7,7 @@ import { formatCents } from "@/lib/tote-business";
 import { pickPackage } from "@/lib/moving-guides";
 import { matchFind, socialHandle } from "@/lib/max-leads";
 import { listingById } from "@/lib/server/tote-rental-cities";
+import { distanceFeeSummary, readDistanceFees } from "@/lib/tote-distance-fees";
 import { bookingLink, serviceArea, type MaxBusiness } from "@/lib/server/max-leads/engine";
 import { handoffLines, handoffSubject, sourceName, type Handoff, type HandoffStatus } from "@/lib/max-handoffs";
 
@@ -336,7 +337,20 @@ export async function businessFacts(businesses: MaxBusiness[]) {
   const out = [];
   for (const b of businesses) {
     const l = b.max_only ? null : await listingById(b.id);
-    const { data } = b.max_only ? await db().from("tote_businesses").select("max_from_cents").eq("id", b.id).maybeSingle() : { data: null };
+    // Outside clients: what we keep for them (their packages and their terms as questions and answers)
+    const { data } = await db()
+      .from("tote_businesses")
+      .select("distance_fees, max_from_cents, min_notice_days, faqs, tote_business_packages ( name, description, tote_count, pricing_tiers, active, sort_order )")
+      .eq("id", b.id)
+      .maybeSingle<Record<string, unknown>>();
+    const delivery = distanceFeeSummary(readDistanceFees(data?.distance_fees), formatCents);
+    // Not live yet (or an outside client): the packages and terms we keep for them
+    const own = ((l ? null : data?.tote_business_packages) ?? []) as { name: string; description: string | null; tote_count: number; pricing_tiers: { duration_days: number; price_cents: number }[]; active: boolean; sort_order: number | null }[];
+    const ownPackages = own
+      .filter((p) => p.active)
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+      .map((p) => ({ name: p.name, totes: p.tote_count, prices: (p.pricing_tiers ?? []).map((t) => ({ days: t.duration_days, price: formatCents(t.price_cents) })), ...(p.description ? { includes: p.description } : {}) }));
+    const faqs = ((data?.faqs ?? []) as { q?: unknown; a?: unknown }[]).filter((f) => typeof f?.q === "string" && typeof f?.a === "string") as { q: string; a: string }[];
     out.push({
       businessId: b.id,
       name: l?.name ?? b.name,
@@ -350,9 +364,13 @@ export async function businessFacts(businesses: MaxBusiness[]) {
       state: b.state,
       phone: b.contact_phone,
       zips: [...(b.service_zips ?? [])].sort(),
-      packages: (l?.packages ?? []).map((p) => ({ name: p.name, totes: p.toteCount, prices: p.tiers.map((t) => ({ days: t.duration_days, price: formatCents(t.price_cents) })) })),
+      packages: l ? l.packages.map((p) => ({ name: p.name, totes: p.toteCount, prices: p.tiers.map((t) => ({ days: t.duration_days, price: formatCents(t.price_cents) })) })) : ownPackages,
+      // Delivery charges by distance ("Free delivery within 30 miles. More than 30 miles: $30.")
+      ...(delivery ? { delivery } : {}),
+      // Their delivery fees, extras and rules, for answering questions
+      ...(faqs.length ? { faqs } : {}),
       fromPrice: l?.fromCents != null ? formatCents(l.fromCents) : data?.max_from_cents != null ? formatCents(data.max_from_cents as number) : null,
-      minNoticeDays: l?.minNoticeDays ?? null,
+      minNoticeDays: l?.minNoticeDays ?? (data?.min_notice_days as number | null | undefined) ?? null,
       rating: l?.rating ?? null,
     });
   }

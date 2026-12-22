@@ -59,6 +59,7 @@ function ClientForm({ value, onCancel, onSaved }: { value: MaxClientInput; onCan
         setError("");
         start(async () => {
           const r = await saveMaxClient(v);
+          if (r.ok && r.note) window.alert(r.note);
           if (r.ok) onSaved();
           else setError(r.error);
         });

@@ -10,6 +10,7 @@ import {
   holdToteDates,
   releaseToteCheckout,
   requestToteBooking,
+  quoteToteDelivery,
   type ToteBusinessPackage,
 } from "@/app/actions/tote-business";
 import { addDays } from "@/lib/tote-move-details";
@@ -19,6 +20,7 @@ import { IDLE_LID, ToteGrid } from "@/components/totes/ToteArt";
 import AgreementView from "@/components/totes/AgreementView";
 import { validSignature, type AgreementDoc } from "@/lib/tote-agreement";
 import { priceBooking, type ToteExtra } from "@/lib/tote-extras";
+import { distanceFeeSummary, type ToteDistanceFee } from "@/lib/tote-distance-fees";
 import { discountCents } from "@/lib/tote-discounts";
 import { rememberTouch, type SourceTouch } from "@/lib/booking-source";
 
@@ -76,6 +78,7 @@ export default function StorefrontBooking({
   lid,
   agreement,
   extras = [],
+  distanceFees = [],
   hasDiscounts = false,
   minNoticeDays = 0,
   schedule = { closedWeekdays: [], blocks: [] },
@@ -93,6 +96,8 @@ export default function StorefrontBooking({
   agreement: AgreementDoc;
   /** Add-ons they can pick (extra week, more totes, dolly…) */
   extras?: ToteExtra[];
+  /** Delivery charges by distance: checkout asks for the delivery ZIP */
+  distanceFees?: ToteDistanceFee[];
   /** Delivery/pickup windows to pick from (none: the business arranges a time) */
   timeWindows?: string[];
   /** Show the discount code box */
@@ -115,7 +120,36 @@ export default function StorefrontBooking({
   const [codeError, setCodeError] = useState("");
   const [applied, setApplied] = useState<{ code: string; label: string; percent_off: number | null; amount_off_cents: number | null } | null>(null);
   const offCents = applied ? discountCents(applied, priced.totalCents) : 0;
-  const totalCents = priced.totalCents - offCents;
+  // Delivery ZIP (businesses that charge by distance): checked as they type
+  const askZip = distanceFees.length > 0;
+  const [zip, setZip] = useState("");
+  const [zipQuote, setZipQuote] = useState<{ zip: string; feeCents: number; label: string | null } | null>(null);
+  const [zipError, setZipError] = useState("");
+  useEffect(() => {
+    if (!askZip || zip.length !== 5) {
+      setZipQuote(null);
+      setZipError("");
+      return;
+    }
+    let live = true;
+    quoteToteDelivery(slug, zip)
+      .then((r) => {
+        if (!live) return;
+        if (r.ok) {
+          setZipQuote({ zip, feeCents: r.feeCents, label: r.label });
+          setZipError("");
+        } else {
+          setZipQuote(null);
+          setZipError(r.error);
+        }
+      })
+      .catch(() => live && setZipError("Couldn't check that ZIP. Try again."));
+    return () => {
+      live = false;
+    };
+  }, [askZip, zip, slug]);
+  const zipFee = zipQuote?.zip === zip ? zipQuote : null;
+  const totalCents = priced.totalCents - offCents + (zipFee?.feeCents ?? 0);
   const apply = async () => {
     if (!code.trim()) return;
     setCodeBusy(true);
@@ -276,6 +310,8 @@ export default function StorefrontBooking({
       dateRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
       return setError("Pick your drop-off day.");
     }
+    if (askZip && zip.length !== 5) return setError("Enter the delivery ZIP code.");
+    if (askZip && zipError) return setError(zipError);
     if (!validSignature(form.name)) return setError("Enter your full name.");
     if (!agree) return setError("Agree to the rental agreement to book.");
     setBusy(true);
@@ -288,6 +324,7 @@ export default function StorefrontBooking({
       email: form.email,
       agree,
       extras: picks,
+      deliveryZip: askZip ? zip : null,
       discountCode: applied?.code,
       source: touch.current,
       deliveryDate: date,
@@ -653,7 +690,34 @@ export default function StorefrontBooking({
               <input className={field} type="email" required value={form.email} onChange={set("email")} autoComplete="email" inputMode="email" />
             </label>
           </div>
-          <p className="mt-3 text-[#56657B]">Your address and phone come next, from a link we email you.</p>
+          {askZip && (
+            <div className="mt-4">
+              <label className="block max-w-[14rem]">
+                <span className={label}>Delivery ZIP code</span>
+                <input
+                  className={field}
+                  required
+                  inputMode="numeric"
+                  maxLength={5}
+                  value={zip}
+                  onChange={(e) => setZip(e.target.value.replace(/\D/g, "").slice(0, 5))}
+                  autoComplete="postal-code"
+                  aria-describedby="zip-note"
+                  aria-invalid={!!zipError}
+                />
+              </label>
+              <p id="zip-note" className={`mt-2 text-[15px] ${zipError ? "font-semibold text-[#B42318]" : "text-[#56657B]"}`} role={zipError ? "alert" : undefined}>
+                {zipError
+                  ? zipError
+                  : zipFee
+                    ? zipFee.feeCents > 0
+                      ? `${zipFee.label}: ${formatCents(zipFee.feeCents)}, added to your total.`
+                      : "Free delivery to this ZIP."
+                    : distanceFeeSummary(distanceFees, formatCents)}
+              </p>
+            </div>
+          )}
+          <p className="mt-3 text-[#56657B]">Your {askZip ? "street address" : "address"} and phone come next, from a link we email you.</p>
         </section>
 
         {hasDiscounts && (
@@ -751,7 +815,7 @@ export default function StorefrontBooking({
             {nice(date)} to {nice(pickupDate)}
           </p>
         )}
-        {(priced.lines.length > 0 || offCents > 0) && (
+        {(priced.lines.length > 0 || offCents > 0 || (zipFee?.feeCents ?? 0) > 0) && (
           <dl className="mt-4 space-y-1 border-t border-[#DCE2EA] pt-4 text-[15px]">
             <div className="flex justify-between gap-3">
               <dt className="text-[#3F5068]">
@@ -772,6 +836,12 @@ export default function StorefrontBooking({
               <div className="flex justify-between gap-3 font-semibold">
                 <dt>{applied!.code}</dt>
                 <dd className="tabular-nums">−{formatCents(offCents)}</dd>
+              </div>
+            )}
+            {zipFee && zipFee.feeCents > 0 && (
+              <div className="flex justify-between gap-3">
+                <dt className="text-[#3F5068]">{zipFee.label}</dt>
+                <dd className="tabular-nums">{formatCents(zipFee.feeCents)}</dd>
               </div>
             )}
           </dl>

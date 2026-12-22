@@ -322,3 +322,43 @@ describe("discount codes", () => {
     expect(inserted[0].discount_cents).toBe(12800);
   });
 });
+
+describe("delivery charges by distance", () => {
+  beforeEach(() => {
+    business = { ...business, home_zip: "68102", service_zips: ["68102", "68105", "68022"], distance_fees: [{ over_miles: 10, price_cents: 2500 }] };
+  });
+
+  it("needs the delivery ZIP when the business charges by distance", async () => {
+    const r = await requestToteBooking(input);
+    expect(r).toEqual({ ok: false, error: "Enter the delivery ZIP code." });
+    expect(inserted).toHaveLength(0);
+  });
+
+  it("adds the charge past the distance, as its own line, and keeps the ZIP", async () => {
+    await requestToteBooking({ ...input, deliveryZip: "68022" });
+    expect(inserted[0].price_cents).toBe(12900 + 2500);
+    expect(inserted[0].delivery_zip).toBe("68022");
+    expect(inserted[0].extras).toEqual([{ name: "Delivery over 10 miles", unit_cents: 2500, qty: 1 }]);
+    const items = sessions[0].line_items as { price_data: { unit_amount: number } }[];
+    expect(items.map((l) => l.price_data.unit_amount)).toEqual([12900, 2500]);
+  });
+
+  it("nothing extra close by", async () => {
+    await requestToteBooking({ ...input, deliveryZip: "68105" });
+    expect(inserted[0].price_cents).toBe(12900);
+    expect(inserted[0].extras).toEqual([]);
+  });
+
+  it("refuses a ZIP outside the area", async () => {
+    const r = await requestToteBooking({ ...input, deliveryZip: "68508" });
+    expect(r.ok).toBe(false);
+    expect(inserted).toHaveLength(0);
+  });
+
+  it("a discount doesn't come off the delivery charge", async () => {
+    discount = { id: "d1", code: "MOVE20", percent_off: 20, amount_off_cents: null, active: true, max_uses: null, uses: 0, expires_on: null };
+    await requestToteBooking({ ...input, deliveryZip: "68022", discountCode: "MOVE20" });
+    expect(inserted[0].discount_cents).toBe(2580);
+    expect(inserted[0].price_cents).toBe(12900 - 2580 + 2500);
+  });
+});

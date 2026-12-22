@@ -1,5 +1,7 @@
 "use server";
 
+import { claimServiceZips } from "@/lib/server/tote-zip-claims";
+
 import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 import { maxClientFields, maxClientSlug, type MaxClientFieldsInput } from "@/lib/max-clients";
@@ -76,6 +78,9 @@ export async function startMaxSignup(input: MaxClientFieldsInput, utm?: Utm): Pr
     }
     if (!row) return { ok: false, error: "That didn't go through. Try a slightly different business name." };
   }
+
+  // Their radius minus ZIPs another business already serves
+  await claimServiceZips(row.id, "max", f.service_zips as string[]).catch((e) => console.error("[max-signup] zip claim failed:", e));
 
   const { getAppUrl } = await import("@/lib/url-helper");
   const url = await maxClientCheckoutUrl({ ...row, contact_email: f.contact_email as string }, `${getAppUrl()}/max?canceled=1#start`).catch((e) => {

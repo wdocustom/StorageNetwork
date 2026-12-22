@@ -6,6 +6,7 @@ import { ToteStacks } from "@/components/totes/ToteArt";
 import StorefrontBooking from "./StorefrontBooking";
 import StorefrontReviews from "./StorefrontReviews";
 import StorefrontHelp from "./StorefrontHelp";
+import StorefrontMerch from "./StorefrontMerch";
 import VisitBeacon from "./VisitBeacon";
 
 // The storefront a rental business's customers see. Quiet everywhere but
@@ -62,6 +63,11 @@ export default function StorefrontView({ storefront: s }: { storefront: Storefro
             </>
           )}
           <span className="ml-auto flex items-center gap-4">
+            {s.merch && (
+              <a href="#merch" className="text-sm font-semibold underline underline-offset-4">
+                {s.merch.title}
+              </a>
+            )}
             {b.website_url && (
               <a href={b.website_url} rel="noopener" className="hidden text-sm font-semibold underline underline-offset-4 sm:inline">
                 Our website
@@ -123,6 +129,7 @@ export default function StorefrontView({ storefront: s }: { storefront: Storefro
             lid={color}
             agreement={s.agreement}
             extras={s.extras}
+            distanceFees={s.distanceFees}
             timeWindows={s.timeWindows}
             schedule={s.schedule}
             hasDiscounts={s.hasDiscounts}
@@ -131,6 +138,7 @@ export default function StorefrontView({ storefront: s }: { storefront: Storefro
       </main>
 
       <StorefrontReviews reviews={s.reviews} businessName={b.name} />
+      {s.merch && <StorefrontMerch merch={s.merch} businessName={b.name} />}
       <StorefrontHelp slug={b.slug} faqs={s.faqs} businessName={b.name} canMessage={!!b.contact_email} />
 
       <footer className="border-t border-[#DCE2EA] bg-white pb-28 pt-8 lg:pb-8">

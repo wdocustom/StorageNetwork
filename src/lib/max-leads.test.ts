@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  awaitingOutreach,
   agentDrafts,
   COMMENT_GUIDE,
   DM_ASK,
@@ -212,5 +213,20 @@ describe("greetingName", () => {
     const base = { street: "1 Main St", city: "Omaha", businessName: "WDO Totes", phone: null, storefrontUrl: "https://x.test", giftsOn: false, giftsUrl: "https://x.test/g" };
     expect(agentDrafts({ ...base, agentName: "The Key Group Omaha" }).email).toMatch(/^Hi The Key Group Omaha,/);
     expect(agentDrafts({ ...base, agentName: "kw_omaha" }).email).toMatch(/^Hi there,/);
+  });
+});
+
+describe("awaitingOutreach", () => {
+  const lead = { kind: "audience" as const, status: "new" as const, replied_at: null, agent_email: null };
+  it("holds back a new lead until Storage Network has reached out", () => {
+    expect(awaitingOutreach(lead)).toBe(true);
+    expect(awaitingOutreach({ ...lead, kind: "moving_post" })).toBe(true);
+    expect(awaitingOutreach({ ...lead, kind: "listing_agent" })).toBe(true);
+  });
+  it("shows it once we have, or when it's the business's to act on", () => {
+    expect(awaitingOutreach({ ...lead, replied_at: "2026-12-22T19:00:00Z" })).toBe(false);
+    expect(awaitingOutreach({ ...lead, status: "contacted" })).toBe(false);
+    // a listing agent with an email: the business sends that email
+    expect(awaitingOutreach({ ...lead, kind: "listing_agent", agent_email: "agent@example.com" })).toBe(false);
   });
 });
