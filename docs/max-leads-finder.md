@@ -98,7 +98,10 @@ turn MAX Marketing off.
 
 - **`businesses`**: the facts you may share. Never quote a price or promise
   that isn't here. Some are outside clients with their own website: `link`
-  goes there, and `packages` is empty (use `fromPrice`).
+  goes there. Their `packages` are what we keep for them (each may list what
+  it `includes`); if empty, use `fromPrice`. `faqs` (when present) are their
+  own terms (delivery fees, extra weeks, lost-tote fees, what can't go in a
+  tote) as questions and answers: use them to answer, word for word on prices.
 - **`audiences`**: who to look for, grouped into people `moving` soon, people
   who need totes and don't know it yet (`hidden`), and organizations that could
   send customers (`partner`). Give `inSeason` ones more time this month.
