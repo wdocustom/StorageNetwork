@@ -1,14 +1,14 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// /rentals/fit — the 20-second check for tote rental operators. Four
-// one-tap questions put an operator in a stage; the result compares basic
-// single-purpose tools with the integrated platform, in the order that
-// matters most for that stage. Deep links (?stage=1|2|3-volume|3-network)
-// skip the questions for outreach.
+// /rentals/fit — "one booking, two ways" for tote rental operators. The
+// operator picks where they are today (or ?stage= picks for them); one
+// booking is followed through seven steps, their way today beside the same
+// step on Storage Network, with a count of what they do by hand on each side.
 //
 // Every claim here is what the app does today (checked against the code):
 // damage charges are the operator's call with 48 hours' notice, realtor
 // gifts are tote rentals, Own-Brand runs on yourname.storage-network.app
-// linked from the operator's own site. Keep it that way.
+// linked from the operator's own site, scanning and photos need the Tote
+// Manager add-on. Keep it that way.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export type FitStage = "1" | "2" | "3-volume" | "3-network";
@@ -19,173 +19,151 @@ export function parseStage(v: string | string[] | null | undefined): FitStage | 
   return FIT_STAGES.includes(s as FitStage) ? (s as FitStage) : null;
 }
 
-export interface FitOption {
-  key: string;
-  label: string;
-}
-export interface FitQuestion {
-  key: "booking" | "volume" | "need" | "brand";
-  title: string;
-  options: FitOption[];
+/** The one question: where are you today? */
+export const STAGE_CHOICES: { stage: FitStage; title: string; detail: string }[] = [
+  { stage: "1", title: "Bookings come by text or DM", detail: "No website yet" },
+  { stage: "2", title: "I have my own website", detail: "With a booking or payment form" },
+  { stage: "3-volume", title: "I'm busy", detail: "40 or more bookings a month" },
+  { stage: "3-network", title: "I help others launch", detail: "A brand, blueprint or several cities" },
+];
+
+/** Only a known stage key survives (for storing answers). */
+export function cleanAnswers(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "object") return {};
+  const s = parseStage((raw as Record<string, unknown>).stage as string);
+  return s ? { stage: s } : {};
 }
 
-export const FIT_QUESTIONS: FitQuestion[] = [
+export const STAGE_INTRO: Record<FitStage, string> = {
+  "1": "You're already getting bookings. Here's one of them, start to finish, the way you run it now and the way it runs on Storage Network.",
+  "2": "You built the website and the booking form. Keep them. Here's what happens to one booking after the form, the way you run it now and on Storage Network.",
+  "3-volume": "At your volume, every step below happens dozens of times a month. Here's one booking, the way you run it now and on Storage Network.",
+  "3-network": "Every operator you launch will run this week dozens of times. Here's one booking, the way most start out and the way it runs on Storage Network.",
+};
+
+export interface FitStep {
+  key: string;
+  title: string;
+  /** How it goes with basic tools. A stage-1 (text and DMs) version where it differs. */
+  today: { text: string; byHand: string[] };
+  todayByText?: { text: string; byHand: string[] };
+  /** On Storage Network: what happens, and what's still yours to do */
+  network: { text: string; byHand: string[] };
+  /** Needs the Tote Manager add-on */
+  toteManager?: boolean;
+}
+
+export const FIT_STEPS: FitStep[] = [
   {
-    key: "booking",
-    title: "How do customers book with you today?",
-    options: [
-      { key: "manual", label: "Text, phone, email or DMs (no website yet)" },
-      { key: "website", label: "My own website with a booking or payment form" },
-      { key: "volume", label: "A high-volume operation with systems in place" },
-      { key: "network", label: "I run a brand or blueprint and help other operators launch" },
-    ],
+    key: "booked",
+    title: "A booking comes in",
+    today: {
+      text: "The form lands in your inbox. You copy it to your calendar, check you have enough totes, and send a payment link.",
+      byHand: ["Copy it to your calendar", "Check you have the totes", "Send a payment link", "Confirm by text"],
+    },
+    todayByText: {
+      text: "A text at 9 p.m. Back and forth on dates and how many totes, then \u201cjust Venmo me.\u201d",
+      byHand: ["Answer their questions", "Work out the tote count", "Collect payment", "Put it on your calendar"],
+    },
+    network: {
+      text: "They pick a package and dates on your booking site and pay by card. It's on your schedule and they get a confirmation email.",
+      byHand: [],
+    },
   },
   {
-    key: "volume",
-    title: "Roughly how many tote rental bookings do you do a month?",
-    options: [
-      { key: "0-10", label: "0 to 10" },
-      { key: "10-40", label: "10 to 40" },
-      { key: "40+", label: "40 to 75 or more" },
-    ],
+    key: "agreement",
+    title: "Rental agreement and card",
+    today: {
+      text: "A PDF waiver by email, if you remember. No card on file if a tote comes back broken.",
+      byHand: ["Send the waiver", "Chase the signature"],
+    },
+    network: {
+      text: "They sign your rental agreement as part of booking, and the card they paid with is saved for your damaged-tote fee.",
+      byHand: [],
+    },
   },
   {
-    key: "need",
-    title: "What would make the biggest difference right now?",
-    options: [
-      { key: "launch", label: "Getting live with a professional booking flow and no monthly cost" },
-      { key: "after", label: "Connecting what happens after checkout: tote tracking, damage protection, the customer's experience" },
-      { key: "demand", label: "Local demand from realtors and homeowners already on the network" },
-      { key: "turnkey", label: "Giving my blueprint buyers or affiliates a working system on day one" },
-    ],
+    key: "dropoff",
+    title: "Drop-off day",
+    today: {
+      text: "You text the address check, count totes into the truck and hope you wrote down which ones went where.",
+      byHand: ["Confirm the address", "Write down which totes went out"],
+    },
+    network: {
+      text: "They've already sent their move details from the reminder email. You scan each tote's label as you load it: the order knows which totes it has, with a photo of each.",
+      byHand: ["Scan the totes"],
+    },
+    toteManager: true,
   },
   {
-    key: "brand",
-    title: "Do you already have your own brand and website?",
-    options: [
-      { key: "no", label: "Not yet. I want to get running fast" },
-      { key: "yes", label: "Yes, and I want to keep them" },
-      { key: "multi", label: "Yes, and I'm growing a multi-city network or blueprint" },
-    ],
+    key: "packing",
+    title: "While they pack",
+    today: {
+      text: "Masking tape and a marker. At the new place, they open eight totes to find the coffee maker.",
+      byHand: [],
+    },
+    network: {
+      text: "They scan a tote and list what's in it, then search it at the new place. Only they can see it: anyone else who scans that tote, including the next renter, sees nothing.",
+      byHand: [],
+    },
+    toteManager: true,
+  },
+  {
+    key: "pickup",
+    title: "Pickup",
+    today: {
+      text: "A few texts to agree on a time. You count totes back in and update the spreadsheet later.",
+      byHand: ["Set the pickup time", "Count totes back in", "Update the spreadsheet"],
+    },
+    network: {
+      text: "They tap \u201cready for pickup\u201d on their booking page and you're notified. You scan each tote back in, and the return photo is compared with the drop-off photo.",
+      byHand: ["Scan the totes"],
+    },
+    toteManager: true,
+  },
+  {
+    key: "damage",
+    title: "A tote comes back cracked",
+    today: {
+      text: "Which customer had it? You dig through texts, send a photo, ask them to pay for it and hope they do.",
+      byHand: ["Work out who had it", "Send them photos", "Ask for payment", "Follow up"],
+    },
+    network: {
+      text: "It's already flagged, with both photos. You choose whether to charge. They get the photos and 48 hours' notice, then the fee from the agreement they signed comes off their saved card, with a receipt.",
+      byHand: ["Decide whether to charge"],
+    },
+    toteManager: true,
+  },
+  {
+    key: "next",
+    title: "The next booking",
+    today: {
+      text: "Post in the local groups again, ask happy customers for a review, and wait.",
+      byHand: ["Post in local groups", "Ask for a review"],
+    },
+    network: {
+      text: "Every customer gets a review request. Realtors on Storage Network send tote rentals as closing gifts, and the ones in your area come to you. Your city's page sends movers nearby to your booking site.",
+      byHand: [],
+    },
   },
 ];
 
-export type FitAnswers = Partial<Record<FitQuestion["key"], string>>;
-
-/** Where the answers put an operator. Networks first, then volume, then whether they have a site. */
-export function stageFor(a: FitAnswers): FitStage {
-  if (a.booking === "network" || a.brand === "multi" || a.need === "turnkey") return "3-network";
-  if (a.booking === "volume" || a.volume === "40+") return "3-volume";
-  if (a.booking === "website" || a.brand === "yes") return "2";
-  return "1";
+export function todayFor(step: FitStep, stage: FitStage) {
+  return stage === "1" && step.todayByText ? step.todayByText : step.today;
 }
 
-/** Only known question and option keys survive (for storing answers). */
-export function cleanAnswers(raw: unknown): FitAnswers {
-  const out: FitAnswers = {};
-  if (!raw || typeof raw !== "object") return out;
-  for (const q of FIT_QUESTIONS) {
-    const v = (raw as Record<string, unknown>)[q.key];
-    if (typeof v === "string" && q.options.some((o) => o.key === v)) out[q.key] = v;
-  }
-  return out;
+/** What the operator does by hand across the whole booking, each way. */
+export function handCounts(stage: FitStage): { today: number; network: number } {
+  return FIT_STEPS.reduce(
+    (n, s) => ({ today: n.today + todayFor(s, stage).byHand.length, network: n.network + s.network.byHand.length }),
+    { today: 0, network: 0 }
+  );
 }
 
-export const STAGE_OPENING: Record<FitStage, { label: string; headline: string; body: string }> = {
-  "1": {
-    label: "Getting started",
-    headline: "You're off the ground. Now turn text-and-Venmo requests into a real operation for $0 a month.",
-    body: "Customers book and pay on your own booking site, sign your rental agreement and leave a card on file. You keep doing the part you're good at: delivering totes.",
-  },
-  "2": {
-    label: "Website and booking in place",
-    headline: "You already built a solid foundation with your brand and booking flow.",
-    body: "Here's what changes when every tool talks to the next one, without throwing away what you built. Your website stays; your booking site links right from it.",
-  },
-  "3-volume": {
-    label: "High volume",
-    headline: "You've already proven local demand.",
-    body: "At your volume, the difference isn't taking a booking. It's what happens on its own with every tote, every return and every referral.",
-  },
-  "3-network": {
-    label: "Brand or network builder",
-    headline: "You built the brand and the playbook.",
-    body: "Give your buyers and affiliates a working system on day one so they actually launch, each with their own booking site under your name.",
-  },
-};
-
-export type CompareKey = "scan" | "qr" | "booking" | "network";
-
-export interface Comparison {
-  key: CompareKey;
-  title: string;
-  basic: string;
-  integrated: string[];
-  /** What it needs beyond a plan, if anything */
-  note?: string;
-}
-
-export const COMPARISONS: Record<CompareKey, Comparison> = {
-  scan: {
-    key: "scan",
-    title: "Check-out and check-in that protect you from damage",
-    basic: "Marking a tote out or returned by hand, taking phone photos when you remember, and chasing customers later over damaged or missing totes.",
-    integrated: [
-      "Scanning a tote's QR label as it goes out and as it comes back keeps a dated photo of it each time.",
-      "The return photo is compared with the drop-off photo, and a tote that looks damaged is flagged for you.",
-      "You decide whether to charge. The customer gets the photos and 48 hours' notice, then the damage fee from the agreement they signed comes off the card they saved at booking, with a receipt.",
-    ],
-    note: "Part of the Tote Manager add-on",
-  },
-  qr: {
-    key: "qr",
-    title: "One QR label: your fleet, and your customer's packing list",
-    basic: "Spreadsheets, whiteboards or plain barcodes that tell you a tote number, if they're kept up to date.",
-    integrated: [
-      "The same label tells you what's out, which order it's on and what's due back.",
-      "Customers can scan their totes to log what they packed in each one, then search it at the new place.",
-      "Private by design: contents open only on the customer's own device or from their emailed link. A neighbor, a passerby or the next person who rents that tote sees nothing.",
-    ],
-    note: "Part of the Tote Manager add-on. Customers pay $5 per move to use the packing list.",
-  },
-  booking: {
-    key: "booking",
-    title: "Booking, agreement and card on file, connected",
-    basic: "A website, a form builder, a payment link, a calendar and a PDF waiver that don't talk to each other.",
-    integrated: [
-      "Booking, signed rental agreement, card on file, drop-off and pickup schedule and customer emails live in one system built for your phone.",
-      "It all carries into scanning and damage charges, so nothing gets entered twice.",
-    ],
-  },
-  network: {
-    key: "network",
-    title: "Not a website on an island: demand from the network",
-    basic: "A standalone rental site where every booking has to be found from scratch.",
-    integrated: [
-      "Realtor closing gifts: realtors on Storage Network send their clients tote rentals as closing gifts, and gifts in your service area come to you.",
-      "Local pages and ZIP matching: city pages send movers in your area straight to your booking site.",
-      "Room to grow: add a tote rack business and build and install garage racks for the customers you already serve.",
-    ],
-  },
-};
-
-/** The comparison, ordered for what matters most at each stage. */
-export const STAGE_ORDER: Record<FitStage, CompareKey[]> = {
-  "1": ["booking", "network", "scan", "qr"],
-  "2": ["booking", "scan", "qr", "network"],
-  "3-volume": ["scan", "qr", "network", "booking"],
-  "3-network": ["booking", "network", "scan", "qr"],
-};
-
-export function comparisonsFor(stage: FitStage): Comparison[] {
-  return STAGE_ORDER[stage].map((k) => COMPARISONS[k]);
-}
-
-/** Where each stage's main button goes. */
+/** Where each stage's main button goes (Stage 3B: the partnering form on the page). */
 export const STAGE_CTA: Record<FitStage, { label: string; href: string } | null> = {
-  "1": { label: "Start for $0/month", href: "/rentals/join?plan=own_brand&from=fit" },
-  "2": { label: "Claim 50% off", href: "/rentals/join?plan=own_brand&from=fit" },
-  "3-volume": { label: "Claim your area", href: "/rentals/join?plan=network&from=fit" },
-  // Stage 3B: the partnering form on the page
+  "1": { label: "Start for $0 a month", href: "/rentals/join?plan=own_brand&from=fit" },
+  "2": { label: "Start my booking site", href: "/rentals/join?plan=own_brand&from=fit" },
+  "3-volume": { label: "Claim my city", href: "/rentals/join?plan=network&from=fit" },
   "3-network": null,
 };

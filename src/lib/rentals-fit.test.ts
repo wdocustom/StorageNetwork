@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMPARISONS, FIT_QUESTIONS, FIT_STAGES, STAGE_CTA, STAGE_OPENING, STAGE_ORDER, cleanAnswers, comparisonsFor, parseStage, stageFor } from "./rentals-fit";
+import { FIT_STAGES, FIT_STEPS, STAGE_CHOICES, STAGE_CTA, STAGE_INTRO, cleanAnswers, handCounts, parseStage, todayFor } from "./rentals-fit";
 
 describe("parseStage", () => {
   it("accepts the four deep links only", () => {
@@ -10,44 +10,33 @@ describe("parseStage", () => {
   });
 });
 
-describe("stageFor", () => {
-  it("texts and DMs with low volume is stage 1", () => {
-    expect(stageFor({ booking: "manual", volume: "0-10", need: "launch", brand: "no" })).toBe("1");
-  });
-  it("an own website is stage 2", () => {
-    expect(stageFor({ booking: "website", volume: "10-40", need: "after", brand: "yes" })).toBe("2");
-    expect(stageFor({ booking: "manual", volume: "0-10", need: "demand", brand: "yes" })).toBe("2");
-  });
-  it("40+ bookings or high volume is 3-volume", () => {
-    expect(stageFor({ booking: "website", volume: "40+", need: "after", brand: "yes" })).toBe("3-volume");
-    expect(stageFor({ booking: "volume", volume: "10-40", need: "demand", brand: "yes" })).toBe("3-volume");
-  });
-  it("a brand, blueprint or network wins over volume", () => {
-    expect(stageFor({ booking: "network", volume: "0-10" })).toBe("3-network");
-    expect(stageFor({ booking: "volume", volume: "40+", brand: "multi" })).toBe("3-network");
-    expect(stageFor({ booking: "website", need: "turnkey" })).toBe("3-network");
-  });
-});
-
 describe("cleanAnswers", () => {
-  it("keeps only known keys and options", () => {
-    expect(cleanAnswers({ booking: "website", volume: "lots", brand: "yes", extra: "x" })).toEqual({ booking: "website", brand: "yes" });
+  it("keeps only a known stage", () => {
+    expect(cleanAnswers({ stage: "3-volume", extra: "x" })).toEqual({ stage: "3-volume" });
+    expect(cleanAnswers({ stage: "9" })).toEqual({});
     expect(cleanAnswers(null)).toEqual({});
   });
 });
 
-describe("result content", () => {
-  it("every stage has an opening, all four comparisons once, and a path", () => {
-    for (const s of FIT_STAGES) {
-      expect(STAGE_OPENING[s].headline).toBeTruthy();
-      expect(new Set(STAGE_ORDER[s]).size).toBe(4);
-      expect(comparisonsFor(s)).toHaveLength(4);
-    }
+describe("one booking, two ways", () => {
+  it("every stage has a choice, an intro and a next step", () => {
+    expect(STAGE_CHOICES.map((c) => c.stage)).toEqual(FIT_STAGES);
+    for (const s of FIT_STAGES) expect(STAGE_INTRO[s]).toBeTruthy();
     expect(STAGE_CTA["3-network"]).toBeNull();
     expect(STAGE_CTA["1"]?.href).toContain("/rentals/join");
   });
+  it("text-and-DM operators see their own first step", () => {
+    const first = FIT_STEPS[0];
+    expect(todayFor(first, "1").text).toMatch(/text/i);
+    expect(todayFor(first, "2").text).toMatch(/form/i);
+  });
+  it("counts what's done by hand each way", () => {
+    expect(handCounts("2")).toEqual({ today: 17, network: 3 });
+    expect(handCounts("1").network).toBe(3);
+    expect(handCounts("1").today).toBeGreaterThan(handCounts("1").network);
+  });
   it("copy stays within what the platform does", () => {
-    const text = JSON.stringify({ FIT_QUESTIONS, STAGE_OPENING, COMPARISONS, STAGE_CTA });
+    const text = JSON.stringify({ STAGE_CHOICES, STAGE_INTRO, FIT_STEPS, STAGE_CTA });
     expect(text).not.toMatch(/\bAI\b|artificial intelligence/i);
     expect(text).not.toMatch(/route optimi/i);
     expect(text).not.toMatch(/automatically charge/i);

@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, ChevronDown, Loader2, Minus } from "lucide-react";
-import { FIT_QUESTIONS, STAGE_CTA, STAGE_OPENING, comparisonsFor, stageFor, type FitAnswers, type FitStage } from "@/lib/rentals-fit";
+import { Check, Loader2, ScanLine } from "lucide-react";
+import { FIT_STEPS, STAGE_CHOICES, STAGE_CTA, STAGE_INTRO, handCounts, todayFor, type FitStage } from "@/lib/rentals-fit";
 import { recordFitCheck, sendPartnerInquiry } from "@/app/actions/rentals-fit";
+
+// /rentals/fit: one booking, two ways (content in src/lib/rentals-fit.ts).
+// Phones flip between "your way today" and "on Storage Network" with a
+// sticky switch; wider screens show both side by side.
 
 export interface FitPrices {
   offer: boolean;
@@ -23,294 +27,312 @@ export interface FitPrices {
   maxFreeMonth: boolean;
 }
 
+type View = "today" | "network";
+
 const cta =
   "inline-flex min-h-14 items-center justify-center rounded-xl bg-[#FFC42E] px-7 text-xl font-extrabold text-[#0E1A2B] hover:bg-[#FFD35C] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FFC42E]/40";
-const quiet =
-  "inline-flex min-h-14 items-center justify-center rounded-xl border-2 border-[#0E1A2B] px-6 text-lg font-bold text-[#0E1A2B] hover:bg-white focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/20";
 
 function utm() {
   const q = new URLSearchParams(window.location.search);
   return { source: q.get("utm_source") ?? undefined, medium: q.get("utm_medium") ?? undefined, campaign: q.get("utm_campaign") ?? undefined };
 }
 
-/** Keep ?stage in the address bar (shareable), leaving utm_* alone. */
-function setStageParam(stage: FitStage | null) {
-  const url = new URL(window.location.href);
-  if (stage) url.searchParams.set("stage", stage);
-  else url.searchParams.delete("stage");
-  window.history.replaceState(null, "", url.toString());
-}
-
 export default function FitCheck({ initialStage, prices }: { initialStage: FitStage | null; prices: FitPrices }) {
-  const [answers, setAnswers] = useState<FitAnswers>({});
-  const [step, setStep] = useState(0);
-  const [stage, setStage] = useState<FitStage | null>(initialStage);
-  const top = useRef<HTMLDivElement>(null);
+  const [stage, setStage] = useState<FitStage>(initialStage ?? "2");
+  const [picked, setPicked] = useState(initialStage !== null);
+  const [view, setView] = useState<View>("today");
+  const counts = handCounts(stage);
 
-  const restart = () => {
-    setAnswers({});
-    setStep(0);
-    setStage(null);
-    setStageParam(null);
-    top.current?.scrollIntoView({ block: "start" });
-  };
-
-  const choose = (key: string) => {
-    const q = FIT_QUESTIONS[step];
-    const next = { ...answers, [q.key]: key };
-    setAnswers(next);
-    if (step < FIT_QUESTIONS.length - 1) {
-      setStep(step + 1);
-      return;
-    }
-    const s = stageFor(next);
+  const pick = (s: FitStage) => {
     setStage(s);
-    setStageParam(s);
-    recordFitCheck(s, next, utm()).catch(() => undefined);
-    top.current?.scrollIntoView({ block: "start" });
+    setPicked(true);
+    const url = new URL(window.location.href);
+    url.searchParams.set("stage", s);
+    window.history.replaceState(null, "", url.toString());
+    recordFitCheck(s, { stage: s }, utm()).catch(() => undefined);
   };
 
-  return (
-    <div ref={top} className="scroll-mt-4">
-      {stage ? (
-        <Result stage={stage} answers={answers} answered={Object.keys(answers).length > 0} prices={prices} onRestart={restart} />
-      ) : (
-        <Questions step={step} answers={answers} onChoose={choose} onBack={() => setStep(Math.max(0, step - 1))} />
-      )}
-    </div>
-  );
-}
-
-function Questions({ step, answers, onChoose, onBack }: { step: number; answers: FitAnswers; onChoose: (k: string) => void; onBack: () => void }) {
-  const q = FIT_QUESTIONS[step];
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    if (step > 0) heading.current?.focus();
-  }, [step]);
   return (
     <>
-      <section className="bg-[#0E1A2B] pb-12 text-white sm:pb-16">
+      <section className="bg-[#0E1A2B] pb-10 text-white sm:pb-14">
         <div className="mx-auto max-w-5xl px-4 pt-10 sm:pt-14">
-          <h1 className="max-w-3xl text-[36px] font-extrabold leading-[1.05] tracking-tight sm:text-[52px]">Where is your tote rental business today?</h1>
-          <p className="mt-4 max-w-2xl text-lg text-[#C3CEDD]">
-            Four quick taps. Then see what one connected platform adds to what you already run, side by side with the tools most operators start with.
+          <h1 className="max-w-3xl text-[40px] font-extrabold leading-[1.03] tracking-tight sm:text-[60px]">One booking, two ways.</h1>
+          <p className="mt-4 max-w-2xl text-lg leading-relaxed text-[#C3CEDD] sm:text-xl">
+            Follow a single tote rental from the first message to the next customer. Count what you do by hand each way.
           </p>
+
+          <fieldset className="mt-8">
+            <legend className="text-lg font-bold">Where are you today?</legend>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+              {STAGE_CHOICES.map((c) => {
+                const on = picked && c.stage === stage;
+                return (
+                  <button
+                    key={c.stage}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => pick(c.stage)}
+                    className={`min-h-[84px] rounded-xl border-2 px-3 py-3 text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FFC42E]/50 sm:px-4 ${
+                      on ? "border-[#FFC42E] bg-[#FFC42E] text-[#0E1A2B]" : "border-[#2A3D5E] bg-[#13233A] text-white hover:border-[#4A6085]"
+                    }`}
+                  >
+                    <span className="block text-base font-extrabold leading-snug sm:text-lg">{c.title}</span>
+                    <span className={`mt-0.5 block text-sm leading-snug ${on ? "text-[#0E1A2B]/75" : "text-[#9FB0C6]"}`}>{c.detail}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
         </div>
       </section>
-      <section className="mx-auto max-w-3xl px-4 py-10 sm:py-14" aria-live="polite">
-        <div className="flex items-center gap-3">
-          <ol className="flex flex-1 gap-1.5" aria-label={`Question ${step + 1} of ${FIT_QUESTIONS.length}`}>
-            {FIT_QUESTIONS.map((x, i) => (
-              <li key={x.key} className={`h-2 flex-1 rounded-full ${i <= step ? "bg-[#FFC42E]" : "bg-[#D5DCE6]"}`} />
-            ))}
-          </ol>
-          <span className="text-sm font-bold tabular-nums text-[#56657B]">
-            {step + 1} of {FIT_QUESTIONS.length}
-          </span>
-        </div>
-        <h2 ref={heading} tabIndex={-1} className="mt-6 text-[26px] font-extrabold leading-tight outline-none sm:text-[32px]">
-          {q.title}
+
+      <section aria-labelledby="week" className="mx-auto max-w-5xl px-4 pt-10 sm:pt-14">
+        <h2 id="week" className="sr-only">
+          One booking, your way today and on Storage Network
         </h2>
-        <div className="mt-6 grid gap-3">
-          {q.options.map((o) => {
-            const picked = answers[q.key] === o.key;
+        <p className="max-w-2xl text-lg leading-relaxed text-[#3F5068]">{STAGE_INTRO[stage]}</p>
+
+        {/* The count, and on phones the switch. Sticky so it stays in view through the steps. */}
+        <div className="sticky top-0 z-20 -mx-4 mt-6 border-b border-[#D5DCE6] bg-[#F5F7FA]/95 px-4 py-3 backdrop-blur md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+          <div className="grid grid-cols-2 gap-2 md:gap-6" role="tablist" aria-label="Show">
+            <Tally
+              label="Your way today"
+              count={counts.today}
+              active={view === "today"}
+              onClick={() => setView("today")}
+              tone="today"
+            />
+            <Tally label="On Storage Network" count={counts.network} active={view === "network"} onClick={() => setView("network")} tone="network" />
+          </div>
+          <p className="mt-2 text-center text-sm font-semibold text-[#56657B] md:hidden">Tap either one to switch every step below</p>
+        </div>
+
+        <ol id="steps" className="relative mt-6 scroll-mt-32 md:mt-8">
+          {FIT_STEPS.map((step, i) => {
+            const t = todayFor(step, stage);
             return (
-              <button
-                key={o.key}
-                type="button"
-                onClick={() => onChoose(o.key)}
-                className={`flex min-h-16 w-full items-center gap-4 rounded-2xl border-2 bg-white px-5 py-4 text-left text-lg font-bold transition-colors hover:border-[#0E1A2B] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FFC42E]/50 ${
-                  picked ? "border-[#0E1A2B]" : "border-[#D5DCE6]"
-                }`}
-              >
-                <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 ${picked ? "border-[#0E1A2B] bg-[#FFC42E]" : "border-[#B5C0CF]"}`}>
-                  {picked && <Check className="h-4 w-4" />}
+              <li key={step.key} className="relative grid grid-cols-[2.25rem_1fr] gap-x-3 pb-8 sm:grid-cols-[3rem_1fr] sm:gap-x-5">
+                {i < FIT_STEPS.length - 1 && <span className="absolute bottom-0 left-[1.0625rem] top-10 w-0.5 bg-[#D5DCE6] sm:left-[1.4375rem] sm:top-12" aria-hidden />}
+                <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-[#0E1A2B] text-base font-extrabold text-[#FFC42E] sm:h-12 sm:w-12 sm:text-xl">
+                  {i + 1}
                 </span>
-                {o.label}
-              </button>
+                <div className="min-w-0">
+                  <h3 className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xl font-extrabold leading-tight sm:pt-2.5 sm:text-2xl">
+                    {step.title}
+                  </h3>
+                  <div className="mt-3 grid gap-3 md:grid-cols-2 md:gap-6">
+                    <div className={`${view === "today" ? "" : "hidden"} rounded-xl border-2 border-[#D5DCE6] bg-white p-4 md:block`}>
+                      <p className="mb-1 hidden text-sm font-bold text-[#56657B] md:block">Your way today</p>
+                      <p className="text-base leading-relaxed text-[#3F5068]">{t.text}</p>
+                      <HandList items={t.byHand} tone="today" />
+                    </div>
+                    <div className={`${view === "network" ? "" : "hidden"} rounded-xl bg-[#0E1A2B] p-4 text-white md:block`}>
+                      <p className="mb-1 hidden text-sm font-bold text-[#FFC42E] md:block">On Storage Network</p>
+                      <p className="text-base leading-relaxed text-[#E4E9F0]">{step.network.text}</p>
+                      <HandList items={step.network.byHand} tone="network" />
+                      {step.toteManager && (
+                        <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-[#9FB0C6]">
+                          <ScanLine className="h-4 w-4" aria-hidden /> With the Tote Manager add-on
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </li>
             );
           })}
-        </div>
-        {step > 0 && (
-          <button type="button" onClick={onBack} className="mt-6 inline-flex items-center gap-2 text-base font-bold text-[#3F5068] hover:text-[#0E1A2B]">
-            <ArrowLeft className="h-4 w-4" /> Back
-          </button>
-        )}
-      </section>
-    </>
-  );
-}
+        </ol>
 
-function Result({ stage, answers, answered, prices, onRestart }: { stage: FitStage; answers: FitAnswers; answered: boolean; prices: FitPrices; onRestart: () => void }) {
-  const o = STAGE_OPENING[stage];
-  const rows = comparisonsFor(stage);
-  return (
-    <>
-      <section className="bg-[#0E1A2B] pb-12 text-white sm:pb-16">
-        <div className="mx-auto max-w-5xl px-4 pt-10 sm:pt-14">
-          <p className="inline-flex rounded-full bg-[#FFC42E] px-3 py-1 text-sm font-extrabold text-[#0E1A2B]">{o.label}</p>
-          <h1 className="mt-4 max-w-3xl text-[34px] font-extrabold leading-[1.06] tracking-tight sm:text-[48px]">{o.headline}</h1>
-          <p className="mt-4 max-w-2xl text-lg text-[#C3CEDD]">{o.body}</p>
-          <p className="mt-6 text-base text-[#C3CEDD]">
-            {answered ? "Not quite you? " : "Want this matched to your answers? "}
-            <button type="button" onClick={onRestart} className="font-bold text-[#FFC42E] underline underline-offset-4 hover:text-[#FFD35C]">
-              {answered ? "Start over" : "Take the 20-second check"}
-            </button>
-          </p>
-        </div>
-      </section>
-
-      <section className="mx-auto max-w-5xl px-4 py-12 sm:py-16" aria-labelledby="compare">
-        <h2 id="compare" className="max-w-3xl text-[28px] font-extrabold leading-tight sm:text-[36px]">
-          Basic single-purpose tools, or one connected platform
-        </h2>
-        <p className="mt-3 max-w-2xl text-lg text-[#3F5068]">Every part of the core platform does more than one job. Tap any row to see how.</p>
-        <div className="mt-8 grid gap-3">
-          {rows.map((c, i) => (
-            <details key={c.key} open={i === 0} className="group rounded-2xl border-2 border-[#D5DCE6] bg-white open:border-[#0E1A2B]">
-              <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-xl font-extrabold focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FFC42E]/50 [&::-webkit-details-marker]:hidden">
-                {c.title}
-                <ChevronDown className="h-6 w-6 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
-              </summary>
-              <div className="grid gap-4 px-5 pb-5 md:grid-cols-[1fr_1.4fr]">
-                <div className="rounded-xl bg-[#F0F3F7] p-4">
-                  <p className="flex items-center gap-2 font-bold text-[#56657B]">
-                    <Minus className="h-5 w-5" aria-hidden /> Basic setup
-                  </p>
-                  <p className="mt-2 text-base text-[#3F5068]">{c.basic}</p>
-                </div>
-                <div className="rounded-xl bg-[#0E1A2B] p-4 text-white">
-                  <p className="flex items-center gap-2 font-bold text-[#FFC42E]">
-                    <Check className="h-5 w-5" aria-hidden /> Storage Network
-                  </p>
-                  <ul className="mt-2 space-y-2 text-base text-[#E4E9F0]">
-                    {c.integrated.map((t) => (
-                      <li key={t} className="flex gap-2">
-                        <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FFC42E]" aria-hidden />
-                        <span>{t}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  {c.note && <p className="mt-3 text-sm text-[#9FB0C6]">{c.note}</p>}
-                </div>
-              </div>
-            </details>
-          ))}
-        </div>
-
-        <aside className="mt-10 rounded-2xl border-2 border-dashed border-[#9FB0C6] bg-white p-5 sm:p-7" aria-labelledby="addon">
-          <p className="text-sm font-bold text-[#56657B]">Optional add-on layer</p>
-          <h3 id="addon" className="mt-1 text-2xl font-extrabold">MAX Marketing</h3>
-          <p className="mt-3 max-w-2xl text-lg text-[#3F5068]">
-            Everything above is the core platform. When you&apos;re ready to add another layer of local demand on top of it, MAX Marketing finds people near you who are about to move, talks with
-            them, and sends the ones ready to book into your dashboard and contacts.
-          </p>
-          <p className="mt-3 text-base font-bold">
-            {prices.max}/month{prices.maxFreeMonth ? ", first month free" : ""}. Add it whenever you want, or never.
-          </p>
-          {stage === "3-volume" && (
-            <Link href="/rentals/scale" className="mt-4 inline-flex font-bold underline underline-offset-4">
-              How MAX Marketing works at your volume
-            </Link>
-          )}
-        </aside>
-      </section>
-
-      <section className="border-t border-[#D5DCE6] bg-white" aria-labelledby="path">
-        <div className="mx-auto max-w-5xl px-4 py-12 sm:py-16">{stage === "3-network" ? <PartnerPath stage={stage} answers={answers} /> : <PricePath stage={stage} prices={prices} />}</div>
-      </section>
-    </>
-  );
-}
-
-function Offer({ prices }: { prices: FitPrices }) {
-  if (!prices.offer) return null;
-  return (
-    <p className="mt-3 inline-flex rounded-lg bg-[#FFF3D1] px-3 py-1.5 text-base font-bold">
-      {prices.introPercent}% off your first {prices.introMonths} months. {prices.spotsLeft} {prices.spotsLeft === 1 ? "spot" : "spots"} left.
-    </p>
-  );
-}
-
-function PlanLine({ name, price, intro, offer, months, note }: { name: string; price: string; intro?: string; offer: boolean; months: number; note: string }) {
-  return (
-    <div className="rounded-2xl border-2 border-[#D5DCE6] p-5">
-      <p className="text-lg font-extrabold">{name}</p>
-      <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
-        {offer && intro ? (
-          <>
-            <s className="text-xl font-bold text-[#56657B]">{price}</s>
-            <span className="text-3xl font-extrabold tabular-nums">{intro}</span>
-            <span className="font-semibold text-[#56657B]">/month for {months} months</span>
-          </>
-        ) : (
-          <>
-            <span className="text-3xl font-extrabold tabular-nums">{price}</span>
-            <span className="font-semibold text-[#56657B]">/month</span>
-          </>
-        )}
-      </p>
-      <p className="mt-2 text-base text-[#3F5068]">{note}</p>
-    </div>
-  );
-}
-
-function PricePath({ stage, prices: p }: { stage: Exclude<FitStage, "3-network">; prices: FitPrices }) {
-  const go = STAGE_CTA[stage]!;
-  return (
-    <>
-      <h2 id="path" className="text-[28px] font-extrabold leading-tight sm:text-[36px]">
-        {stage === "1" ? "Start with no monthly cost" : stage === "2" ? "Keep your brand. Connect everything after checkout." : "Lock in your area"}
-      </h2>
-      {stage === "1" && (
-        <>
-          <p className="mt-3 max-w-2xl text-lg text-[#3F5068]">
-            Pay per booking: $0 a month, and Storage Network keeps {p.feeNow}% of each booking{p.feeNow !== p.fee ? ` for your first ${p.introMonths} months, then ${p.fee}%` : ""}. Nothing to pay until
-            customers book. Switch to a monthly plan any time.
-          </p>
-          <Offer prices={p} />
-        </>
-      )}
-      {stage !== "1" && (
-        <>
-          <p className="mt-3 max-w-2xl text-lg text-[#3F5068]">
-            {stage === "2"
-              ? "Your website stays yours. Your booking site links right from it, and every booking flows into tote tracking, damage protection and customer emails."
-              : "No contract, no setup fee. Pay per booking instead any time it suits you better."}
-          </p>
-          <Offer prices={p} />
-          <div className="mt-6 grid gap-3 md:grid-cols-3">
-            {stage === "2" && (
-              <PlanLine name="Tote Manager add-on" price={p.toteManager} intro={p.toteManagerIntro} offer={p.offer} months={p.introMonths} note="QR labels, scan-out and scan-in with photos, damage charges, customer packing lists." />
+        <div className="mb-2 grid grid-cols-[2.25rem_1fr] gap-x-3 sm:grid-cols-[3rem_1fr] sm:gap-x-5">
+          <span />
+          <div className="rounded-xl bg-[#FFC42E] p-5 text-[#0E1A2B]">
+            <p className="text-xl font-extrabold leading-snug sm:text-2xl">
+              {counts.today} things by hand, down to {counts.network}. Every booking.
+            </p>
+            {view === "today" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setView("network");
+                  document.getElementById("steps")?.scrollIntoView({ block: "start" });
+                }}
+                className="mt-4 inline-flex min-h-12 items-center rounded-xl bg-[#0E1A2B] px-5 text-lg font-extrabold text-white hover:bg-[#13233A] md:hidden"
+              >
+                Now see it on Storage Network
+              </button>
             )}
-            <PlanLine name="Own-Brand" price={p.own} intro={p.ownIntro} offer={p.offer} months={p.introMonths} note="yourname.storage-network.app with your logo and color, linked from your own website." />
-            <PlanLine name="City Site" price={p.city} intro={p.cityIntro} offer={p.offer} months={p.introMonths} note="Storage Network <your city>, featured on your city's main page." />
           </div>
-        </>
-      )}
-      <div className="mt-8 flex flex-wrap gap-3">
-        <Link href={go.href} className={cta}>
-          {stage === "2" && !p.offer ? "Explore the platform" : go.label}
-        </Link>
-        {stage === "3-volume" && (
-          <Link href="/rentals/scale" className={quiet}>
-            Talk scaling
-          </Link>
-        )}
-        {stage !== "3-volume" && (
-          <Link href="/rentals" className={quiet}>
-            See everything included
-          </Link>
-        )}
-      </div>
+        </div>
+      </section>
+
+      <section className="mt-12 border-t border-[#D5DCE6] bg-white sm:mt-16" aria-labelledby="path">
+        <div className="mx-auto max-w-5xl px-4 py-12 sm:py-16">
+          {stage === "3-network" ? <PartnerPath stage={stage} /> : <PlanPath stage={stage} prices={prices} />}
+
+          <div className="mt-12 rounded-xl border-2 border-dashed border-[#B5C0CF] p-5 sm:p-6">
+            <p className="text-lg font-extrabold">When you want more bookings on top: MAX Marketing</p>
+            <p className="mt-2 max-w-3xl text-base leading-relaxed text-[#3F5068]">
+              An optional add-on. We find people near you who are about to move, talk with them, and send you the ones ready to book. {prices.max}/month
+              {prices.maxFreeMonth ? ", first month free" : ""}. Nothing above needs it.
+            </p>
+            {stage === "3-volume" && (
+              <Link href="/rentals/scale" className="mt-3 inline-flex font-bold underline underline-offset-4">
+                How it works at your volume
+              </Link>
+            )}
+          </div>
+        </div>
+      </section>
     </>
+  );
+}
+
+function Tally({ label, count, active, onClick, tone }: { label: string; count: number; active: boolean; onClick: () => void; tone: View }) {
+  const dark = tone === "network";
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={`flex items-center gap-3 rounded-xl border-2 px-3 py-2 text-left transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FFC42E]/50 md:cursor-default md:px-5 md:py-4 ${
+        dark ? "border-[#0E1A2B] bg-[#0E1A2B] text-white" : "border-[#D5DCE6] bg-white text-[#0E1A2B]"
+      } ${active ? "ring-4 ring-[#FFC42E] md:ring-0" : "opacity-60 md:opacity-100"}`}
+    >
+      <span className={`text-4xl font-extrabold leading-none tabular-nums md:text-6xl ${dark ? "text-[#FFC42E]" : ""}`}>{count}</span>
+      <span className="text-sm font-bold leading-tight md:text-lg">
+        <span className="md:hidden">{dark ? "Storage Network" : "Today"}</span>
+        <span className="hidden md:inline">{label}</span>
+        <span className={`block font-semibold ${dark ? "text-[#9FB0C6]" : "text-[#56657B]"}`}>by hand</span>
+      </span>
+    </button>
+  );
+}
+
+function HandList({ items, tone }: { items: string[]; tone: View }) {
+  if (!items.length) {
+    return <p className={`mt-3 text-sm font-bold ${tone === "network" ? "text-[#FFC42E]" : "text-[#56657B]"}`}>{tone === "network" ? "Nothing for you to do" : "Nothing for you here, but nothing for them either"}</p>;
+  }
+  return (
+    <ul className="mt-3 space-y-1.5" aria-label="What you do by hand">
+      {items.map((x) => (
+        <li key={x} className={`flex items-center gap-2 text-sm font-bold ${tone === "network" ? "text-white" : "text-[#0E1A2B]"}`}>
+          <span className={`h-4 w-4 shrink-0 rounded border-2 ${tone === "network" ? "border-[#FFC42E]" : "border-[#8A97A9]"}`} aria-hidden />
+          {x}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Price({ full, intro, offer, months }: { full: string; intro: string; offer: boolean; months: number }) {
+  if (!offer) {
+    return (
+      <span className="flex items-baseline gap-2">
+        <span className="text-5xl font-extrabold tabular-nums">{full}</span>
+        <span className="text-lg font-semibold text-[#56657B]">/month</span>
+      </span>
+    );
+  }
+  return (
+    <span className="block">
+      <span className="flex flex-wrap items-baseline gap-x-2">
+        <s className="text-2xl font-bold text-[#56657B]">{full}</s>
+        <span className="text-5xl font-extrabold tabular-nums">{intro}</span>
+        <span className="text-lg font-semibold text-[#56657B]">/month</span>
+      </span>
+      <span className="mt-1 block text-base font-semibold text-[#56657B]">
+        First {months} months, then {full}
+      </span>
+    </span>
+  );
+}
+
+function PlanPath({ stage, prices: p }: { stage: Exclude<FitStage, "3-network">; prices: FitPrices }) {
+  const go = STAGE_CTA[stage]!;
+  const plan =
+    stage === "1"
+      ? null
+      : stage === "2"
+        ? { name: "Own-Brand", full: p.own, intro: p.ownIntro, what: "Your booking site at yourname.storage-network.app with your logo and color. Point your website's Book button at it." }
+        : { name: "City Site", full: p.city, intro: p.cityIntro, what: "Storage Network <your city>, featured on your city's main page and matched to movers by ZIP code." };
+  return (
+    <div className="grid gap-10 lg:grid-cols-[1.15fr_1fr]">
+      <div>
+        <h2 id="path" className="text-[30px] font-extrabold leading-tight sm:text-[40px]">
+          {stage === "1" ? "Start with nothing to pay up front" : stage === "2" ? "Keep your website. Swap the busywork." : "Lock in your city"}
+        </h2>
+        <div className="mt-6 rounded-2xl border-2 border-[#0E1A2B] p-5 sm:p-7">
+          <p className="text-lg font-extrabold">{plan ? plan.name : "Pay per booking"}</p>
+          <div className="mt-2">
+            {plan ? (
+              <Price full={plan.full} intro={plan.intro} offer={p.offer} months={p.introMonths} />
+            ) : (
+              <span className="block">
+                <span className="flex items-baseline gap-2">
+                  <span className="text-5xl font-extrabold">$0</span>
+                  <span className="text-lg font-semibold text-[#56657B]">/month</span>
+                </span>
+                <span className="mt-1 block text-base font-semibold text-[#56657B]">
+                  {p.feeNow}% of each booking{p.feeNow !== p.fee ? ` for ${p.introMonths} months, then ${p.fee}%` : ""}. Nothing until customers book.
+                </span>
+              </span>
+            )}
+          </div>
+          <p className="mt-4 text-base leading-relaxed text-[#3F5068]">
+            {plan ? plan.what : "Your own booking site with card payments, signed agreements, scheduling and customer emails. Switch to a monthly plan whenever it costs less."}
+          </p>
+          <p className="mt-4 border-t border-[#D5DCE6] pt-4 text-base leading-relaxed text-[#3F5068]">
+            <strong className="text-[#0E1A2B]">Plus Tote Manager, {p.offer ? `${p.toteManagerIntro} then ${p.toteManager}` : p.toteManager}/month:</strong> the scanning, photos, damage
+            charges and packing lists in steps 3 to 6.
+          </p>
+          {p.offer && (
+            <p className="mt-4 rounded-lg bg-[#FFF3D1] px-3 py-2 text-base font-bold">
+              {p.introPercent}% off your first {p.introMonths} months: {p.spotsLeft} {p.spotsLeft === 1 ? "spot" : "spots"} left
+            </p>
+          )}
+          <Link href={go.href} className={`${cta} mt-6 w-full sm:w-auto`}>
+            {go.label}
+          </Link>
+          <p className="mt-3 text-sm text-[#56657B]">No contract, no setup fee. Build your site and look around before you pay anything.</p>
+        </div>
+      </div>
+      <div className="lg:pt-16">
+        <p className="text-lg font-extrabold">Other ways to start</p>
+        <ul className="mt-3 divide-y divide-[#D5DCE6] border-y border-[#D5DCE6]">
+          {stage !== "1" && (
+            <li className="py-4">
+              <p className="font-bold">Pay per booking: $0/month</p>
+              <p className="text-base text-[#3F5068]">
+                {p.feeNow}% of each booking{p.feeNow !== p.fee ? `, ${p.fee}% after ${p.introMonths} months` : ""}. Good while you&apos;re slow.
+              </p>
+            </li>
+          )}
+          {stage !== "2" && (
+            <li className="py-4">
+              <p className="font-bold">Own-Brand: {p.own}/month</p>
+              <p className="text-base text-[#3F5068]">Your name, logo and color on your booking site.</p>
+            </li>
+          )}
+          {stage !== "3-volume" && (
+            <li className="py-4">
+              <p className="font-bold">City Site: {p.city}/month</p>
+              <p className="text-base text-[#3F5068]">Storage Network &lt;your city&gt;, featured on your city&apos;s main page.</p>
+            </li>
+          )}
+        </ul>
+        <Link href="/rentals" className="mt-4 inline-flex font-bold underline underline-offset-4">
+          See everything that&apos;s included
+        </Link>
+      </div>
+    </div>
   );
 }
 
 const field =
   "w-full rounded-xl border-2 border-[#D5DCE6] bg-white px-4 py-3 text-base text-[#0E1A2B] outline-none placeholder:text-[#8A97A9] focus:border-[#0E1A2B]";
 
-function PartnerPath({ stage, answers }: { stage: FitStage; answers: FitAnswers }) {
+function PartnerPath({ stage }: { stage: FitStage }) {
   const [f, setF] = useState({ name: "", email: "", phone: "", business: "", website: "", locations: "", message: "" });
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState("");
@@ -319,11 +341,11 @@ function PartnerPath({ stage, answers }: { stage: FitStage; answers: FitAnswers 
   if (state === "sent") {
     return (
       <div role="status">
-        <h2 id="path" className="text-[28px] font-extrabold leading-tight sm:text-[36px]">
-          Thanks, {f.name.split(" ")[0]}. We&apos;ll be in touch.
+        <h2 id="path" className="flex items-center gap-3 text-[30px] font-extrabold leading-tight sm:text-[40px]">
+          <Check className="h-9 w-9 shrink-0 rounded-full bg-[#FFC42E] p-1.5" aria-hidden /> Sent. We&apos;ll reply within a business day.
         </h2>
-        <p className="mt-3 max-w-2xl text-lg text-[#3F5068]">We&apos;ll reply to {f.email} within a business day. In the meantime, see how a network runs on Storage Network.</p>
-        <Link href="/rentals/network" className={`${quiet} mt-6`}>
+        <p className="mt-3 max-w-2xl text-lg text-[#3F5068]">We&apos;ll write to {f.email}. Meanwhile, here&apos;s how a network runs on Storage Network.</p>
+        <Link href="/rentals/network" className="mt-4 inline-flex font-bold underline underline-offset-4">
           How networks work
         </Link>
       </div>
@@ -333,14 +355,14 @@ function PartnerPath({ stage, answers }: { stage: FitStage; answers: FitAnswers 
   return (
     <div className="grid gap-10 lg:grid-cols-[1fr_1.1fr]">
       <div>
-        <h2 id="path" className="text-[28px] font-extrabold leading-tight sm:text-[36px]">
+        <h2 id="path" className="text-[30px] font-extrabold leading-tight sm:text-[40px]">
           Talk to us about partnering
         </h2>
-        <p className="mt-3 text-lg text-[#3F5068]">
-          Each of your locations or buyers gets its own booking site and dashboard under your name and logo, live the day they sign up. You set your cut of their bookings and choose who pays
-          each location&apos;s plan.
+        <p className="mt-4 text-lg leading-relaxed text-[#3F5068]">
+          Every location or buyer you launch gets the week above from day one: their own booking site and dashboard under your name and logo. You set your cut of their bookings and
+          choose who pays each location&apos;s plan.
         </p>
-        <p className="mt-3 text-lg text-[#3F5068]">Tell us a little about what you&apos;ve built and we&apos;ll set up a time to talk.</p>
+        <p className="mt-3 text-lg leading-relaxed text-[#3F5068]">Tell us what you&apos;ve built and we&apos;ll set up a time to talk.</p>
         <Link href="/rentals/network" className="mt-4 inline-flex font-bold underline underline-offset-4">
           How networks work
         </Link>
@@ -351,7 +373,7 @@ function PartnerPath({ stage, answers }: { stage: FitStage; answers: FitAnswers 
           e.preventDefault();
           setState("sending");
           setError("");
-          const r = await sendPartnerInquiry(stage, answers, f, utm()).catch(() => ({ ok: false as const, error: "That didn't go through. Please try again." }));
+          const r = await sendPartnerInquiry(stage, { stage }, f, utm()).catch(() => ({ ok: false as const, error: "That didn't go through. Please try again." }));
           if (r.ok) setState("sent");
           else {
             setState("idle");
@@ -369,7 +391,7 @@ function PartnerPath({ stage, answers }: { stage: FitStage; answers: FitAnswers 
         </label>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1 font-bold">
-            Phone <span className="sr-only">(optional)</span>
+            Phone
             <input type="tel" autoComplete="tel" value={f.phone} onChange={set("phone")} className={field} placeholder="Optional" />
           </label>
           <label className="grid gap-1 font-bold">
@@ -383,8 +405,8 @@ function PartnerPath({ stage, answers }: { stage: FitStage; answers: FitAnswers 
             <input type="url" inputMode="url" value={f.website} onChange={set("website")} className={field} placeholder="Optional" />
           </label>
           <label className="grid gap-1 font-bold">
-            Locations or buyers so far
-            <input value={f.locations} onChange={set("locations")} className={field} placeholder="e.g. 6 cities" />
+            How many locations or buyers
+            <input value={f.locations} onChange={set("locations")} className={field} placeholder="For example, 6 cities" />
           </label>
         </div>
         <label className="grid gap-1 font-bold">
@@ -398,7 +420,7 @@ function PartnerPath({ stage, answers }: { stage: FitStage; answers: FitAnswers 
         )}
         <button type="submit" disabled={state === "sending"} className={`${cta} mt-2 disabled:opacity-60`}>
           {state === "sending" && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}
-          Partner with Storage Network
+          Send to Storage Network
         </button>
       </form>
     </div>
