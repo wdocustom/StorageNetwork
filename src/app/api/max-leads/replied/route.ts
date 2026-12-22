@@ -10,7 +10,9 @@ export const dynamic = "force-dynamic";
 // (up to 100). via: the comment pointed them to the business, or brought
 // them to our DMs (the default). text: what we posted, shown to the business. Marks each lead contacted,
 // so the business sees we reached out and we can count what it led to.
-// Same key as /api/max-leads/ingest.
+// Couldn't reach them (e.g. their DMs are closed): { "leadId": "...",
+// "blocked": true, "reason": "..." }. The lead stays off the business's
+// MAX leads. Same key as /api/max-leads/ingest.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -27,8 +29,8 @@ export async function POST(req: NextRequest) {
 
   const db = getServiceClient();
   const now = new Date().toISOString();
-  const results: { leadId: string; result: "marked" | "not_found" | "bad_input" }[] = [];
-  for (const r of raw as { leadId?: unknown; replyUrl?: unknown; via?: unknown; text?: unknown }[]) {
+  const results: { leadId: string; result: "marked" | "blocked" | "not_found" | "bad_input" }[] = [];
+  for (const r of raw as { leadId?: unknown; replyUrl?: unknown; via?: unknown; text?: unknown; blocked?: unknown; reason?: unknown }[]) {
     const via = r?.via === "business" ? "business" : "dms";
     const text = typeof r?.text === "string" && r.text.trim() ? r.text.trim().slice(0, 2000) : null;
     const leadId = typeof r?.leadId === "string" ? r.leadId : "";
@@ -42,9 +44,15 @@ export async function POST(req: NextRequest) {
       results.push({ leadId, result: "not_found" });
       continue;
     }
+    if (r?.blocked === true) {
+      const reason = typeof r.reason === "string" && r.reason.trim() ? r.reason.trim().slice(0, 500) : null;
+      await db.from("max_leads").update({ outreach_blocked_at: now, outreach_blocked_reason: reason }).eq("id", leadId);
+      results.push({ leadId, result: "blocked" });
+      continue;
+    }
     await db
       .from("max_leads")
-      .update({ replied_at: now, reply_url: replyUrl, reply_via: via, reply_text: text, ...(data.status === "new" ? { status: "contacted", status_at: now } : {}) })
+      .update({ outreach_blocked_at: null, outreach_blocked_reason: null, replied_at: now, reply_url: replyUrl, reply_via: via, reply_text: text, ...(data.status === "new" ? { status: "contacted", status_at: now } : {}) })
       .eq("id", leadId);
     results.push({ leadId, result: "marked" });
   }

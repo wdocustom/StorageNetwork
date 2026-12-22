@@ -36,6 +36,9 @@ All at `https://storage-network.app`.
    them to the business by name or handle. Then send `replied` with the
    `leadId`, the link to your comment, which way it went (`via`) and what you
    posted (`text`). The business sees it on its MAX leads right away.
+   **Do this in the same run you report them:** the business only sees a
+   lead once you've reached out, so a find that's never followed up is
+   invisible to them.
 4. **Warm them up** in our DMs: answer their questions, help them figure out
    how many totes they need, share the business's link and prices (in DMs
    only, when they ask), and ask about their move date, where they're moving
@@ -248,6 +251,18 @@ check everything and tell you what would happen, but save nothing.
 | `replyUrl` | Yes | Link to your comment or message. |
 | `via` | Yes | `business`: you pointed them to the business. `dms`: you brought them to our DMs. |
 | `text` | Yes | Exactly what you posted. The business sees it. |
+
+**Couldn't reach them?** (Their DMs are closed to accounts they don't follow,
+the post was deleted, comments are off.) Send the lead with `blocked: true`
+and a short `reason` instead:
+
+```json
+{ "replies": [{ "leadId": "c41a…", "blocked": true, "reason": "Instagram DMs closed to non-followers" }] }
+```
+
+The business never sees a lead until you've reached out, so a blocked one
+stays off their MAX leads. If you reach them another way later, send it
+again as a normal reply and it shows up.
 
 The lead shows up as contacted on the business's MAX leads with the person's
 details, what you posted and a link to it: "Storage Network pointed them to

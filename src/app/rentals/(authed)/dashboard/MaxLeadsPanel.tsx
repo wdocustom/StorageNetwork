@@ -16,7 +16,7 @@ const KINDS: MaxLeadKind[] = ["listing_agent", "moving_post", "audience"];
 
 export default function MaxLeadsPanel({ data, onChange }: { data: MyMaxLeads; onChange: (next: MyMaxLeads) => void }) {
   const [kind, setKind] = useState<MaxLeadKind>(() => (data.leads.some((l) => l.kind === "listing_agent" && l.status === "new") || !data.leads.some((l) => l.kind === "moving_post") ? "listing_agent" : "moving_post"));
-  const [status, setStatus] = useState<MaxLeadStatus | "all">("new");
+  const [status, setStatus] = useState<MaxLeadStatus | "all">(() => (data.leads.some((l) => l.status === "new") ? "new" : "all"));
   const [autoBusy, setAutoBusy] = useState(false);
   const [autoError, setAutoError] = useState("");
 
@@ -124,6 +124,12 @@ export default function MaxLeadsPanel({ data, onChange }: { data: MyMaxLeads; on
             <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white transition-all ${data.autoSend ? "left-[22px]" : "left-0.5"}`} />
           </button>
         </div>
+      )}
+
+      {data.reachingOut > 0 && (
+        <p className="rounded-xl bg-slate-900 px-3 py-2 text-sm text-slate-300">
+          Storage Network is reaching out to {data.reachingOut} more {data.reachingOut === 1 ? "lead" : "leads"} for you. Each one shows up here once we have.
+        </p>
       )}
 
       <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">

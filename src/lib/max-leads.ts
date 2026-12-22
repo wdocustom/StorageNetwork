@@ -491,3 +491,12 @@ export function checkAudienceFind(
   if (NOT_A_LEAD.test(text) || (text.match(/https?:\/\//g) ?? []).length >= 2) return { ok: false, reason: "ad_or_offer" };
   return { ok: true, approach };
 }
+
+/**
+ * Waiting on Storage Network: we haven't reached out yet, and there's nothing
+ * for the business to do (a listing agent with an email is theirs to send).
+ * Kept off the business's MAX leads until we have.
+ */
+export function awaitingOutreach(l: Pick<MaxLead, "kind" | "status" | "replied_at" | "agent_email">): boolean {
+  return l.status === "new" && !l.replied_at && !(l.kind === "listing_agent" && !!l.agent_email);
+}

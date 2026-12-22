@@ -6,7 +6,7 @@
 // Owner-only: every query is scoped to the signed-in owner's business.
 
 import { AUDIENCE_BY_KEY, ownAudienceDraft, type Approach } from "@/lib/max-audiences";
-import { ownPostReply } from "@/lib/max-leads";
+import { awaitingOutreach, ownPostReply } from "@/lib/max-leads";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { MAX_LEAD_STATUSES, type MaxLead, type MaxLeadStatus } from "@/lib/max-leads";
@@ -37,6 +37,8 @@ export interface MyMaxLeads {
   leads: MaxLead[];
   /** People our finder warmed up and handed to you */
   handoffs: HandoffView[];
+  /** Found, and Storage Network hasn't reached out yet (not shown until it has) */
+  reachingOut: number;
 }
 
 /** The lead in the owner's own voice, for reaching out themselves (listing agents have their email) */
@@ -54,13 +56,23 @@ function ownDraftFor(l: MaxLead, biz: Biz): string | null {
 
 export async function getMyMaxLeads(): Promise<MyMaxLeads> {
   const biz = await myBusiness();
-  if (!biz) return { enabled: false, autoSend: false, leads: [], handoffs: [] };
-  const { data } = await db().from("max_leads").select(LEAD_COLUMNS).eq("business_id", biz.id).order("created_at", { ascending: false }).limit(300);
+  if (!biz) return { enabled: false, autoSend: false, leads: [], handoffs: [], reachingOut: 0 };
+  const { data } = await db()
+    .from("max_leads")
+    .select(`${LEAD_COLUMNS}, outreach_blocked_at`)
+    .eq("business_id", biz.id)
+    .order("created_at", { ascending: false })
+    .limit(300);
+  const rows = (data ?? []) as (MaxLead & { outreach_blocked_at: string | null })[];
+  // Storage Network does the outreach: a lead shows once we've reached out
+  // (or handed it off). One we couldn't reach never shows.
+  const visible = rows.filter((l) => !(l.status === "new" && l.outreach_blocked_at) && !awaitingOutreach(l));
   return {
     enabled: biz.max_marketing_status === "active" || biz.max_marketing_status === "trialing",
     autoSend: biz.max_leads_auto_send,
-    leads: ((data ?? []) as MaxLead[]).map((l) => ({ ...l, own_draft: ownDraftFor(l, biz) })),
+    leads: visible.map(({ outreach_blocked_at: _b, ...l }) => ({ ...l, own_draft: ownDraftFor(l, biz) })),
     handoffs: await handoffsFor(biz.id),
+    reachingOut: rows.filter((l) => !l.outreach_blocked_at && awaitingOutreach(l)).length,
   };
 }
 
