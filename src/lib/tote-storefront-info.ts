@@ -15,7 +15,7 @@ const money = (c: number) => `$${(c / 100).toFixed(c % 100 ? 2 : 0)}`;
 const hrs = (h: number) => (h % 24 === 0 && h >= 24 ? `${h / 24} ${h === 24 ? "day" : "days"}` : `${h} hours`);
 
 /** The questions customers ask most, answered from this business's terms. */
-export function defaultFaqs(t: AgreementTerms, o: { minNoticeDays: number; servesZips: boolean; paysOnline: boolean }): Faq[] {
+export function defaultFaqs(t: AgreementTerms, o: { minNoticeDays: number; servesZips: boolean; paysOnline: boolean; delivery?: string }): Faq[] {
   const notice =
     o.minNoticeDays <= 0 ? "You can book for as soon as today." : o.minNoticeDays === 1 ? "Book at least a day ahead." : `Book at least ${o.minNoticeDays} days ahead.`;
   const cancel = [
@@ -27,7 +27,7 @@ export function defaultFaqs(t: AgreementTerms, o: { minNoticeDays: number; serve
     .join(" ");
   return [
     { q: "How far ahead should I book?", a: notice },
-    ...(o.servesZips ? [{ q: "Do you deliver to my area?", a: "Enter your ZIP code when you book and we'll tell you right away." }] : []),
+    ...(o.servesZips ? [{ q: "Do you deliver to my area?", a: o.delivery ? `${o.delivery} Enter your ZIP code when you book and you'll see your delivery cost right away.` : "Ask us with your ZIP code, or book and we'll confirm your address." }] : []),
     {
       q: "What if I need them longer?",
       a: t.extra_week_cents > 0 ? `No problem. Each extra week is ${money(t.extra_week_cents)}. Just let us know before your pickup date.` : "No problem. Just let us know before your pickup date.",

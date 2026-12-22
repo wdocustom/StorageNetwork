@@ -5,6 +5,8 @@
 // storefront (see src/lib/tote-business.ts and migration 171).
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { distanceFeeFor, distanceFeeLabel, distanceFeeSummary, readDistanceFees, normalizeDistanceFees, type ToteDistanceFee } from "@/lib/tote-distance-fees";
+import { claimServiceZips, takenNote } from "@/lib/server/tote-zip-claims";
 import { PAYDOWN_COLUMNS, paydownShareFor, paydownStatus, reversePaydown, type PaydownBiz } from "@/lib/server/tote-paydown";
 import { introSpotTaken, introSpotsLeft } from "@/lib/server/intro-spots";
 import { isStorefrontPreview } from "@/lib/server/storefront-preview";
@@ -79,6 +81,8 @@ export interface ToteBusiness {
   city: string | null;
   state: string | null;
   service_zips: string[];
+  /** Delivery charges by distance, closest first */
+  distance_fees: ToteDistanceFee[];
   home_zip: string | null;
   service_radius_miles: number;
   payments_enabled: boolean;
@@ -203,7 +207,7 @@ export interface ToteBusinessBooking {
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const BUSINESS_COLUMNS =
-  "paydown_percent, id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, rental_tote_stock, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan, max_marketing_status, max_only";
+  "distance_fees, paydown_percent, id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, rental_tote_stock, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan, max_marketing_status, max_only";
 const PACKAGE_COLUMNS = "id, name, description, tote_count, pricing_tiers, active, features, featured";
 
 async function limit(action: string, n: number, window: "1 h" | "60 s", identify: "ip" | "user-or-ip"): Promise<string | null> {
@@ -356,6 +360,7 @@ export async function onboardToteBusiness(input: {
     };
   }
   if (introOpen) introSpotTaken();
+  if (builderArea) await claimServiceZips(biz.id as string, slug, zipsInRadius(builderArea.homeZip, builderArea.radius)).catch((e) => console.error("[ToteBusiness] zip claim failed:", e));
   await seedStarterPackages(biz.id as string);
   // Bought the Blueprint before starting the business: the dashboard knows.
   const { data: owned } = await supabase.from("tote_blueprints").select("created_at").eq("user_id", userId).maybeSingle();
@@ -450,6 +455,7 @@ export async function unlockInstallerToteRentals(): Promise<Result<{ url: string
       return { ok: false, error: "We couldn't set up your tote rentals. Please try again." };
     }
     biz = data as Record<string, unknown>;
+    await claimServiceZips(biz.id as string, slug, zipsInRadius(area.homeZip, area.radius)).catch((e) => console.error("[ToteBusiness] zip claim failed:", e));
     await supabase.from("profiles").update({ is_tote_business: true }).eq("id", user.id);
     await seedStarterPackages(biz.id as string);
   }
@@ -1092,6 +1098,8 @@ export interface Storefront {
   agreement: AgreementDoc;
   /** Add-ons customers can pick at checkout */
   extras: ToteExtra[];
+  /** Delivery charges by distance (checkout asks for the ZIP when there are any) */
+  distanceFees: ToteDistanceFee[];
   /** Delivery/pickup windows to pick from (none: the business arranges a time) */
   timeWindows: string[];
   /** Days customers can't pick for drop-off or pickup */
@@ -1214,6 +1222,7 @@ export async function getStorefront(slug: string, previewKey?: string | null): P
     })),
     agreement: agreement!,
     extras: readExtras(biz.extras),
+    distanceFees: readDistanceFees(biz.distance_fees),
     timeWindows: (biz.time_windows as string[] | null) ?? [],
     schedule: { closedWeekdays: normalizeWeekdays(biz.closed_weekdays), blocks },
     hasDiscounts: (count ?? 0) > 0,
@@ -1225,6 +1234,7 @@ export async function getStorefront(slug: string, previewKey?: string | null): P
             minNoticeDays: biz.min_notice_days as number,
             servesZips: (biz.service_zips ?? []).length > 0,
             paysOnline: biz.payments_enabled === true,
+            delivery: distanceFeeSummary(readDistanceFees(biz.distance_fees), formatCents) || undefined,
           }),
     ),
     links: { instagram: biz.instagram_url ?? null, facebook: biz.facebook_url ?? null, google: biz.google_url ?? null },
@@ -1401,6 +1411,8 @@ export async function requestToteBooking(input: {
   agree?: boolean;
   /** Extras picked at checkout: extra id → quantity */
   extras?: Record<string, number>;
+  /** Where the totes go; needed when the business charges by distance */
+  deliveryZip?: string | null;
   discountCode?: string;
   /** What brought the customer to the booking site (lib/booking-source) */
   source?: SourceTouch | null;
@@ -1416,7 +1428,7 @@ export async function requestToteBooking(input: {
   const supabase = db();
   const { data: biz } = await supabase
     .from("tote_businesses")
-    .select("id, plan, name, city, slug, logo_url, status, subscription_status, billing, service_zips, min_notice_days, rental_tote_stock, contact_email, contact_phone, owner_id, payments_enabled, extras, time_windows, intro_ends_at, closed_weekdays, network_id, network_cut_type, network_cut_value, paydown_percent, stripe_customer_id, stripe_subscription_id, network_covers_plan, max_marketing_status, max_marketing_subscription_id, max_only, max_comped")
+    .select("id, plan, name, city, slug, logo_url, status, subscription_status, billing, service_zips, home_zip, distance_fees, min_notice_days, rental_tote_stock, contact_email, contact_phone, owner_id, payments_enabled, extras, time_windows, intro_ends_at, closed_weekdays, network_id, network_cut_type, network_cut_value, paydown_percent, stripe_customer_id, stripe_subscription_id, network_covers_plan, max_marketing_status, max_marketing_subscription_id, max_only, max_comped")
     .eq("slug", (input.slug ?? "").toLowerCase())
     .maybeSingle();
   if (!biz) return { ok: false, error: "This business isn't taking bookings right now." };
@@ -1465,7 +1477,20 @@ export async function requestToteBooking(input: {
     discount = r.discount;
   }
   const offCents = discount ? discountCents(discount, priced.totalCents) : 0;
-  const totalCents = priced.totalCents - offCents;
+
+  // Delivery by distance: the ZIP is needed up front, and the charge (not
+  // discounted) goes on the order as its own line.
+  const deliveryZip = (input.deliveryZip ?? "").trim();
+  const chargesByDistance = readDistanceFees(biz.distance_fees).length > 0;
+  if (chargesByDistance && !/^\d{5}$/.test(deliveryZip)) return { ok: false, error: "Enter the delivery ZIP code." };
+  let distanceFee: ToteDistanceFee | null = null;
+  if (/^\d{5}$/.test(deliveryZip)) {
+    const q = deliveryQuote(biz, deliveryZip);
+    if (!q.ok) return q;
+    distanceFee = q.fee;
+  }
+  const lines = [...priced.lines, ...(distanceFee ? [{ name: distanceFeeLabel(distanceFee), unit_cents: distanceFee.price_cents, qty: 1 }] : [])];
+  const totalCents = priced.totalCents - offCents + (distanceFee?.price_cents ?? 0);
 
   // The rental agreement: agreed with a checkbox, their full name as the
   // signature, and the exact document they signed kept with the booking.
@@ -1484,7 +1509,8 @@ export async function requestToteBooking(input: {
     duration_days: priced.days,
     price_cents: totalCents,
     package_price_cents: tier.price_cents,
-    extras: priced.lines.map(({ name, unit_cents, qty }) => ({ name, unit_cents, qty })),
+    extras: lines.map(({ name, unit_cents, qty }) => ({ name, unit_cents, qty })),
+    delivery_zip: /^\d{5}$/.test(deliveryZip) ? deliveryZip : null,
     customer_name: name,
     customer_email: email,
     discount_code: discount && offCents > 0 ? discount.code : null,
@@ -1618,7 +1644,7 @@ export async function requestToteBooking(input: {
                 },
               },
             },
-            ...priced.lines.map((l) => ({
+            ...lines.map((l) => ({
               quantity: l.qty,
               price_data: { currency: "usd", unit_amount: l.unit_cents, product_data: { name: l.name } },
             })),
@@ -2298,23 +2324,77 @@ export async function getMyBuilderServiceArea(): Promise<{ homeZip: string; radi
 }
 
 /** Save the delivery area: home ZIP + radius; covered ZIPs are computed. */
-export async function setToteBusinessServiceArea(input: { homeZip: string; radius: number }): Promise<Result<{ business: ToteBusiness }>> {
+export async function setToteBusinessServiceArea(input: { homeZip: string; radius: number }): Promise<Result<{ business: ToteBusiness; note: string | null }>> {
   const id = await myBusinessId();
   if (!id) return { ok: false, error: "Sign in to your rental business account." };
   const homeZip = (input.homeZip ?? "").trim();
   if (!/^\d{5}$/.test(homeZip)) return { ok: false, error: "Enter a 5-digit home ZIP code." };
   const radius = clampRadius(input.radius);
   if (!zipcodes.lookup(homeZip)) return { ok: false, error: "We don't recognize that ZIP code." };
-  const zips = zipsInRadius(homeZip, radius);
+  const { data: cur } = await db().from("tote_businesses").select("slug, distance_fees").eq("id", id).single();
+  // Delivery charges have to start inside the new radius
+  const fees = readDistanceFees(cur?.distance_fees).filter((f) => f.over_miles < radius);
+  // Their radius minus ZIPs another business was serving first
+  let note: string | null = null;
+  try {
+    note = takenNote(await claimServiceZips(id, (cur?.slug as string) ?? "", zipsInRadius(homeZip, radius)));
+  } catch (e) {
+    console.error("[ToteBusiness] zip claim failed:", e);
+    return { ok: false, error: "Couldn't save the service area." };
+  }
   const { data, error } = await db()
     .from("tote_businesses")
-    .update({ home_zip: homeZip, service_radius_miles: radius, service_zips: zips, updated_at: new Date().toISOString() })
+    .update({ home_zip: homeZip, service_radius_miles: radius, distance_fees: fees, updated_at: new Date().toISOString() })
     .eq("id", id)
     .select(BUSINESS_COLUMNS)
     .single();
   if (error || !data) return { ok: false, error: "Couldn't save the service area." };
   announceToteBusiness(id);
+  return { ok: true, business: data as ToteBusiness, note };
+}
+
+/** Save the delivery charges by distance ("More than 30 miles: $30"). */
+export async function setToteDistanceFees(raw: unknown): Promise<Result<{ business: ToteBusiness }>> {
+  const id = await myBusinessId();
+  if (!id) return { ok: false, error: "Sign in to your rental business account." };
+  const { data: cur } = await db().from("tote_businesses").select("service_radius_miles").eq("id", id).single();
+  const clean = normalizeDistanceFees(raw, (cur?.service_radius_miles as number | null) ?? null);
+  if (!clean.ok) return clean;
+  const { data, error } = await db()
+    .from("tote_businesses")
+    .update({ distance_fees: clean.fees, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .select(BUSINESS_COLUMNS)
+    .single();
+  if (error || !data) return { ok: false, error: "Couldn't save the delivery charges." };
   return { ok: true, business: data as ToteBusiness };
+}
+
+/**
+ * Storefront: delivery to this ZIP. Outside the area: not served. Inside:
+ * any charge for the distance (none when within the first distance).
+ */
+export async function quoteToteDelivery(slug: string, zip: string): Promise<Result<{ feeCents: number; label: string | null }>> {
+  const z = (zip ?? "").trim();
+  if (!/^\d{5}$/.test(z)) return { ok: false, error: "Enter a 5-digit ZIP code." };
+  const { data: biz } = await db().from("tote_businesses").select("name, home_zip, service_zips, distance_fees").eq("slug", (slug ?? "").toLowerCase()).maybeSingle();
+  if (!biz) return { ok: false, error: "This business isn't taking bookings right now." };
+  const q = deliveryQuote(biz, z);
+  return q.ok ? { ok: true, feeCents: q.fee?.price_cents ?? 0, label: q.fee ? distanceFeeLabel(q.fee) : null } : q;
+}
+
+/** Delivery to `zip` for a business: served, and its distance charge if any. */
+function deliveryQuote(
+  biz: { name?: unknown; home_zip?: unknown; service_zips?: unknown; distance_fees?: unknown },
+  zip: string,
+): { ok: true; fee: ToteDistanceFee | null } | { ok: false; error: string } {
+  const zips = (biz.service_zips ?? []) as string[];
+  if (zips.length && !zips.includes(zip)) return { ok: false, error: `${(biz.name as string) || "This business"} doesn't deliver to ${zip}.` };
+  const home = biz.home_zip as string | null;
+  const fees = readDistanceFees(biz.distance_fees);
+  if (!home || !fees.length) return { ok: true, fee: null };
+  const miles = zipcodes.distance(home, zip);
+  return { ok: true, fee: distanceFeeFor(fees, typeof miles === "number" ? miles : null) };
 }
 
 // ── Owner: getting paid (Stripe Connect) ─────────────────────────────────

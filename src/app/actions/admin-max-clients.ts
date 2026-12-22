@@ -1,5 +1,7 @@
 "use server";
 
+import { claimServiceZips, takenNote } from "@/lib/server/tote-zip-claims";
+
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { MAX_CLIENT_PRICE_LABEL, clientBillingState, maxClientFields, maxClientSlug, type ClientBilling } from "@/lib/max-clients";
@@ -135,7 +137,7 @@ export interface MaxClientInput {
 }
 
 /** Add or update an outside client. The service area is the home ZIP plus a radius. */
-export async function saveMaxClient(input: MaxClientInput): Promise<Result<{ id: string }>> {
+export async function saveMaxClient(input: MaxClientInput): Promise<Result<{ id: string; note?: string | null }>> {
   await requireAdmin();
   const clean = maxClientFields(input);
   if (!clean.ok) return clean;
@@ -159,7 +161,7 @@ export async function saveMaxClient(input: MaxClientInput): Promise<Result<{ id:
   if (input.id) {
     const { data, error } = await db().from("tote_businesses").update(row).eq("id", input.id).eq("max_only", true).select("id");
     if (error || !data?.length) return { ok: false, error: "Couldn't save. Please try again." };
-    return { ok: true, id: input.id };
+    return { ok: true, id: input.id, note: await claimFor(input.id, fields.service_zips as string[]) };
   }
   for (let attempt = 0; attempt < 4; attempt++) {
     const slug = maxClientSlug(name, attempt ? Math.random().toString(36).slice(2, 6) : "");
@@ -168,13 +170,23 @@ export async function saveMaxClient(input: MaxClientInput): Promise<Result<{ id:
       .insert({ ...row, slug, owner_id: null, status: "draft", max_only: true })
       .select("id")
       .single();
-    if (data) return { ok: true, id: data.id as string };
+    if (data) return { ok: true, id: data.id as string, note: await claimFor(data.id as string, fields.service_zips as string[]) };
     if (error?.code !== "23505") {
       console.error("[admin-max-clients] insert failed:", error);
       return { ok: false, error: "Couldn't add them. Please try again." };
     }
   }
   return { ok: false, error: "Couldn't pick a unique name for them. Try a slightly different name." };
+}
+
+/** Their radius minus ZIPs another business already serves; a note if some were left out. */
+async function claimFor(id: string, wanted: string[]): Promise<string | null> {
+  try {
+    return takenNote(await claimServiceZips(id, "max", wanted));
+  } catch (e) {
+    console.error("[admin-max-clients] zip claim failed:", e);
+    return null;
+  }
 }
 
 /** Email the client their private page (and, if they pay, how to start). */

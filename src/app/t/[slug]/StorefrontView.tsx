@@ -123,6 +123,7 @@ export default function StorefrontView({ storefront: s }: { storefront: Storefro
             lid={color}
             agreement={s.agreement}
             extras={s.extras}
+            distanceFees={s.distanceFees}
             timeWindows={s.timeWindows}
             schedule={s.schedule}
             hasDiscounts={s.hasDiscounts}

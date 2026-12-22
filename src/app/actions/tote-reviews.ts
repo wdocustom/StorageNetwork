@@ -23,6 +23,8 @@ import { canRequestPickup, canReview, cleanTags } from "@/lib/tote-reviews";
 import { validSignature, type AgreementDoc } from "@/lib/tote-agreement";
 import { getClientIp } from "@/lib/request-meta";
 import { headers } from "next/headers";
+import zipcodes from "zipcodes";
+import { distanceFeeFor, readDistanceFees } from "@/lib/tote-distance-fees";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const db = () => getServiceClient();
@@ -108,7 +110,7 @@ async function bookingFor(slug: string, token: string) {
   if (!booking || booking.payment_status === "pending") return null;
   const { data: biz } = await db()
     .from("tote_businesses")
-    .select("id, plan, name, slug, logo_url, brand_color, city, contact_phone, contact_email, google_url, service_zips, min_notice_days, time_windows, closed_weekdays")
+    .select("id, plan, name, slug, logo_url, brand_color, city, contact_phone, contact_email, google_url, service_zips, home_zip, distance_fees, min_notice_days, time_windows, closed_weekdays")
     .eq("id", booking.business_id)
     .single();
   if (!biz || biz.slug !== slug.toLowerCase()) return null;
@@ -243,6 +245,21 @@ export async function saveMoveDetails(slug: string, token: string, input: MoveDe
     businessName: name,
   });
   if (!checked.ok) return checked;
+  // Priced for delivery to the ZIP they booked with: a farther address that
+  // costs more to reach goes through the business, not this form.
+  const fees = readDistanceFees(biz.distance_fees);
+  const bookedZip = b.delivery_zip as string | null;
+  const newZip = (checked.row as { delivery_zip?: string | null }).delivery_zip ?? null;
+  if (fees.length && bookedZip && newZip && newZip !== bookedZip && biz.home_zip) {
+    const feeAt = (z: string) => {
+      const miles = zipcodes.distance(biz.home_zip as string, z);
+      return distanceFeeFor(fees, typeof miles === "number" ? miles : null)?.price_cents ?? 0;
+    };
+    if (feeAt(newZip) > feeAt(bookedZip)) {
+      const reach = [biz.contact_phone, biz.contact_email].filter(Boolean).join(" or ");
+      return { ok: false, error: `Your rental was priced for delivery to ${bookedZip}, and ${newZip} is farther. Contact ${name}${reach ? ` at ${reach}` : ""} to change where it goes.` };
+    }
+  }
   // Overbooking protection: the dates are saved only if this rental's
   // totes fit on every day of it (atomic, per business).
   const { data: claim, error: claimErr } = await db()

@@ -65,6 +65,7 @@ import {
   type ToteDailyUse,
   setToteBusinessLive,
   setToteBusinessServiceArea,
+  setToteDistanceFees,
   connectToteBusinessStripe,
   getMyCityPages,
   getToteBusinessPaymentStatus,
@@ -1606,7 +1607,7 @@ function ServiceAreaCard({
     else {
       setBiz(res.business);
       onSaved();
-      setMsg({ ok: true, text: `Saved. Covering ${res.business.service_zips.length.toLocaleString()} ZIP codes.` });
+      setMsg({ ok: true, text: res.note ?? `Saved. Covering ${res.business.service_zips.length.toLocaleString()} ZIP codes.` });
     }
   };
 
@@ -1704,7 +1705,101 @@ function ServiceAreaCard({
           </p>
         )}
       </div>
+      <p className="mt-3 text-xs text-slate-500">
+        Each ZIP code belongs to one Storage Network rental business: whoever covered it first. If part of your radius is already served, you get the rest.
+      </p>
+      {biz.home_zip && <DistanceFeesEditor biz={biz} setBiz={setBiz} />}
     </section>
+  );
+}
+
+/** Delivery charges by distance: "More than 30 miles: $30". */
+function DistanceFeesEditor({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBusiness) => void }) {
+  type Row = { miles: string; price: string };
+  const fromBiz = (): Row[] => (biz.distance_fees ?? []).map((f) => ({ miles: String(f.over_miles), price: String(f.price_cents / 100) }));
+  const [rows, setRows] = useState<Row[]>(fromBiz);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const saved = JSON.stringify(fromBiz());
+  const dirty = JSON.stringify(rows) !== saved;
+  const radius = biz.service_radius_miles;
+  const setRow = (i: number, k: keyof Row, v: string) => setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  const add = () => {
+    const last = rows.length ? Number(rows[rows.length - 1].miles) || 0 : 0;
+    const miles = Math.min(radius - 5, last ? last + 10 : Math.max(5, Math.round((radius * 0.6) / 5) * 5));
+    setRows((r) => [...r, { miles: String(Math.max(1, miles)), price: "" }]);
+  };
+  const save = async () => {
+    setBusy(true);
+    setMsg(null);
+    const fees = rows.map((r) => ({ over_miles: Number(r.miles), price_cents: Math.round(Number(r.price) * 100) }));
+    const res = await setToteDistanceFees(fees).catch(() => ({ ok: false as const, error: "Something went wrong." }));
+    setBusy(false);
+    if (!res.ok) return setMsg({ ok: false, text: res.error });
+    setBiz(res.business);
+    setRows((res.business.distance_fees ?? []).map((f) => ({ miles: String(f.over_miles), price: String(f.price_cents / 100) })));
+    setMsg({ ok: true, text: res.business.distance_fees.length ? "Saved. Checkout asks for the delivery ZIP and adds the charge." : "Saved. Delivery is free everywhere you go." });
+  };
+  return (
+    <div className="mt-6 border-t border-slate-800 pt-5">
+      <h3 className="text-sm font-bold text-white">Charges for farther deliveries</h3>
+      <p className="mt-1 text-xs text-slate-400">
+        Delivery is free up to the first distance. Past it, the charge is added at checkout from the customer&apos;s ZIP code. Miles are from {biz.home_zip}.
+      </p>
+      {rows.length > 0 && (
+        <ul className="mt-3 space-y-2">
+          {rows.map((r, i) => (
+            <li key={i} className="flex flex-wrap items-center gap-2 text-sm text-slate-300">
+              <span>More than</span>
+              <input
+                inputMode="numeric"
+                value={r.miles}
+                onChange={(e) => setRow(i, "miles", e.target.value.replace(/\D/g, "").slice(0, 2))}
+                aria-label={`Charge ${i + 1}: more than how many miles`}
+                className="w-14 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1.5 text-center font-bold text-white"
+              />
+              <span>miles:</span>
+              <span className="flex items-center rounded-lg border border-slate-700 bg-slate-800 px-2">
+                <span className="text-slate-500">$</span>
+                <input
+                  inputMode="decimal"
+                  value={r.price}
+                  onChange={(e) => setRow(i, "price", e.target.value.replace(/[^\d.]/g, "").slice(0, 6))}
+                  aria-label={`Charge ${i + 1}: price`}
+                  placeholder="30"
+                  className="w-16 bg-transparent py-1.5 pl-1 font-bold text-white outline-none"
+                />
+              </span>
+              <button type="button" onClick={() => setRows((x) => x.filter((_, j) => j !== i))} className="text-xs font-semibold text-slate-500 underline hover:text-white">
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        {rows.length < 5 && radius > 5 && (
+          <button type="button" onClick={add} className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-200 hover:text-white">
+            Add a charge
+          </button>
+        )}
+        {(dirty || msg) && (
+          <button
+            type="button"
+            onClick={save}
+            disabled={busy || !dirty}
+            className="flex items-center gap-2 rounded-lg bg-yellow-400 px-4 py-1.5 text-xs font-bold text-slate-950 hover:bg-yellow-300 disabled:opacity-50"
+          >
+            {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Save charges
+          </button>
+        )}
+        {msg && (
+          <p className={`text-sm ${msg.ok ? "text-emerald-400" : "text-red-400"}`} role={msg.ok ? "status" : "alert"}>
+            {msg.text}
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
 

@@ -102,6 +102,8 @@ turn MAX Marketing off.
   it `includes`); if empty, use `fromPrice`. `faqs` (when present) are their
   own terms (delivery fees, extra weeks, lost-tote fees, what can't go in a
   tote) as questions and answers: use them to answer, word for word on prices.
+  `delivery` (when present) is what they charge to deliver farther out, by
+  miles from their home ZIP; quote it as written.
 - **`audiences`**: who to look for, grouped into people `moving` soon, people
   who need totes and don't know it yet (`hidden`), and organizations that could
   send customers (`partner`). Give `inSeason` ones more time this month.
