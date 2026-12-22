@@ -45,7 +45,7 @@ import { BuildForALiving } from "@/components/plans/AllAccessOffer";
 import SaveToHomeScreen from "@/components/plans/SaveToHomeScreen";
 import { SmartInventoryCta } from "@/components/plans/SmartInventory";
 import { metaTrack } from "@/lib/meta-pixel";
-import { META_PLAN_CUSTOM_DATA, purchaseEventId } from "@/lib/meta-events";
+import { META_PLAN_NAMES, purchaseEventId } from "@/lib/meta-events";
 import { forgetPromo, readOffer, readPromo } from "@/lib/plan-offer";
 import { LADDER_JIG_OWNER_PRICE } from "@/lib/ladder-jig";
 import {
@@ -664,7 +664,11 @@ function BuildPlanInner() {
         // webhook's event id so Meta counts the browser + server copies once.
         const promo = readPromo();
         const cents = res.paidCents ?? (promo ? TOTE_PLAN_FRIDAY.price : totePlanOfferPrice(readOffer()?.code));
-        metaTrack("Purchase", { content_name: META_PLAN_CUSTOM_DATA.content_name, content_type: "product", currency: "USD", value: cents / 100 }, purchaseEventId(sessionId));
+        metaTrack(
+          "Purchase",
+          { content_name: isMiniDesign(res.design) ? META_PLAN_NAMES.mini : META_PLAN_NAMES.full, content_type: "product", currency: "USD", value: cents / 100 },
+          purchaseEventId(sessionId),
+        );
         forgetPromo();
       }
       if (wantsGuide && res.tier === "interactive") {

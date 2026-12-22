@@ -10,7 +10,7 @@
 import type Stripe from "stripe";
 import { headers } from "next/headers";
 import { after } from "next/server";
-import { META_PLAN_CUSTOM_DATA, isMetaEventId, parseMetaBrowserContext, purchaseEventId, stripeMetaValue } from "@/lib/meta-events";
+import { META_PLAN_CUSTOM_DATA, META_PLAN_NAMES, isMetaEventId, parseMetaBrowserContext, purchaseEventId, stripeMetaValue } from "@/lib/meta-events";
 import { getClientIp } from "@/lib/request-meta";
 import { resolveFbc, sendMetaCapiEvent, type MetaCapiEvent, type MetaCapiResult } from "@/lib/server/meta-capi";
 
@@ -33,7 +33,7 @@ export interface CheckoutMeta {
  * and the request: the InitiateCheckout event and the session metadata.
  * The browser's id is used when valid, so pixel and server share it.
  */
-export function checkoutMeta(rawBrowser: unknown, rawVisitorId: unknown, h: HeaderReader, valueCents: number, nowMs = Date.now()): CheckoutMeta {
+export function checkoutMeta(rawBrowser: unknown, rawVisitorId: unknown, h: HeaderReader, valueCents: number, nowMs = Date.now(), mini = false): CheckoutMeta {
   const ctx = parseMetaBrowserContext(rawBrowser);
   const eventId = ctx && isMetaEventId(ctx.eventId) ? ctx.eventId : `ic_${crypto.randomUUID()}`;
   const fbc = resolveFbc(ctx?.fbc, ctx?.url, nowMs);
@@ -63,7 +63,7 @@ export function checkoutMeta(rawBrowser: unknown, rawVisitorId: unknown, h: Head
       clientIp: ip,
       userAgent: ua,
       pii: { externalId: vid },
-      customData: { ...META_PLAN_CUSTOM_DATA, value: valueCents / 100 },
+      customData: { ...META_PLAN_CUSTOM_DATA, content_name: mini ? META_PLAN_NAMES.mini : META_PLAN_NAMES.full, value: valueCents / 100 },
     },
   };
 }
@@ -95,7 +95,7 @@ export function planPurchaseEvent(session: Stripe.Checkout.Session): MetaCapiEve
       externalId: m.meta_vid || null,
     },
     customData: {
-      content_name: META_PLAN_CUSTOM_DATA.content_name,
+      content_name: m.type === "mini_plan" ? META_PLAN_NAMES.mini : META_PLAN_NAMES.full,
       content_type: META_PLAN_CUSTOM_DATA.content_type,
       ...(m.plan_id ? { content_ids: [m.plan_id] } : {}),
       currency: (session.currency ?? "usd").toUpperCase(),
@@ -116,10 +116,10 @@ export async function sendPlanPurchase(session: Stripe.Checkout.Session, fetchIm
  * For a checkout action: the InitiateCheckout + session metadata, never
  * throwing (no request headers, odd input: an empty context, checkout goes on).
  */
-export async function checkoutMetaSafe(rawBrowser: unknown, rawVisitorId: unknown, valueCents: number): Promise<CheckoutMeta | null> {
+export async function checkoutMetaSafe(rawBrowser: unknown, rawVisitorId: unknown, valueCents: number, mini = false): Promise<CheckoutMeta | null> {
   try {
     const h = await headers();
-    return checkoutMeta(rawBrowser, rawVisitorId, h, valueCents);
+    return checkoutMeta(rawBrowser, rawVisitorId, h, valueCents, Date.now(), mini);
   } catch (err) {
     console.error(JSON.stringify({ tag: "MetaCAPI", ok: false, event: "InitiateCheckout", error: err instanceof Error ? err.message : String(err) }));
     return null;

@@ -453,7 +453,7 @@ async function createMiniPlanCheckout(
     const attribution = await resolvePromoterAttributionForCheckout(buyer?.id ?? null);
     const accountEmail = await guidesAccountEmail(sourceTag, buyer);
     const name = totePlanName(design);
-    const meta = await checkoutMetaSafe(rawMeta, rawVisitorId, price);
+    const meta = await checkoutMetaSafe(rawMeta, rawVisitorId, price, true);
     const session = await createEmbeddedCheckoutSession(stripe, {
       mode: "payment",
       // Owner price: pay with the email that owns the 27-gal plans

@@ -224,3 +224,13 @@ describe("Meta Conversions API match data", () => {
     expect(Object.keys(sessions.at(-1)!.metadata ?? {}).some((k) => k.startsWith("meta_"))).toBe(false);
   });
 });
+
+describe("Meta match data on mini checkouts", () => {
+  it("the mini checkout saves the same match data and returns the browser's id", async () => {
+    const mini = { units: [{ cols: 3, rows: 3, toteType: "MINI", hasWheels: false, hasTop: true }] };
+    const r = await createDIYPlanCheckout(mini, "t", null, "vid_mini", undefined, undefined, undefined, undefined, { eventId: "ic_mini_1234567", fbp: null, fbc: null, url: "https://storage-network.app/plans/tote-racks" });
+    expect(r).toMatchObject({ success: true });
+    expect(sessions.at(-1)!.metadata).toMatchObject({ type: "mini_plan", meta_vid: "vid_mini" });
+    expect(r.metaEventId).toBe("ic_mini_1234567");
+  });
+});

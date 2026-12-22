@@ -59,3 +59,17 @@ describe("plan events → Meta with one event id", () => {
     expect(g.posts.some((p) => p.url === "/api/meta/events")).toBe(false);
   });
 });
+
+describe("the mini tote rack", () => {
+  it("AddToCart carries the mini's name and the visitor's price, to the pixel and the server copy", async () => {
+    vi.resetModules();
+    const { trackPlanEvent: fresh } = await import("./plan-events");
+    g.pixel.length = 0;
+    g.posts.length = 0;
+    fresh("size_done", undefined, { product: { value: 9, contentName: "Mini tote rack plans" } });
+    const px = g.pixel.find((p) => p.event === "AddToCart")!;
+    expect(px.params).toMatchObject({ content_name: "Mini tote rack plans", value: 9, currency: "USD" });
+    const server = g.posts.find((p) => p.url === "/api/meta/events")!;
+    expect(server.body).toMatchObject({ value: 9, contentName: "Mini tote rack plans", eventId: (px.opts as { eventID: string }).eventID });
+  });
+});

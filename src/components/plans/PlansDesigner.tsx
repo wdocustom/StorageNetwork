@@ -70,6 +70,7 @@ import { trackPlanEvent } from "@/lib/plan-events";
 import { MINI } from "@/lib/mini-rack";
 import { toFraction } from "@/lib/utils";
 import { metaBrowserContext, metaTrack, newMetaEventId, storedFbclid } from "@/lib/meta-pixel";
+import { META_PLAN_NAMES, type MetaPlanProduct } from "@/lib/meta-events";
 import {
   DEFAULT_TOTE_PLAN_DESIGN,
   DEFAULT_TOTE_PLAN_UNIT,
@@ -301,7 +302,8 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   const [inApp, setInApp] = useState<InAppBrowser | null>(null);
   useEffect(() => {
     setInApp(detectInAppBrowser(navigator.userAgent));
-    metaTrack("ViewContent", { content_name: "Tote rack designer", currency: "USD", value: 19 });
+    // The designer they opened on: the mini or the 27-gallon, at this visitor's price (set during render)
+    metaTrack("ViewContent", { content_name: metaProduct.current.contentName, content_type: "product", currency: "USD", value: metaProduct.current.value });
   }, []);
 
   // The retention offer ($3 off): active in this browser for 24h once
@@ -391,6 +393,10 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
     : promo
       ? promo.price
       : Math.min(toteOfferCents, toteFriendCents);
+  // What Meta hears about: the product on screen (mini or 27-gallon) at this visitor's price.
+  // A ref, so the scroll observer's AddToCart reads the current one.
+  const metaProduct = useRef<MetaPlanProduct>({ value: 19, contentName: META_PLAN_NAMES.full });
+  metaProduct.current = { value: priceCents / 100, contentName: isMini ? META_PLAN_NAMES.mini : META_PLAN_NAMES.full };
 
   useEffect(() => {
     checkDIYPlanAccess().then(setFreeAccess);
@@ -565,7 +571,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
 
   const handleBuy = async (from: "offer" | "sticky" | "auto" = "offer") => {
     // Tapped buy: the rack is sized (Meta's AddToCart)
-    trackPlanEvent("size_done");
+    trackPlanEvent("size_done", undefined, { product: metaProduct.current });
     // The bar's buy: before or after touching the design
     trackPlanEvent("buy_click", from === "sticky" ? (lastEditAt.current ? "sticky_edited" : "sticky_untouched") : from);
     boughtTapped.current = true;
@@ -595,7 +601,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
     setBuying(false);
     if (result.success && result.clientSecret) {
       // Same id the server used for its InitiateCheckout copy
-      trackPlanEvent("checkout_open", from, { metaEventId: "metaEventId" in result ? result.metaEventId : undefined });
+      trackPlanEvent("checkout_open", from, { metaEventId: "metaEventId" in result ? result.metaEventId : undefined, product: metaProduct.current });
       setCheckout({ clientSecret: result.clientSecret });
     } else {
       setError(result.error || "Something went wrong. Please try again.");
@@ -696,7 +702,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
         if (!e.isIntersecting) return;
         trackPlanEvent("offer_seen");
         // Scrolled down to the card after shaping the rack: sized (AddToCart)
-        if (lastEditAt.current) trackPlanEvent("size_done");
+        if (lastEditAt.current) trackPlanEvent("size_done", undefined, { product: metaProduct.current });
         offerSeenAt.current ??= Date.now();
       },
       { threshold: 0.4 },

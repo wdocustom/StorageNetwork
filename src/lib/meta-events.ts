@@ -11,6 +11,20 @@
 /** What Meta receives with plan-funnel events, from the browser and the server alike. */
 export const META_PLAN_CUSTOM_DATA = { content_name: "Tote rack plans", content_type: "product", currency: "USD", value: 19 } as const;
 
+/** Product names Meta sees (content_name): the 27-gallon All-Access plans and the mini. */
+export const META_PLAN_NAMES = { full: "Tote rack plans", mini: "Mini tote rack plans" } as const;
+export const isMetaPlanName = (v: unknown): v is (typeof META_PLAN_NAMES)[keyof typeof META_PLAN_NAMES] =>
+  v === META_PLAN_NAMES.full || v === META_PLAN_NAMES.mini;
+
+/** What the visitor would pay, in dollars, from the browser: a plans price, never more than the full price. */
+export const cleanPlanValue = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 49 ? Math.round(v * 100) / 100 : null);
+
+/** The product + price one plan-funnel event is about (mini racks are cheaper than the 27-gallon). */
+export interface MetaPlanProduct {
+  value: number;
+  contentName: (typeof META_PLAN_NAMES)[keyof typeof META_PLAN_NAMES];
+}
+
 /** The Purchase event id for a Stripe Checkout Session: identical in the webhook and the browser. */
 export const purchaseEventId = (stripeSessionId: string): string => `purchase_${stripeSessionId}`;
 
