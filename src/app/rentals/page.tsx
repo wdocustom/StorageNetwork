@@ -248,7 +248,11 @@ export default async function RentalsSalesPage() {
                 <Link href="/rentals/fit" className="font-bold text-white underline underline-offset-4 hover:text-[#FFC42E]">
                   Take the 20-second check
                 </Link>{" "}
-                to see what changes for your stage.
+                to see what changes for your stage. Happy with your own website and booking?{" "}
+                <Link href="/max" className="font-bold text-white underline underline-offset-4 hover:text-[#FFC42E]">
+                  Get just the customers
+                </Link>
+                .
               </p>
             </div>
 

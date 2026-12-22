@@ -228,6 +228,10 @@ export default function RentalsScalePage() {
             <Link href="/rentals" className="font-bold text-white underline underline-offset-4 hover:text-[#FFC42E]">
               Start with the basics
             </Link>
+            . Running on your own website?{" "}
+            <Link href="/max" className="font-bold text-white underline underline-offset-4 hover:text-[#FFC42E]">
+              MAX Marketing on its own
+            </Link>
             .
           </p>
           <p className="text-sm text-[#8A98AD]">© {new Date().getFullYear()} Storage Network · storage-network.app</p>

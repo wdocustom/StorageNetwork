@@ -179,6 +179,14 @@ export default function FitCheck({ initialStage, prices }: { initialStage: FitSt
                 How it works at your volume
               </Link>
             )}
+            {(stage === "2" || stage === "3-volume") && (
+              <p className="mt-3 text-base text-[#3F5068]">
+                Keeping your own website and booking instead?{" "}
+                <Link href="/max" className="font-bold text-[#0E1A2B] underline underline-offset-4">
+                  MAX Marketing on its own, $179/month
+                </Link>
+              </p>
+            )}
           </div>
         </div>
       </section>

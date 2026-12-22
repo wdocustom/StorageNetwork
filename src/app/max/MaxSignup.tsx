@@ -1,0 +1,98 @@
+"use client";
+
+import { useState } from "react";
+import { Loader2 } from "lucide-react";
+import { startMaxSignup } from "@/app/actions/max-signup";
+
+// /max sign-up: business details, then Stripe Checkout ($179/month).
+
+const field =
+  "w-full rounded-xl border-2 border-[#2A3D5E] bg-[#13233A] px-4 py-3 text-base text-white outline-none placeholder:text-[#8FA0B8] focus:border-[#FFC42E]";
+const RADII = [10, 15, 25, 40, 60];
+
+export default function MaxSignup({ canceled }: { canceled: boolean }) {
+  const [f, setF] = useState({ name: "", website: "", email: "", phone: "", homeZip: "", radiusMiles: "25", fromPrice: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
+
+  return (
+    <form
+      className="grid gap-4 rounded-2xl border-2 border-[#2A3D5E] p-5 sm:p-7"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError("");
+        const q = new URLSearchParams(window.location.search);
+        const r = await startMaxSignup(f, {
+          source: q.get("utm_source") ?? undefined,
+          medium: q.get("utm_medium") ?? undefined,
+          campaign: q.get("utm_campaign") ?? undefined,
+        }).catch(() => ({ ok: false as const, error: "That didn't go through. Please try again." }));
+        if (r.ok) window.location.href = r.url;
+        else {
+          setBusy(false);
+          setError(r.error);
+        }
+      }}
+    >
+      {canceled && (
+        <p className="rounded-lg bg-[#13233A] px-4 py-3 text-base text-[#E4E9F0]" role="status">
+          Checkout was canceled, so nothing was charged. Fill this in again whenever you&apos;re ready.
+        </p>
+      )}
+      <label className="grid gap-1.5 font-bold">
+        Business name
+        <input required autoComplete="organization" value={f.name} onChange={set("name")} className={field} />
+      </label>
+      <label className="grid gap-1.5 font-bold">
+        Your website
+        <input required inputMode="url" autoComplete="url" value={f.website} onChange={set("website")} className={field} placeholder="yourtotes.com" />
+      </label>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="grid gap-1.5 font-bold">
+          Email for leads
+          <input required type="email" autoComplete="email" value={f.email} onChange={set("email")} className={field} />
+        </label>
+        <label className="grid gap-1.5 font-bold">
+          Phone
+          <input type="tel" autoComplete="tel" value={f.phone} onChange={set("phone")} className={field} placeholder="Optional" />
+        </label>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="grid gap-1.5 font-bold">
+          Your ZIP code
+          <input required inputMode="numeric" pattern="\d{5}" maxLength={5} autoComplete="postal-code" value={f.homeZip} onChange={set("homeZip")} className={field} />
+        </label>
+        <label className="grid gap-1.5 font-bold">
+          How far you deliver
+          <select value={f.radiusMiles} onChange={set("radiusMiles")} className={field}>
+            {RADII.map((r) => (
+              <option key={r} value={r}>
+                {r} miles
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label className="grid gap-1.5 font-bold">
+        Your rentals start at
+        <span className="text-sm font-semibold text-[#9FB0C6]">So we can quote it when people ask. Optional.</span>
+        <input inputMode="decimal" value={f.fromPrice} onChange={set("fromPrice")} className={field} placeholder="$99" />
+      </label>
+      {error && (
+        <p className="text-base font-bold text-red-300" role="alert">
+          {error}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={busy}
+        className="mt-1 inline-flex min-h-14 items-center justify-center gap-2 rounded-xl bg-[#FFC42E] px-7 text-xl font-extrabold text-[#0E1A2B] hover:bg-[#FFD35C] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FFC42E]/40 disabled:opacity-60"
+      >
+        {busy && <Loader2 className="h-5 w-5 animate-spin" />} Continue to payment
+      </button>
+      <p className="text-sm text-[#9FB0C6]">Card payment through Stripe. Right after, you get your private leads page by email.</p>
+    </form>
+  );
+}

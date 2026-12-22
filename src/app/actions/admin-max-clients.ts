@@ -2,7 +2,7 @@
 
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
-import { MAX_CLIENT_PRICE_LABEL, clientBillingState, maxClientSlug, parsePrice, zipsWithin, type ClientBilling } from "@/lib/max-clients";
+import { MAX_CLIENT_PRICE_LABEL, clientBillingState, maxClientFields, maxClientSlug, type ClientBilling } from "@/lib/max-clients";
 import { escapeHtml } from "@/lib/emails/giftTemplates";
 import { clientLink } from "@/lib/server/max-handoffs";
 import zipcodes from "zipcodes";
@@ -137,36 +137,14 @@ export interface MaxClientInput {
 /** Add or update an outside client. The service area is the home ZIP plus a radius. */
 export async function saveMaxClient(input: MaxClientInput): Promise<Result<{ id: string }>> {
   await requireAdmin();
-  const name = (input.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
-  if (name.length < 2) return { ok: false, error: "Enter the business name." };
-  const email = (input.email ?? "").trim().toLowerCase();
-  if (!EMAIL.test(email)) return { ok: false, error: "Enter the email where they should get leads." };
-  const website = (input.website ?? "").trim();
-  const url = website ? (/^https?:\/\//i.test(website) ? website : `https://${website}`) : "";
-  if (url && !/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(url)) return { ok: false, error: "Enter a valid website, or leave it blank." };
-  const homeZip = (input.homeZip ?? "").trim();
-  const place = zipcodes.lookup(homeZip);
-  if (!place) return { ok: false, error: "Enter their home ZIP." };
-  const radius = Math.max(1, Math.min(100, Math.round(Number(input.radiusMiles) || 15)));
-  const zips = zipsWithin(homeZip, radius);
-  const priceRaw = (input.fromPrice ?? "").trim();
-  const fromCents = priceRaw ? parsePrice(priceRaw) : null;
-  if (priceRaw && fromCents === null) return { ok: false, error: "Enter a starting price like 99, or leave it blank." };
-
-  const fields = {
-    name,
-    contact_email: email,
-    contact_phone: (input.phone ?? "").trim().slice(0, 30) || null,
-    external_url: url || null,
-    home_zip: homeZip,
-    city: place.city,
-    state: place.state,
-    service_zips: zips,
-    max_from_cents: fromCents,
-    max_radius_miles: radius,
+  const clean = maxClientFields(input);
+  if (!clean.ok) return clean;
+  const fields: Record<string, unknown> = {
+    ...clean.fields,
     max_comped: input.billing === "free",
     max_client_notes: (input.notes ?? "").trim().slice(0, 2000) || null,
   };
+  const name = fields.name as string;
 
   // Free: on or paused here. Paid: whatever their subscription says; until
   // they've paid, off (Grokbot only works for clients who are on).
