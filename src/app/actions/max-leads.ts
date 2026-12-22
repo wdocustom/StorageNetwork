@@ -5,6 +5,8 @@
 // email, auto-send setting.
 // Owner-only: every query is scoped to the signed-in owner's business.
 
+import { AUDIENCE_BY_KEY, ownAudienceDraft, type Approach } from "@/lib/max-audiences";
+import { ownPostReply } from "@/lib/max-leads";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { MAX_LEAD_STATUSES, type MaxLead, type MaxLeadStatus } from "@/lib/max-leads";
@@ -37,6 +39,19 @@ export interface MyMaxLeads {
   handoffs: HandoffView[];
 }
 
+/** The lead in the owner's own voice, for reaching out themselves (listing agents have their email) */
+function ownDraftFor(l: MaxLead, biz: Biz): string | null {
+  if (l.kind === "moving_post") return ownPostReply({ businessName: biz.name, city: l.matched_city ?? biz.city });
+  if (l.kind === "audience") {
+    const a = l.audience ? AUDIENCE_BY_KEY.get(l.audience) : undefined;
+    if (!a) return null;
+    const approach = (l.approach as Approach | null) ?? a.approach;
+    const partnerish = a.group === "partner" || approach === "dm";
+    return ownAudienceDraft(a, { businessName: biz.name, city: l.matched_city ?? biz.city, name: partnerish ? (l.org_name ?? l.author) : undefined, org: !!l.org_name }, approach);
+  }
+  return null;
+}
+
 export async function getMyMaxLeads(): Promise<MyMaxLeads> {
   const biz = await myBusiness();
   if (!biz) return { enabled: false, autoSend: false, leads: [], handoffs: [] };
@@ -44,7 +59,7 @@ export async function getMyMaxLeads(): Promise<MyMaxLeads> {
   return {
     enabled: biz.max_marketing_status === "active" || biz.max_marketing_status === "trialing",
     autoSend: biz.max_leads_auto_send,
-    leads: (data ?? []) as MaxLead[],
+    leads: ((data ?? []) as MaxLead[]).map((l) => ({ ...l, own_draft: ownDraftFor(l, biz) })),
     handoffs: await handoffsFor(biz.id),
   };
 }

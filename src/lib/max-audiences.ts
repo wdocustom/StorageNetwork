@@ -36,10 +36,12 @@ export interface Audience {
   approach: Approach;
   /** Handle with care: grief, damage, divorce. Reply only when they ask for help. */
   sensitive?: boolean;
-  /** Why totes help them, in one line (the draft's middle), in the business's voice */
+  /** Why totes help them, in one line, in the business's own voice ("we drop off…"): the owner's own outreach */
   angle: string;
-  /** The same idea in a neutral voice, for replies from the Storage Network account */
+  /** The same idea in a neutral voice: Storage Network's comments for the business */
   hook: string;
+  /** Partners: Storage Network's note after naming the business, about them ("They'd love to…") */
+  pitch?: string;
 }
 
 export const APPROACH_LABEL: Record<Approach, string> = {
@@ -301,6 +303,7 @@ export const AUDIENCES: Audience[] = [
     approach: "comment",
     angle: "Congrats on the listing! When your clients start packing, we rent moving totes, dropped off and picked up.",
     hook: "Congrats on the listing! When your clients start packing, there's a local moving tote rental that drops off and picks up.",
+    pitch: "When your clients start packing, they rent moving totes, dropped off and picked up.",
   },
   {
     key: "property_managers",
@@ -313,6 +316,7 @@ export const AUDIENCES: Audience[] = [
     approach: "partner",
     angle: "We rent moving totes locally and would love to be a move-in resource for your residents, or a perk for new leases.",
     hook: "A local moving tote rental could be a handy move-in resource for your residents, or a perk for new leases.",
+    pitch: "They'd love to be a move-in resource for your residents, or a perk for new leases.",
   },
   {
     key: "student_housing",
@@ -325,6 +329,7 @@ export const AUDIENCES: Audience[] = [
     approach: "partner",
     angle: "We rent moving totes near campus and could make move-out and move-in easier for your residents. Happy to set up a code or a table at move-in.",
     hook: "A local moving tote rental near campus could make move-out and move-in easier for your residents, with a code or a table at move-in.",
+    pitch: "They could make move-out and move-in easier for your residents, with a code or a table at move-in.",
   },
   {
     key: "moving_crews",
@@ -337,6 +342,7 @@ export const AUDIENCES: Audience[] = [
     approach: "partner",
     angle: "Your customers pack faster with totes than boxes, and they stack better on the truck. Want to send people our way, and we'll send movers yours?",
     hook: "Customers pack faster with totes than boxes, and totes stack better on the truck. There's a local tote rental that would love to send work your way too.",
+    pitch: "Your customers pack faster with totes than boxes, and totes stack better on the truck. They'd love to send movers your way too.",
   },
   {
     key: "organizers_stagers",
@@ -349,6 +355,7 @@ export const AUDIENCES: Audience[] = [
     approach: "partner",
     angle: "Your clients often need somewhere to put things while you work. We rent totes that drop off and pick up. Could we be a resource for you?",
     hook: "Your clients often need somewhere to put things while you work, and a local tote rental can drop off and pick up.",
+    pitch: "Your clients often need somewhere to put things while you work. They drop off totes and pick them up after.",
   },
   {
     key: "senior_move_managers",
@@ -361,6 +368,7 @@ export const AUDIENCES: Audience[] = [
     approach: "partner",
     angle: "Totes are easier to lift and label than boxes for residents moving in. We drop them off and pick them up, and would love to help your families.",
     hook: "Totes are easier to lift and label than boxes for residents moving in, and a local rental drops them off and picks them up.",
+    pitch: "Totes are easier to lift and label than boxes for residents moving in. They drop them off and pick them up, and would love to help your families.",
   },
   {
     key: "restoration_remodelers",
@@ -373,6 +381,7 @@ export const AUDIENCES: Audience[] = [
     approach: "partner",
     angle: "When your customers need a room emptied, we can drop off totes so their things are packed and out of the way. Happy to be your go-to.",
     hook: "When your customers need a room emptied, a local tote rental can drop off totes so their things are packed and out of the way.",
+    pitch: "When your customers need a room emptied, they can drop off totes so everything is packed and out of the way.",
   },
   {
     key: "military_support",
@@ -385,6 +394,7 @@ export const AUDIENCES: Audience[] = [
     approach: "partner",
     angle: "We rent moving totes near base and would love to be a PCS resource for families. Happy to offer something for members.",
     hook: "A local moving tote rental near base would love to be a PCS resource for families, with something special for members.",
+    pitch: "They'd love to be a PCS resource for families near base, with something special for members.",
   },
   {
     key: "relocating_employers",
@@ -397,6 +407,7 @@ export const AUDIENCES: Audience[] = [
     approach: "partner",
     angle: "For new hires moving here, we rent moving totes, dropped off and picked up. Could we be on your relocation resource list?",
     hook: "For new hires moving here, a local moving tote rental drops off and picks up. It could be a nice addition to your relocation resources.",
+    pitch: "For new hires moving here, they drop off moving totes and pick them up. It could be a nice addition to your relocation resources.",
   },
   {
     key: "home_pros",
@@ -409,6 +420,7 @@ export const AUDIENCES: Audience[] = [
     approach: "partner",
     angle: "Your clients are about to move. A tote rental makes a closing gift they'll actually use, and we can set that up for you.",
     hook: "Your clients are about to move, and a tote rental makes a closing gift they'll actually use.",
+    pitch: "Your clients are about to move. A tote rental makes a closing gift they'll actually use, and they can set that up for you.",
   },
   {
     key: "local_voices",
@@ -421,6 +433,7 @@ export const AUDIENCES: Audience[] = [
     approach: "partner",
     angle: "We're a local moving tote rental. Would you be open to a feature or a giveaway for your followers who are moving?",
     hook: "A local moving tote rental would love to do a feature or a giveaway for your followers who are moving.",
+    pitch: "They'd love to do a feature or a giveaway for your followers who are moving.",
   },
 ];
 
@@ -454,11 +467,27 @@ export function audienceDraft(a: Audience, ctx: DraftContext, approach: Approach
   const op = ctx.mention ?? ctx.businessName;
   if (approach === "partner" || approach === "dm") {
     return noLinks(
-      `${hi}I'm with Storage Network. We work with ${op}, a local moving tote rental${where}. ${a.angle}\n\nIf that would help, reply here and we'll set it up with them. No pressure at all.`
+      `${hi}I'm with Storage Network. We work with ${op}, a local moving tote rental${where}. ${a.pitch ?? a.hook}\n\nIf that would help, reply here and we'll set it up with them. No pressure at all.`
     );
   }
-  if (a.sensitive) return noLinks(`${a.angle} ${op} rents moving totes${where}. Message us any time if it would help.`);
-  return noLinks(`${a.angle} Storage Network here: we work with ${op}${where}. ${DM_ASK}`);
+  if (a.sensitive) return noLinks(`${a.hook} ${op} rents moving totes${where}. Message us any time if it would help.`);
+  return noLinks(`${a.hook} Storage Network here: we work with ${op}${where}. ${DM_ASK}`);
+}
+
+/**
+ * The same lead in the owner's own voice, for when they reach out
+ * themselves from their dashboard ("I'm with WDO Custom… we drop off…").
+ * No links: it's a comment or a message.
+ */
+export function ownAudienceDraft(a: Audience, ctx: DraftContext, approach: Approach = a.approach): string {
+  const where = ctx.city ? ` in ${ctx.city}` : "";
+  const who = greetingName(ctx.name, { org: ctx.org });
+  const hi = who ? `Hi ${who}! ` : "Hi there! ";
+  if (approach === "partner" || approach === "dm") {
+    return noLinks(`${hi}I'm with ${ctx.businessName}, a local moving tote rental${where}. ${a.angle}\n\nNo pressure at all. Happy to answer any questions.`);
+  }
+  if (a.sensitive) return noLinks(`${a.angle} (${ctx.businessName}${where})`);
+  return noLinks(`${a.angle} We're ${ctx.businessName}${where}, happy to help if it's useful. Send us a message any time.`);
 }
 
 // ── Post ideas for the owner's own pages ─────────────────────────────────

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUDIENCES, AUDIENCE_BY_KEY, POST_IDEAS, audienceDraft, ideasFor, inSeason } from "./max-audiences";
+import { AUDIENCES, AUDIENCE_BY_KEY, POST_IDEAS, audienceDraft, ideasFor, ownAudienceDraft, inSeason } from "./max-audiences";
 import { checkAudienceFind } from "./max-leads";
 
 describe("audience catalog", () => {
@@ -29,9 +29,19 @@ describe("audience catalog", () => {
     expect(partner).toContain("reply here and we'll set it up with them");
     expect(audienceDraft(AUDIENCE_BY_KEY.get("renovating")!, ctx)).toContain("Send us a message");
     for (const a of AUDIENCES) expect(audienceDraft(a, ctx)).not.toMatch(/https?:/);
+    // Storage Network talks about the business, never as it
+    for (const a of AUDIENCES) expect(audienceDraft(a, ctx)).not.toMatch(/\bwe (rent|drop|can drop|pick)\b/i);
+    expect(partner).toContain("They'd love to be a move-in resource");
     const grief = audienceDraft(AUDIENCE_BY_KEY.get("estate_clearing")!, ctx);
     expect(grief).toMatch(/^So sorry/);
     expect(grief).not.toContain("No pressure");
+  });
+  it("gives every partner a line about the business, and the owner their own voice", () => {
+    for (const a of AUDIENCES.filter((x) => x.group === "partner")) expect(a.pitch, a.key).toMatch(/\b(they|They)\b/);
+    const own = ownAudienceDraft(AUDIENCE_BY_KEY.get("property_managers")!, { businessName: "Omaha Totes", city: "Omaha", name: "Hanover Flats", org: true });
+    expect(own).toMatch(/^Hi Hanover Flats! I'm with Omaha Totes, a local moving tote rental in Omaha. We rent moving totes/);
+    expect(own).not.toContain("Storage Network");
+    for (const a of AUDIENCES) expect(ownAudienceDraft(a, { businessName: "Omaha Totes", city: "Omaha" })).not.toMatch(/https?:/);
   });
 });
 

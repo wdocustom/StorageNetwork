@@ -133,8 +133,12 @@ every run in `comments` (they can change; always use the latest):
     on that platform. For listing posts from a business with `realtorGifts`,
     this is the closing-gift note: "we also set agents up with closing gifts
     their clients will actually use… {business} ({handle}) can do it for you."
+- **Talk about the business, not as it:** "they drop off totes", "WDO Custom
+  can set that up". You're Storage Network getting the conversation going for
+  them; the business speaks for itself once it's handed off.
 - Templates have `{placeholders}`: `{business}`, `{handle}`, `{city}`,
-  `{name}`, `{hook}` (the audience's hook), `{opener}` (a line answering their
+  `{name}`, `{hook}` (the audience's hook), `{pitch}` (partners: the
+  audience's line about the business), `{opener}` (a line answering their
   post). Adjust the wording to fit the post; keep the meaning.
 
 ## 2. Report what you find
