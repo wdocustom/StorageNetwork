@@ -85,6 +85,8 @@ export type OpenTotePlanResult =
       token?: string;
       /** Buyer email — present on the first visit so the page can confirm it */
       emailSentTo?: string;
+      /** First visit from checkout: what Stripe charged, in cents (Meta Purchase value) */
+      paidCents?: number;
       /** Buyer's first name (from checkout) — the PDF cover says "Designed for …" */
       firstName?: string;
       /** Buyer email + order ref, stamped on every PDF page (purchases only) */
@@ -238,10 +240,12 @@ async function openFromCheckout(sessionId: string): Promise<OpenTotePlanResult> 
   // made once and the email sent once (plan-fulfilment).
   let row = await purchaseBySession(sessionId);
   let email: string;
+  let paidCents: number | null = null;
   if (row) {
     email = row.email;
   } else {
     const session = await getStripe().checkout.sessions.retrieve(sessionId);
+    paidCents = session.amount_total;
     if (session.payment_status !== "paid" || (session.metadata?.type !== "diy_plan" && session.metadata?.type !== "mini_plan")) {
       return { ok: false, error: "We couldn't confirm that payment." };
     }
@@ -256,7 +260,21 @@ async function openFromCheckout(sessionId: string): Promise<OpenTotePlanResult> 
   await checkPlanDevice(email, { trusted: true });
   const result = await buildResult(row as PurchaseRow, { emailSentTo: email });
   if (result.ok) await recordOpen(row as PurchaseRow, "checkout");
+  if (result.ok) {
+    paidCents ??= await checkoutAmount(sessionId);
+    if (paidCents !== null) result.paidCents = paidCents;
+  }
   return result;
+}
+
+/** What the checkout charged (logged when the session was created). */
+async function checkoutAmount(sessionId: string): Promise<number | null> {
+  try {
+    const { data } = await getServiceClient().from("plan_checkout_starts").select("amount_cents").eq("stripe_session_id", sessionId).maybeSingle();
+    return typeof data?.amount_cents === "number" ? data.amount_cents : null;
+  } catch {
+    return null;
+  }
 }
 
 async function purchaseBySession(sessionId: string): Promise<FulfilledRow | null> {

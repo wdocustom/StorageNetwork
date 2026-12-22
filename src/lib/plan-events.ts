@@ -5,7 +5,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { detectInAppBrowser } from "@/lib/in-app-browser";
-import { metaTrack } from "@/lib/meta-pixel";
+import { META_PLAN_CUSTOM_DATA } from "@/lib/meta-events";
+import { metaBrowserContext, metaTrack, newMetaEventId } from "@/lib/meta-pixel";
 
 /** Plan events Meta should optimize ads for (no-ops without a pixel). */
 // The funnel Meta sees: ViewContent on landing (PlansDesigner), AddToCart
@@ -68,7 +69,14 @@ export function isPlanEvent(value: unknown): value is PlanEvent {
 
 const sent = new Set<string>();
 
-export function trackPlanEvent(event: PlanEvent, detail?: string): void {
+
+/**
+ * Record a plan event; mapped ones also go to the Meta pixel with an event id.
+ * AddToCart is copied to the server (/api/meta/events) with that same id.
+ * InitiateCheckout after a checkout session passes `metaEventId`: the server
+ * already sent its copy with that id while creating the session.
+ */
+export function trackPlanEvent(event: PlanEvent, detail?: string, opts?: { metaEventId?: string }): void {
   if (typeof window === "undefined") return;
   const key = `${event}:${detail ?? ""}`;
   if (sent.has(key)) return;
@@ -76,7 +84,9 @@ export function trackPlanEvent(event: PlanEvent, detail?: string): void {
   const metaEvent = META_EVENTS[event];
   if (metaEvent && !sent.has(`meta:${metaEvent}`)) {
     sent.add(`meta:${metaEvent}`);
-    metaTrack(metaEvent, { content_name: "Tote rack plans", currency: "USD", value: 19 });
+    const eventId = opts?.metaEventId ?? newMetaEventId(metaEvent === "AddToCart" ? "atc" : metaEvent === "InitiateCheckout" ? "ic" : "lead");
+    metaTrack(metaEvent, { ...META_PLAN_CUSTOM_DATA }, eventId);
+    if (metaEvent === "AddToCart") sendServerCopy(eventId);
   }
   try {
     let visitorId: string | null = null;
@@ -101,6 +111,22 @@ export function trackPlanEvent(event: PlanEvent, detail?: string): void {
     } else {
       fetch("/api/analytics/plan-event", { method: "POST", body, headers: { "Content-Type": "application/json" }, keepalive: true }).catch(() => {});
     }
+  } catch {
+    /* best effort */
+  }
+}
+
+/** The server copy of AddToCart (Conversions API), same event id. Best effort. */
+function sendServerCopy(eventId: string): void {
+  try {
+    let visitorId: string | null = null;
+    try {
+      visitorId = localStorage.getItem("sn_vid");
+    } catch {
+      /* storage blocked */
+    }
+    const body = JSON.stringify({ event: "AddToCart", ...metaBrowserContext(eventId), visitorId, automated: navigator.webdriver === true });
+    fetch("/api/meta/events", { method: "POST", body, headers: { "Content-Type": "application/json" }, keepalive: true }).catch(() => {});
   } catch {
     /* best effort */
   }

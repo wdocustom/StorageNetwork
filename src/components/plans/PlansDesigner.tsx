@@ -69,7 +69,7 @@ import { detectInAppBrowser, type InAppBrowser } from "@/lib/in-app-browser";
 import { trackPlanEvent } from "@/lib/plan-events";
 import { MINI } from "@/lib/mini-rack";
 import { toFraction } from "@/lib/utils";
-import { metaTrack } from "@/lib/meta-pixel";
+import { metaBrowserContext, metaTrack, newMetaEventId, storedFbclid } from "@/lib/meta-pixel";
 import {
   DEFAULT_TOTE_PLAN_DESIGN,
   DEFAULT_TOTE_PLAN_UNIT,
@@ -278,12 +278,15 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   const [source] = useState(() => searchParams.get("utm_source") ?? undefined);
   // Keep the rest of the visit's tags (e.g. which video: utm_campaign) in the
   // URL as it's rewritten, so page-view analytics still sees them.
-  const [keptUtm] = useState(() =>
-    ["utm_medium", "utm_campaign"]
-      .map((k) => [k, searchParams.get(k)] as const)
-      .filter(([, v]) => v)
-      .map(([k, v]) => `&${k}=${encodeURIComponent(v!.slice(0, 60))}`)
-      .join(""),
+  // The ad click id stays too: Meta's pixel loads after this rewrite and
+  // reads ?fbclid= to set its _fbc cookie (ad attribution).
+  const [keptUtm] = useState(
+    () =>
+      ["utm_medium", "utm_campaign"]
+        .map((k) => [k, searchParams.get(k)] as const)
+        .filter(([, v]) => v)
+        .map(([k, v]) => `&${k}=${encodeURIComponent(v!.slice(0, 60))}`)
+        .join("") + (/^[\w-]{10,500}$/.test(searchParams.get("fbclid") ?? "") ? `&fbclid=${searchParams.get("fbclid")}` : ""),
   );
   // Installer whose link brought the customer here — remembered (no expiry)
   // so they're credited even if the customer buys on a later visit.
@@ -553,7 +556,11 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
       : active
         ? `&offer=${active.code}`
         : "";
-    return `${window.location.origin}${totePlanDesignHref(design, source, ref)}&pay=1${offerParam}${vid ? `&vid=${vid}` : ""}`;
+    // The ad click id goes along: the new browser has none of Meta's cookies,
+    // and the pixel there rebuilds _fbc from ?fbclid= (wallet buyers keep attribution)
+    const click = storedFbclid();
+    const fbclidParam = click ? `&fbclid=${encodeURIComponent(click.id)}` : "";
+    return `${window.location.origin}${totePlanDesignHref(design, source, ref)}&pay=1${offerParam}${vid ? `&vid=${vid}` : ""}${fbclidParam}`;
   };
 
   const handleBuy = async (from: "offer" | "sticky" | "auto" = "offer") => {
@@ -570,14 +577,16 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
     } catch {
       /* storage blocked — the click still counts, just not per person */
     }
+    // Meta: one InitiateCheckout id for the pixel and the server copy
+    const metaCtx = metaBrowserContext(newMetaEventId("ic"));
     // A dropped connection must not leave the button spinning forever.
     // One offer per checkout: the promo code if applied, else a retention offer.
     const result = await (isMini
       ? // Mini: one price, no offers or codes; the plan link earns the owner price
-        createDIYPlanCheckout(design, source, ref, visitorId, undefined, undefined, adminAsVisitor ? null : memberTokenRef.current, friend?.code)
+        createDIYPlanCheckout(design, source, ref, visitorId, undefined, undefined, adminAsVisitor ? null : memberTokenRef.current, friend?.code, metaCtx)
       : promo
-        ? createDIYPlanCheckout(design, source, ref, visitorId, promo.code, promo.email, undefined, friend?.code)
-        : createDIYPlanCheckout(design, source, ref, visitorId, readOffer()?.code, undefined, undefined, friend?.code)
+        ? createDIYPlanCheckout(design, source, ref, visitorId, promo.code, promo.email, undefined, friend?.code, metaCtx)
+        : createDIYPlanCheckout(design, source, ref, visitorId, readOffer()?.code, undefined, undefined, friend?.code, metaCtx)
     ).catch(() => ({
       success: false as const,
       clientSecret: undefined,
@@ -585,7 +594,8 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
     }));
     setBuying(false);
     if (result.success && result.clientSecret) {
-      trackPlanEvent("checkout_open", from);
+      // Same id the server used for its InitiateCheckout copy
+      trackPlanEvent("checkout_open", from, { metaEventId: "metaEventId" in result ? result.metaEventId : undefined });
       setCheckout({ clientSecret: result.clientSecret });
     } else {
       setError(result.error || "Something went wrong. Please try again.");

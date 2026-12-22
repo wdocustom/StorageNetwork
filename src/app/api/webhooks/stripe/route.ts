@@ -15,6 +15,7 @@ import {
 } from "@/app/actions/pro-subscription";
 import { getServiceClient } from "@/lib/supabase-server";
 import { FULFILLED_PLAN_TYPES } from "@/lib/plan-checkout-types";
+import { META_PURCHASE_TYPES, sendPlanPurchase } from "@/lib/server/meta-capi-plans";
 import { requestQuoteUrl, scheduleInstallUrl, trackInstallUrl } from "@/lib/server/request-link";
 import { Redis } from "@upstash/redis";
 import { roundMoney } from "@/utils/mathHelpers";
@@ -878,6 +879,15 @@ export async function POST(request: NextRequest) {
       } catch (err) {
         console.error("[Webhook] plan fulfilment threw:", session.id, err);
       }
+    }
+
+    // Meta Conversions API: the Purchase, before any early return below (ad
+    // buyers have no promoter). Fixed event id purchase_<session id>, shared
+    // with the thank-you page's pixel; Stripe retries can't count twice.
+    if (event.type === "checkout.session.completed" && metadata.type && META_PURCHASE_TYPES.has(metadata.type)) {
+      fireAndForget("meta purchase", async () => {
+        await sendPlanPurchase(session);
+      });
     }
 
     if (metadata.type === "diy_plan") {

@@ -9,10 +9,15 @@
 import { useEffect } from "react";
 import Script from "next/script";
 import { usePathname } from "next/navigation";
-import { META_PIXEL_ID, metaTrack } from "@/lib/meta-pixel";
+import { META_PIXEL_ID, metaTrack, rememberFbclid } from "@/lib/meta-pixel";
 
 export default function MetaPixel() {
   const pathname = usePathname();
+  // Keep the ad click id before the designer rewrites the URL (server events
+  // and the Apple / Google Pay hand-off use it)
+  useEffect(() => {
+    rememberFbclid(window.location.search);
+  }, []);
   useEffect(() => {
     // The base code fires the first PageView; later client navigations fire their own.
     if ((window as unknown as { __snPixelFirst?: boolean }).__snPixelFirst) metaTrack("PageView");
