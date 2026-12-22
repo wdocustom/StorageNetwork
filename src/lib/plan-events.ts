@@ -5,7 +5,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { detectInAppBrowser } from "@/lib/in-app-browser";
-import { META_PLAN_CUSTOM_DATA } from "@/lib/meta-events";
+import { META_PLAN_CUSTOM_DATA, type MetaPlanProduct } from "@/lib/meta-events";
 import { metaBrowserContext, metaTrack, newMetaEventId } from "@/lib/meta-pixel";
 
 /** Plan events Meta should optimize ads for (no-ops without a pixel). */
@@ -35,6 +35,8 @@ export const PLAN_EVENTS = {
   tote_link: "Tapped the tote store link",
   sample: "Opened a sample",
   offer_seen: "Saw the $19 offer",
+  bundle_on: "Added the Mini Tote Rack Plans (bundle)",
+  bundle_off: "Removed the Mini Tote Rack Plans (bundle)",
   buy_click: "Tapped buy",
   checkout_open: "Payment form opened",
   checkout_closed: "Closed payment without paying",
@@ -76,7 +78,7 @@ const sent = new Set<string>();
  * InitiateCheckout after a checkout session passes `metaEventId`: the server
  * already sent its copy with that id while creating the session.
  */
-export function trackPlanEvent(event: PlanEvent, detail?: string, opts?: { metaEventId?: string }): void {
+export function trackPlanEvent(event: PlanEvent, detail?: string, opts?: { metaEventId?: string; product?: MetaPlanProduct }): void {
   if (typeof window === "undefined") return;
   const key = `${event}:${detail ?? ""}`;
   if (sent.has(key)) return;
@@ -85,8 +87,10 @@ export function trackPlanEvent(event: PlanEvent, detail?: string, opts?: { metaE
   if (metaEvent && !sent.has(`meta:${metaEvent}`)) {
     sent.add(`meta:${metaEvent}`);
     const eventId = opts?.metaEventId ?? newMetaEventId(metaEvent === "AddToCart" ? "atc" : metaEvent === "InitiateCheckout" ? "ic" : "lead");
-    metaTrack(metaEvent, { ...META_PLAN_CUSTOM_DATA }, eventId);
-    if (metaEvent === "AddToCart") sendServerCopy(eventId);
+    // The product they're on (a mini rack is a cheaper plan), else the 27-gallon defaults
+    const data = opts?.product ? { ...META_PLAN_CUSTOM_DATA, value: opts.product.value, content_name: opts.product.contentName } : { ...META_PLAN_CUSTOM_DATA };
+    metaTrack(metaEvent, data, eventId);
+    if (metaEvent === "AddToCart") sendServerCopy(eventId, opts?.product);
   }
   try {
     let visitorId: string | null = null;
@@ -117,7 +121,7 @@ export function trackPlanEvent(event: PlanEvent, detail?: string, opts?: { metaE
 }
 
 /** The server copy of AddToCart (Conversions API), same event id. Best effort. */
-function sendServerCopy(eventId: string): void {
+function sendServerCopy(eventId: string, product?: MetaPlanProduct): void {
   try {
     let visitorId: string | null = null;
     try {
@@ -125,7 +129,13 @@ function sendServerCopy(eventId: string): void {
     } catch {
       /* storage blocked */
     }
-    const body = JSON.stringify({ event: "AddToCart", ...metaBrowserContext(eventId), visitorId, automated: navigator.webdriver === true });
+    const body = JSON.stringify({
+      event: "AddToCart",
+      ...metaBrowserContext(eventId),
+      visitorId,
+      ...(product ? { value: product.value, contentName: product.contentName } : {}),
+      automated: navigator.webdriver === true,
+    });
     fetch("/api/meta/events", { method: "POST", body, headers: { "Content-Type": "application/json" }, keepalive: true }).catch(() => {});
   } catch {
     /* best effort */

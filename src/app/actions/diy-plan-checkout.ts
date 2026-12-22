@@ -37,6 +37,7 @@ import {
   normalizePromoCode,
   totePlanOfferPrice,
   TOTE_PLAN_MINI,
+  TOTE_PLAN_MINI_BUNDLE,
   isMiniDesign,
 } from "@/lib/tote-plans";
 import { PLAN_REF_COOKIE, cleanReferralId } from "@/lib/plan-splits";
@@ -249,6 +250,8 @@ export async function createDIYPlanCheckout(
   rawFriend?: unknown,
   /** Meta: the InitiateCheckout event id + _fbp / _fbc / page (metaBrowserContext) */
   rawMeta?: unknown,
+  /** Add the Mini Tote Rack Plans at the bundle price (27-gallon designs only) */
+  rawBundleMini?: unknown,
 ): Promise<{ success: boolean; clientSecret?: string; error?: string; metaEventId?: string }> {
   // SECURITY (H-3): each call provisions a Stripe Checkout Session. Cap
   // per identity to prevent scripted abuse of Stripe's session API.
@@ -327,8 +330,11 @@ export async function createDIYPlanCheckout(
 
     const name = totePlanName(design);
     const accountEmail = await guidesAccountEmail(sourceTag, buyer);
+    // The bundle: the mini plans added at $3 off, whatever the 27-gallon plan costs
+    const bundleMini = rawBundleMini === true;
+    const orderCents = price + (bundleMini ? TOTE_PLAN_MINI_BUNDLE.price : 0);
     // Meta: InitiateCheckout (same id as the browser's pixel) + match data for the webhook's Purchase
-    const meta = await checkoutMetaSafe(rawMeta, rawVisitorId, price);
+    const meta = await checkoutMetaSafe(rawMeta, rawVisitorId, orderCents);
 
     // Embedded Checkout: the payment form renders inside our own page
     // (/plans/checkout) instead of sending the buyer to checkout.stripe.com.
@@ -363,11 +369,26 @@ export async function createDIYPlanCheckout(
           },
           quantity: 1,
         },
+        ...(bundleMini
+          ? [
+              {
+                price_data: {
+                  currency: "usd",
+                  product_data: {
+                    name: `${TOTE_PLAN_MINI.name} (bundle, ${formatPlanPrice(TOTE_PLAN_MINI_BUNDLE.discount)} off)`,
+                    description: "Lifetime access: a plan for every mini tote rack you design, sized for HDX 6.5 qt totes. Interactive 3D guide + printable PDF for each.",
+                  },
+                  unit_amount: TOTE_PLAN_MINI_BUNDLE.price,
+                },
+                quantity: 1,
+              },
+            ]
+          : []),
       ],
       return_url: `${baseUrl}/plans/build?session_id={CHECKOUT_SESSION_ID}`,
       // The payment's description in the Stripe dashboard: what they bought,
       // with the tote brand they designed for.
-      payment_intent_data: { description: `${product.name}: ${totePlanPurchaseLabel(design)}`.slice(0, 500) },
+      payment_intent_data: { description: `${product.name}${bundleMini ? ` + ${TOTE_PLAN_MINI.name}` : ""}: ${totePlanPurchaseLabel(design)}`.slice(0, 500) },
       metadata: {
         type: "diy_plan",
         plan_id: TOTE_PLAN_ID,
@@ -385,6 +406,8 @@ export async function createDIYPlanCheckout(
         ...(attribution
           ? { promoter_id: attribution.promoterId, promoter_referral_code: attribution.code }
           : {}),
+        // The mini plans come with it (plan-fulfilment grants them)
+        ...(bundleMini ? { bundle_mini: "1" } : {}),
         ...(meta?.metadata ?? {}),
       },
     });
@@ -400,7 +423,7 @@ export async function createDIYPlanCheckout(
       stripeSessionId: session.id,
       planId: TOTE_PLAN_ID,
       tier: TOTE_PLAN_ALL_ACCESS_TIER,
-      amountCents: price,
+      amountCents: orderCents,
       visitorId: rawVisitorId,
     });
     sendCheckoutMetaLater(meta);
@@ -453,7 +476,7 @@ async function createMiniPlanCheckout(
     const attribution = await resolvePromoterAttributionForCheckout(buyer?.id ?? null);
     const accountEmail = await guidesAccountEmail(sourceTag, buyer);
     const name = totePlanName(design);
-    const meta = await checkoutMetaSafe(rawMeta, rawVisitorId, price);
+    const meta = await checkoutMetaSafe(rawMeta, rawVisitorId, price, true);
     const session = await createEmbeddedCheckoutSession(stripe, {
       mode: "payment",
       // Owner price: pay with the email that owns the 27-gal plans

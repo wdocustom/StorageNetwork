@@ -17,8 +17,8 @@ vi.mock("@/lib/server/diy-inventory", () => ({
   },
 }));
 vi.mock("@/lib/emails/plansTemplates", () => ({
-  sendTotePlanAccessEmail: async (email: string, _d: unknown, _t: unknown, _tok: unknown, included?: boolean) => (
-    state.emails.push(`tote:${email}${included ? ":inventory" : ""}`), { success: true }
+  sendTotePlanAccessEmail: async (email: string, d: { units: { toteType: string }[] }, _t: unknown, _tok: unknown, included?: boolean) => (
+    state.emails.push(`${d.units[0].toteType === "MINI" ? "mini" : "tote"}:${email}${included ? ":inventory" : ""}`), { success: true }
   ),
   sendLadderJigAccessEmail: async (email: string) => (state.emails.push(`jig:${email}`), { success: true }),
   sendPlanAccessEmail: async (email: string, plan: { id: string }) => (state.emails.push(`${plan.id}:${email}`), { success: true }),
@@ -28,10 +28,14 @@ vi.mock("@/lib/supabase-server", () => ({
     from: () => {
       const filters: [string, unknown][] = [];
       let pending: Record<string, unknown> | null = null;
-      const find = () => state.rows.find((r) => filters.every(([k, v]) => r[k] === v)) ?? null;
+      const match = (r: Record<string, unknown>) =>
+        filters.every(([k, v]) => (typeof v === "string" && k.startsWith("~") ? String(r[k.slice(1)]).toLowerCase() === v.toLowerCase() : r[k] === v));
+      const find = () => state.rows.find(match) ?? null;
       const q: Record<string, unknown> = {
         select: () => q,
         eq: (k: string, v: unknown) => (filters.push([k, v]), q),
+        ilike: (k: string, v: string) => (filters.push([`~${k}`, v]), q),
+        limit: async () => ({ data: state.rows.filter(match) }),
         maybeSingle: async () => ({ data: find() }),
         insert: (row: Record<string, unknown>) => {
           pending = row;
@@ -142,5 +146,48 @@ describe("fulfilPlanSession", () => {
     expect((await fulfilPlanSession(session({ metadata: { type: "booking" } }))).ok).toBe(false);
     expect(state.rows).toHaveLength(0);
     expect(state.emails).toHaveLength(0);
+  });
+});
+
+describe("bundle: the Mini Tote Rack Plans bought with the 27-gallon plans", () => {
+  const bundle = (id = "cs_b") =>
+    session({ id, metadata: { type: "diy_plan", design: "H4x4wt", tier: "interactive", bundle_mini: "1", promoter_id: "p1" } });
+
+  it("grants the mini once, as its own paid row with its own email", async () => {
+    await fulfilPlanSession(bundle());
+    await fulfilPlanSession(bundle()); // webhook + return page + reconcile
+    await fulfilPlanSession(bundle());
+    const mini = state.rows.filter((r) => r.plan_id === "mini-tote-rack");
+    expect(mini).toHaveLength(1);
+    expect(mini[0]).toMatchObject({
+      email: "buyer@example.com",
+      stripe_session_id: "bundle_mini_cs_b",
+      offer_code: "bundle",
+      tier: "interactive",
+      customer_name: "Pat Lee",
+      referred_by_promoter_id: "p1",
+    });
+    expect(mini[0].included_from ?? null).toBeNull(); // a paid product: reviews and check-ins apply
+    expect(state.emails).toEqual(["tote:buyer@example.com", "mini:buyer@example.com"]);
+  });
+
+  it("retries a failed grant on the next call", async () => {
+    await fulfilPlanSession(session({ id: "cs_x" })); // the 27-gallon row exists, no bundle flag yet
+    await fulfilPlanSession(bundle("cs_x")); // same session seen again with the bundle
+    expect(state.rows.filter((r) => r.stripe_session_id === "bundle_mini_cs_x")).toHaveLength(1);
+  });
+
+  it("a buyer who already owns the mini gets no second copy (logged for a refund)", async () => {
+    state.rows.push({ email: "BUYER@example.com", plan_id: "mini-tote-rack", stripe_session_id: "cs_old", access_token: "old" });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await fulfilPlanSession(bundle("cs_o"));
+    expect(state.rows.filter((r) => r.plan_id === "mini-tote-rack")).toHaveLength(1);
+    expect(warn.mock.calls.some((c) => String(c[0]).includes("bundleOwnedMini"))).toBe(true);
+    warn.mockRestore();
+  });
+
+  it("no bundle flag, no mini", async () => {
+    await fulfilPlanSession(session({ id: "cs_n" }));
+    expect(state.rows.some((r) => r.plan_id === "mini-tote-rack")).toBe(false);
   });
 });

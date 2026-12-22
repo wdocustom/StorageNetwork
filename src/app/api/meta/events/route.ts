@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { after } from "next/server";
 import { isBot } from "@/lib/bot-detection";
-import { META_PLAN_CUSTOM_DATA, parseMetaBrowserContext } from "@/lib/meta-events";
+import { META_PLAN_CUSTOM_DATA, cleanPlanValue, isMetaPlanName, parseMetaBrowserContext } from "@/lib/meta-events";
 import { getClientIp } from "@/lib/request-meta";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 import { resolveFbc, sendMetaCapiEvent } from "@/lib/server/meta-capi";
@@ -42,7 +42,12 @@ export async function POST(req: NextRequest) {
         clientIp: getClientIp(req.headers),
         userAgent: ua,
         pii: { externalId: visitorId },
-        customData: { ...META_PLAN_CUSTOM_DATA },
+        // The product they sized (mini or 27-gallon), checked against our names and prices
+        customData: {
+          ...META_PLAN_CUSTOM_DATA,
+          ...(isMetaPlanName(body.contentName) ? { content_name: body.contentName } : {}),
+          value: cleanPlanValue(body.value) ?? META_PLAN_CUSTOM_DATA.value,
+        },
       }).then(() => undefined),
     );
     return NextResponse.json({ ok: true });

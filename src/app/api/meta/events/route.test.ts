@@ -32,3 +32,12 @@ describe("POST /api/meta/events", () => {
     expect(sent).toHaveLength(0);
   });
 });
+
+describe("POST /api/meta/events: the mini", () => {
+  it("passes the mini's name and price, and ignores names and prices we don't sell", async () => {
+    await post({ event: "AddToCart", eventId: "atc_mini12345678", url: "https://storage-network.app/plans/tote-racks?design=M4x4t", value: 12, contentName: "Mini tote rack plans" });
+    expect(sent.at(-1)!.customData).toMatchObject({ content_name: "Mini tote rack plans", value: 12 });
+    await post({ event: "AddToCart", eventId: "atc_bogus1234567", value: 5000, contentName: "<script>" });
+    expect(sent.at(-1)!.customData).toMatchObject({ content_name: "Tote rack plans", value: 19 });
+  });
+});

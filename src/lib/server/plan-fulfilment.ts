@@ -31,6 +31,7 @@ import { queueSmartInventoryFollowUp } from "@/lib/server/smart-inventory-follow
 import {
   TOTE_PLAN_ID,
   TOTE_PLAN_MINI,
+  TOTE_PLAN_MINI_BUNDLE,
   decodeTotePlanDesign,
   isTotePlanTier,
   offerIncludesInventory,
@@ -84,7 +85,11 @@ export async function fulfilPlanSession(session: Stripe.Checkout.Session): Promi
   if (!FULFILLED_PLAN_TYPES.has(type)) return { ok: false, error: "Not a plan purchase." };
 
   const existing = await rowBySession(session.id);
-  if (existing) return { ok: true, row: existing, created: false, email: existing.email };
+  if (existing) {
+    // A bundle whose mini grant failed the first time: every caller retries it (idempotent)
+    await grantBundleIfPaid(session, existing);
+    return { ok: true, row: existing, created: false, email: existing.email };
+  }
 
   if (session.payment_status !== "paid") return { ok: false, error: "We couldn't confirm that payment." };
   const email = (session.customer_details?.email ?? session.customer_email ?? "").toLowerCase();
@@ -181,6 +186,8 @@ export async function fulfilPlanSession(session: Stripe.Checkout.Session): Promi
   } else if (sent) {
     console.error("[PlanFulfilment] Email not sent:", sent.error);
   }
+  // Bundle: the Mini Tote Rack Plans were bought with it ($3 off)
+  await grantBundleIfPaid(session, row);
   // Come-back offer: the Ladder Building Jig plans come with it.
   if (isTote && offerIncludesLadderJig(metadata.offer)) {
     await grantIncludedLadderJig(email, row.access_token).catch((err) =>
@@ -229,6 +236,73 @@ export async function grantIncludedLadderJig(
 }
 
 /** Has this email got the Ladder Building Jig plans (bought, or free with something)? */
+/** The mini's purchase row for a bundle: one per paid session, so retries never add a second. */
+export const bundleMiniSessionId = (stripeSessionId: string) => `bundle_mini_${stripeSessionId}`;
+
+async function grantBundleIfPaid(session: Stripe.Checkout.Session, toteRow: FulfilledRow): Promise<void> {
+  if (session.metadata?.type !== "diy_plan" || session.metadata?.bundle_mini !== "1") return;
+  const done = await grantBundledMini(session, toteRow).catch((err) => {
+    console.error("[PlanFulfilment] Bundle mini grant failed:", session.id, err);
+    return null;
+  });
+  // Already owned the mini: they paid for it twice. Flag it for a refund of the mini line.
+  if (done === "owned") console.warn(JSON.stringify({ tag: "PlanFulfilment", bundleOwnedMini: true, session: session.id, email: toteRow.email.replace(/(.).*@/, "$1***@") }));
+}
+
+/**
+ * Bundle: the Mini Tote Rack Plans paid for in the same checkout as the
+ * 27-gallon plans. Its own purchase row (a paid product: reviews, check-ins
+ * and the library treat it like any mini purchase; offer_code "bundle" marks
+ * it), starting on a 4x4 mini, and its own access email. Idempotent per
+ * session; a buyer who already owns the mini gets nothing new.
+ */
+export async function grantBundledMini(
+  session: Stripe.Checkout.Session,
+  toteRow: FulfilledRow,
+  send: typeof sendTotePlanAccessEmail = sendTotePlanAccessEmail,
+): Promise<"granted" | "owned" | "exists"> {
+  const db = getServiceClient();
+  const sessionId = bundleMiniSessionId(session.id);
+  const { data: already } = await db.from("public_plan_purchases").select("access_token").eq("stripe_session_id", sessionId).maybeSingle();
+  if (already) return "exists";
+  if (await ownsMini(toteRow.email)) return "owned";
+  const design = decodeTotePlanDesign(TOTE_PLAN_MINI_BUNDLE.starterDesign);
+  if (!design) throw new Error("bundle starter design didn't decode");
+  const tier: TotePlanTier = isTotePlanTier(toteRow.tier) ? toteRow.tier : "interactive";
+  const { data, error } = await db
+    .from("public_plan_purchases")
+    .insert({
+      email: toteRow.email,
+      plan_id: TOTE_PLAN_MINI.id,
+      tier,
+      build_config: design,
+      stripe_session_id: sessionId,
+      customer_name: toteRow.customer_name,
+      email_sent: false,
+      offer_code: "bundle",
+      referred_by_promoter_id: session.metadata?.promoter_id || null,
+      promoter_referral_code_snapshot: session.metadata?.promoter_referral_code || null,
+      purchased_at: toteRow.purchased_at,
+    })
+    .select("access_token")
+    .single();
+  const token = (data as { access_token: string } | null)?.access_token;
+  if (!token) {
+    if ((error as { code?: string } | null)?.code === "23505") return "exists"; // another caller granted it
+    throw new Error(error?.message ?? "insert failed");
+  }
+  const sent = await send(toteRow.email, design, tier, token).catch(() => null);
+  if (sent?.success) await db.from("public_plan_purchases").update({ email_sent: true }).eq("access_token", token);
+  return "granted";
+}
+
+/** Owns the Mini Tote Rack Plans already (bought, bundled or included). */
+export async function ownsMini(email: string): Promise<boolean> {
+  const q = getServiceClient().from("public_plan_purchases").select("email").eq("plan_id", TOTE_PLAN_MINI.id);
+  const { data } = await whereEmail(q, "email", email).limit(20);
+  return ((data ?? []) as { email: string }[]).some((r) => sameEmail(r.email, email));
+}
+
 export async function ownsLadderJig(email: string): Promise<boolean> {
   const q = getServiceClient().from("public_plan_purchases").select("email").eq("plan_id", LADDER_JIG_PLAN_ID);
   const { data } = await whereEmail(q, "email", email).limit(20);

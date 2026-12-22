@@ -158,3 +158,20 @@ describe("fail-open", () => {
     expect(f.calls[0].body.test_event_code).toBe("TEST12345");
   });
 });
+
+describe("the mini tote rack", () => {
+  it("InitiateCheckout and Purchase name the mini and use its price", () => {
+    const ic = checkoutMeta({ eventId: "ic_mini_1234567" }, null, new Headers(), 900, Date.now(), true);
+    expect(ic.event.customData).toMatchObject({ content_name: "Mini tote rack plans", value: 9 });
+    const p = planPurchaseEvent({ id: "cs_mini", amount_total: 1200, currency: "usd", metadata: { type: "mini_plan", plan_id: "tote-rack-mini" } } as unknown as Stripe.Checkout.Session);
+    expect(p.eventId).toBe("purchase_cs_mini");
+    expect(p.customData).toMatchObject({ content_name: "Mini tote rack plans", value: 12, content_ids: ["tote-rack-mini"] });
+  });
+});
+
+describe("bundle", () => {
+  it("the Purchase lists both products and the order total", () => {
+    const p = planPurchaseEvent({ id: "cs_bundle", amount_total: 2800, currency: "usd", metadata: { type: "diy_plan", plan_id: "tote-organizer", bundle_mini: "1" } } as unknown as Stripe.Checkout.Session);
+    expect(p.customData).toMatchObject({ value: 28, content_ids: ["tote-organizer", "mini-tote-rack"] });
+  });
+});

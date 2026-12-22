@@ -45,7 +45,7 @@ import { BuildForALiving } from "@/components/plans/AllAccessOffer";
 import SaveToHomeScreen from "@/components/plans/SaveToHomeScreen";
 import { SmartInventoryCta } from "@/components/plans/SmartInventory";
 import { metaTrack } from "@/lib/meta-pixel";
-import { META_PLAN_CUSTOM_DATA, purchaseEventId } from "@/lib/meta-events";
+import { META_PLAN_NAMES, purchaseEventId } from "@/lib/meta-events";
 import { forgetPromo, readOffer, readPromo } from "@/lib/plan-offer";
 import { LADDER_JIG_OWNER_PRICE } from "@/lib/ladder-jig";
 import {
@@ -314,6 +314,26 @@ function GuideLocked({ data }: { data: Ready }) {
 }
 
 // ── Build another (All-Access) ───────────────────────────────────────────
+
+/** Bundle: the Mini Tote Rack Plans came with this order. Its own link (also emailed). */
+function BundleMiniCard({ token }: { token: string }) {
+  return (
+    <div className="flex flex-col gap-4 rounded-2xl border border-yellow-400/40 bg-yellow-400/5 p-5 sm:flex-row sm:items-center">
+      <div className="min-w-0 flex-1">
+        <p className="text-base font-black text-white">Your Mini Tote Rack Plans are ready too</p>
+        <p className="mt-0.5 text-sm text-stone-400">
+          Every mini rack you design, for life, for 6.5 qt totes. We emailed the link as well.
+        </p>
+      </div>
+      <Link
+        href={`/plans/build?token=${token}`}
+        className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-yellow-400 px-5 py-3 text-sm font-black uppercase tracking-wider text-slate-950 transition hover:bg-yellow-300"
+      >
+        Open the mini plans
+      </Link>
+    </div>
+  );
+}
 
 function BuildAnotherCard({ token, mini = false }: { token: string; mini?: boolean }) {
   return (
@@ -611,6 +631,8 @@ function BuildPlanInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [result, setResult] = useState<OpenTotePlanResult | null>(null);
+  // Bought the mini with it (bundle): its link, kept after the URL swaps to ?token=
+  const [bundleMiniToken, setBundleMiniToken] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
   // Admin "customer view": show the page the way a paying owner sees it (see lib/customer-view)
   const [customerView, setCustomerView] = useCustomerView();
@@ -655,6 +677,7 @@ function BuildPlanInner() {
     reopenRef.current = "token" in input ? input : null;
     openTotePlan(input).then((res) => {
       setResult(res);
+      if (res.ok && res.bundleMiniToken) setBundleMiniToken(res.bundleMiniToken);
       // New device: the verify screen re-opens with the token itself.
       if (!res.ok && res.verify && sessionId) router.replace(`/plans/build?token=${res.verify.token}`);
       if (!res.ok) return;
@@ -664,7 +687,11 @@ function BuildPlanInner() {
         // webhook's event id so Meta counts the browser + server copies once.
         const promo = readPromo();
         const cents = res.paidCents ?? (promo ? TOTE_PLAN_FRIDAY.price : totePlanOfferPrice(readOffer()?.code));
-        metaTrack("Purchase", { content_name: META_PLAN_CUSTOM_DATA.content_name, content_type: "product", currency: "USD", value: cents / 100 }, purchaseEventId(sessionId));
+        metaTrack(
+          "Purchase",
+          { content_name: isMiniDesign(res.design) ? META_PLAN_NAMES.mini : META_PLAN_NAMES.full, content_type: "product", currency: "USD", value: cents / 100 },
+          purchaseEventId(sessionId),
+        );
         forgetPromo();
       }
       if (wantsGuide && res.tier === "interactive") {
@@ -893,6 +920,8 @@ function BuildPlanInner() {
         {result.access === "purchase" && result.token && (
           <PlanReviewCard token={result.token} autoOpen={fromReviewEmail} initialRating={emailStars} nudge={reviewNudge} />
         )}
+
+        {bundleMiniToken && <BundleMiniCard token={bundleMiniToken} />}
 
         {result.access === "purchase" && result.token && <BuildAnotherCard token={result.token} mini={isMiniDesign(result.design)} />}
 
