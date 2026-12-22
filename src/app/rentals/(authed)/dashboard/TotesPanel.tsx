@@ -1,8 +1,8 @@
 "use client";
 
-// Totes tab: the tote manager (a monthly add-on). Without the add-on it's a
-// sneak peek with sample totes; with it, every tote the business owns, each
-// with a platform-unique code and its own QR label.
+// Totes tab: the tote manager, included free with every plan: every tote
+// the business owns, each with a platform-unique code and its own QR label.
+// (The sample-totes preview below is from when it was a paid add-on.)
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";

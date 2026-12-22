@@ -610,7 +610,7 @@ export async function welcomeEmail(biz: WelcomeBiz): Promise<{ subject: string; 
       <ul style="margin:0 0 20px;padding-left:18px;color:#cbd5e1;font-size:14px;">
         <li style="margin-bottom:6px;"><strong style="color:#e2e8f0;">Print your branding kit</strong> for flyers and tote labels with your booking QR code.</li>
         <li style="margin-bottom:6px;"><strong style="color:#e2e8f0;">Turn on realtor gifts</strong> to get paid delivering totes that agents send their clients.</li>
-        <li><strong style="color:#e2e8f0;">Add the tote manager</strong> to track every tote with its own QR label.</li>
+        <li><strong style="color:#e2e8f0;">Set up the tote manager</strong> (free with your plan) to track every tote with its own QR label.</li>
       </ul>
       <p style="margin:0;color:#94a3b8;font-size:13px;">Questions? Just reply to this email.</p>`,
     ),

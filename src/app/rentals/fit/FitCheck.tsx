@@ -22,7 +22,6 @@ export interface FitPrices {
   city: string;
   cityIntro: string;
   toteManager: string;
-  toteManagerIntro: string;
   max: string;
   maxFreeMonth: boolean;
 }
@@ -132,7 +131,7 @@ export default function FitCheck({ initialStage, prices }: { initialStage: FitSt
                       <HandList items={step.network.byHand} tone="network" />
                       {step.toteManager && (
                         <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-[#9FB0C6]">
-                          <ScanLine className="h-4 w-4" aria-hidden /> With the Tote Manager add-on
+                          <ScanLine className="h-4 w-4" aria-hidden /> Tote Manager, free with every plan
                         </p>
                       )}
                     </div>
@@ -283,8 +282,10 @@ function PlanPath({ stage, prices: p }: { stage: Exclude<FitStage, "3-network">;
             {plan ? plan.what : "Your own booking site with card payments, signed agreements, scheduling and customer emails. Switch to a monthly plan whenever it costs less."}
           </p>
           <p className="mt-4 border-t border-[#D5DCE6] pt-4 text-base leading-relaxed text-[#3F5068]">
-            <strong className="text-[#0E1A2B]">Plus Tote Manager, {p.offer ? `${p.toteManagerIntro} then ${p.toteManager}` : p.toteManager}/month:</strong> the scanning, photos, damage
-            charges and packing lists in steps 3 to 6.
+            <strong className="text-[#0E1A2B]">
+              Tote Manager included free <s className="font-semibold text-[#56657B]">({p.toteManager}/month value)</s>:
+            </strong>{" "}
+            the scanning, photos, damage charges and packing lists in steps 3 to 6.
           </p>
           {p.offer && (
             <p className="mt-4 rounded-lg bg-[#FFF3D1] px-3 py-2 text-base font-bold">

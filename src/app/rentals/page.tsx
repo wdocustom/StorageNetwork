@@ -114,7 +114,7 @@ const FAQ: [string, string][] = [
   ["Can I switch between monthly and per booking?", "Yes, once every 3 months. Moving to per booking, your plan runs to the end of the month you've paid for."],
   [
     "Is it tax deductible?",
-    "Yes. Your plan, the tote manager and the per-booking fee are business expenses, with no yearly cap. A deduction lowers your taxes rather than refunding the cost: at a 22% bracket plus self-employment tax, about a third comes back. Ask your tax pro what applies to you.",
+    "Yes. Your plan and the per-booking fee are business expenses, with no yearly cap. A deduction lowers your taxes rather than refunding the cost: at a 22% bracket plus self-employment tax, about a third comes back. Ask your tax pro what applies to you.",
   ],
   [
     "I run several locations. Can they share one brand?",
@@ -585,7 +585,6 @@ export default async function RentalsSalesPage() {
                   [
                     [city.name, city.priceCents, "/month"],
                     [own.name, own.priceCents, "/month"],
-                    ["Tote manager", TOTES_ADDON_PRICE_CENTS, "/month"],
                   ] as const
                 ).map(([name, cents, per]) => (
                   <li key={name} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-3.5 first:pt-0 last:pb-0">
@@ -605,7 +604,7 @@ export default async function RentalsSalesPage() {
           </div>
         </section>
 
-        {/* ── Tote manager add-on ── */}
+        {/* ── Tote manager: included with every plan ── */}
         <section className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:py-24 lg:grid-cols-[1.2fr_1fr] lg:items-center" aria-labelledby="totes">
           <div>
             <h2 id="totes" className={h2}>
@@ -616,14 +615,7 @@ export default async function RentalsSalesPage() {
               their whole move.
             </p>
             <p className="mt-4 text-lg font-bold">
-              {offer ? (
-                <>
-                  Add it for <s className="font-semibold text-[#56657B]">{formatCents(TOTES_ADDON_PRICE_CENTS)}</s> {formatCents(introCents(TOTES_ADDON_PRICE_CENTS))}/month for your
-                  first {INTRO_OFFER.months} months, then {formatCents(TOTES_ADDON_PRICE_CENTS)}. On either plan.
-                </>
-              ) : (
-                <>Add it for {formatCents(TOTES_ADDON_PRICE_CENTS)}/month. On either plan.</>
-              )}
+              A <s className="font-semibold text-[#56657B]">{formatCents(TOTES_ADDON_PRICE_CENTS)}/month</s> value, free with every plan.
             </p>
           </div>
           <div className="mx-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-[0_24px_48px_-16px_rgba(14,26,43,0.35)] ring-1 ring-[#DCE3EC]" aria-hidden>

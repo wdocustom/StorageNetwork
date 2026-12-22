@@ -223,7 +223,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         why: "Every receipt you keep lowers the tax you owe.",
         how: [
           "Totes, labels, dollies, insurance, your phone's business share.",
-          "Software counts too: your Storage Network plan and add-ons like the tote manager are business expenses, with no yearly cap. Turn on the tools that win you bookings and write them off.",
+          "Software counts too: your Storage Network plan and add-ons are business expenses, with no yearly cap. Turn on the tools that win you bookings and write them off.",
           "Keep a mileage log for every drop-off and pickup.",
         ],
         links: [

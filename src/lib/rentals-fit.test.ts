@@ -43,3 +43,12 @@ describe("one booking, two ways", () => {
     expect(text).not.toMatch(/rev(enue)?[- ]share/i);
   });
 });
+
+describe("Tote Manager is included with every plan", () => {
+  it("is on for every business, add-on subscription or not", async () => {
+    const { toteManagerOn } = await import("./tote-business");
+    expect(toteManagerOn({ totes_addon_status: "none", network_id: null })).toBe(true);
+    expect(toteManagerOn({ totes_addon_status: "canceled", network_id: null })).toBe(true);
+    expect(toteManagerOn({})).toBe(true);
+  });
+});

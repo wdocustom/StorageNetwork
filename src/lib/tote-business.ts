@@ -112,7 +112,11 @@ export function planPriceCents(b: { plan: ToteBusinessPlan; installer_rate?: boo
   return b.installer_rate ? INSTALLER_TOTE_PRICE_CENTS : TOTE_BUSINESS_PLANS[b.plan].priceCents;
 }
 
-/** The tote manager add-on (QR codes per tote, tracking, customer move inventory). */
+/**
+ * The tote manager (QR codes per tote, tracking, scan photos, damage
+ * charges, customer move inventory). Included free with every plan since
+ * Dec 2026; this is what it's worth, shown as "$14.99/month value, free".
+ */
 export const TOTES_ADDON_PRICE_CENTS = 1499;
 
 /** MAX Marketing: $249 a month, or a year for the price of 10 months. */
@@ -158,8 +162,10 @@ export function subscriptionAllowsLive(status: string): boolean {
  * The tote manager (QR labels, tracking, dispatch scanning, customer move
  * inventory) is on: its own add-on, or included with a tote network's rate.
  */
-export function toteManagerOn(b: { totes_addon_status?: string | null; network_id?: string | null }): boolean {
-  return !!b.network_id || subscriptionAllowsLive(b.totes_addon_status ?? "none");
+export function toteManagerOn(_b?: { totes_addon_status?: string | null; network_id?: string | null }): boolean {
+  // Included with every plan (monthly or per booking). The old add-on
+  // subscription columns stay for history; they no longer gate anything.
+  return true;
 }
 
 /** Customers of a tote network's locations get move inventory free. */
