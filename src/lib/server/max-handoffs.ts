@@ -121,11 +121,12 @@ type Row = {
   totes: number | null;
   worries: Handoff["worries"];
   summary: string | null;
+  audience: string | null;
   contact_id: string | null;
   status: HandoffStatus;
   created_at: string;
 };
-const ROW = "id, readiness, name, email, phone, source, handle, profile_url, conversation_url, contact_by, zip, to_zip, move_date, home_size, totes, worries, summary, contact_id, status, created_at";
+const ROW = "id, readiness, name, email, phone, source, handle, profile_url, conversation_url, contact_by, zip, to_zip, move_date, home_size, totes, worries, summary, audience, contact_id, status, created_at";
 
 const asHandoff = (r: Row) => ({
   email: r.email,
@@ -141,6 +142,7 @@ const asHandoff = (r: Row) => ({
   worries: r.worries ?? [],
   readiness: r.readiness,
   name: r.name,
+  audience: r.audience,
 });
 
 const td = "padding:6px 12px 6px 0;vertical-align:top;font-size:14px;";

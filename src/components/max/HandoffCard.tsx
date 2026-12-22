@@ -33,7 +33,18 @@ export function ago(iso: string, now: Date = new Date()): string {
   return `${d} ${d === 1 ? "day" : "days"} ago`;
 }
 
-export default function HandoffCard({ handoff: h, onStatus, now }: { handoff: HandoffView; onStatus: (s: HandoffStatus) => Promise<boolean>; now?: Date }) {
+export default function HandoffCard({
+  handoff: h,
+  onStatus,
+  now,
+  compact,
+}: {
+  handoff: HandoffView;
+  onStatus: (s: HandoffStatus) => Promise<boolean>;
+  now?: Date;
+  /** Always the phone layout (the /max page's phone mockup) */
+  compact?: boolean;
+}) {
   const [status, setStatus] = useState<HandoffStatus>(h.status);
   const [busy, setBusy] = useState(false);
 
@@ -57,11 +68,11 @@ export default function HandoffCard({ handoff: h, onStatus, now }: { handoff: Ha
         <span className="ml-auto text-xs text-slate-500">{ago(h.createdAt, now)}</span>
       </div>
 
-      <dl className="mt-3 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+      <dl className={`mt-3 grid gap-x-4 gap-y-1 text-sm ${compact ? "" : "sm:grid-cols-[auto_1fr]"}`}>
         {h.lines.map((l) => (
           <div key={l.label} className="contents">
             <dt className="text-slate-400">{l.label}</dt>
-            <dd className="mb-1 text-slate-100 sm:mb-0">{l.value}</dd>
+            <dd className={`mb-1 text-slate-100 ${compact ? "" : "sm:mb-0"}`}>{l.value}</dd>
           </div>
         ))}
       </dl>
