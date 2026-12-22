@@ -53,6 +53,7 @@ export async function startClientMaxMarketing(token: string): Promise<Result<{ u
     contact_email: (c.contact_email as string) ?? null,
     stripe_customer_id: (c.stripe_customer_id as string) ?? null,
     max_link_token: c.max_link_token as string,
+    max_marketing_status: (c.max_marketing_status as string) ?? null,
   });
   if (!url) return { ok: false, error: "Couldn't open checkout. Please try again." };
   return { ok: true, url };

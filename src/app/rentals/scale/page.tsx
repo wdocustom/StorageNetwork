@@ -2,21 +2,23 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, CalendarDays, Check, ChartNoAxesCombined, QrCode, Smartphone, Tags, Zap } from "lucide-react";
 import { legible } from "@/app/fonts/legible";
-import { MAX_MARKETING_ANNUAL_CENTS, MAX_MARKETING_MONTHLY_CENTS, MAX_MARKETING_TRIAL_DAYS, formatCents } from "@/lib/tote-business";
+import { MAX_FIRST_MONTH_PERCENT_OFF, MAX_MARKETING_ANNUAL_CENTS, MAX_MARKETING_MONTHLY_CENTS, formatCents } from "@/lib/tote-business";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // /rentals/scale — the "under 75 bookings a month? keep scrolling" reel, as
 // a page. Straight talk for tote rental operators already moving volume:
 // what the platform runs, why MAX Marketing is wasted on a small operation,
-// and the offer: MAX Marketing's first month free. The offer is real
-// (MAX_MARKETING_TRIAL_DAYS on a business's first MAX checkout).
+// and the offer: MAX with Marketing, which includes the Storage Network
+// plan, first month half off (MAX_FIRST_MONTH_PERCENT_OFF on a business's
+// first monthly MAX checkout).
 // ═══════════════════════════════════════════════════════════════════════════
 
 const MONTH = formatCents(MAX_MARKETING_MONTHLY_CENTS).replace(/\.00$/, "");
 const YEAR = formatCents(MAX_MARKETING_ANNUAL_CENTS).replace(/\.00$/, "");
+const FIRST = formatCents((MAX_MARKETING_MONTHLY_CENTS * (100 - MAX_FIRST_MONTH_PERCENT_OFF)) / 100).replace(/\.00$/, "");
 
 const TITLE = "Built for high-volume tote rental businesses | Storage Network";
-const DESCRIPTION = `Under 75 bookings a month? Keep scrolling. Storage Network is built for moving-tote rental operators already moving volume: live bookings, tote QR tracking, scheduling, pricing tiers, a sales pipeline and MAX Marketing. First month of MAX Marketing free (${MONTH} value).`;
+const DESCRIPTION = `Under 75 bookings a month? Keep scrolling. Storage Network is built for moving-tote rental operators already moving volume: live bookings, tote QR tracking, scheduling, pricing tiers, a sales pipeline and MAX Marketing. MAX with Marketing is ${MONTH}/month with your plan included, first month half off.`;
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -201,10 +203,10 @@ export default function RentalsScalePage() {
         <div className="mx-auto max-w-3xl px-4 py-16 text-center sm:py-24">
           <p className="text-sm font-black uppercase tracking-[0.2em] text-[#C3CEDD]">Already pushing volume?</p>
           <h2 id="offer-title" className={`${h2} mt-3`}>
-            Get <span className={yellow}>MAX Marketing free</span> your first month.
+            <span className={yellow}>MAX with Marketing</span>: half off your first month.
           </h2>
           <p className="mt-4 text-xl text-[#C3CEDD]">
-            A {MONTH} value. Then {MONTH}/month, or {YEAR}/year. Cancel before day {MAX_MARKETING_TRIAL_DAYS} and you pay nothing.
+            {FIRST} your first month. Then {MONTH}/month, or {YEAR}/year. Your Storage Network plan is included, so there&apos;s nothing else to pay.
           </p>
           <div className="mt-9 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
             <Link href="/rentals/join" className={cta}>
@@ -215,7 +217,7 @@ export default function RentalsScalePage() {
             </Link>
           </div>
           <p className="mx-auto mt-6 max-w-xl text-sm leading-relaxed text-[#8A98AD]">
-            The free month applies to a business&apos;s first MAX Marketing subscription. A card is kept on file at checkout and billing starts after {MAX_MARKETING_TRIAL_DAYS} days unless you cancel. Your Storage Network plan is billed separately.
+            Half off applies to a business&apos;s first monthly MAX with Marketing subscription. When it starts, your own monthly plan stops and the unused days are credited, so you never pay for both. Cancel any time.
           </p>
         </div>
       </section>

@@ -38,7 +38,7 @@ export async function startMaxSignup(input: MaxClientFieldsInput, utm?: Utm): Pr
     .limit(1)
     .maybeSingle();
 
-  let row: { id: string; stripe_customer_id: string | null; max_link_token: string } | null = null;
+  let row: { id: string; stripe_customer_id: string | null; max_link_token: string; max_marketing_status: string | null } | null = null;
   if (existing) {
     const s = existing.max_marketing_status as string;
     if (existing.max_comped || s === "active" || s === "trialing") {
@@ -54,7 +54,12 @@ export async function startMaxSignup(input: MaxClientFieldsInput, utm?: Utm): Pr
       console.error("[max-signup] update failed:", error.message);
       return { ok: false, error: "That didn't go through. Please try again." };
     }
-    row = { id: existing.id as string, stripe_customer_id: (existing.stripe_customer_id as string) ?? null, max_link_token: existing.max_link_token as string };
+    row = {
+      id: existing.id as string,
+      stripe_customer_id: (existing.stripe_customer_id as string) ?? null,
+      max_link_token: existing.max_link_token as string,
+      max_marketing_status: (existing.max_marketing_status as string) ?? null,
+    };
   } else {
     for (let attempt = 0; attempt < 4 && !row; attempt++) {
       const slug = maxClientSlug(f.name as string, attempt ? Math.random().toString(36).slice(2, 6) : "");
@@ -63,7 +68,7 @@ export async function startMaxSignup(input: MaxClientFieldsInput, utm?: Utm): Pr
         .insert({ ...f, slug, owner_id: null, status: "draft", max_only: true, max_comped: false, max_marketing_status: "none", max_client_notes: note })
         .select("id, max_link_token")
         .single();
-      if (data) row = { id: data.id as string, stripe_customer_id: null, max_link_token: data.max_link_token as string };
+      if (data) row = { id: data.id as string, stripe_customer_id: null, max_link_token: data.max_link_token as string, max_marketing_status: "none" };
       else if (error?.code !== "23505") {
         console.error("[max-signup] insert failed:", error?.message);
         return { ok: false, error: "That didn't go through. Please try again." };

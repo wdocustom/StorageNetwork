@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { legible } from "@/app/fonts/legible";
 import { AUDIENCES, GROUP_LABEL, type AudienceGroup } from "@/lib/max-audiences";
-import { MAX_CLIENT_PRICE_LABEL } from "@/lib/max-clients";
+import { MAX_CLIENT_INTRO, MAX_CLIENT_INTRO_LABEL, MAX_CLIENT_MONTHLY_CENTS, MAX_CLIENT_PRICE_LABEL } from "@/lib/max-clients";
 import MaxSignup from "./MaxSignup";
 import LeadsPagePreview from "./LeadsPagePreview";
 
@@ -13,7 +13,7 @@ import LeadsPagePreview from "./LeadsPagePreview";
 export const revalidate = 3600;
 
 const TITLE = "MAX Marketing for tote rental businesses | Storage Network";
-const DESCRIPTION = `We find people near you who are about to move, talk with them, and send you the ones ready to book. For tote rental businesses with their own website. ${MAX_CLIENT_PRICE_LABEL}, cancel anytime.`;
+const DESCRIPTION = `We find people near you who are about to move, talk with them, and send you the ones ready to book. For tote rental businesses with their own website. ${MAX_CLIENT_PRICE_LABEL}, ${MAX_CLIENT_INTRO_LABEL}. Cancel anytime.`;
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -102,7 +102,7 @@ const PLATFORM: { title: string; items: string[] }[] = [
       "A branding kit: flyers and tote labels with your booking QR code",
       "Several locations under one brand, each with its own site",
       "The Business Blueprint, a step-by-step playbook",
-      "MAX Marketing as an add-on, and a tote rack business if you want one",
+      "MAX with Marketing, our third plan, and a tote rack business if you want one",
     ],
   },
 ];
@@ -134,7 +134,9 @@ export default async function MaxPage({ searchParams }: { searchParams: Promise<
               <p className="mt-5 max-w-xl text-xl leading-relaxed text-[#C3CEDD]">
                 MAX Marketing for tote rental businesses with their own website. We find people near you who are about to move, talk with them, and hand you the ones ready to book.
               </p>
-              <p className="mt-5 text-lg font-bold">{MAX_CLIENT_PRICE_LABEL}. Cancel anytime.</p>
+              <p className="mt-5 text-lg font-bold">
+                {MAX_CLIENT_PRICE_LABEL}, <span className="text-[#FFC42E]">{MAX_CLIENT_INTRO_LABEL}</span>. Cancel anytime.
+              </p>
               <a
                 href="#start"
                 className="mt-6 inline-flex min-h-14 items-center justify-center rounded-xl bg-[#FFC42E] px-7 text-xl font-extrabold text-[#0E1A2B] hover:bg-[#FFD35C] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FFC42E]/40"
@@ -224,8 +226,12 @@ export default async function MaxPage({ searchParams }: { searchParams: Promise<
                 Start MAX Marketing
               </h2>
               <p className="mt-4 flex items-baseline gap-2">
-                <span className="text-6xl font-extrabold text-[#FFC42E]">$179</span>
+                <span className="text-2xl font-bold text-[#C3CEDD] line-through">${MAX_CLIENT_MONTHLY_CENTS / 100}</span>
+                <span className="text-6xl font-extrabold text-[#FFC42E]">${((MAX_CLIENT_MONTHLY_CENTS * (100 - MAX_CLIENT_INTRO.percentOff)) / 10000).toFixed(2)}</span>
                 <span className="text-xl font-semibold text-[#C3CEDD]">/month</span>
+              </p>
+              <p className="mt-1 text-lg font-semibold text-[#C3CEDD]">
+                Your first {MAX_CLIENT_INTRO.months} months, then {MAX_CLIENT_PRICE_LABEL}
               </p>
               <ul className="mt-6 space-y-3 text-lg text-[#E4E9F0]">
                 {[

@@ -92,6 +92,7 @@ import {
   billingAllowsLive,
   PER_BOOKING_FEE_PERCENT,
   INTRO_OFFER,
+  maxIncludesPlan,
   feePercent,
   inIntro,
   introCents,
@@ -254,7 +255,9 @@ export default function RentalsDashboard({
       done: paidUp,
       label: biz.network_covers_plan
         ? paidUpLabel(network?.name)
-        : biz.billing === "per_booking" && !subscriptionAllowsLive(biz.subscription_status)
+        : maxIncludesPlan(biz)
+          ? "MAX with Marketing active"
+          : biz.billing === "per_booking" && !subscriptionAllowsLive(biz.subscription_status)
           ? "Card payments on"
           : "Monthly plan active",
       fix: () => document.getElementById("billing")?.scrollIntoView({ behavior: "smooth", block: "start" }),
@@ -405,6 +408,8 @@ export default function RentalsDashboard({
                   <div id="billing" className="scroll-mt-4">
                     {biz.network_covers_plan ? (
                       <CoveredPlanCard biz={biz} network={network} />
+                    ) : maxIncludesPlan(biz) ? (
+                      <MaxPlanCard biz={biz} />
                     ) : (
                       <BillingCard biz={biz} setBiz={setBiz} onOpenPayments={() => go("settings", "payments")} />
                     )}
@@ -551,6 +556,8 @@ export default function RentalsDashboard({
                 <SettingsSection id="billing" title="Billing">
                   {biz.network_covers_plan ? (
                     <CoveredPlanCard biz={biz} network={network} />
+                  ) : maxIncludesPlan(biz) ? (
+                    <MaxPlanCard biz={biz} />
                   ) : (
                     <BillingCard biz={biz} setBiz={setBiz} onOpenPayments={() => document.getElementById("payments")?.scrollIntoView({ behavior: "smooth" })} />
                   )}
@@ -796,6 +803,21 @@ function NetworkCard({ network, leave = false }: { network: MyNetworkMembership;
 }
 
 /** Billing for a location whose network pays its plan. */
+/** MAX with Marketing is the plan: nothing else to pay. */
+function MaxPlanCard({ biz }: { biz: ToteBusiness }) {
+  const late = biz.max_marketing_status === "past_due";
+  return (
+    <section className={card}>
+      <p className="font-bold">{late ? "MAX with Marketing: payment failed" : "Your plan: MAX with Marketing"}</p>
+      <p className="mt-1 text-sm text-slate-400">
+        {late
+          ? "Update your card from MAX Marketing on your dashboard home to keep your site live."
+          : "It includes your Storage Network plan, so there's no separate monthly plan or per-booking fee. Customers' card payments go into your own Stripe account."}
+      </p>
+    </section>
+  );
+}
+
 function CoveredPlanCard({ biz, network }: { biz: ToteBusiness; network: MyNetworkMembership | null | undefined }) {
   const name = network?.name ?? "Your network";
   const on = subscriptionAllowsLive(biz.subscription_status);

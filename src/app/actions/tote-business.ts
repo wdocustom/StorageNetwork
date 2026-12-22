@@ -43,6 +43,7 @@ import {
   introEndsFrom,
   nextBillingChange,
   subscriptionAllowsLive,
+  maxIncludesPlan,
   toteManagerOn,
   billingAllowsLive,
   perBookingFeeCents,
@@ -131,6 +132,9 @@ export interface ToteBusiness {
   network_cut_value: number;
   /** The parent pays this location's Storage Network plan */
   network_covers_plan: boolean;
+  /** MAX with Marketing (it includes the plan, see maxIncludesPlan) */
+  max_marketing_status: string | null;
+  max_only: boolean | null;
 }
 
 export interface ToteBusinessPackage {
@@ -198,7 +202,7 @@ export interface ToteBusinessBooking {
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const BUSINESS_COLUMNS =
-  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, rental_tote_stock, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan";
+  "id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, rental_tote_stock, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan, max_marketing_status, max_only";
 const PACKAGE_COLUMNS = "id, name, description, tote_count, pricing_tiers, active, features, featured";
 
 async function limit(action: string, n: number, window: "1 h" | "60 s", identify: "ip" | "user-or-ip"): Promise<string | null> {
@@ -2011,15 +2015,18 @@ export async function startToteBookingPayment(slug: string, token: string): Prom
 export interface MaxMarketingState {
   status: "none" | "trialing" | "active" | "past_due" | "canceled";
   plan: "monthly" | "annual" | null;
+  /** A network location: its network pays the plan, so MAX is marketing only */
+  networkCovered?: boolean;
 }
 
 export async function getMaxMarketingState(): Promise<MaxMarketingState> {
   const id = await myBusinessId();
   if (!id) return { status: "none", plan: null };
-  const { data } = await db().from("tote_businesses").select("max_marketing_status, max_marketing_plan").eq("id", id).maybeSingle();
+  const { data } = await db().from("tote_businesses").select("max_marketing_status, max_marketing_plan, network_covers_plan").eq("id", id).maybeSingle();
   return {
     status: (data?.max_marketing_status as MaxMarketingState["status"]) ?? "none",
     plan: (data?.max_marketing_plan as MaxMarketingState["plan"]) ?? null,
+    networkCovered: data?.network_covers_plan === true,
   };
 }
 
@@ -2030,7 +2037,7 @@ export async function startMaxMarketing(plan: "monthly" | "annual"): Promise<Res
   if (!user) return { ok: false, error: "Sign in to your rental business account." };
   const { data: biz } = await db()
     .from("tote_businesses")
-    .select("id, contact_email, stripe_customer_id, max_marketing_status")
+    .select("id, contact_email, stripe_customer_id, max_marketing_status, network_covers_plan")
     .eq("owner_id", user.id)
     .maybeSingle();
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
@@ -2041,9 +2048,12 @@ export async function startMaxMarketing(plan: "monthly" | "annual"): Promise<Res
   if (!stripe) return { ok: false, error: "Billing isn't set up yet. Please contact support." };
   const { getAppUrl } = await import("@/lib/url-helper");
   const base = getAppUrl();
-  const { MAX_MARKETING_MONTHLY_CENTS, MAX_MARKETING_ANNUAL_CENTS, MAX_MARKETING_TRIAL_DAYS, maxMarketingTrialEligible } = await import("@/lib/tote-business");
-  // Never had it: the first month is free (once; a cancelled one pays from day one)
-  const trial = maxMarketingTrialEligible(biz.max_marketing_status as string | null);
+  const { MAX_MARKETING_MONTHLY_CENTS, MAX_MARKETING_ANNUAL_CENTS, MAX_FIRST_MONTH_PERCENT_OFF, maxFirstMonthEligible } = await import("@/lib/tote-business");
+  // Never had it, monthly: the first month half off (once; annual is already 2 months free)
+  const halfOff = plan === "monthly" && maxFirstMonthEligible(biz.max_marketing_status as string | null);
+  const coupon = halfOff
+    ? await stripe.coupons.create({ percent_off: MAX_FIRST_MONTH_PERCENT_OFF, duration: "once", max_redemptions: 1, name: `MAX: first month ${MAX_FIRST_MONTH_PERCENT_OFF}% off` })
+    : null;
   await db()
     .from("tote_businesses")
     .update({ max_marketing_plan: plan, max_marketing_interest_at: new Date().toISOString() })
@@ -2059,19 +2069,17 @@ export async function startMaxMarketing(plan: "monthly" | "annual"): Promise<Res
           unit_amount: plan === "annual" ? MAX_MARKETING_ANNUAL_CENTS : MAX_MARKETING_MONTHLY_CENTS,
           recurring: { interval: plan === "annual" ? "year" : "month" },
           product_data: {
-            name: "Storage Network — MAX Marketing",
-            description: "Social outreach, automated follow-up emails and local pages that bring customers to your booking site",
+            name: "Storage Network — MAX with Marketing",
+            description: biz.network_covers_plan
+              ? "Social outreach, automated follow-up emails and local pages that bring customers to your booking site"
+              : "Your Storage Network plan plus MAX Marketing: we find customers and send them to your booking site. Replaces your monthly plan.",
           },
         },
       },
     ],
-    allow_promotion_codes: true,
+    ...(coupon ? { discounts: [{ coupon: coupon.id }] } : { allow_promotion_codes: true }),
     metadata: { type: "tote_business_subscription", toteBusinessId: biz.id as string, addon: "max_marketing" },
-    subscription_data: {
-      metadata: { toteBusinessId: biz.id as string, addon: "max_marketing" },
-      ...(trial ? { trial_period_days: MAX_MARKETING_TRIAL_DAYS } : {}),
-    },
-    ...(trial ? { payment_method_collection: "always" as const } : {}),
+    subscription_data: { metadata: { toteBusinessId: biz.id as string, addon: "max_marketing" } },
     success_url: `${base}/rentals/dashboard?max=success`,
     cancel_url: `${base}/rentals/dashboard?max=open`,
   });
@@ -2154,9 +2162,10 @@ export async function setToteBusinessBilling(billing: ToteBilling): Promise<Resu
   const user = await getAuthenticatedUser();
   if (!user) return { ok: false, error: "Sign in to your rental business account." };
   if (billing !== "monthly" && billing !== "per_booking") return { ok: false, error: "Pick how you'd like to pay." };
-  const { data: biz } = await db().from("tote_businesses").select("id, subscription_status, billing, status, installer_rate, network_covers_plan").eq("owner_id", user.id).maybeSingle();
+  const { data: biz } = await db().from("tote_businesses").select("id, subscription_status, billing, status, installer_rate, network_covers_plan, max_marketing_status, max_only").eq("owner_id", user.id).maybeSingle();
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
   if (biz.network_covers_plan) return { ok: false, error: "Your network pays your plan." };
+  if (maxIncludesPlan(biz)) return { ok: false, error: "MAX with Marketing includes your plan." };
   if (billing === "per_booking" && biz.installer_rate) return { ok: false, error: "The installer rate is monthly." };
   if (subscriptionAllowsLive(biz.subscription_status as string)) {
     return { ok: false, error: "You're on a monthly plan. Use “Switch to per booking” below." };
@@ -2187,9 +2196,10 @@ const fmtDay = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: 
 export async function switchToPerBooking(): Promise<Result<{ business: ToteBusiness; endsAt: string | null }>> {
   const id = await myBusinessId();
   if (!id) return { ok: false, error: "Sign in to your rental business account." };
-  const { data: biz } = await db().from("tote_businesses").select("id, billing, subscription_status, stripe_subscription_id, billing_changed_at, payments_enabled, installer_rate, network_covers_plan").eq("id", id).single();
+  const { data: biz } = await db().from("tote_businesses").select("id, billing, subscription_status, stripe_subscription_id, billing_changed_at, payments_enabled, installer_rate, network_covers_plan, max_marketing_status, max_only").eq("id", id).single();
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
   if (biz.network_covers_plan) return { ok: false, error: "Your network pays your plan." };
+  if (maxIncludesPlan(biz)) return { ok: false, error: "MAX with Marketing includes your plan." };
   if (biz.installer_rate) return { ok: false, error: "The installer rate is monthly. Cancel from Manage billing instead." };
   if (biz.billing === "per_booking") return { ok: false, error: "You're already on per-booking pricing." };
   if (!subscriptionAllowsLive(biz.subscription_status as string) || !biz.stripe_subscription_id) return { ok: false, error: "Pick per booking above: you're not on a paid plan." };
@@ -2225,11 +2235,12 @@ export async function startToteBusinessSubscription(): Promise<Result<{ url: str
   if (!user) return { ok: false, error: "Sign in to your rental business account." };
   const { data: biz } = await db()
     .from("tote_businesses")
-    .select("id, plan, name, city, slug, subscription_status, stripe_customer_id, contact_email, billing, status, billing_changed_at, intro_ends_at, installer_rate, network_covers_plan")
+    .select("id, plan, name, city, slug, subscription_status, stripe_customer_id, contact_email, billing, status, billing_changed_at, intro_ends_at, installer_rate, network_covers_plan, max_marketing_status, max_only")
     .eq("owner_id", user.id)
     .maybeSingle();
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
   if (biz.network_covers_plan) return { ok: false, error: "Your network pays your plan." };
+  if (maxIncludesPlan(biz)) return { ok: false, error: "MAX with Marketing includes your plan." };
   return subscriptionCheckout(biz, user.email ?? null);
 }
 

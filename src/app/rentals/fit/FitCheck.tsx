@@ -23,7 +23,7 @@ export interface FitPrices {
   cityIntro: string;
   toteManager: string;
   max: string;
-  maxFreeMonth: boolean;
+  maxHalfOff: boolean;
 }
 
 type View = "today" | "network";
@@ -169,10 +169,10 @@ export default function FitCheck({ initialStage, prices }: { initialStage: FitSt
           {stage === "3-network" ? <PartnerPath stage={stage} /> : <PlanPath stage={stage} prices={prices} />}
 
           <div className="mt-12 rounded-xl border-2 border-dashed border-[#B5C0CF] p-5 sm:p-6">
-            <p className="text-lg font-extrabold">When you want more bookings on top: MAX Marketing</p>
+            <p className="text-lg font-extrabold">When you want more bookings on top: MAX with Marketing</p>
             <p className="mt-2 max-w-3xl text-base leading-relaxed text-[#3F5068]">
-              An optional add-on. We find people near you who are about to move, talk with them, and send you the ones ready to book. {prices.max}/month
-              {prices.maxFreeMonth ? ", first month free" : ""}. Nothing above needs it.
+              The third plan. Everything above, plus we find people near you who are about to move, talk with them, and send you the ones ready to book. {prices.max}/month
+              with your plan included{prices.maxHalfOff ? ", first month half off" : ""}. Nothing above needs it.
             </p>
             {stage === "3-volume" && (
               <Link href="/rentals/scale" className="mt-3 inline-flex font-bold underline underline-offset-4">
