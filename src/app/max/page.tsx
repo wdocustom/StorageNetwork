@@ -4,6 +4,7 @@ import { legible } from "@/app/fonts/legible";
 import { AUDIENCES, GROUP_LABEL, type AudienceGroup } from "@/lib/max-audiences";
 import { MAX_CLIENT_PRICE_LABEL } from "@/lib/max-clients";
 import MaxSignup from "./MaxSignup";
+import LeadsPagePreview from "./LeadsPagePreview";
 
 // /max — MAX Marketing on its own, for tote rental businesses with their
 // own website ($179/month). Sign-up and checkout in ./MaxSignup; each
@@ -112,6 +113,35 @@ export default async function MaxPage({ searchParams }: { searchParams: Promise<
               </li>
             ))}
           </ol>
+        </section>
+
+        <section className="border-t border-[#D5DCE6]" aria-labelledby="page">
+          <div className="mx-auto grid max-w-6xl gap-12 px-4 py-16 sm:py-24 lg:grid-cols-[1fr_auto] lg:items-center lg:gap-16">
+            <div>
+              <h2 id="page" className={`${h2} max-w-xl`}>
+                Your leads, on your phone
+              </h2>
+              <p className="mt-4 max-w-xl text-lg leading-relaxed text-[#3F5068]">
+                Every customer we hand you lands in your email and on a private leads page. No app to install and no login: bookmark the link.
+              </p>
+              <ul className="mt-6 max-w-xl space-y-4 text-lg leading-relaxed text-[#3F5068]">
+                <li>
+                  <strong className="text-[#0E1A2B]">Tap to call or email.</strong> Their phone, email or handle, and how they asked to be reached.
+                </li>
+                <li>
+                  <strong className="text-[#0E1A2B]">Everything we learned.</strong> Move date, where they&apos;re going, home size, how many totes, and what&apos;s on their mind.
+                </li>
+                <li>
+                  <strong className="text-[#0E1A2B]">Where each one came from.</strong> A realtor&apos;s referral, a comment on a listing post, a neighborhood Facebook group, Nextdoor, Reddit, a
+                  leasing office. You see what&apos;s working in your area.
+                </li>
+                <li>
+                  <strong className="text-[#0E1A2B]">Mark what happened.</strong> Reached out, booked or not a fit. It tells us where to look harder.
+                </li>
+              </ul>
+            </div>
+            <LeadsPagePreview />
+          </div>
         </section>
 
         <section className="bg-white" aria-labelledby="who">

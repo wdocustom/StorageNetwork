@@ -11,7 +11,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { HOME_SIZES, isHomeSize, toteEstimate, type HomeSize } from "@/lib/moving-guides";
-import { isAudienceKey } from "@/lib/max-audiences";
+import { AUDIENCE_BY_KEY, isAudienceKey } from "@/lib/max-audiences";
 import { formatPhoneForDisplay, normalizePhone } from "@/lib/phone";
 
 export const WORRIES = [
@@ -142,7 +142,7 @@ const SOURCE: Record<string, string> = { reddit: "Reddit", facebook: "Facebook",
 export const sourceName = (s: string | null) => (s ? (SOURCE[s] ?? s.charAt(0).toUpperCase() + s.slice(1)) : null);
 
 /** The lines a business reads about a hand-off, most useful first. */
-export function handoffLines(h: Pick<Handoff, "email" | "phone" | "handle" | "source" | "contactBy" | "moveDate" | "zip" | "toZip" | "homeSize" | "totes" | "worries" | "readiness">, suggested?: { name: string; totes: number; from: string | null } | null): { label: string; value: string }[] {
+export function handoffLines(h: Pick<Handoff, "email" | "phone" | "handle" | "source" | "contactBy" | "moveDate" | "zip" | "toZip" | "homeSize" | "totes" | "worries" | "readiness"> & { audience?: string | null }, suggested?: { name: string; totes: number; from: string | null } | null): { label: string; value: string }[] {
   const out: { label: string; value: string }[] = [];
   const where = sourceName(h.source);
   const reach = [h.phone ? (formatPhoneForDisplay(h.phone) ?? h.phone) : null, h.email, h.handle ? `${h.handle}${where ? ` on ${where}` : ""}` : null].filter(Boolean).join(", ");
@@ -154,6 +154,10 @@ export function handoffLines(h: Pick<Handoff, "email" | "phone" | "handle" | "so
   if (size || h.totes) out.push({ label: "Home", value: [size, h.totes ? `about ${h.totes} totes` : null].filter(Boolean).join(", ") });
   if (suggested) out.push({ label: "Fits", value: `${suggested.name}, ${suggested.totes} totes${suggested.from ? `, from ${suggested.from}` : ""}` });
   if (h.worries.length) out.push({ label: "On their mind", value: h.worries.map(worryLabel).join(", ") });
+  // Where we found them: the place, and the kind of person (so the business sees what's working)
+  const aud = h.audience ? AUDIENCE_BY_KEY.get(h.audience)?.label : null;
+  const found = [where, aud ? (where ? aud.charAt(0).toLowerCase() + aud.slice(1) : aud) : null].filter(Boolean).join(", ");
+  if (found) out.push({ label: "Found", value: found });
   return out;
 }
 

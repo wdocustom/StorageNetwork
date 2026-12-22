@@ -46,3 +46,13 @@ describe("what the business reads", () => {
     expect(handoffSubject({ ...r.handoff, readiness: "planning" }, false)).toMatch(/^Planning a move/);
   });
 });
+
+describe("handoffLines: where we found them", () => {
+  const base = { email: null, phone: null, handle: null, contactBy: null, moveDate: null, zip: null, toZip: null, homeSize: null, totes: null, worries: [], readiness: "ready" as const };
+  it("names the place and the kind of person", () => {
+    expect(handoffLines({ ...base, source: "facebook", audience: "box_seekers" }).at(-1)).toEqual({ label: "Found", value: "Facebook, looking for boxes" });
+    expect(handoffLines({ ...base, source: "realtor referral", audience: "under_contract" }).at(-1)).toEqual({ label: "Found", value: "Realtor referral, under contract or just closed" });
+    expect(handoffLines({ ...base, source: null, audience: "downsizing" }).at(-1)?.value).toBe("Downsizing and senior moves");
+    expect(handoffLines({ ...base, source: null, audience: null }).some((l) => l.label === "Found")).toBe(false);
+  });
+});
