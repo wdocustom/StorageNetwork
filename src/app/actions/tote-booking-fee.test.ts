@@ -1,8 +1,7 @@
 /**
- * Per-booking pricing: a business with no monthly plan pays Storage Network
- * 10% of each booking, taken from the customer's card payment. Monthly
- * businesses pay nothing per booking, and a per-booking business can't take
- * a booking without a card payment.
+ * Booking checkout. Every business is on a flat monthly plan; with pay-down
+ * on, the operator's chosen share of a card booking (capped at what's left of
+ * the plan's next charge) rides on the payment as the application fee.
  */
 
 import { vi, describe, it, expect, beforeEach } from "vitest";
@@ -20,6 +19,8 @@ let rpcs: { name: string; args: Row }[];
 let claim: Row;
 let updates: Row[];
 let approvalEmails: Row[];
+/** What's left of the plan's next charge this period, for pay-down */
+let paydownLeft: number;
 
 const PKG = { id: "pkg-1", name: "Home", tote_count: 30, pricing_tiers: [{ duration_days: 7, price_cents: 12900 }], active: true };
 
@@ -84,6 +85,12 @@ vi.mock("@/lib/server/tote-booking-payments", () => ({
   businessStripeAccount: async () => account,
   finalizeToteBookingPayment: async () => "paid",
 }));
+vi.mock("@/lib/server/tote-paydown", () => ({
+  PAYDOWN_COLUMNS: "id",
+  paydownShareFor: async (b: Row, total: number) => (b.paydown_percent ? Math.min(Math.round((total * (b.paydown_percent as number)) / 100), paydownLeft) : 0),
+  paydownStatus: async () => null,
+  reversePaydown: async () => {},
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ headers: async () => new Map([["host", "demo.storage-network.app"]]) }));
 
@@ -112,6 +119,7 @@ beforeEach(() => {
   claim = { ok: true, capacity: null, free: null };
   updates = [];
   approvalEmails = [];
+  paydownLeft = 100_000;
   business = {
     id: "biz-1",
     plan: "own_brand",
@@ -119,8 +127,9 @@ beforeEach(() => {
     city: "omaha",
     slug: "demo",
     status: "live",
-    subscription_status: "none",
-    billing: "per_booking",
+    subscription_status: "active",
+    billing: "monthly",
+    paydown_percent: 10,
     service_zips: ["68102"],
     min_notice_days: 1,
     contact_email: "owner@example.com",
@@ -136,36 +145,46 @@ beforeEach(() => {
   };
 });
 
-describe("booking a per-booking business", () => {
-  it("takes 10% of the payment as the application fee and records it", async () => {
+describe("pay-down: a share of each booking toward the plan", () => {
+  it("takes the operator's percentage as the application fee and records it", async () => {
     const res = await requestToteBooking(input);
     expect(res).toMatchObject({ ok: true, checkoutUrl: "https://checkout.example/cs_1" });
     expect(inserted[0].platform_fee_cents).toBe(1290);
     expect((sessions[0].payment_intent_data as Row).application_fee_amount).toBe(1290);
   });
 
-  it("refuses a booking it can't charge (card payments off)", async () => {
-    business.payments_enabled = false;
-    const res = await requestToteBooking(input);
-    expect(res.ok).toBe(false);
-    expect(inserted).toHaveLength(0);
+  it("takes only what's left of the plan's charge, then nothing", async () => {
+    paydownLeft = 500;
+    await requestToteBooking(input);
+    expect(inserted[0].platform_fee_cents).toBe(500);
+    paydownLeft = 0;
+    await requestToteBooking(input);
+    expect(inserted[1].platform_fee_cents).toBe(0);
+    expect((sessions[1].payment_intent_data as Row).application_fee_amount).toBeUndefined();
   });
 
-  it("refuses a booking when Stripe isn't connected", async () => {
-    account = null;
-    const res = await requestToteBooking(input);
-    expect(res.ok).toBe(false);
-    expect(inserted).toHaveLength(0);
-  });
-});
-
-describe("booking a monthly business", () => {
-  it("takes no fee", async () => {
-    Object.assign(business, { billing: "monthly", subscription_status: "active" });
+  it("takes no share when it's off", async () => {
+    business.paydown_percent = null;
     const res = await requestToteBooking(input);
     expect(res.ok).toBe(true);
     expect(inserted[0].platform_fee_cents).toBe(0);
     expect((sessions[0].payment_intent_data as Row).application_fee_amount).toBeUndefined();
+  });
+
+  it("still books without card payments, with no share", async () => {
+    business.payments_enabled = false;
+    const res = await requestToteBooking(input);
+    expect(res.ok).toBe(true);
+    expect(inserted[0].platform_fee_cents).toBe(0);
+    expect(sessions).toHaveLength(0);
+  });
+});
+
+describe("a business without an active plan", () => {
+  it("can't take bookings", async () => {
+    business.subscription_status = "canceled";
+    expect((await requestToteBooking(input)).ok).toBe(false);
+    expect(inserted).toHaveLength(0);
   });
 });
 
@@ -196,7 +215,7 @@ describe("the rental agreement", () => {
 });
 
 describe("extras", () => {
-  it("charges for them, lengthens the rental, and takes the fee on the full total", async () => {
+  it("charges for them, lengthens the rental, and takes the share on the full total", async () => {
     await requestToteBooking({ ...input, extras: { week: 1, bogus: 3 } });
     const row = inserted[0];
     expect(row.price_cents).toBe(12900 + 4900);
@@ -273,7 +292,7 @@ describe("booking with just a name and email", () => {
 describe("discount codes", () => {
   const code = { id: "d1", code: "MOVE20", percent_off: 20, amount_off_cents: null, max_uses: null, expires_on: null, active: true };
 
-  it("takes it off the whole order, with the fee on what's charged", async () => {
+  it("takes it off the whole order, with the share on what's charged", async () => {
     discount = { ...code };
     await requestToteBooking({ ...input, extras: { week: 1 }, discountCode: "move20" });
     const row = inserted[0];
@@ -301,24 +320,5 @@ describe("discount codes", () => {
     await requestToteBooking({ ...input, discountCode: "MOVE20" });
     expect(inserted[0].price_cents).toBe(100);
     expect(inserted[0].discount_cents).toBe(12800);
-  });
-});
-
-describe("intro offer and switching", () => {
-  it("takes half the fee (5%) during the intro offer", async () => {
-    business.intro_ends_at = new Date(Date.now() + 30 * 86_400_000).toISOString();
-    await requestToteBooking(input);
-    expect(inserted[0].platform_fee_cents).toBe(645);
-    expect((sessions[0].payment_intent_data as Row).application_fee_amount).toBe(645);
-  });
-  it("takes the full 10% once the intro offer is over", async () => {
-    business.intro_ends_at = "2020-01-01T00:00:00Z";
-    await requestToteBooking(input);
-    expect(inserted[0].platform_fee_cents).toBe(1290);
-  });
-  it("takes no fee while a business switching from monthly still has its paid month", async () => {
-    Object.assign(business, { billing: "per_booking", subscription_status: "active" });
-    await requestToteBooking(input);
-    expect(inserted[0].platform_fee_cents).toBe(0);
   });
 });

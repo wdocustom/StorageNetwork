@@ -19,10 +19,8 @@ import { ArrowLeft, Check, ExternalLink, Loader2, X } from "lucide-react";
 import { checkToteBusinessSlug, getJoinState, onboardToteBusiness } from "@/app/actions/tote-business";
 import {
   INTRO_OFFER,
-  PER_BOOKING_FEE_PERCENT,
   PLAN_INCLUDES,
   TOTE_RACK_ADDON,
-  feePercent,
   introCents,
   TOTE_BUSINESS_PLANS,
   TOTE_BUSINESS_ROOT_DOMAIN,
@@ -239,13 +237,7 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
                         <span className="text-base font-semibold text-slate-400">/month</span>
                       </p>
                       <p className="text-sm text-slate-400">
-                        {introOpen ? (
-                          <>
-                            or <s>{PER_BOOKING_FEE_PERCENT}%</s> {feePercent(true)}% per booking, no monthly fee. First {INTRO_OFFER.months} months.
-                          </>
-                        ) : (
-                          <>or {PER_BOOKING_FEE_PERCENT}% per booking, no monthly fee.</>
-                        )}
+                        {introOpen ? `First ${INTRO_OFFER.months} months, then ${formatCents(p.priceCents)}/month. ` : ""}Bookings can pay it down.
                       </p>
                       <p className="mt-2 text-sm text-slate-300">{p.pitch}</p>
                       <ul className="mt-3 space-y-1 text-sm text-slate-300">

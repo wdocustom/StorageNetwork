@@ -122,7 +122,7 @@ export const TOTES_ADDON_PRICE_CENTS = 1499;
 /**
  * MAX with Marketing: the third package. $249 a month, or a year for the
  * price of 10 months, and it includes the Storage Network plan: once it's
- * on, the business's own monthly plan (or per-booking fee) stops
+ * on, the business's own monthly plan stops
  * (maxIncludesPlan; tote-business-billing hands the plan over and back).
  */
 export const MAX_MARKETING_MONTHLY_CENTS = 24900;
@@ -175,7 +175,7 @@ export function subscriptionAllowsLive(status: string): boolean {
  * inventory) is on: its own add-on, or included with a tote network's rate.
  */
 export function toteManagerOn(_b?: { totes_addon_status?: string | null; network_id?: string | null }): boolean {
-  // Included with every plan (monthly or per booking). The old add-on
+  // Included with every plan. The old add-on
   // subscription columns stay for history; they no longer gate anything.
   return true;
 }
@@ -187,14 +187,28 @@ export function moveInventoryFree(b: { network_id?: string | null }): boolean {
 
 // ── Billing: monthly plan, or a cut of each booking ───────────────────────
 
-/** How a business pays Storage Network: its plan's monthly price, or 10% of each booking. */
+/** How a business pays Storage Network. Always "monthly" now: per-booking pricing was retired (old rows keep the value). */
 export type ToteBilling = "monthly" | "per_booking";
-export const PER_BOOKING_FEE_PERCENT = 10;
 
-/** Storage Network's cut of a per-booking business's booking (half during the intro offer). */
-export function perBookingFeeCents(priceCents: number, intro = false): number {
-  return Math.round((priceCents * feePercent(intro)) / 100);
+// ── Booking pay-down ───────────────────────────────────────────────────────
+// An operator can have a share of each card booking pay toward their plan.
+// The share comes out of the customer's card payment and is credited to their
+// Storage Network billing account, so it comes off their next plan charge.
+// Shares stop once they cover that charge; after that, no booking share.
+
+/** The percentages an operator can pick. */
+export const PAYDOWN_PERCENTS = [5, 10, 15, 20, 25] as const;
+
+export function validPaydownPercent(p: unknown): p is number {
+  return typeof p === "number" && Number.isInteger(p) && p >= 1 && p <= 50;
 }
+
+/** This booking's share toward the plan: its percentage, but never past what's left of the next charge. */
+export function paydownShareCents(totalCents: number, percent: number | null | undefined, remainingCents: number): number {
+  if (!percent || !validPaydownPercent(percent) || remainingCents <= 0 || totalCents <= 0) return 0;
+  return Math.min(Math.round((totalCents * percent) / 100), Math.floor(remainingCents));
+}
+
 
 // ── Intro offer: 50% off a new business's first 3 months ──────────────────
 // Monthly plans and the tote manager: half price (a Stripe coupon). Per
@@ -213,10 +227,6 @@ export const INTRO_SPOTS_SINCE = "2026-12-05T00:00:00Z";
 /** Half price, rounded to the cent ($14.99 → $7.50). */
 export function introCents(cents: number): number {
   return Math.round((cents * (100 - INTRO_OFFER.percentOff)) / 100);
-}
-/** 10% → 5% during the intro offer. */
-export function feePercent(intro: boolean): number {
-  return intro ? (PER_BOOKING_FEE_PERCENT * (100 - INTRO_OFFER.percentOff)) / 100 : PER_BOOKING_FEE_PERCENT;
 }
 
 /** When a business signing up now gets its intro offer until. */
@@ -239,24 +249,12 @@ export function introMonthsLeft(introEndsAt: string | null | undefined, now = ne
   return Math.max(1, Math.min(INTRO_OFFER.months, months));
 }
 
-// ── Switching between monthly and per-booking: once every 3 months ────────
-
-export const BILLING_CHANGE_MONTHS = 3;
-
-/** When the business can next switch how it pays (null: now). */
-export function nextBillingChange(billingChangedAt: string | null | undefined, now = new Date()): Date | null {
-  if (!billingChangedAt) return null;
-  const d = new Date(billingChangedAt);
-  d.setUTCMonth(d.getUTCMonth() + BILLING_CHANGE_MONTHS);
-  return d.getTime() > now.getTime() ? d : null;
-}
-
 /**
- * Is this business paid up to be live and listed? Monthly: an active plan.
- * Per booking: card payments on, since the fee comes out of each payment.
+ * Is this business paid up to be live and listed? An active plan.
  */
 export function billingAllowsLive(b: { billing?: string | null; subscription_status: string; payments_enabled?: boolean | null }): boolean {
-  return b.billing === "per_booking" ? b.payments_enabled === true : subscriptionAllowsLive(b.subscription_status);
+  // Every business is on a flat plan (pay-per-booking was retired)
+  return subscriptionAllowsLive(b.subscription_status);
 }
 
 export interface PricingTier {

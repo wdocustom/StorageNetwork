@@ -4,7 +4,7 @@ import { Check, Minus } from "lucide-react";
 import QRCode from "react-qr-code";
 import { legible } from "@/app/fonts/legible";
 import { ldJson, rentalsPlatformJsonLd } from "@/lib/schema/tote-rentals";
-import { INTRO_OFFER, INTRO_SPOTS, MAX_MARKETING_MONTHLY_CENTS, PER_BOOKING_FEE_PERCENT, PLAN_INCLUDES, STARTER_PACKAGES, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, TOTE_RACK_ADDON, TOTE_UNIT_CENTS, feePercent, formatCents, introCents } from "@/lib/tote-business";
+import { INTRO_OFFER, INTRO_SPOTS, MAX_MARKETING_MONTHLY_CENTS, PLAN_INCLUDES, STARTER_PACKAGES, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, TOTE_RACK_ADDON, TOTE_UNIT_CENTS, formatCents, introCents } from "@/lib/tote-business";
 import { encodeToteSerial, formatToteCode, toteQrUrl } from "@/lib/tote-codes";
 import { Flyer, RentLabel, type KitBrand } from "./(authed)/kit/BrandingKit";
 import AddressBuilder from "./AddressBuilder";
@@ -109,18 +109,21 @@ const afterTax = (cents: number) => Math.round((cents * (1 - TAX_BACK)) / 100) *
 
 const FAQ: [string, string][] = [
   ["What do I need to start?", "Totes and a vehicle. Everything else is here."],
-  ["Who gets the money?", `You. Payments go to your own Stripe account. On a monthly plan we take no cut; with per-booking pricing we take ${PER_BOOKING_FEE_PERCENT}% of each booking instead of a monthly fee. Stripe's card fee applies either way.`],
-  ["Is there a contract?", `No. ${formatCents(city.priceCents)} or ${formatCents(own.priceCents)} a month, or ${PER_BOOKING_FEE_PERCENT}% per booking with no monthly fee. Cancel from your dashboard. No setup fee.`],
-  ["Can I switch between monthly and per booking?", "Yes, once every 3 months. Moving to per booking, your plan runs to the end of the month you've paid for."],
+  ["Who gets the money?", "You. Payments go to your own Stripe account, and we take no cut. Stripe's card fee applies."],
+  ["Is there a contract?", `No. ${formatCents(city.priceCents)} or ${formatCents(own.priceCents)} a month, flat. Cancel from your dashboard. No setup fee.`],
+  [
+    "Can my bookings pay for my plan?",
+    "Yes, if you'd like. Pick 5 to 25% of each card booking to go toward your monthly charge, and the rest goes on your card. Once your bookings cover the charge, we stop taking a share until your next bill. Say your plan is $249 and you pick 10%: five $100 bookings put $50 toward it and $199 goes on your card. Busy month? Once $249 is covered, every other booking is all yours.",
+  ],
   [
     "Is it tax deductible?",
-    "Yes. Your plan and the per-booking fee are business expenses, with no yearly cap. A deduction lowers your taxes rather than refunding the cost: at a 22% bracket plus self-employment tax, about a third comes back. Ask your tax pro what applies to you.",
+    "Yes. Your plan is a business expense, with no yearly cap. A deduction lowers your taxes rather than refunding the cost: at a 22% bracket plus self-employment tax, about a third comes back. Ask your tax pro what applies to you.",
   ],
   [
     "I run several locations. Can they share one brand?",
     "Yes. Start a network: invite each location with its own link, and each gets its own booking site and dashboard under your name and logo. You set your cut of each booking (a percent or a flat fee) and choose, per location, whether you pay its plan or it pays its own.",
   ],
-  ["Can I set it up before paying?", "Yes. Build your site and preview it, then pick monthly or per-booking pricing when you're ready for bookings."],
+  ["Can I set it up before paying?", "Yes. Build your site and preview it, then start your plan when you're ready for bookings."],
 ];
 
 /** "$119 → $59.50/month, first 3 months" (just "$119/month" once the offer's spots are gone) */
@@ -182,7 +185,7 @@ export default async function RentalsSalesPage() {
     [
       "What's the intro offer?",
       offer
-        ? `The next ${spotsLeft} new businesses pay half for their first ${INTRO_OFFER.months} months: ${formatCents(introCents(city.priceCents))} or ${formatCents(introCents(own.priceCents))} a month, or ${feePercent(true)}% per booking. The tote manager is half price too. It's applied for you.`
+        ? `The next ${spotsLeft} new businesses pay half for their first ${INTRO_OFFER.months} months: ${formatCents(introCents(city.priceCents))} or ${formatCents(introCents(own.priceCents))} a month. The tote manager is half price too. It's applied for you.`
         : `It was ${INTRO_OFFER.percentOff}% off the first ${INTRO_OFFER.months} months for our first ${INTRO_SPOTS} new businesses, and those spots are taken.`,
     ],
     ...FAQ.slice(3, -1),
@@ -194,7 +197,6 @@ export default async function RentalsSalesPage() {
   ];
   const schema = rentalsPlatformJsonLd({
     monthlyCents: [city.priceCents, own.priceCents],
-    perBookingPercent: PER_BOOKING_FEE_PERCENT,
     faqs: faq.map(([q, a]) => ({ q, a })),
   });
   return (
@@ -410,7 +412,7 @@ export default async function RentalsSalesPage() {
               <span className="text-[88px] font-black leading-none tracking-tight tabular-nums sm:text-[112px]">{formatCents(fromCents)}</span>
               <span className="text-2xl font-bold text-[#56657B]">/mo</span>
             </p>
-            <p className="mt-3 text-lg font-semibold text-[#3F5068]">No contract · No setup fee · Or pay per booking instead</p>
+            <p className="mt-3 text-lg font-semibold text-[#3F5068]">No contract · No setup fee · Bookings can pay it down</p>
 
             <div className="mt-10 space-y-5 sm:hidden">
               {(
@@ -493,27 +495,18 @@ export default async function RentalsSalesPage() {
               </table>
             </div>
 
-            {/* The other way to pay, on either plan */}
+            {/* Booking pay-down, on any plan */}
             <div className="mt-5 flex flex-col gap-4 rounded-2xl bg-[#F2F4F7] p-5 sm:flex-row sm:items-center sm:gap-6 sm:p-6">
               <p className="shrink-0">
                 <span className="flex items-baseline gap-2">
-                  {offer && (
-                    <s className="text-3xl font-bold tabular-nums text-[#56657B]" aria-label={`was ${PER_BOOKING_FEE_PERCENT}%`}>
-                      {PER_BOOKING_FEE_PERCENT}%
-                    </s>
-                  )}
-                  <span className="text-[56px] font-extrabold leading-none tabular-nums">{feePercent(offer)}%</span>
-                  <span className="text-lg font-semibold text-[#56657B]">per booking</span>
+                  <span className="text-[56px] font-extrabold leading-none tabular-nums">5–25%</span>
+                  <span className="text-lg font-semibold text-[#56657B]">of bookings</span>
                 </span>
-                {offer && (
-                  <span className="mt-1 block font-semibold text-[#56657B]">
-                    First {INTRO_OFFER.months} months, then {PER_BOOKING_FEE_PERCENT}%
-                  </span>
-                )}
+                <span className="mt-1 block font-semibold text-[#56657B]">Only up to your plan price</span>
               </p>
               <p className="text-lg leading-relaxed text-[#3F5068]">
-                <strong className="text-[#0E1A2B]">Rather not pay monthly?</strong> Pick per-booking pricing on either plan. No monthly fee: our cut comes out of the
-                customer&apos;s card payment instead. You can switch between monthly and per booking once every 3 months.
+                <strong className="text-[#0E1A2B]">Let bookings pay your plan.</strong> Pick a share of each card booking to go toward your monthly charge, and the rest
+                goes on your card. Once your bookings cover it, we stop taking a share until your next bill. Turn it on or off any time.
               </p>
             </div>
             {/* The third plan: MAX with Marketing, the plan included */}

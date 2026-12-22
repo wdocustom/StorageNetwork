@@ -44,22 +44,21 @@ describe("tote business billing", () => {
     await syncToteBusinessSubscription(sub("active", { toteBusinessId: "b3" }));
     expect(updates.at(-1)!.values).toMatchObject({ subscription_status: "active", billing: "monthly" });
   });
-  it("keeps a per-booking business live when an old monthly plan ends", async () => {
+  it("takes an old per-booking business offline when its plan ends (flat plans only now)", async () => {
     billing.b4 = "per_booking";
     await syncToteBusinessSubscription(sub("canceled", { toteBusinessId: "b4" }));
-    expect(updates.at(-1)!.values.subscription_status).toBe("canceled");
-    expect(updates.at(-1)!.values.status).toBeUndefined();
+    expect(updates.at(-1)!.values).toMatchObject({ subscription_status: "canceled", status: "draft" });
   });
-  it("starts the 3-month switch clock when monthly billing starts", async () => {
+  it("records when monthly billing starts", async () => {
     billing.b5 = "per_booking";
     await syncToteBusinessSubscription(sub("active", { toteBusinessId: "b5" }));
     expect(updates.at(-1)!.values.billing_changed_at).toBeTruthy();
   });
-  it("leaves a business that's switching to per booking on per booking while its paid month runs out", async () => {
-    billing.b6 = "per_booking";
+  it("keeps a plan that's cancelling at period end live and monthly until it ends", async () => {
+    billing.b6 = "monthly";
     await syncToteBusinessSubscription(sub("active", { toteBusinessId: "b6" }, { cancel_at_period_end: true }));
-    expect(updates.at(-1)!.values.billing).toBeUndefined();
-    expect(updates.at(-1)!.values.billing_changed_at).toBeUndefined();
+    expect(updates.at(-1)!.values).toMatchObject({ subscription_status: "active", billing: "monthly" });
+    expect(updates.at(-1)!.values.status).toBeUndefined();
   });
   it("ignores subscriptions that aren't a tote business's (e.g. Pro)", async () => {
     const n = updates.length;
@@ -123,10 +122,10 @@ describe("MAX with Marketing includes the plan", () => {
     expect(updates.at(-1)!.values).toMatchObject({ subscription_status: "active", billing: "monthly" });
     expect(updates.at(-1)!.values.billing_changed_at).toBeTruthy();
   });
-  it("hands the plan back when MAX ends: per booking if it takes cards, else offline", async () => {
+  it("hands the plan back when MAX ends: offline until they pick a plan, cards or not", async () => {
     await maxPlanHandover("m3", "sub_max", { max_marketing_status: "active", payments_enabled: true, status: "live" }, "canceled", null);
-    expect(updates.at(-1)!.values).toMatchObject({ subscription_status: "canceled", billing: "per_booking" });
-    expect(updates.at(-1)!.values.status).toBeUndefined();
+    expect(updates.at(-1)!.values).toMatchObject({ subscription_status: "canceled", status: "draft" });
+    expect(updates.at(-1)!.values.billing).toBeUndefined();
     await maxPlanHandover("m4", "sub_max", { max_marketing_status: "active", payments_enabled: false, status: "live" }, "canceled", null);
     expect(updates.at(-1)!.values).toMatchObject({ subscription_status: "canceled", status: "draft" });
   });

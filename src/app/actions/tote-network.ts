@@ -78,7 +78,7 @@ export interface NetworkLocation {
   name: string;
   slug: string;
   status: "draft" | "live";
-  /** Paid up to take bookings (its own plan, ours, or per booking) */
+  /** Paid up to take bookings (its own plan, or ours) */
   paidUp: boolean;
   cut: NetworkCut;
   coversPlan: boolean;
@@ -160,8 +160,7 @@ async function locationOf(networkId: string, businessId: string) {
  * Covering a location that pays for itself needs the parent's plan running
  * first, so the location is never left without one; its own plan is then
  * cancelled at the end of what it paid for. Stopping hands the plan back:
- * its own plan if one is still running, else per-booking pricing (if it
- * takes cards) or offline until it picks a plan.
+ * its own plan if one is still running, else offline until it picks a plan.
  */
 async function setCoverage(networkId: string, businessId: string, covers: boolean): Promise<Result> {
   const biz = await locationOf(networkId, businessId);
@@ -172,7 +171,7 @@ async function setCoverage(networkId: string, businessId: string, covers: boolea
   const stripe = networkStripe();
 
   if (covers) {
-    const paysItself = subscriptionAllowsLive((biz.subscription_status as string) ?? "none") || (biz.billing === "per_booking" && biz.status === "live");
+    const paysItself = subscriptionAllowsLive((biz.subscription_status as string) ?? "none");
     if (paysItself && !netActive) {
       return { ok: false, error: "This location pays for its own plan. Start your network plan first, then cover it." };
     }
@@ -201,14 +200,8 @@ async function setCoverage(networkId: string, businessId: string, covers: boolea
       }
     }
     const update: Record<string, unknown> = { network_covers_plan: false, subscription_status: status, updated_at: now() };
-    if (!subscriptionAllowsLive(status)) {
-      if (biz.payments_enabled) {
-        update.billing = "per_booking";
-        update.billing_changed_at = now();
-      } else if (biz.status === "live") {
-        update.status = "draft";
-      }
-    }
+    // No plan of its own: offline until it picks one
+    if (!subscriptionAllowsLive(status) && biz.status === "live") update.status = "draft";
     await db().from("tote_businesses").update(update).eq("id", businessId);
   }
   await syncNetworkSeats(networkId);
@@ -503,7 +496,7 @@ export async function getNetworkDashboard(): Promise<NetworkDashboard | null> {
       name: l.name as string,
       slug: l.slug as string,
       status: l.status as "draft" | "live",
-      paidUp: l.billing === "per_booking" ? l.payments_enabled === true : subscriptionAllowsLive((l.subscription_status as string) ?? "none"),
+      paidUp: subscriptionAllowsLive((l.subscription_status as string) ?? "none"),
       cut: readCut(l.network_cut_type, l.network_cut_value),
       coversPlan: l.network_covers_plan === true,
       joinedAt: (l.network_joined_at as string | null) ?? null,
