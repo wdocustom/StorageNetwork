@@ -35,6 +35,14 @@ describe("cron jobs", () => {
     }
   });
 
+  it("every job answers GET, which is what the scheduler sends", () => {
+    // A POST-only route returns 405 to the scheduler and never runs.
+    for (const j of CRON_JOBS) {
+      const src = readFileSync(path.join(root, "src/app", j.path, "route.ts"), "utf-8");
+      expect(src, j.path).toMatch(/export (async function|const) GET\b|export \{[^}]*\bGET\b/);
+    }
+  });
+
   it("every cron route refuses requests when CRON_SECRET is unset", () => {
     // Fail closed: `if (cronSecret && …)` skipped the check entirely when the
     // secret was missing, leaving customer-email jobs publicly triggerable.

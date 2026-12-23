@@ -72,3 +72,8 @@ export async function POST(req: NextRequest) {
   }
   return NextResponse.json({ success: true, due: due.length, sent, errors });
 }
+
+// The scheduler (cloudflare/worker.ts) sends GET.
+export async function GET(req: NextRequest) {
+  return POST(req);
+}
