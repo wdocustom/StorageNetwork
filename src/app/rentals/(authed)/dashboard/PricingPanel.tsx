@@ -17,6 +17,7 @@ type Draft = {
   name: string;
   description: string;
   tote_count: number;
+  dolly_count: number;
   active: boolean;
   tiers: { days: string; price: string }[];
   /** What's included, one per line */
@@ -29,6 +30,7 @@ const toDraft = (p: ToteBusinessPackage): Draft => ({
   name: p.name,
   description: p.description ?? "",
   tote_count: p.tote_count,
+  dolly_count: p.dolly_count ?? 0,
   active: p.active,
   features: (p.features ?? []).join("\n"),
   featured: p.featured === true,
@@ -40,6 +42,7 @@ const toInput = (p: Draft) => ({
   name: p.name,
   description: p.description,
   tote_count: Number(p.tote_count),
+  dolly_count: Number(p.dolly_count),
   active: p.active,
   features: p.features.split("\n"),
   featured: p.featured,
@@ -95,6 +98,7 @@ export default function PricingPanel({ packages, setPackages }: { packages: Tote
         name: p.name,
         description: p.description,
         tote_count: p.tote_count,
+        dolly_count: 0,
         active: true,
         features: "",
         featured: i === 1,
@@ -139,6 +143,7 @@ export default function PricingPanel({ packages, setPackages }: { packages: Tote
                   </span>
                   <span className="mt-0.5 block text-sm text-slate-400">
                     {p.tote_count} totes
+                    {p.dolly_count > 0 && ` + ${p.dolly_count} ${p.dolly_count === 1 ? "dolly" : "dollies"}`}
                     {p.tiers.map((t) => (
                       <span key={t.days}>
                         {"  ·  "}
@@ -183,7 +188,7 @@ export default function PricingPanel({ packages, setPackages }: { packages: Tote
       {!fresh && packages.length > 0 && packages.length < 12 && (
         <button
           type="button"
-          onClick={() => setFresh({ name: "", description: "", tote_count: 20, active: true, features: "", featured: false, tiers: [{ days: "7", price: "" }, { days: "14", price: "" }] })}
+          onClick={() => setFresh({ name: "", description: "", tote_count: 20, dolly_count: 0, active: true, features: "", featured: false, tiers: [{ days: "7", price: "" }, { days: "14", price: "" }] })}
           className="flex items-center gap-1.5 rounded-lg px-1 py-2 text-sm font-bold text-slate-300 hover:text-white"
         >
           <Plus className="h-4 w-4" /> Add a package
@@ -220,14 +225,18 @@ function Editor({
       }}
       className="space-y-4 border-t border-slate-800 px-4 pb-4 pt-4"
     >
-      <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
-        <label>
+      <div className="grid gap-3 grid-cols-2 sm:grid-cols-[1fr_7rem_7rem]">
+        <label className="col-span-2 sm:col-span-1">
           <span className={label}>Name</span>
           <input className={input} value={p.name} onChange={(e) => edit({ name: e.target.value })} placeholder="Home" required />
         </label>
         <label>
           <span className={label}>Totes</span>
           <input className={input} inputMode="numeric" value={p.tote_count} onChange={(e) => edit({ tote_count: Number(e.target.value.replace(/\D/g, "")) || 0 })} />
+        </label>
+        <label>
+          <span className={label}>Dollies included</span>
+          <input className={input} inputMode="numeric" value={p.dolly_count} onChange={(e) => edit({ dolly_count: Number(e.target.value.replace(/\D/g, "")) || 0 })} />
         </label>
       </div>
       <div>

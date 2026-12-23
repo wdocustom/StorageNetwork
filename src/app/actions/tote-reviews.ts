@@ -260,14 +260,14 @@ export async function saveMoveDetails(slug: string, token: string, input: MoveDe
       return { ok: false, error: `Your rental was priced for delivery to ${bookedZip}, and ${newZip} is farther. Contact ${name}${reach ? ` at ${reach}` : ""} to change where it goes.` };
     }
   }
-  // Overbooking protection: the dates are saved only if this rental's
-  // totes fit on every day of it (atomic, per business).
+  // Overbooking protection: does this rental's gear (totes and
+  // dollies) fit on every day of it (atomic, per business).
   const { data: claim, error: claimErr } = await db()
-    .rpc("claim_tote_dates", { p_booking: b.id, p_delivery: checked.row.delivery_date, p_pickup: checked.row.pickup_date })
+    .rpc("claim_rental_dates", { p_booking: b.id, p_delivery: checked.row.delivery_date, p_pickup: checked.row.pickup_date })
     .single();
   if (claimErr) return { ok: false, error: "We couldn't save your details. Please try again." };
-  const fit = claim as { ok: boolean; capacity: number | null; free: number | null };
-  // Short on totes those days: the dates are saved anyway, and the business
+  const fit = claim as { ok: boolean };
+  // Short on totes or dollies those days: the dates are saved anyway, and the business
   // OKs them (it may add totes). Customers aren't turned away.
   const recheck = !fit.ok && !b.needs_approval_at ? { needs_approval_at: new Date().toISOString(), approved_at: null } : {};
   const updated = !!b.delivery_address;

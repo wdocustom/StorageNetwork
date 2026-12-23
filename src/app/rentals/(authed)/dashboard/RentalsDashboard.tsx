@@ -977,7 +977,7 @@ function BookingsPanel({
     const t = setTimeout(() => setToast(""), 6000);
     return () => clearTimeout(t);
   }, [toast]);
-  // Asked for dates when the totes were short: waiting on the owner's OK
+  // Asked for dates when totes or dollies were short: waiting on the owner's OK
   const waiting = bookings.filter((b) => b.status === "requested" && !!b.needs_approval_at && !b.approved_at);
   const approve = async (b: ToteBusinessBooking) => {
     setBusy(b.id);
@@ -1077,28 +1077,34 @@ function BookingsPanel({
             </h2>
           </div>
           <p className="mt-1 text-sm text-slate-300">
-            These customers asked for dates when your totes are spoken for. We didn&apos;t turn them away. Approve if you can make it work (add totes if you need to), and we
+            These customers asked for dates when your totes or dollies are spoken for. We didn&apos;t turn them away. Approve if you can make it work (add more if you need to), and we
             email them {paysOnline ? "a link to pay" : "their confirmation"}.
           </p>
           <ul className="mt-3 space-y-2">
             {waiting.map((b) => {
               const f = b.delivery_date && b.pickup_date ? fitFor(use, b.tote_count, b.delivery_date, b.pickup_date) : null;
+              const dollies = b.dolly_count ?? 0;
+              const df = dollies && b.delivery_date && b.pickup_date ? fitFor(use, dollies, b.delivery_date, b.pickup_date, "dollies") : null;
+              const shorts = [
+                ...(f?.shortDays.length ? [`Short ${b.tote_count - f.free} totes on ${dayRun(f.shortDays)}`] : []),
+                ...(df?.shortDays.length ? [`Short ${dollies - df.free} ${dollies - df.free === 1 ? "dolly" : "dollies"} on ${dayRun(df.shortDays)}`] : []),
+              ];
               return (
                 <li key={b.id} className="rounded-xl bg-slate-950/70 p-3 ring-1 ring-slate-800">
                   <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-extrabold">{b.customer_name}</p>
                       <p className="text-sm text-slate-300">
-                        {b.package_name} · {b.tote_count} totes · {formatCents(b.price_cents)}
+                        {b.package_name} · {b.tote_count} totes{dollies > 0 && ` · ${dollies} ${dollies === 1 ? "dolly" : "dollies"}`} · {formatCents(b.price_cents)}
                       </p>
                       {b.delivery_date && (
                         <p className="text-sm text-slate-400">
                           {nice(b.delivery_date)} → {b.pickup_date ? nice(b.pickup_date) : "–"}
                         </p>
                       )}
-                      {f?.tracked && (
-                        <p className={`mt-1 text-xs font-bold ${f.shortDays.length ? "text-amber-300" : "text-emerald-300"}`}>
-                          {f.shortDays.length ? `Short ${b.tote_count - f.free} totes on ${dayRun(f.shortDays)}` : "Fits now: totes freed up since they asked"}
+                      {(f?.tracked || df?.tracked) && (
+                        <p className={`mt-1 text-xs font-bold ${shorts.length ? "text-amber-300" : "text-emerald-300"}`}>
+                          {shorts.length ? shorts.join(". ") : "Fits now: enough freed up since they asked"}
                         </p>
                       )}
                     </div>
@@ -1246,6 +1252,7 @@ function BusinessPanel({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBus
     minNoticeDays: biz.min_notice_days,
     websiteUrl: biz.website_url ?? "",
     rentalToteStock: biz.rental_tote_stock === null || biz.rental_tote_stock === undefined ? "" : String(biz.rental_tote_stock),
+    rentalDollyStock: biz.rental_dolly_stock === null || biz.rental_dolly_stock === undefined ? "" : String(biz.rental_dolly_stock),
   });
   const isCity = biz.plan === "network";
   const fileRef = useRef<HTMLInputElement>(null);
@@ -1272,7 +1279,7 @@ function BusinessPanel({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBus
     e.preventDefault();
     setBusy(true);
     setMsg(null);
-    const res = await updateToteBusiness({ ...f, minNoticeDays: Number(f.minNoticeDays), rentalToteStock: f.rentalToteStock === "" ? null : Number(f.rentalToteStock) }).catch(() => ({ ok: false as const, error: "Something went wrong." }));
+    const res = await updateToteBusiness({ ...f, minNoticeDays: Number(f.minNoticeDays), rentalToteStock: f.rentalToteStock === "" ? null : Number(f.rentalToteStock), rentalDollyStock: f.rentalDollyStock === "" ? null : Number(f.rentalDollyStock) }).catch(() => ({ ok: false as const, error: "Something went wrong." }));
     setBusy(false);
     if (!res.ok) {
       setMsg({ ok: false, text: res.error });
@@ -1395,7 +1402,18 @@ function BusinessPanel({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBus
             value={f.rentalToteStock}
             onChange={(e) => setF((x) => ({ ...x, rentalToteStock: e.target.value.replace(/\D/g, "").slice(0, 6) }))}
           />
-          <span className="mt-1 block text-xs text-slate-400">Stops overbooking: customers can only pick dates when enough totes are free. Leave blank to not limit.</span>
+          <span className="mt-1 block text-xs text-slate-400">Stops overbooking: when a booking needs more totes than you have free, it waits for your OK. Leave blank to not limit.</span>
+        </label>
+        <label>
+          <span className={label}>Dollies you own for rent</span>
+          <input
+            className={input}
+            inputMode="numeric"
+            placeholder="Not tracked"
+            value={f.rentalDollyStock}
+            onChange={(e) => setF((x) => ({ ...x, rentalDollyStock: e.target.value.replace(/\D/g, "").slice(0, 6) }))}
+          />
+          <span className="mt-1 block text-xs text-slate-400">Works like your totes. Set how many come with each package, and with extras, under Pricing.</span>
         </label>
       </div>
       <div className="flex items-center gap-3">

@@ -53,3 +53,12 @@ describe("FAQ", () => {
     expect(normalizeFaqs([{ q: " ", a: " " }, { q: " Q? ", a: "A" }])).toEqual({ ok: true, faqs: [{ q: "Q?", a: "A" }] });
   });
 });
+
+describe("FAQ with a lid fee and an advance rate", () => {
+  it("says both rates and the lid fee", () => {
+    const faqs = defaultFaqs({ ...DEFAULT_TERMS, extra_week_cents: 2500, extra_week_advance_cents: 1500, lid_cents: 1200 }, { minNoticeDays: 1, servesZips: false, delivery: null, paysOnline: false } as never);
+    const all = faqs.map((f) => f.a).join(" ");
+    expect(all).toContain("$15 when you set it up before your pickup date, or $25");
+    expect(all).toContain("A lost or broken lid is $12. You have");
+  });
+});

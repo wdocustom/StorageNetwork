@@ -106,3 +106,21 @@ describe("signed fees", () => {
     expect(signedFeeCents({ sections: [] }, "Damaged tote")).toBeNull();
   });
 });
+
+describe("lid fee and two extra-week rates", () => {
+  const text = (raw: unknown) => agreementPlainText(buildAgreement(party, resolveTerms(raw)));
+
+  it("leaves the agreement as it was until they're set", () => {
+    const t = text({ extra_week_cents: 2500 });
+    expect(t).toContain("past the pickup date costs $25, unless we agree to a different extension in writing.");
+    expect(t).not.toMatch(/lid"|per lid|before your pickup date costs/);
+  });
+
+  it("writes both rates and the lid fee in", () => {
+    const raw = { extra_week_cents: 2500, extra_week_advance_cents: 1500, lid_cents: 1200 };
+    const t = text(raw);
+    expect(t).toContain("arrange with us before your pickup date costs $15");
+    expect(t).toContain("without arranging it with us first costs $25");
+    expect(signedFeeCents(buildAgreement(party, resolveTerms(raw)), "Missing or damaged lid")).toBe(1200);
+  });
+});

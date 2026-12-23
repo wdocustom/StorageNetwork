@@ -22,7 +22,7 @@ let approvalEmails: Row[];
 /** What's left of the plan's next charge this period, for pay-down */
 let paydownLeft: number;
 
-const PKG = { id: "pkg-1", name: "Home", tote_count: 30, pricing_tiers: [{ duration_days: 7, price_cents: 12900 }], active: true };
+const PKG = { id: "pkg-1", name: "Home", tote_count: 30, dolly_count: 0, pricing_tiers: [{ duration_days: 7, price_cents: 12900 }], active: true };
 
 vi.mock("@/lib/supabase-server", () => ({
   getServiceClient: () => ({
@@ -61,7 +61,7 @@ vi.mock("@/lib/server/tote-business-emails", () => ({
   emailNewBooking: async () => {},
   emailCustomerStatus: async () => {},
   emailToteBusinessWelcome: async () => {},
-  emailNeedsApproval: async (_biz: Row, b: Row, shortBy: number | null) => void approvalEmails.push({ ...b, shortBy }),
+  emailNeedsApproval: async (_biz: Row, b: Row, short: Row) => void approvalEmails.push({ ...b, short }),
   emailBookingReady: async () => {},
 }));
 vi.mock("@/lib/server/push", () => ({ pushToToteOwner: async () => 0 }));
@@ -116,7 +116,7 @@ beforeEach(() => {
   usedRows = [];
   blockedRows = [];
   rpcs = [];
-  claim = { ok: true, capacity: null, free: null };
+  claim = { ok: true, totes_short: 0, dollies_short: 0 };
   updates = [];
   approvalEmails = [];
   paydownLeft = 100_000;
@@ -235,7 +235,7 @@ describe("booking with just a name and email", () => {
     expect(res.ok).toBe(true);
     expect(rpcs).toEqual([
       {
-        name: "claim_tote_dates",
+        name: "claim_rental_dates",
         args: {
           p_booking: "booking-1",
           p_delivery: input.deliveryDate,
@@ -264,23 +264,35 @@ describe("booking with just a name and email", () => {
   });
 
   it("never turns a customer away when the totes don't fit: it waits for the owner's OK, unpaid", async () => {
-    claim = { ok: false, capacity: 100, free: 12 };
+    claim = { ok: false, totes_short: 18, dollies_short: 0 };
     const res = await requestToteBooking(input);
     expect(res).toEqual({ ok: true, token: "tok-1", request: true });
     // No payment page now: they pay from the link once the owner approves
     expect(sessions).toHaveLength(0);
     expect(updates[0]).toMatchObject({ payment_status: "unpaid", platform_fee_cents: 0, delivery_date: input.deliveryDate, hold_expires_at: null });
     expect(updates[0].needs_approval_at).toEqual(expect.any(String));
-    expect(approvalEmails).toEqual([expect.objectContaining({ customer_name: "Pat Doe", shortBy: 18 })]);
+    expect(approvalEmails).toEqual([expect.objectContaining({ customer_name: "Pat Doe", short: { totes: 18, dollies: 0 } })]);
+  });
+
+  it("does the same when the dollies run out, extras included", async () => {
+    PKG.dolly_count = 1;
+    business.extras = [{ id: "dolly", name: "Dolly", price_cents: 1500, max_qty: 4, adds_days: 0, adds_totes: 0, adds_dollies: 1 }];
+    claim = { ok: false, totes_short: 0, dollies_short: 1 };
+    const res = await requestToteBooking({ ...input, extras: { dolly: 2 } });
+    PKG.dolly_count = 0;
+    expect(res).toMatchObject({ ok: true, request: true });
+    expect(inserted[0]).toMatchObject({ tote_count: 30, dolly_count: 3 });
+    expect(sessions).toHaveLength(0);
+    expect(approvalEmails[0]).toMatchObject({ short: { totes: 0, dollies: 1 } });
   });
 
   it("asks for approval, without a claim, when the package needs more totes than the business owns", async () => {
     business.rental_tote_stock = 20;
     const res = await requestToteBooking(input);
     expect(res).toMatchObject({ ok: true, request: true });
-    expect(rpcs.filter((r) => r.name === "claim_tote_dates")).toHaveLength(0);
+    expect(rpcs.filter((r) => r.name === "claim_rental_dates")).toHaveLength(0);
     expect(inserted[0]).toMatchObject({ payment_status: "unpaid", platform_fee_cents: 0 });
-    expect(approvalEmails[0]).toMatchObject({ shortBy: 10 });
+    expect(approvalEmails[0]).toMatchObject({ short: { totes: 10, dollies: 0 } });
   });
 
   it("needs a valid email", async () => {

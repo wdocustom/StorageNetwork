@@ -31,18 +31,19 @@ const shiftMonth = (ym: string, n: number) => {
 const nice = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const short = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-/** For a rental of `totes` from `from` to `to`: the fewest totes free on any of its days, and the days it's short. */
-export function fitFor(use: ToteDailyUse | null, totes: number, from: string, to: string): { tracked: boolean; free: number; shortDays: string[] } {
-  if (!use || use.capacity === null) return { tracked: false, free: 0, shortDays: [] };
-  const byDay = new Map(use.days.map((d) => [d.day, d.totes]));
+/** For a rental of `need` totes (or dollies) from `from` to `to`: the fewest free on any of its days, and the days it's short. */
+export function fitFor(use: ToteDailyUse | null, need: number, from: string, to: string, of: "totes" | "dollies" = "totes"): { tracked: boolean; free: number; shortDays: string[] } {
+  const capacity = of === "totes" ? use?.capacity : use?.dollyCapacity;
+  if (!use || capacity === null || capacity === undefined) return { tracked: false, free: 0, shortDays: [] };
+  const byDay = new Map(use.days.map((d) => [d.day, d[of]]));
   let free = Infinity;
   const shortDays: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) {
-    const left = use.capacity - (byDay.get(d) ?? 0);
+    const left = capacity - (byDay.get(d) ?? 0);
     free = Math.min(free, left);
-    if (left < totes) shortDays.push(d);
+    if (left < need) shortDays.push(d);
   }
-  return { tracked: true, free: Number.isFinite(free) ? Math.max(free, 0) : use.capacity, shortDays };
+  return { tracked: true, free: Number.isFinite(free) ? Math.max(free, 0) : capacity, shortDays };
 }
 
 /** "Dec 20–22" / "Dec 20" for a run of days */
@@ -103,6 +104,9 @@ export default function NewBookingSheet({
   const len = tier?.duration_days ?? days;
   const pickup = date ? addDays(date, len) : "";
   const fit = date ? fitFor(use, totes, date, pickup) : null;
+  const dollies = pkg?.dolly_count ?? 0;
+  const dollyFit = date && dollies ? fitFor(use, dollies, date, pickup, "dollies") : null;
+  const dollyShort = dollyFit?.shortDays.length ? dollies - dollyFit.free : 0;
 
   const cells = useMemo(() => {
     if (!month) return [];
@@ -240,7 +244,9 @@ export default function NewBookingSheet({
                   if (!d) return <span key={`x${i}`} />;
                   const past = d < today;
                   const dayFit = !past ? fitFor(use, totes, d, addDays(d, len)) : null;
-                  const shortHere = !!dayFit?.tracked && dayFit.shortDays.length > 0;
+                  const dayDollies = !past && dollies ? fitFor(use, dollies, d, addDays(d, len), "dollies") : null;
+                  const shortHere = !!dayFit?.shortDays.length || !!dayDollies?.shortDays.length;
+                  const tracked = !!dayFit?.tracked || !!dayDollies?.tracked;
                   const on = d === date;
                   const inRental = !!date && d > date && d <= pickup;
                   return (
@@ -250,26 +256,26 @@ export default function NewBookingSheet({
                       disabled={past}
                       onClick={() => setDate(d)}
                       aria-pressed={on}
-                      aria-label={`${nice(d)}${shortHere ? `, short on totes` : dayFit?.tracked ? ", fits" : ""}`}
+                      aria-label={`${nice(d)}${shortHere ? ", short" : tracked ? ", fits" : ""}`}
                       className={`relative flex h-9 items-center justify-center rounded-lg text-sm font-semibold tabular-nums transition ${
                         on ? "bg-yellow-400 text-slate-950" : past ? "text-slate-700" : inRental ? "bg-slate-800 text-white" : "text-slate-200 hover:bg-slate-800"
                       } ${d === pickup && !on ? "ring-2 ring-inset ring-yellow-400" : ""}`}
                     >
                       {Number(d.slice(8))}
-                      {dayFit?.tracked && !on && (
+                      {tracked && !on && (
                         <span className={`absolute bottom-0.5 h-1 w-1 rounded-full ${shortHere ? "bg-amber-400" : "bg-emerald-400"}`} aria-hidden />
                       )}
                     </button>
                   );
                 })}
               </div>
-              {use?.capacity !== null && use ? (
+              {use && (use.capacity !== null || use.dollyCapacity !== null) ? (
                 <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500">
                   <span className="flex items-center gap-1">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden /> Fits
                   </span>
                   <span className="flex items-center gap-1">
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden /> Short on totes
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden /> Short{dollies > 0 ? " on totes or dollies" : " on totes"}
                   </span>
                   <span>Outlined: pickup</span>
                 </p>
@@ -281,7 +287,7 @@ export default function NewBookingSheet({
             {date && (
               <div
                 className={`mt-3 rounded-xl px-3 py-2.5 text-sm ring-1 ${
-                  fit?.tracked && fit.shortDays.length ? "bg-amber-400/10 text-amber-100 ring-amber-400/30" : "bg-emerald-400/10 text-emerald-100 ring-emerald-400/25"
+                  (fit?.tracked && fit.shortDays.length) || dollyShort ? "bg-amber-400/10 text-amber-100 ring-amber-400/30" : "bg-emerald-400/10 text-emerald-100 ring-emerald-400/25"
                 }`}
                 role="status"
               >
@@ -298,10 +304,18 @@ export default function NewBookingSheet({
                     </p>
                   ) : (
                     <p className="mt-0.5 flex items-center gap-1.5">
-                      <Check className="h-4 w-4 text-emerald-400" aria-hidden /> Fits. {fit.free} totes free on the busiest day; this needs {totes}.
+                      <Check className="h-4 w-4 text-emerald-400" aria-hidden /> {dollyShort ? "Totes fit." : "Fits."} {fit.free} totes free on the busiest day; this needs {totes}.
                     </p>
                   )
                 ) : null}
+                {dollyShort > 0 && dollyFit && (
+                  <p className="mt-0.5 flex items-start gap-1.5">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden />
+                    <span>
+                      Short {dollyShort} {dollyShort === 1 ? "dolly" : "dollies"} on {dayRun(dollyFit.shortDays)} ({dollyFit.free} free). You can still book it.
+                    </span>
+                  </p>
+                )}
               </div>
             )}
 

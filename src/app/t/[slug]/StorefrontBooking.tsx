@@ -116,7 +116,7 @@ export default function StorefrontBooking({
   const [days, setDays] = useState(pkg.pricing_tiers[0]?.duration_days ?? 7);
   const tier = pkg.pricing_tiers.find((t) => t.duration_days === days) ?? pkg.pricing_tiers[0];
   const [picks, setPicks] = useState<Record<string, number>>({});
-  const priced = priceBooking({ price_cents: tier.price_cents, tote_count: pkg.tote_count, duration_days: tier.duration_days }, extras, picks);
+  const priced = priceBooking({ price_cents: tier.price_cents, tote_count: pkg.tote_count, dolly_count: pkg.dolly_count, duration_days: tier.duration_days }, extras, picks);
   const setQty = (x: ToteExtra, q: number) => setPicks((p) => ({ ...p, [x.id]: Math.max(0, Math.min(x.max_qty, q)) }));
   const [form, setForm] = useState({ name: "", email: "" });
   // Discount code: checked when they tap Apply, re-checked when they book.
@@ -181,8 +181,8 @@ export default function StorefrontBooking({
   const [expired, setExpired] = useState(false);
   const [holding, setHolding] = useState(false);
   const [dateError, setDateError] = useState("");
-  // Short on totes those dates: it books as a request the business confirms
-  const [request, setRequest] = useState<{ free: number } | null>(null);
+  // Short on totes or dollies those dates: it books as a request the business confirms
+  const [request, setRequest] = useState<{ free: number; dollies?: boolean } | null>(null);
   const [full, setFull] = useState<BlockedRange[]>([]);
   const dateRef = useRef<HTMLElement>(null);
   const pickupDate = date ? addDays(date, priced.days) : "";
@@ -575,7 +575,7 @@ export default function StorefrontBooking({
             <ul className="mt-4 divide-y divide-[#E6EAF0] rounded-2xl bg-white ring-1 ring-[#DCE2EA]">
               {extras.map((x) => {
                 const q = Math.min(x.max_qty, picks[x.id] ?? 0);
-                const what = [x.adds_days ? `adds ${span(x.adds_days)}` : "", x.adds_totes ? `adds ${x.adds_totes} totes` : ""].filter(Boolean).join(", ");
+                const what = [x.adds_days ? `adds ${span(x.adds_days)}` : "", x.adds_totes ? `adds ${x.adds_totes} ${x.adds_totes === 1 ? "tote" : "totes"}` : ""].filter(Boolean).join(", ");
                 return (
                   <li key={x.id} className="flex items-center gap-3 p-4">
                     <div className="min-w-0 flex-1">
@@ -664,8 +664,8 @@ export default function StorefrontBooking({
               {request && (
                 <p className="mt-2 rounded-xl bg-amber-50 p-3 text-[15px] text-amber-900 ring-1 ring-amber-200">
                   <strong>These dates are busy, but you can still book.</strong> {businessName} has{" "}
-                  {request.free > 0 ? `${request.free} totes free on some of those days` : "its totes out on some of those days"}, so your booking goes in as a request. They&apos;ll
-                  confirm your {priced.totes} totes and email you a link to pay. No charge until then.
+                  {request.dollies ? "its dollies out on some of those days" : request.free > 0 ? `${request.free} totes free on some of those days` : "its totes out on some of those days"}, so your booking goes in as a request. They&apos;ll
+                  confirm your {request.dollies ? "order" : `${priced.totes} totes`} and email you a link to pay. No charge until then.
                 </p>
               )}
               {held && !expired && (

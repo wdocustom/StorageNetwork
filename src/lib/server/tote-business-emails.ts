@@ -1,5 +1,5 @@
 import { escapeHtml } from "@/lib/emails/giftTemplates";
-import { formatCents, storefrontUrl } from "@/lib/tote-business";
+import { formatCents, shortText, storefrontUrl } from "@/lib/tote-business";
 import type { EmailBrand } from "@/lib/emails/components/masterEmailLayout";
 import { bookingIcsPath, googleCalendarUrl, outlookCalendarUrl, mapsUrl, moveEvents } from "@/lib/tote-booking-links";
 
@@ -390,10 +390,10 @@ const steps = (items: string[]) =>
     .join("")}</table>`;
 
 /**
- * A customer asked for dates when the business was short on totes. The
+ * A customer asked for dates when the business was short on totes or dollies. The
  * request came through anyway: the owner decides (and can add totes).
  */
-export async function emailNeedsApproval(biz: BizRow, b: BookingRow, shortBy: number | null) {
+export async function emailNeedsApproval(biz: BizRow, b: BookingRow, short: { totes: number; dollies: number }) {
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
   const { getAppUrl } = await import("@/lib/url-helper");
   const first = escapeHtml(b.customer_name.split(" ")[0]);
@@ -406,9 +406,7 @@ export async function emailNeedsApproval(biz: BizRow, b: BookingRow, shortBy: nu
         subject: `Needs your OK: ${b.customer_name}, ${b.tote_count} totes${b.delivery_date ? ` from ${fmtDate(b.delivery_date)}` : ""}`,
         html: emailShell(
           "A booking needs your OK",
-          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> wants to book, but your totes are spoken for on some of those days${
-            shortBy ? ` (you're <strong>${shortBy} short</strong>)` : ""
-          }. We didn't turn them away. Approve it if you can make it work, more totes included, and we'll email them a link to pay.</p>
+          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> wants to book, but you're <strong>${shortText(short)} short</strong> on some of those days. We didn't turn them away. Approve it if you can make it work, and we'll email them a link to pay.</p>
           ${detailsTable([...rentalRows(b), ["Email", escapeHtml(b.customer_email)]])}
           ${button(`${getAppUrl()}/rentals/dashboard?tab=bookings`, "Approve or decline")}`,
         ),

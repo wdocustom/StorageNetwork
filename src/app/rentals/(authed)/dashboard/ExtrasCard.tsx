@@ -14,7 +14,8 @@ const input =
   "w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-600 focus:border-yellow-400";
 const small = "mb-1 block text-xs font-bold uppercase tracking-wider text-slate-400";
 
-type Kind = "item" | "days" | "totes";
+type Kind = "item" | "days" | "totes" | "dollies";
+const START: Record<Kind, string> = { item: "", days: "7", totes: "10", dollies: "1" };
 type Draft = { id?: string; name: string; price: string; max: string; kind: Kind; amount: string };
 
 const toDraft = (x: Omit<ToteExtra, "id"> & { id?: string }): Draft => ({
@@ -22,8 +23,8 @@ const toDraft = (x: Omit<ToteExtra, "id"> & { id?: string }): Draft => ({
   name: x.name,
   price: (x.price_cents / 100).toFixed(x.price_cents % 100 ? 2 : 0),
   max: String(x.max_qty),
-  kind: x.adds_days ? "days" : x.adds_totes ? "totes" : "item",
-  amount: String(x.adds_days || x.adds_totes || ""),
+  kind: x.adds_days ? "days" : x.adds_totes ? "totes" : x.adds_dollies ? "dollies" : "item",
+  amount: String(x.adds_days || x.adds_totes || x.adds_dollies || ""),
 });
 
 export default function ExtrasCard({ extras, onSaved }: { extras: ToteExtra[]; onSaved: (x: ToteExtra[]) => void }) {
@@ -44,6 +45,7 @@ export default function ExtrasCard({ extras, onSaved }: { extras: ToteExtra[]; o
         max_qty: Number(d.max || 1),
         adds_days: d.kind === "days" ? Number(d.amount || 0) : 0,
         adds_totes: d.kind === "totes" ? Number(d.amount || 0) : 0,
+        adds_dollies: d.kind === "dollies" ? Number(d.amount || 0) : 0,
       })),
     ).catch(() => ({ ok: false as const, error: "Something went wrong." }));
     setBusy(false);
@@ -65,7 +67,7 @@ export default function ExtrasCard({ extras, onSaved }: { extras: ToteExtra[]; o
       {drafts.length > 0 && (
         <ul className="space-y-3">
           {drafts.map((d, i) => (
-            <li key={d.id ?? `new-${i}`} className="grid gap-3 rounded-xl bg-slate-950/50 p-3 sm:grid-cols-[1.6fr_0.8fr_0.7fr_1.4fr_auto] sm:items-end">
+            <li key={d.id ?? `new-${i}`} className="grid gap-3 rounded-xl bg-slate-950/50 p-3 sm:grid-cols-[minmax(0,1.3fr)_6rem_4rem_minmax(0,1.8fr)_auto] sm:items-end">
               <label>
                 <span className={small}>Name</span>
                 <input className={input} value={d.name} onChange={(e) => edit(i, { name: e.target.value })} placeholder="Extra week" maxLength={50} />
@@ -84,10 +86,11 @@ export default function ExtrasCard({ extras, onSaved }: { extras: ToteExtra[]; o
               <div>
                 <span className={small}>Each one</span>
                 <div className="flex items-center gap-2">
-                  <select className={`${input} min-w-0 flex-1`} value={d.kind} onChange={(e) => edit(i, { kind: e.target.value as Kind, amount: e.target.value === "days" ? "7" : e.target.value === "totes" ? "10" : "" })} aria-label="What it does">
+                  <select className={`${input} min-w-0 flex-1`} value={d.kind} onChange={(e) => edit(i, { kind: e.target.value as Kind, amount: START[e.target.value as Kind] })} aria-label="What it does">
                     <option value="item">is just an add-on</option>
                     <option value="days">adds days</option>
                     <option value="totes">adds totes</option>
+                    <option value="dollies">adds dollies</option>
                   </select>
                   {d.kind !== "item" && (
                     <input
@@ -95,7 +98,7 @@ export default function ExtrasCard({ extras, onSaved }: { extras: ToteExtra[]; o
                       inputMode="numeric"
                       value={d.amount}
                       onChange={(e) => edit(i, { amount: e.target.value.replace(/\D/g, "") })}
-                      aria-label={d.kind === "days" ? "Days it adds" : "Totes it adds"}
+                      aria-label={d.kind === "days" ? "Days it adds" : d.kind === "totes" ? "Totes it adds" : "Dollies it adds"}
                     />
                   )}
                 </div>
