@@ -9,6 +9,7 @@ import {
   parseZips,
   slugFromHost,
   slugProblem,
+  splitCity,
   subscriptionAllowsLive,
   suggestSlug,
   titleCase,
@@ -101,5 +102,14 @@ describe("going live", () => {
     expect(billingAllowsLive({ subscription_status: "past_due" })).toBe(true);
     // an old per-booking row with no plan can't stay live
     expect(billingAllowsLive({ billing: "per_booking", subscription_status: "none", payments_enabled: true })).toBe(false);
+  });
+});
+
+describe("splitCity", () => {
+  it("takes the state off a typed city", () => {
+    expect(splitCity("Austin, TX")).toEqual({ city: "Austin", state: "TX" });
+    expect(splitCity(" austin , tx. ")).toEqual({ city: "austin", state: "TX" });
+    expect(splitCity("Salt Lake City")).toEqual({ city: "Salt Lake City", state: "" });
+    expect(splitCity("Austin,")).toEqual({ city: "Austin", state: "" });
   });
 });

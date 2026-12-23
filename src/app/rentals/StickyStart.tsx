@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 
 /** Phones: once the hero's own button is scrolled away, the next step stays one tap away. */
-export default function StickyStart({ label }: { label: string }) {
+export default function StickyStart() {
   const [show, setShow] = useState(false);
   useEffect(() => {
     const onScroll = () => setShow(window.scrollY > 900);
@@ -19,8 +19,8 @@ export default function StickyStart({ label }: { label: string }) {
       }`}
       aria-hidden={!show}
     >
-      <Link href="/rentals/join" tabIndex={show ? 0 : -1} className="flex min-h-12 items-center justify-center rounded-xl bg-[#FFC42E] text-lg font-extrabold text-[#0E1A2B]">
-        {label}
+      <Link href="/rentals/join" data-cta="sticky" tabIndex={show ? 0 : -1} className="flex min-h-12 items-center justify-center rounded-xl bg-[#FFC42E] text-lg font-extrabold text-[#0E1A2B]">
+        Build my booking site free
       </Link>
     </div>
   );

@@ -1,5 +1,6 @@
 import Stripe from "stripe";
 import { getServiceClient } from "@/lib/supabase-server";
+import { recordBusinessStep } from "@/lib/server/rentals-funnel";
 import { stripeConfig } from "@/lib/stripe/http";
 import { INTRO_OFFER, introMonthsLeft, maxIncludesPlan, subscriptionAllowsLive } from "@/lib/tote-business";
 
@@ -74,6 +75,7 @@ export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Pr
     if (error) console.error("[ToteBusinessBilling] MAX Marketing sync failed:", businessId, error.message);
     // MAX with Marketing includes the plan: it takes the plan over, or hands it back.
     if (!error && cur) await maxPlanHandover(businessId, sub.id, cur, status);
+    if (!error && subscriptionAllowsLive(status) && !cur?.max_only) await recordBusinessStep(businessId, "plan_started", { detail: "max" });
     // Newly on (paid, or starting the free first month): tell the team to get their campaigns going.
     const live = (s: unknown) => s === "active" || s === "trialing";
     if (!error && cur && live(status) && !live(cur.max_marketing_status)) {
@@ -108,6 +110,7 @@ export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Pr
   }
   const { error } = await getServiceClient().from("tote_businesses").update(update).eq("id", businessId);
   if (error) console.error("[ToteBusinessBilling] sync failed:", businessId, error.message);
+  else if (subscriptionAllowsLive(status)) await recordBusinessStep(businessId, "plan_started");
 }
 
 type MaxCur = {

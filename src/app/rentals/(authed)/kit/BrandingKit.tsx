@@ -241,11 +241,14 @@ export default function BrandingKit({
   brand,
   totes,
   appUrl,
+  draftPreviewUrl = null,
 }: {
   brand: KitBrand;
   /** The business's totes (tote manager on), else null */
   totes: { code: string; label: string | null }[] | null;
   appUrl: string;
+  /** Not public yet: their preview link. What's printed always carries the public address, so it stays right after they go live. */
+  draftPreviewUrl?: string | null;
 }) {
   const [sheet, setSheet] = useState<Sheet>("flyer");
   const [avery, setAvery] = useState(DEFAULT_AVERY);
@@ -327,6 +330,18 @@ export default function BrandingKit({
             <Printer className="h-4 w-4" /> Print or save PDF
           </button>
         </div>
+        {draftPreviewUrl && sheet !== "totes" && (
+          <p className="mx-auto mb-3 max-w-5xl px-4 text-sm">
+            <span className="block rounded-lg bg-yellow-50 px-3 py-2 text-slate-700 ring-1 ring-yellow-200">
+              <strong className="text-slate-900">Go live before you hand these out.</strong> They carry your public address, which shows a coming soon page until then. To show
+              someone your draft now, send your{" "}
+              <a href={draftPreviewUrl} target="_blank" rel="noopener noreferrer" className="font-bold text-slate-900 underline">
+                preview link
+              </a>
+              .
+            </span>
+          </p>
+        )}
         {sheet === "flyer" ? (
           <p className="mx-auto max-w-5xl px-4 pb-3 text-sm text-slate-600">A letter-size flyer with your booking QR code.</p>
         ) : (

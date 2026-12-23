@@ -16,9 +16,12 @@ import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { getAdminToteBusinesses, type AdminToteBusiness, type StripeState } from "@/app/actions/admin-tote-businesses";
 import { storefrontUrl } from "@/lib/tote-business";
+import { SERVER_FUNNEL_EVENTS } from "@/lib/rentals-funnel";
+import { funnelSteps } from "@/lib/server/rentals-funnel";
 import OpenFromHash from "./OpenFromHash";
 import OwnerLinkButton from "./OwnerLinkButton";
 
+const SERVER_STEPS = new Set<string>(SERVER_FUNNEL_EVENTS);
 const money = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 const day = (iso: string | null) =>
   iso ? new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: iso.length === 10 ? "UTC" : "America/Chicago" }) : "—";
@@ -163,7 +166,7 @@ export default async function ToteBusinessesAdminPage() {
   const { data: me } = await getServiceClient().from("profiles").select("is_admin").eq("id", user.id).single();
   if (!me?.is_admin) redirect("/dashboard");
 
-  const res = await getAdminToteBusinesses();
+  const [res, funnel] = await Promise.all([getAdminToteBusinesses(), funnelSteps(30).catch(() => [])]);
   const list = res.ok ? res.businesses : [];
   const stats = [
     { k: "Businesses", v: list.length },
@@ -191,6 +194,30 @@ export default async function ToteBusinessesAdminPage() {
             Activity feed in Platform analytics
           </Link>
         </div>
+
+        {funnel.length > 0 && (
+          <details className="mb-6 rounded-xl border border-slate-800 bg-slate-900 p-4">
+            <summary className="cursor-pointer font-extrabold">Signup funnel, last 30 days</summary>
+            <table className="mt-3 w-full text-left text-sm">
+              <thead className="text-xs text-stone-500">
+                <tr>
+                  <th className="py-1 font-semibold">Step</th>
+                  <th className="py-1 text-right font-semibold">People</th>
+                  <th className="py-1 text-right font-semibold">From lead packs</th>
+                </tr>
+              </thead>
+              <tbody>
+                {funnel.map((f) => (
+                  <tr key={f.event} className="border-t border-slate-800">
+                    <td className="py-1.5">{f.label}</td>
+                    <td className="py-1.5 text-right font-bold tabular-nums">{f.total}</td>
+                    <td className="py-1.5 text-right tabular-nums text-stone-400">{f.event === "business_created" || !SERVER_STEPS.has(f.event) ? f.fromLeads : ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        )}
 
         <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
           {stats.map((s) => (

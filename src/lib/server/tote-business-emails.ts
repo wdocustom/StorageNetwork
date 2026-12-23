@@ -532,15 +532,19 @@ export type WelcomeBiz = {
   plan: "network" | "own_brand";
   city: string | null;
   ownerFirstName?: string | null;
+  /** Opens the draft site for anyone with the link */
+  previewUrl: string;
+  /** Signed up from a lead pack: its packages and partners came with them */
+  fromPack?: boolean;
 };
 
 /** The steps a new business takes to start taking bookings, each a link into its dashboard. */
-export function welcomeSteps(dashboard: string): { title: string; body: string; href: string }[] {
+export function welcomeSteps(dashboard: string, fromPack = false): { title: string; body: string; href: string }[] {
   return [
     { title: "Set your service area", body: "Your home ZIP and how far you drive. This also lists you on the city pages for every town you cover.", href: `${dashboard}?tab=business` },
-    { title: "Check your packages", body: "We added three starter packages. Set your own tote counts and prices.", href: `${dashboard}?tab=packages` },
+    { title: "Check your packages", body: fromPack ? "We brought over the packages from your lead pack. Check the tote counts, prices and rental lengths." : "We added three starter packages. Set your own tote counts and prices.", href: `${dashboard}?tab=packages` },
     { title: "Turn on card payments", body: "Connect Stripe so customers pay when they book, straight to you.", href: `${dashboard}?tab=business` },
-    { title: "Choose how you pay, then go live", body: "Monthly, or no monthly fee and 10% of each booking. Your site goes public the moment you press Go live.", href: dashboard },
+    { title: "Go live when you're ready", body: "Start your monthly plan and your site goes public the moment you press Go live. You can let bookings pay down the plan.", href: dashboard },
     { title: "Get on Google Maps", body: "Set up a free Google Business Profile as a service-area business, your home address hidden. We fill in your name, phone, cities and website for you.", href: `${dashboard}?tab=settings#google` },
   ];
 }
@@ -580,7 +584,7 @@ export async function welcomeEmail(biz: WelcomeBiz): Promise<{ subject: string; 
   const shown = displayName({ plan: biz.plan, name: biz.name, city: biz.city });
   const hi = biz.ownerFirstName ? `Hi ${escapeHtml(biz.ownerFirstName)}, ` : "";
 
-  const steps = welcomeSteps(dashboard)
+  const steps = welcomeSteps(dashboard, biz.fromPack)
     .map(
       (s, i) => `<tr>
         <td style="vertical-align:top;padding:14px 14px 14px 0;width:32px;"><div style="width:28px;height:28px;border-radius:14px;background-color:#facc15;color:#1e293b;font-weight:800;font-size:14px;line-height:28px;text-align:center;">${i + 1}</div></td>
@@ -596,14 +600,15 @@ export async function welcomeEmail(biz: WelcomeBiz): Promise<{ subject: string; 
     subject: `Welcome to Storage Network — ${shown} is set up`,
     html: emailShell(
       "Your tote rental business is set up",
-      `<p style="margin:0 0 20px;color:#e2e8f0;font-size:15px;">${hi}your booking site is ready. It stays private until you go live, so take a look and make it yours.</p>
+      `<p style="margin:0 0 20px;color:#e2e8f0;font-size:15px;">${hi}your booking site is ready to look at and make yours.${biz.fromPack ? " The partners from your lead pack are in Sales, with follow-ups set." : ""}</p>
       <div style="background-color:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:18px;text-align:center;margin:0 0 28px;">
-        <div style="color:#94a3b8;font-size:13px;">Your booking site</div>
-        <a href="${site}" style="color:#facc15;font-size:20px;font-weight:800;text-decoration:none;">${siteLabel}</a>
+        <div style="color:#94a3b8;font-size:13px;">Your preview link</div>
+        <a href="${biz.previewUrl}" style="color:#facc15;font-size:20px;font-weight:800;">See your booking site</a>
+        <div style="color:#94a3b8;font-size:13px;margin-top:8px;">Anyone with this link can see your draft. Your public address, <span style="color:#e2e8f0;">${siteLabel}</span>, works once you go live.</div>
       </div>
       <div style="text-align:center;margin:0 0 32px;"><a href="${dashboard}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:14px 32px;border-radius:10px;text-decoration:none;font-weight:800;font-size:16px;">Open your dashboard &rarr;</a></div>
       ${planComparison(biz.plan, TOTE_BUSINESS_PLANS)}
-      <p style="margin:0 0 4px;color:#f8fafc;font-size:16px;font-weight:700;">Four steps to your first booking</p>
+      <p style="margin:0 0 4px;color:#f8fafc;font-size:16px;font-weight:700;">Five steps to your first booking</p>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">${steps}</table>
       <div style="text-align:center;margin:28px 0 24px;"><a href="${dashboard}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:12px 28px;border-radius:10px;text-decoration:none;font-weight:700;">Go to your dashboard &rarr;</a></div>
       <p style="margin:0 0 8px;color:#f8fafc;font-size:15px;font-weight:700;">Once you're live</p>
@@ -621,6 +626,97 @@ export async function emailToteBusinessWelcome(to: string, biz: WelcomeBiz) {
   const { sendTransactionalEmail } = await import("@/lib/email");
   const { subject, html } = await welcomeEmail(biz);
   await sendTransactionalEmail({ to, replyTo: "support@storage-network.app", subject, html });
+}
+
+// ── Setup emails: days 1, 3 and 7 for a business that hasn't gone live ────
+
+export type SetupBiz = {
+  id: string;
+  slug: string;
+  /** What customers see */
+  name: string;
+  hasArea: boolean;
+  needsLogo: boolean;
+  introEndsAt: string | null;
+};
+
+/** One setup email's subject and HTML (src/lib/tote-setup-emails.ts says when). */
+export async function setupEmail(step: 1 | 2 | 3, biz: SetupBiz): Promise<{ subject: string; html: string; unsubscribeUrl: string }> {
+  const { emailShell } = await import("@/lib/email");
+  const { getAppUrl } = await import("@/lib/url-helper");
+  const { INTRO_OFFER, inIntro } = await import("@/lib/tote-business");
+  const { signSetupUnsubscribe, storefrontPreviewUrl } = await import("@/lib/server/storefront-preview");
+  const app = getAppUrl();
+  const dashboard = `${app}/rentals/dashboard`;
+  const preview = storefrontPreviewUrl(app, biz);
+  const unsubscribeUrl = `${app}/api/unsubscribe-setup?b=${biz.id}&k=${signSetupUnsubscribe(biz.id)}`;
+  const name = escapeHtml(biz.name);
+  const p = (t: string) => `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">${t}</p>`;
+  const link = (href: string, label: string) => `<a href="${href}" style="color:#facc15;font-weight:700;">${label}</a>`;
+  const button = (href: string, label: string) =>
+    `<div style="text-align:center;margin:24px 0;"><a href="${href}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:14px 32px;border-radius:10px;text-decoration:none;font-weight:800;font-size:16px;">${label}</a></div>`;
+  const footer = `<p style="margin:28px 0 0;color:#94a3b8;font-size:12px;text-align:center;">You're getting this because you set up a booking site on Storage Network. <a href="${unsubscribeUrl}" style="color:#94a3b8;">Unsubscribe from setup reminders</a></p>`;
+
+  if (step === 1) {
+    const next = !biz.hasArea
+      ? { t: "set your service area, so customers know you deliver to them", href: `${dashboard}?tab=settings#service-area`, label: "Set your service area" }
+      : biz.needsLogo
+        ? { t: "add your logo", href: `${dashboard}?tab=settings#profile`, label: "Add your logo" }
+        : { t: "check your packages and prices", href: `${dashboard}?tab=pricing`, label: "Check your packages" };
+    return {
+      subject: `Your preview link for ${biz.name}`,
+      unsubscribeUrl,
+      html: emailShell(
+        "Take a look at your booking site",
+        `${p(`Here's ${link(preview, `${name}, as customers will see it`)}. Anyone with the link can see your draft, so send it to someone you trust and ask what they think.`)}
+        ${p(`One next step: ${next.t}.`)}
+        ${button(next.href, next.label)}${footer}`,
+      ),
+    };
+  }
+  if (step === 2) {
+    return {
+      subject: "Want to finish your site together?",
+      unsubscribeUrl,
+      html: emailShell(
+        "Launch it with us",
+        `${p(`Book a 15-minute Google Meet with the owner of Storage Network. We'll go through ${name} together, set up what's left and get you ready for your first booking.`)}
+        ${p("Pick a time from the launch call card on your dashboard.")}
+        ${button(dashboard, "Pick a time")}
+        ${p(`Prefer to look around first? ${link(preview, "Open your preview")}.`)}${footer}`,
+      ),
+    };
+  }
+  const intro = inIntro(biz.introEndsAt)
+    ? p(
+        `Your ${INTRO_OFFER.percentOff}% intro price runs until ${new Date(biz.introEndsAt!).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })}. It covers the months between when you start your plan and then.`,
+      )
+    : "";
+  return {
+    subject: `${biz.name} is ready when you are`,
+    unsubscribeUrl,
+    html: emailShell(
+      "Ready when you are",
+      `${p(`This is our last reminder. ${name} is saved just as you left it, and there's nothing to pay until you go live.`)}
+      ${p("When you're ready, start your monthly plan and press Go live. There's no contract.")}
+      ${intro}
+      ${button(dashboard, "Open your dashboard")}
+      ${p("Decided it's not for you, or stuck on something? Reply and tell us. We read every one.")}${footer}`,
+    ),
+  };
+}
+
+export async function emailToteSetup(to: string, step: 1 | 2 | 3, biz: SetupBiz) {
+  const { sendTransactionalEmail } = await import("@/lib/email");
+  const { subject, html, unsubscribeUrl } = await setupEmail(step, biz);
+  const res = await sendTransactionalEmail({
+    to,
+    replyTo: "support@storage-network.app",
+    subject,
+    html,
+    headers: { "List-Unsubscribe": `<${unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+  });
+  if (!res.success) throw new Error(res.error ?? "send failed");
 }
 
 /** A question from the storefront's contact form. Reply goes to the customer. */

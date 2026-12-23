@@ -82,6 +82,8 @@ export default function StorefrontBooking({
   hasDiscounts = false,
   minNoticeDays = 0,
   schedule = { closedWeekdays: [], blocks: [] },
+  previewOnly = false,
+  sample = false,
 }: {
   slug: string;
   packages: ToteBusinessPackage[];
@@ -104,6 +106,10 @@ export default function StorefrontBooking({
   hasDiscounts?: boolean;
   /** Closed weekdays and blocked dates: no drop-off or pickup then */
   schedule?: { closedWeekdays: number[]; blocks: BlockedRange[] };
+  /** A draft site opened with its preview link: look, don't book */
+  previewOnly?: boolean;
+  /** One of our sample sites */
+  sample?: boolean;
 }) {
   const [pkgId, setPkgId] = useState(packages[0].id);
   const pkg = packages.find((p) => p.id === pkgId) ?? packages[0];
@@ -121,7 +127,7 @@ export default function StorefrontBooking({
   const [applied, setApplied] = useState<{ code: string; label: string; percent_off: number | null; amount_off_cents: number | null } | null>(null);
   const offCents = applied ? discountCents(applied, priced.totalCents) : 0;
   // Delivery ZIP (businesses that charge by distance): checked as they type
-  const askZip = distanceFees.length > 0;
+  const askZip = distanceFees.length > 0 && !previewOnly;
   const [zip, setZip] = useState("");
   const [zipQuote, setZipQuote] = useState<{ zip: string; feeCents: number; label: string | null } | null>(null);
   const [zipError, setZipError] = useState("");
@@ -200,16 +206,17 @@ export default function StorefrontBooking({
     return () => io.disconnect();
   }, [calendarSeen]);
   useEffect(() => {
-    if (!calendarSeen) return;
+    if (!calendarSeen || previewOnly) return;
     const t = setTimeout(() => refreshFull(priced.totes), 250);
     return () => clearTimeout(t);
-  }, [calendarSeen, priced.totes, refreshFull]);
+  }, [calendarSeen, previewOnly, priced.totes, refreshFull]);
 
   // Hold the totes for this day (replacing their last hold). Only the
   // latest call counts, so quick changes can't leave a stale timer.
   const holdSeq = useRef(0);
   const placeHold = useCallback(
     async (day: string) => {
+      if (previewOnly) return;
       const seq = ++holdSeq.current;
       setHolding(true);
       setDateError("");
@@ -237,7 +244,7 @@ export default function StorefrontBooking({
       setExpired(false);
       setHeld(r.hold ? { id: r.hold.id, token: r.hold.token, deadline: Date.now() + r.hold.seconds * 1000 } : null);
     },
-    [slug, pkg.id, tier.duration_days, picks, priced.totes, refreshFull],
+    [slug, previewOnly, pkg.id, tier.duration_days, picks, priced.totes, refreshFull],
   );
   const chooseDate = (day: string) => {
     setDate(day);
@@ -266,7 +273,13 @@ export default function StorefrontBooking({
   // The full agreement sits next to the storefront: /agreement on the
   // business's subdomain, /t/<slug>/agreement on the main site.
   const [base, setBase] = useState("");
-  useEffect(() => setBase(window.location.pathname.replace(/\/$/, "")), []);
+  // A draft's preview key goes along, or the agreement wouldn't open
+  const [previewQuery, setPreviewQuery] = useState("");
+  useEffect(() => {
+    setBase(window.location.pathname.replace(/\/$/, ""));
+    const key = new URLSearchParams(window.location.search).get("preview");
+    if (key) setPreviewQuery(`?preview=${encodeURIComponent(key)}`);
+  }, []);
   useEffect(() => {
     if (done) doneRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [done]);
@@ -305,6 +318,7 @@ export default function StorefrontBooking({
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (previewOnly) return;
     if (!date) {
       setDateError("Pick your drop-off day.");
       dateRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -411,8 +425,12 @@ export default function StorefrontBooking({
 
   const summary = date ? `${priced.totes} totes, ${nice(date)} to ${nice(pickupDate)}` : `${priced.totes} totes, ${span(priced.days)}`;
   const asking = !!request && !!date;
-  const action = asking ? "Send booking request" : paysOnline ? `Book and pay ${formatCents(totalCents)}` : "Book now";
-  const fine = asking
+  const action = previewOnly ? "Preview only" : asking ? "Send booking request" : paysOnline ? `Book and pay ${formatCents(totalCents)}` : "Book now";
+  const fine = previewOnly
+    ? `This is a preview. Booking opens when ${businessName} goes live.`
+    : sample && !paysOnline
+    ? "This is a sample site, so there's no payment here. On a live site with card payments on, customers pay when they book."
+    : asking
     ? `No payment now. ${businessName} confirms your totes, then emails you a link to ${paysOnline ? "pay" : "finish booking"}.`
     : paysOnline
       ? `Secure card payment.${held ? " Your totes stay held while you pay." : ""} Next, you'll add your address from a link we email you.`
@@ -450,7 +468,7 @@ export default function StorefrontBooking({
     <button
       type="submit"
       form="booking"
-      disabled={busy || holding}
+      disabled={busy || holding || previewOnly}
       className={`flex min-h-14 items-center justify-center gap-2 rounded-xl px-6 text-lg font-extrabold ring-1 ring-black/10 transition hover:brightness-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/30 disabled:opacity-60 ${extra}`}
       style={{ background: "var(--brand)", color: "var(--brand-ink)" }}
     >
@@ -720,7 +738,7 @@ export default function StorefrontBooking({
           <p className="mt-3 text-[#56657B]">Your {askZip ? "street address" : "address"} and phone come next, from a link we email you.</p>
         </section>
 
-        {hasDiscounts && (
+        {hasDiscounts && !previewOnly && (
           <div>
             {applied ? (
               <p className="flex flex-wrap items-center gap-2 font-semibold" role="status">
@@ -778,7 +796,7 @@ export default function StorefrontBooking({
               {readAgreement ? "Hide the agreement" : "Read the agreement"}
               <ChevronDown className={`h-4 w-4 transition ${readAgreement ? "rotate-180" : ""}`} aria-hidden />
             </button>
-            <a href={`${base}/agreement`} target="_blank" rel="noopener" className="flex items-center gap-1 text-[#56657B] underline underline-offset-4">
+            <a href={`${base}/agreement${previewQuery}`} target="_blank" rel="noopener" className="flex items-center gap-1 text-[#56657B] underline underline-offset-4">
               Open in a new tab <ExternalLink className="h-3.5 w-3.5" aria-hidden />
             </a>
           </div>

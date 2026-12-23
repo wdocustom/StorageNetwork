@@ -31,7 +31,11 @@ export default function StorefrontView({ storefront: s }: { storefront: Storefro
     >
       {!s.preview && <VisitBeacon slug={b.slug} />}
       {s.preview && (
-        <div className="bg-[#0E1A2B] px-4 py-2 text-center text-sm text-white">Preview: only you can see this page until you go live in your dashboard.</div>
+        <div className="bg-[#0E1A2B] px-4 py-2 text-center text-sm text-white">
+          {s.previewOnly
+            ? "Preview: only people with this link can see this page. Booking opens when the site goes live."
+            : "Preview: only people with your preview link can see this page until you go live. You're signed in, so you can place a test booking."}
+        </div>
       )}
 
       <header className={network ? "bg-[#0E1A2B] text-white" : "border-b border-[#DCE2EA] bg-white"}>
@@ -133,13 +137,15 @@ export default function StorefrontView({ storefront: s }: { storefront: Storefro
             timeWindows={s.timeWindows}
             schedule={s.schedule}
             hasDiscounts={s.hasDiscounts}
+            previewOnly={s.previewOnly}
+            sample={isDemoSlug(b.slug)}
           />
         )}
       </main>
 
       <StorefrontReviews reviews={s.reviews} businessName={b.name} />
       {s.merch && <StorefrontMerch merch={s.merch} businessName={b.name} />}
-      <StorefrontHelp slug={b.slug} faqs={s.faqs} businessName={b.name} canMessage={!!b.contact_email} />
+      <StorefrontHelp slug={b.slug} faqs={s.faqs} businessName={b.name} canMessage={!!b.contact_email && !s.preview} />
 
       <footer className="border-t border-[#DCE2EA] bg-white pb-28 pt-8 lg:pb-8">
         <div className="mx-auto flex max-w-6xl flex-wrap items-start justify-between gap-6 px-4 text-sm text-[#56657B]">

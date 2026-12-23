@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Check, CreditCard, FileSignature, Globe, Mail, Megaphone, Minus, QrCode, ThumbsUp, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, ChevronRight, CreditCard, FileSignature, Globe, Mail, Megaphone, Minus, QrCode, ThumbsUp, Users } from "lucide-react";
 import { legible } from "@/app/fonts/legible";
 import { ldJson, rentalsPlatformJsonLd } from "@/lib/schema/tote-rentals";
-import { INTRO_OFFER, INTRO_SPOTS, MAX_MARKETING_MONTHLY_CENTS, PLAN_INCLUDES, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, TOTE_RACK_ADDON, formatCents, introCents } from "@/lib/tote-business";
+import { INTRO_OFFER, INTRO_SPOTS, MAX_MARKETING_MONTHLY_CENTS, PLAN_INCLUDES, TOTES_ADDON_PRICE_CENTS, SIGNUP_STAGES, TOTE_BUSINESS_PLANS, formatCents, introCents, storefrontUrl } from "@/lib/tote-business";
 import AddressBuilder from "./AddressBuilder";
 import StickyStart from "./StickyStart";
+import FunnelBeacon from "./FunnelBeacon";
 import EarningsSlider from "./EarningsSlider";
 import NetworkMap from "./NetworkMap";
 import MaxLoop from "@/components/rentals/MaxLoop";
@@ -15,14 +16,17 @@ import { BLUEPRINT, BLUEPRINT_OFFER, BLUEPRINT_PRICE_CENTS, blueprintFreeForBusi
 
 // ═══════════════════════════════════════════════════════════════════════════
 // /rentals — show the platform, then price it. One idea per screen:
-//   1. We do the busywork, you deliver totes (with the real app in hand)
+//   1. Your booking site, free to set up (with a sample site)
+//      then "Where are you today?" sends each kind of owner the right way
 //   2. Eight tools in one login (the infographic)
 //   3. See it working (real screens)
 //   4. Open in an afternoon (3 steps)
 //   5. Plans (#plans), MAX with Marketing (#max), the intro offer
 //   6. Slide to see what you keep
 //   7. Where we are, quick answers, start
-// Lead pack pages (/rentals/for/<token>) link here with ?from=leads.
+// Lead pack pages (/rentals/for/<token>) link here with ?from=leads; their
+// main button goes straight to signup (/rentals/join?pack=<token>).
+// Buttons marked data-cta are counted (FunnelBeacon).
 // ═══════════════════════════════════════════════════════════════════════════
 
 const city = TOTE_BUSINESS_PLANS.network;
@@ -36,11 +40,11 @@ export const revalidate = 300;
 const SHARE_TITLE = "Start a tote rental business | Storage Network";
 // Link previews (Instagram, Facebook, iMessage…) show this, not the site's
 // tote-rack default. The card image is ./opengraph-image.png.
-const SHARE_DESCRIPTION = `We do the busywork, you deliver totes. Booking site, payments, scheduling and marketing handled. From ${formatCents(fromCents)}/mo, no contract, no setup fee.`;
+const SHARE_DESCRIPTION = `We do the busywork, you deliver totes. Booking site, payments, scheduling and marketing handled. Free to set up, plans from ${formatCents(fromCents)}/mo when you go live, no contract.`;
 
 export const metadata: Metadata = {
   title: SHARE_TITLE,
-  description: `We do the busywork. You deliver totes. Start a tote rental business on Storage Network: booking site, payments, scheduling, emails and marketing handled. From ${formatCents(own.priceCents)}/month, no contract, no setup fee.`,
+  description: `Your tote rental booking site, built for you, free. Customers book, pay and sign your rental agreement online. Plans from ${formatCents(own.priceCents)}/month when you go live, no contract.`,
   alternates: { canonical: "/rentals" },
   openGraph: {
     title: SHARE_TITLE,
@@ -68,6 +72,15 @@ const TOOLS: { icon: typeof Globe; name: string; does: string; instead: string }
   { icon: ThumbsUp, name: "Reviews", does: "Asked after every pickup and shown on your site.", instead: "a review tool" },
   { icon: Megaphone, name: "Marketing", does: "Your city page, flyers, tote labels and QR codes.", instead: "a designer and a print run" },
 ];
+
+const SAMPLE_SITE = storefrontUrl("demo-totes");
+
+/** Where each answer to "Where are you today?" goes */
+const STAGE_HREF: Record<(typeof SIGNUP_STAGES)[number]["stage"], string> = {
+  starting: "/rentals/join?stage=starting",
+  messages: "/rentals/join?stage=messages&plan=own_brand",
+  website: "/rentals/fit?stage=2",
+};
 
 /** Real screens from a live business's dashboard (public/rentals-scale) */
 const SCREENS: { src: string; title: string; body: string }[] = [
@@ -163,7 +176,7 @@ export default async function RentalsSalesPage() {
     [
       "What's the intro offer?",
       offer
-        ? `The next ${spotsLeft} new businesses pay half for their first ${INTRO_OFFER.months} months: ${formatCents(introCents(city.priceCents))} or ${formatCents(introCents(own.priceCents))} a month. It's applied for you.`
+        ? `New businesses pay half for their first ${INTRO_OFFER.months} months while the offer lasts: ${formatCents(introCents(city.priceCents))} or ${formatCents(introCents(own.priceCents))} a month. It's applied for you.`
         : `It was ${INTRO_OFFER.percentOff}% off the first ${INTRO_OFFER.months} months for our first ${INTRO_SPOTS} new businesses, and those spots are taken.`,
     ],
     ...FAQ.slice(3, -1),
@@ -177,9 +190,8 @@ export default async function RentalsSalesPage() {
     monthlyCents: [city.priceCents, own.priceCents],
     faqs: faq.map(([q, a]) => ({ q, a })),
   });
-  const priceLine = offer
-    ? `From ${formatCents(fromCents)}/month, ${INTRO_OFFER.percentOff}% off your first ${INTRO_OFFER.months} months for the next ${spotsLeft} ${spotsLeft === 1 ? "business" : "businesses"}.`
-    : `From ${formatCents(fromCents)}/month.`;
+  const priceLine = `Free to set up and preview. Plans from ${formatCents(fromCents)}/month when you go live, no contract.`;
+  const offerLine = `${INTRO_OFFER.percentOff}% off your first ${INTRO_OFFER.months} months while the intro offer lasts.`;
 
   return (
     <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`}>
@@ -187,7 +199,8 @@ export default async function RentalsSalesPage() {
         <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(x) }} />
       ))}
 
-      {/* ── 1. The promise, with the app in hand ── */}
+      <FunnelBeacon />
+      {/* ── 1. The promise, with a sample site ── */}
       <header className="overflow-hidden bg-[#0E1A2B] text-white">
         <div className="mx-auto max-w-6xl px-4 pb-16 pt-5 sm:pb-24">
           <nav className="flex items-center justify-between gap-4">
@@ -199,51 +212,67 @@ export default async function RentalsSalesPage() {
               <a href="#plans" className="hidden text-lg font-semibold text-[#C3CEDD] hover:text-white sm:inline">
                 Pricing
               </a>
-              <Link href="/login" className="text-lg font-semibold text-[#C3CEDD] hover:text-white">
+              <Link href="/login?redirect=/rentals/dashboard" className="text-lg font-semibold text-[#C3CEDD] hover:text-white">
                 Sign in
               </Link>
-              <Link href="/rentals/join" className="hidden rounded-xl bg-[#FFC42E] px-4 py-2.5 font-extrabold text-[#0E1A2B] hover:bg-[#FFD35C] sm:inline-flex">
-                Start my business
+              <Link href="/rentals/join" data-cta="nav" className="hidden rounded-xl bg-[#FFC42E] px-4 py-2.5 font-extrabold text-[#0E1A2B] hover:bg-[#FFD35C] sm:inline-flex">
+                Build my site free
               </Link>
             </div>
           </nav>
 
-          <div className="mt-12 grid gap-14 lg:mt-16 lg:grid-cols-[1.15fr_1fr] lg:items-center">
+          <div className="mt-9 grid gap-12 lg:mt-16 lg:gap-14 lg:grid-cols-[1.15fr_1fr] lg:items-center">
             <div>
-              <h1 className="text-[46px] font-extrabold leading-[1.0] tracking-tight sm:text-[70px]">
-                We do the busywork.
-                <span className="block text-[#FFC42E]">You deliver totes.</span>
+              <h1 className="text-[42px] font-extrabold leading-[1.02] tracking-tight sm:text-[64px]">
+                Your tote rental booking site, <span className="text-[#FFC42E]">built for you, free.</span>
               </h1>
               <p className={`${lede} text-[#C3CEDD]`}>
-                Booking site, payments, scheduling, agreements, emails and marketing, in one app built for tote rentals. Bring the totes and a vehicle.
+                Customers book, pay and sign your rental agreement online. You deliver and pick up the totes. Paid straight to your Stripe account, no cut taken.
               </p>
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-                <Link href="/rentals/join" className={cta}>
-                  Start my business <ArrowRight className="h-5 w-5" aria-hidden />
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row lg:flex-col lg:items-start xl:flex-row">
+                <Link href="/rentals/join" data-cta="hero" className={`${cta} whitespace-nowrap xl:px-5 xl:text-lg`}>
+                  Build my booking site free <ArrowRight className="h-5 w-5" aria-hidden />
                 </Link>
-                <a href="#tools" className="inline-flex min-h-14 items-center justify-center rounded-xl px-7 text-xl font-bold text-white ring-2 ring-white/25 hover:bg-white/10">
-                  See what&apos;s included
+                <a href={SAMPLE_SITE} target="_blank" rel="noopener" data-cta="sample" className="inline-flex min-h-14 items-center justify-center whitespace-nowrap rounded-xl px-7 text-xl font-bold xl:px-5 xl:text-lg text-white ring-2 ring-white/25 hover:bg-white/10">
+                  See a sample booking page
                 </a>
               </div>
               <p className="mt-5 text-lg font-semibold text-white">{priceLine}</p>
-              <p className="mt-1 text-lg text-[#C3CEDD]">No contract · No setup fee · Payments go straight to you</p>
+              {offer && <p className="mt-1 text-lg text-[#C3CEDD]">{offerLine}</p>}
             </div>
 
-            {/* The real app: dashboard in front, a booking behind */}
-            <div className="relative mx-auto h-[440px] w-full max-w-[440px] sm:h-[520px]" aria-hidden>
-              <Phone src="bookings" alt="" className="absolute right-0 top-10 w-[54%] rotate-[6deg] opacity-90" eager />
-              <Phone src="home" alt="" className="absolute left-0 top-0 w-[60%] -rotate-[3deg]" eager />
-              <div className="absolute bottom-2 left-[38%] rounded-2xl bg-white px-4 py-3 text-[#0E1A2B] shadow-[0_20px_40px_-12px_rgba(0,0,0,0.5)]">
-                <p className="text-sm font-semibold text-[#56657B]">New booking</p>
-                <p className="text-lg font-extrabold leading-tight">30 totes · 2 weeks</p>
-                <p className="text-base font-bold text-[#1F8A4C]">$189 paid</p>
-              </div>
-            </div>
+            <SampleSite />
           </div>
         </div>
       </header>
 
       <main>
+        {/* ── Where are you today? Each answer goes the right way ── */}
+        <section className="border-b border-[#DCE3EC] bg-white" aria-labelledby="stage">
+          <div className="mx-auto max-w-6xl px-4 py-12 sm:py-16">
+            <h2 id="stage" className="text-[30px] font-extrabold leading-tight tracking-tight sm:text-[38px]">
+              Where are you today?
+            </h2>
+            <ul className="mt-6 grid gap-3 md:grid-cols-3">
+              {SIGNUP_STAGES.map((c) => (
+                <li key={c.stage}>
+                  <Link
+                    href={STAGE_HREF[c.stage]}
+                    data-cta={`stage-${c.stage}`}
+                    className="flex h-full min-h-[84px] items-center gap-3 rounded-2xl p-5 ring-2 ring-[#DCE3EC] hover:ring-[#0E1A2B] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FFC42E]"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xl font-extrabold leading-snug">{c.title}</span>
+                      <span className="mt-1 block text-base leading-snug text-[#3F5068]">{c.detail}</span>
+                    </span>
+                    <ChevronRight className="h-6 w-6 shrink-0 text-[#56657B]" aria-hidden />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
         {/* ── 2. Eight tools, one login ── */}
         <section id="tools" className="mx-auto max-w-6xl scroll-mt-6 px-4 py-16 sm:py-24" aria-labelledby="tools-h">
           <div className="max-w-3xl">
@@ -303,7 +332,7 @@ export default async function RentalsSalesPage() {
             <h2 id="screens" className={h2}>
               Run it all from your phone.
             </h2>
-            <p className={`${lede} text-[#C3CEDD]`}>Real screens from a tote rental business on Storage Network.</p>
+            <p className={`${lede} text-[#C3CEDD]`}>Real screens from the dashboard you get.</p>
             <ul className="-mx-4 mt-10 flex snap-x snap-mandatory gap-5 overflow-x-auto px-4 pb-4 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0">
               {SCREENS.map((s) => (
                 <li key={s.src} className="w-[72%] shrink-0 snap-start sm:w-[44%] lg:w-auto">
@@ -321,7 +350,7 @@ export default async function RentalsSalesPage() {
           <div className="mx-auto max-w-6xl px-4 pb-16 sm:pb-24">
             <div className="pt-16 sm:pt-24">
               <p className="text-lg font-bold text-[#FFC42E]">MAX with Marketing</p>
-              <h2 id="max-h" className={`${h2} mt-1 max-w-3xl`}>
+              <h2 id="max-h" className={`${h2} mt-1 max-w-3xl scroll-mt-6`}>
                 We go get the customers, too.
               </h2>
               <p className={`${lede} text-[#C3CEDD]`}>
@@ -336,9 +365,6 @@ export default async function RentalsSalesPage() {
               <a href="#max" className={cta}>
                 See MAX pricing
               </a>
-              <Link href="/rentals/scale" className="inline-flex min-h-14 items-center justify-center rounded-xl px-7 text-xl font-bold text-white ring-2 ring-white/25 hover:bg-white/10">
-                How MAX works
-              </Link>
             </div>
           </div>
         </section>
@@ -365,6 +391,9 @@ export default async function RentalsSalesPage() {
               </li>
             ))}
           </ol>
+          <p className="mt-5 text-lg text-[#3F5068]">
+            <strong className="text-[#0E1A2B]">Want a hand?</strong> Once you sign up, you can book a 15-minute launch call and we&apos;ll set up your site with you.
+          </p>
           <AddressBuilderOnLight />
         </section>
 
@@ -397,9 +426,10 @@ export default async function RentalsSalesPage() {
                   ))}
                 </ul>
                 <div className="mt-auto pt-6">
-                  <Link href="/rentals/scale" className="flex min-h-12 items-center justify-center rounded-xl bg-[#0E1A2B] text-lg font-extrabold text-white hover:bg-[#1B2D48]">
+                  <p className="mb-3 text-base font-semibold">Build your site first, then turn MAX on from your dashboard.</p>
+                  <a href="#max-h" className="flex min-h-12 items-center justify-center rounded-xl bg-[#0E1A2B] text-lg font-extrabold text-white hover:bg-[#1B2D48]">
                     How MAX works
-                  </Link>
+                  </a>
                 </div>
               </div>
             </div>
@@ -460,20 +490,12 @@ export default async function RentalsSalesPage() {
               </div>
             </details>
 
-            <div className="mt-5 grid gap-3 text-lg text-[#3F5068] sm:grid-cols-2">
-              <p className="rounded-2xl border border-[#DCE3EC] p-5">
-                <strong className="text-[#0E1A2B]">Several locations?</strong> Run them as one network under your brand, with your cut of every booking paid to you.{" "}
-                <Link href="/rentals/network" className="font-bold text-[#0E1A2B] underline underline-offset-4">
-                  Start a network
-                </Link>
-              </p>
-              <p className="rounded-2xl border border-[#DCE3EC] p-5">
-                <strong className="text-[#0E1A2B]">{TOTE_RACK_ADDON}.</strong>{" "}
-                <Link href="/invite" className="font-bold text-[#0E1A2B] underline underline-offset-4">
-                  How it works
-                </Link>
-              </p>
-            </div>
+            <p className="mt-5 rounded-2xl border border-[#DCE3EC] p-5 text-lg text-[#3F5068]">
+              <strong className="text-[#0E1A2B]">Several locations?</strong> Run them as one network under your brand, with your cut of every booking paid to you.{" "}
+              <Link href="/rentals/network" className="font-bold text-[#0E1A2B] underline underline-offset-4">
+                Start a network
+              </Link>
+            </p>
           </div>
         </section>
 
@@ -486,14 +508,15 @@ export default async function RentalsSalesPage() {
                   {INTRO_OFFER.percentOff}% off
                 </h2>
                 <p className="mt-2 text-2xl font-extrabold">
-                  your first {INTRO_OFFER.months} months, for the next {spotsLeft} new {spotsLeft === 1 ? "business" : "businesses"}
+                  your first {INTRO_OFFER.months} months, while the intro offer lasts
                 </p>
               </div>
               <Link
                 href="/rentals/join"
+                data-cta="offer"
                 className="inline-flex min-h-14 shrink-0 items-center justify-center rounded-xl bg-[#0E1A2B] px-7 text-xl font-extrabold text-white hover:bg-[#1B2D48] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/40"
               >
-                Claim your spot
+                Build my booking site free
               </Link>
             </div>
           </section>
@@ -517,9 +540,9 @@ export default async function RentalsSalesPage() {
             <div className="grid gap-10 lg:grid-cols-[1fr_1.5fr] lg:items-center">
               <div>
                 <h2 id="network" className={h2}>
-                  {markets.length} markets and counting.
+                  {markets.length} installer markets and counting.
                 </h2>
-                <p className={`${lede} text-[#3F5068]`}>Started in Omaha. Now across the West, the Midwest and the East, and your city could be next, even if we&apos;re already there.</p>
+                <p className={`${lede} text-[#3F5068]`}>This is our tote rack installer network. It started in Omaha and now runs across the West, the Midwest and the East. You can start your tote rental business in any of these cities, or in yours.</p>
               </div>
               <div className="rounded-3xl bg-[#0E1A2B] p-4 sm:p-6">
                 <NetworkMap markets={markets} />
@@ -570,18 +593,20 @@ export default async function RentalsSalesPage() {
               Your city
               <span className="block text-[#FFC42E]">could be next.</span>
             </h2>
-            <p className={`${lede} text-[#C3CEDD]`}>Set it up free and preview it. You only pay when you go live.</p>
             <div className="mt-8">
-              <Link href="/rentals/join" className={cta}>
-                Start my business <ArrowRight className="h-5 w-5" aria-hidden />
+              <Link href="/rentals/join" data-cta="close" className={cta}>
+                Build my booking site free <ArrowRight className="h-5 w-5" aria-hidden />
               </Link>
             </div>
-            <p className="mt-4 text-lg font-semibold text-[#C3CEDD]">{priceLine}</p>
+            <p className="mt-4 text-lg font-semibold text-[#C3CEDD]">
+              {priceLine}
+              {offer && ` ${offerLine}`}
+            </p>
           </div>
         </section>
       </main>
 
-      <StickyStart label={offer ? `Start for ${formatCents(introCents(own.priceCents))}/mo, ${INTRO_OFFER.percentOff}% off` : "Start my tote business"} />
+      <StickyStart />
     </div>
   );
 }
@@ -604,11 +629,49 @@ function PlanCard({ name, cents, offer, dark, tagline, href, button, points }: {
         ))}
       </ul>
       <div className="mt-auto pt-6">
-        <Link href={href} className={`flex min-h-12 items-center justify-center rounded-xl text-lg font-extrabold ${dark ? "bg-[#FFC42E] text-[#0E1A2B] hover:bg-[#FFD35C]" : "bg-[#0E1A2B] text-white hover:bg-[#1B2D48]"}`}>
+        <Link href={href} data-cta={href.endsWith("own_brand") ? "plan-own_brand" : "plan-network"} className={`flex min-h-12 items-center justify-center rounded-xl text-lg font-extrabold ${dark ? "bg-[#FFC42E] text-[#0E1A2B] hover:bg-[#FFD35C]" : "bg-[#0E1A2B] text-white hover:bg-[#1B2D48]"}`}>
           {button}
         </Link>
       </div>
     </div>
+  );
+}
+
+/** The customer's view: our sample business's booking page (demo-totes) */
+function SampleSite() {
+  const green = "#1F6B45";
+  return (
+    <a
+      href={SAMPLE_SITE}
+      target="_blank"
+      rel="noopener"
+      data-cta="sample-card"
+      aria-label="Open the sample booking page for Demo Totes Omaha"
+      className="mx-auto block w-full max-w-[420px] overflow-hidden rounded-3xl bg-white text-[#0E1A2B] shadow-[0_30px_60px_-20px_rgba(0,0,0,0.6)] ring-1 ring-white/10 transition hover:-translate-y-1 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+    >
+      <span className="block bg-[#E9EDF2] py-2 text-center text-sm font-semibold text-[#56657B]">{SAMPLE_SITE.replace("https://", "")} · sample</span>
+      <span className="block px-6 pb-6 pt-5 text-white" style={{ background: green }}>
+        <span className="block text-lg font-bold">Demo Totes Omaha</span>
+        <span className="mt-1 block text-[28px] font-extrabold leading-[1.1]">Moving totes, delivered across Omaha.</span>
+      </span>
+      <span className="block space-y-2.5 p-5">
+        {[
+          ["Studio", "15 totes, 1 week", "$79"],
+          ["Home", "30 totes, 1 week", "$129"],
+        ].map(([name, what, price]) => (
+          <span key={name} className="flex items-center justify-between rounded-xl px-4 py-3 ring-1 ring-[#DCE3EC]">
+            <span>
+              <span className="block text-lg font-extrabold leading-tight">{name}</span>
+              <span className="block text-base text-[#56657B]">{what}</span>
+            </span>
+            <span className="text-xl font-extrabold tabular-nums">{price}</span>
+          </span>
+        ))}
+        <span className="flex min-h-12 items-center justify-center rounded-xl text-lg font-extrabold text-white" style={{ background: green }}>
+          Book now
+        </span>
+      </span>
+    </a>
   );
 }
 

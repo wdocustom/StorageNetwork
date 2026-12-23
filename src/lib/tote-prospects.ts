@@ -121,7 +121,7 @@ export function introDm(p: Pick<ProspectInput, "name" | "area">): string {
 
 /** After they say yes: the link */
 export function packDm(p: Pick<ProspectInput, "name" | "area">, url: string, leads: number): string {
-  return `Here you go: ${url}\n\nIt has ${leads} local partners around ${placeOf(p.area)}, with their websites and contacts, plus a preview of what a booking page for ${first(p.name)} could look like. The page is yours for 45 days. If you'd like us to keep finding customers for you after that, it shows how.`;
+  return `Here you go: ${url}\n\nIt has ${leads} local partners around ${placeOf(p.area)}, with their websites and contacts, plus a preview of a booking page for ${first(p.name)}. If you like it, you can make it your own booking site from that page, free until you go live. The page is yours for 45 days.`;
 }
 
 /** One check-in, only after they've opened it, a few days later */

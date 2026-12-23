@@ -10,27 +10,37 @@
 // browsers send as GET, query string and all). The password field only
 // exists on step 3, which only this script can reach.
 //
+// From a lead pack (?pack=<token>) the business name and area come filled in
+// and the plan step is skipped (it can still be changed); the rest of the
+// pack carries over when the business is created. No plan is picked for
+// anyone else unless the link they tapped named one.
+//
 // The page is cached for everyone, so whether the visitor is signed in (and
 // already runs a business) is asked here, after load.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, ExternalLink, Loader2, X } from "lucide-react";
-import { checkToteBusinessSlug, getJoinState, onboardToteBusiness } from "@/app/actions/tote-business";
+import { checkToteBusinessSlug, getJoinState, getPackSignup, onboardToteBusiness } from "@/app/actions/tote-business";
 import {
   INTRO_OFFER,
   PLAN_INCLUDES,
+  SIGNUP_STAGES,
   TOTE_RACK_ADDON,
   introCents,
   TOTE_BUSINESS_PLANS,
   TOTE_BUSINESS_ROOT_DOMAIN,
   citySlugSuggestions,
   formatCents,
+  readSignupStage,
+  splitCity,
   storefrontUrl,
   suggestSlug,
   titleCase,
+  type SignupStage,
   type ToteBusinessPlan,
 } from "@/lib/tote-business";
+import { trackFunnel } from "@/lib/rentals-funnel-client";
 
 const field =
   "w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-base text-white outline-none placeholder:text-slate-500 focus:border-yellow-400";
@@ -40,17 +50,13 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Our sample booking sites, one per plan */
 const SAMPLE: Record<ToteBusinessPlan, string> = { network: storefrontUrl("demo-bellevue"), own_brand: storefrontUrl("demo-totes") };
 
-/** "Omaha, NE" → { city: "Omaha", state: "NE" } (a city typed on /rentals may carry its state) */
-function splitCity(raw: string): { city: string; state: string } {
-  const m = /^(.+?),\s*([A-Za-z]{2})$/.exec(raw.trim());
-  return m ? { city: m[1].trim(), state: m[2].toUpperCase() } : { city: raw.trim(), state: "" };
-}
-
 export default function RentalsJoinClient({ introOpen, blueprintOffer }: { introOpen: boolean; blueprintOffer: string | null }) {
   const [ready, setReady] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [plan, setPlan] = useState<ToteBusinessPlan>("network");
+  const [plan, setPlan] = useState<ToteBusinessPlan | null>(null);
+  const [stage, setStage] = useState<SignupStage | null>(null);
+  const [pack, setPack] = useState<{ token: string; name: string; slug: string; partners: number } | null>(null);
   const [f, setF] = useState({ business: "", slug: "", name: "", email: "", password: "", city: "", state: "" });
   const [slugEdited, setSlugEdited] = useState(false);
   const [slugCheck, setSlugCheck] = useState<{ ok: boolean; error?: string } | null>(null);
@@ -65,7 +71,20 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
     if (p === "network" || p === "own_brand") setPlan(p);
     const c = q.get("city")?.slice(0, 60);
     if (c) setF((x) => ({ ...x, ...splitCity(c) }));
-    setReady(true);
+    setStage(readSignupStage(q.get("stage")));
+    const token = q.get("pack");
+    if (token) {
+      getPackSignup(token)
+        .then((k) => {
+          if (!k) return;
+          setPack({ token, name: k.name, slug: k.slug, partners: k.partners });
+          setPlan("own_brand");
+          // Anything typed while this loaded stays
+          setF((x) => ({ ...x, business: x.business || k.name, city: x.city || k.city, state: x.state || k.state }));
+        })
+        .catch(() => {})
+        .finally(() => setReady(true));
+    } else setReady(true);
     getJoinState()
       .then((s) => {
         if (s.hasBusiness) window.location.replace("/rentals/dashboard");
@@ -74,12 +93,16 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    trackFunnel(step === 1 ? "join_step_1" : step === 2 ? "join_step_2" : "join_step_3_view");
+  }, [step]);
+
   // The subdomain follows the city (city site) or the business name (own brand) until edited by hand.
   useEffect(() => {
     if (slugEdited) return;
-    const next = isCity ? (citySlugSuggestions(f.city, f.state)[0] ?? suggestSlug(f.city)) : suggestSlug(f.business);
+    const next = isCity ? (citySlugSuggestions(f.city, f.state)[0] ?? suggestSlug(f.city)) : pack && f.business === pack.name ? pack.slug : suggestSlug(f.business);
     setF((x) => (x.slug === next ? x : { ...x, slug: next }));
-  }, [isCity, f.city, f.state, f.business, slugEdited]);
+  }, [isCity, f.city, f.state, f.business, slugEdited, pack]);
 
   // Live subdomain check on the last step, debounced. A taken city name falls to "city-st".
   useEffect(() => {
@@ -111,13 +134,18 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
 
   const stepOne = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!f.city.trim() || !f.state.trim()) return setError("Enter your city and state.");
+    // "Austin, TX" typed in the city box fills both
+    const place = splitCity(f.city);
+    const state = f.state.trim() || place.state;
+    if (!place.city || !state) return setError("Enter your city and state.");
+    setF((x) => ({ ...x, city: place.city, state }));
     if (!signedIn && !EMAIL_RE.test(f.email.trim())) return setError("Enter a valid email.");
-    go(2);
+    go(pack ? 3 : 2);
   };
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!plan) return go(2);
     setBusy(true);
     setError("");
     const res = await onboardToteBusiness({
@@ -129,6 +157,8 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
       password: f.password,
       city: f.city,
       state: f.state,
+      stage,
+      packToken: pack?.token ?? null,
     }).catch(() => ({ ok: false as const, error: "Something went wrong. Please try again." }));
     if (!res.ok) {
       setBusy(false);
@@ -158,8 +188,14 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
     <div className="min-h-screen bg-slate-950 px-4 py-8 text-white sm:py-10">
       <div className="mx-auto max-w-2xl">
         <p className="text-sm font-bold uppercase tracking-widest text-yellow-400">For tote rental businesses</p>
-        <h1 className="mt-2 text-3xl font-black leading-tight sm:text-4xl">Your tote rental booking site, ready today.</h1>
-        <p className="mt-3 text-lg text-slate-300">Set it up free. You only pay when you go live.</p>
+        <h1 className="mt-2 text-3xl font-black leading-tight sm:text-4xl">
+          {pack ? `${pack.name}, your booking site is ready to build.` : "Your tote rental booking site, ready today."}
+        </h1>
+        <p className="mt-3 text-lg text-slate-300">
+          {pack
+            ? `Your name, area, packages${pack.partners > 0 ? ` and the ${pack.partners} ${pack.partners === 1 ? "partner" : "partners"} we found` : ""} carry over. No card needed until you go live.`
+            : "Set it up free. No card needed until you go live."}
+        </p>
         {introOpen && (
           <p className="mt-3 inline-flex rounded-full bg-yellow-400 px-3 py-1 text-sm font-extrabold text-slate-950">
             {INTRO_OFFER.percentOff}% off your first {INTRO_OFFER.months} months, applied for you
@@ -167,10 +203,10 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
         )}
 
         <div className="mt-6 flex items-center justify-between gap-4">
-          <a href={SAMPLE[plan]} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-bold text-yellow-400 underline underline-offset-4">
+          <a href={SAMPLE[plan ?? "own_brand"]} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-bold text-yellow-400 underline underline-offset-4">
             See a live sample booking page <ExternalLink className="h-4 w-4" aria-hidden />
           </a>
-          <span className="shrink-0 text-sm font-semibold text-slate-400">Step {step} of 3</span>
+          <span className="shrink-0 text-sm font-semibold text-slate-400">{pack ? `Step ${step === 1 ? 1 : 2} of 2` : `Step ${step} of 3`}</span>
         </div>
 
         {step === 1 && (
@@ -182,6 +218,36 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
             </div>
             {!signedIn && (
               <input className={field} type="email" inputMode="email" placeholder="Email" aria-label="Email" name="email" required value={f.email} onChange={set("email")} autoComplete="email" />
+            )}
+            {!pack && (
+              <fieldset>
+                <legend className="mb-2 text-lg font-extrabold">
+                  Where are you today? <span className="text-sm font-semibold text-slate-400">Optional</span>
+                </legend>
+                <div className="space-y-2">
+                  {SIGNUP_STAGES.map((s) => (
+                    <label
+                      key={s.stage}
+                      className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-4 py-2.5 ${stage === s.stage ? "border-yellow-400 bg-yellow-400/5" : "border-slate-700 bg-slate-900"}`}
+                    >
+                      <input type="radio" name="stage" value={s.stage} checked={stage === s.stage} onChange={() => setStage(s.stage)} className="h-5 w-5 shrink-0 accent-yellow-400" />
+                      <span>
+                        <span className="block font-bold leading-snug">{s.title}</span>
+                        <span className="block text-sm text-slate-400">{s.detail}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                {stage === "website" && (
+                  <p className="mt-3 rounded-xl bg-slate-900 px-4 py-3 text-sm text-slate-300">
+                    Keep your website and link its Book button to the booking page you&apos;re about to build. Happy with your booking software?{" "}
+                    <Link href="/max" className="font-semibold text-yellow-400 underline">
+                      Get just the customers
+                    </Link>
+                    .
+                  </p>
+                )}
+              </fieldset>
             )}
             {errorLine}
             <button type="submit" disabled={!ready} className={primary}>
@@ -203,7 +269,7 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
             method="post"
             onSubmit={(e) => {
               e.preventDefault();
-              go(3);
+              if (plan) go(3);
             }}
             className="mt-6"
           >
@@ -254,15 +320,25 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
             </fieldset>
             <p className="mt-4 text-sm text-slate-300">{TOTE_RACK_ADDON}.</p>
             {blueprintOffer && <p className="mt-2 text-sm font-bold text-yellow-400">{blueprintOffer}</p>}
-            <button type="submit" disabled={!ready} className={`${primary} mt-5`}>
-              Continue
+            <button type="submit" disabled={!ready || !plan} className={`${primary} mt-5`}>
+              {plan ? "Continue" : "Pick a plan to continue"}
             </button>
           </form>
         )}
 
         {step === 3 && (
           <form method="post" onSubmit={create} className="mt-6 space-y-4">
-            {back(2)}
+            {back(pack ? 1 : 2)}
+            {pack && plan && (
+              <p className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl bg-slate-900 px-4 py-3 text-sm text-slate-300">
+                <span>
+                  <strong className="text-white">{TOTE_BUSINESS_PLANS[plan].name}</strong>, {formatCents(TOTE_BUSINESS_PLANS[plan].priceCents)}/month when you go live
+                </span>
+                <button type="button" onClick={() => go(2)} className="py-1 font-semibold text-yellow-400 underline">
+                  Change plan
+                </button>
+              </p>
+            )}
             <p className="text-lg font-extrabold">Name your site</p>
             <input
               className={field}

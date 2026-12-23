@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { getMyToteBusiness } from "@/app/actions/tote-business";
 import { listMyTotes } from "@/app/actions/tote-manager";
 import { getAppUrl } from "@/lib/url-helper";
-import { displayName, storefrontUrl, titleCase } from "@/lib/tote-business";
+import { billingAllowsLive, displayName, storefrontUrl, titleCase } from "@/lib/tote-business";
+import { storefrontPreviewUrl } from "@/lib/server/storefront-preview";
 import BrandingKit from "./BrandingKit";
 
 export const metadata: Metadata = { title: "Branding kit | Storage Network", robots: { index: false } };
@@ -27,6 +28,7 @@ export default async function KitPage() {
       }}
       totes={addonActive ? totes.filter((t) => t.status !== "retired").map((t) => ({ code: t.code, label: t.label })) : null}
       appUrl={getAppUrl()}
+      draftPreviewUrl={biz.status === "live" && billingAllowsLive(biz) ? null : storefrontPreviewUrl(getAppUrl(), biz)}
     />
   );
 }

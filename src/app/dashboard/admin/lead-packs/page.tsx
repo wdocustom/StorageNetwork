@@ -32,7 +32,7 @@ export default async function LeadPacksAdminPage() {
         <p className="mt-2 max-w-2xl text-sm text-stone-400">
           A one-time sample of local partners for a tote rental business we&apos;d like to bring on: agents, organizers and stagers, movers and remodelers, apartments and
           student housing. We read their website, search their area, and check every lead&apos;s website before it goes in. You get a private page to send them (45 days).
-          Nothing is sent to anyone. Once they sign up, add their address here and Grokbot carries on for them.
+          Nothing is sent to anyone. When they sign up from the pack it links to their business on its own; if they sign up another way, add their address here. Grokbot carries on for them.
         </p>
         <LeadPacksClient initial={packs} />
       </div>

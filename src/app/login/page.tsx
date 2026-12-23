@@ -37,6 +37,8 @@ export default function LoginPage() {
   const searchParams = useSearchParams();
   const explicitRedirect = searchParams.get("redirect");
   const redirectTo = landingFor(explicitRedirect);
+  // Came from the tote rental pages: sign up there, not as an installer
+  const forRentals = /^\/rentals(\/|$)/.test(explicitRedirect ?? "");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -377,10 +379,10 @@ export default function LoginPage() {
                 <p className="text-xs text-stone-500">
                   Don&apos;t have an account?{" "}
                   <a
-                    href="/partner/join"
+                    href={forRentals ? "/rentals/join" : "/partner/join"}
                     className="font-semibold text-yellow-400 hover:text-yellow-300"
                   >
-                    Join the Network
+                    {forRentals ? "Build your tote rental site free" : "Join the Network"}
                   </a>
                 </p>
               </>
