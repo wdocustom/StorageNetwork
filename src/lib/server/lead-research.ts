@@ -15,8 +15,11 @@ import {
   phoneOnPage,
   priceCents,
   rawLeads,
+  SNAPSHOT_PROMPT,
   sitePrompt,
   slugIdea,
+  snapshotFacts,
+  type SnapshotFacts,
   themeColor,
   type RawLead,
 } from "@/lib/lead-research";
@@ -164,9 +167,12 @@ async function pool<T, R>(items: T[], size: number, fn: (t: T) => Promise<R>): P
 
 export interface ResearchInput {
   name: string;
+  /** Optional: a business with only social pages gets a pack without the site read */
   website: string;
   area: string;
   color?: string | null;
+  /** Read off a snapshot: used when their website doesn't give us these */
+  known?: Pick<SnapshotFacts, "packages" | "highlights">;
 }
 
 export interface ResearchResult {
@@ -182,13 +188,14 @@ export async function researchLeadPack(input: ResearchInput): Promise<ResearchRe
   let website = input.website.trim();
   if (website && !/^https?:\/\//i.test(website)) website = `https://${website}`;
   const ownHost = hostOf(website);
-  if (!name || !area || !ownHost) return { ok: false, error: "Add the business name, its website and the area it serves." };
+  if (!name || !area) return { ok: false, error: "Add the business name and the area it serves." };
+  if (website && !ownHost) return { ok: false, error: "That website doesn't look right. Leave it empty if they only have social pages." };
 
   // Their site (read by Gemini, and by us for a brand color and Instagram) and
   // each kind of partner, all at once
   const [siteReply, ownPage, ...groupReplies] = await Promise.all([
-    gemini(sitePrompt(name, website, area), "url").catch(() => null),
-    getPage(website),
+    ownHost ? gemini(sitePrompt(name, website, area), "url").catch(() => null) : null,
+    ownHost ? getPage(website) : null,
     ...RESEARCH_GROUPS.map((g) => gemini(groupPrompt(g, area, PER_GROUP), "search").catch(() => null)),
   ]);
 
@@ -207,7 +214,8 @@ export async function researchLeadPack(input: ResearchInput): Promise<ResearchRe
   const leadCount = finalGroups.reduce((n, g) => n + g.leads.length, 0);
   if (leadCount < 3) return { ok: false, error: `Only ${leadCount} leads checked out for ${area}. Try a wider area (a metro or county).` };
 
-  const packages = (site?.packages ?? [])
+  const fromSite = site?.packages?.length ? site.packages : (input.known?.packages ?? []);
+  const packages = fromSite
     .map((p) => ({ name: String(p.name ?? "").trim(), totes: Math.round(Number(p.totes) || 0), price_cents: priceCents(p.price), period: p.period ? String(p.period).trim() : null }))
     .filter((p) => p.name && p.totes > 0 && p.price_cents)
     .slice(0, 6);
@@ -216,15 +224,15 @@ export async function researchLeadPack(input: ResearchInput): Promise<ResearchRe
 
   const saved = await saveLeadPack(
     {
-      business: { name, website: `https://${ownHost}/`, area: (site?.area || area).slice(0, 60), color, slug: slugIdea(name) },
-      highlights: (site?.highlights ?? []).filter((h) => typeof h === "string").slice(0, 4),
+      business: { name, website: ownHost ? `https://${ownHost}/` : null, area: (site?.area || area).slice(0, 60), color, slug: slugIdea(name) },
+      highlights: (site?.highlights?.length ? site.highlights : (input.known?.highlights ?? [])).filter((h) => typeof h === "string").slice(0, 4),
       catches: site?.catch && typeof site.catch === "string" && site.catch.trim() ? [site.catch.trim()] : [],
       packages,
       window: null,
       posts: [],
       groups: finalGroups,
     },
-    { source: "gemini", website: `https://${ownHost}/`, area },
+    { source: "gemini", website: ownHost ? `https://${ownHost}/` : null, area },
   );
   if (!saved.ok) return saved;
   return {
@@ -239,4 +247,30 @@ export async function researchLeadPack(input: ResearchInput): Promise<ResearchRe
       groups: finalGroups.length,
     },
   };
+}
+
+export interface SnapshotImage {
+  /** image/png, image/jpeg or image/webp */
+  mime: string;
+  /** base64, no data: prefix */
+  data: string;
+}
+
+/** Reads the business's name, website, area and anything else shown off 1 to 4 screenshots */
+export async function readSnapshots(images: SnapshotImage[]): Promise<SnapshotFacts | null> {
+  const key = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+  if (!key) throw new Error("GOOGLE_GENERATIVE_AI_API_KEY is not set");
+  const r = await fetch(`${API}/${LEAD_RESEARCH_MODEL}:generateContent`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [...images.map((i) => ({ inline_data: { mime_type: i.mime, data: i.data } })), { text: SNAPSHOT_PROMPT }] }],
+      generationConfig: { temperature: 0.1, responseMimeType: "application/json" },
+    }),
+    signal: AbortSignal.timeout(45_000),
+  });
+  if (!r.ok) throw new Error(`Gemini ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+  const out = (j.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
+  return snapshotFacts(parseModelJson(out, "object"));
 }
