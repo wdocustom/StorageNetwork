@@ -5,7 +5,8 @@
 // email, auto-send setting.
 // Owner-only: every query is scoped to the signed-in owner's business.
 
-import { AUDIENCE_BY_KEY, ownAudienceDraft, type Approach } from "@/lib/max-audiences";
+import { ownAudienceDraft, type Approach, type Audience } from "@/lib/max-audiences";
+import { liveAudienceMap } from "@/lib/server/max-playbook";
 import { awaitingOutreach, ownPostReply } from "@/lib/max-leads";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
@@ -42,10 +43,10 @@ export interface MyMaxLeads {
 }
 
 /** The lead in the owner's own voice, for reaching out themselves (listing agents have their email) */
-function ownDraftFor(l: MaxLead, biz: Biz): string | null {
+function ownDraftFor(l: MaxLead, biz: Biz, audiences: Map<string, Audience>): string | null {
   if (l.kind === "moving_post") return ownPostReply({ businessName: biz.name, city: l.matched_city ?? biz.city });
   if (l.kind === "audience") {
-    const a = l.audience ? AUDIENCE_BY_KEY.get(l.audience) : undefined;
+    const a = l.audience ? audiences.get(l.audience) : undefined;
     if (!a) return null;
     const approach = (l.approach as Approach | null) ?? a.approach;
     const partnerish = a.group === "partner" || approach === "dm";
@@ -67,10 +68,12 @@ export async function getMyMaxLeads(): Promise<MyMaxLeads> {
   // Storage Network does the outreach: a lead shows once we've reached out
   // (or handed it off). One we couldn't reach never shows.
   const visible = rows.filter((l) => !(l.status === "new" && l.outreach_blocked_at) && !awaitingOutreach(l));
+  // The live playbook, so audiences Grokbot added have their label and draft
+  const audiences = await liveAudienceMap();
   return {
     enabled: biz.max_marketing_status === "active" || biz.max_marketing_status === "trialing",
     autoSend: biz.max_leads_auto_send,
-    leads: visible.map(({ outreach_blocked_at: _b, ...l }) => ({ ...l, own_draft: ownDraftFor(l, biz) })),
+    leads: visible.map(({ outreach_blocked_at: _b, ...l }) => ({ ...l, own_draft: ownDraftFor(l, biz, audiences), audience_label: l.audience ? (audiences.get(l.audience)?.label ?? null) : null })),
     handoffs: await handoffsFor(biz.id),
     reachingOut: rows.filter((l) => !l.outreach_blocked_at && awaitingOutreach(l)).length,
   };

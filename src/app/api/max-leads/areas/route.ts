@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { finderAuthorized } from "@/lib/server/max-leads/auth";
 import { marketsFor, maxBusinesses } from "@/lib/server/max-leads/engine";
-import { AUDIENCES, inSeason } from "@/lib/max-audiences";
+import { inSeason } from "@/lib/max-audiences";
+import { livePlaybook } from "@/lib/server/max-playbook";
 import { businessFacts } from "@/lib/server/max-handoffs";
 import { COMMENT_GUIDE } from "@/lib/max-leads";
 
@@ -24,7 +25,9 @@ export async function GET(req: NextRequest) {
     const businesses = await maxBusinesses();
     const markets = marketsFor(businesses);
     const month = new Date().getUTCMonth() + 1;
-    const audiences = AUDIENCES.map((a) => ({
+    // The live playbook: code defaults plus Grokbot's changes (/api/max-leads/playbook)
+    const playbook = await livePlaybook();
+    const audiences = playbook.audiences.map((a) => ({
       key: a.key,
       group: a.group,
       label: a.label,
@@ -38,7 +41,7 @@ export async function GET(req: NextRequest) {
       sensitive: !!a.sensitive,
       inSeason: inSeason(a, month),
     }));
-    return NextResponse.json({ success: true, updatedAt: new Date().toISOString(), lookbackDays: 7, audienceLookbackDays: 14, markets, businesses: await businessFacts(businesses), audiences, comments: COMMENT_GUIDE });
+    return NextResponse.json({ success: true, updatedAt: new Date().toISOString(), lookbackDays: 7, audienceLookbackDays: 14, markets, businesses: await businessFacts(businesses), audiences, comments: { ...COMMENT_GUIDE, rules: playbook.rules } });
   } catch (err) {
     console.error("[max-leads/areas] failed:", err);
     return NextResponse.json({ success: false, error: "Couldn't load areas." }, { status: 500 });

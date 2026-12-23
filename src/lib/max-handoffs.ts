@@ -129,7 +129,8 @@ export function parseHandoff(o: unknown, now: Date = new Date()): { ok: true; ha
       totes,
       worries: Array.isArray(r.worries) ? [...new Set(r.worries.filter(isWorry))] : [],
       summary: text(r.summary, 1500),
-      audience: isAudienceKey(r.audience) ? (r.audience as string) : null,
+      // Any audience key: Grokbot can add audiences to the live playbook
+      audience: isAudienceKey(r.audience) || (typeof r.audience === "string" && /^[a-z][a-z0-9_]{1,39}$/.test(r.audience)) ? (r.audience as string) : null,
     },
   };
 }

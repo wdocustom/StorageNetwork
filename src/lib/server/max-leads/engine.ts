@@ -5,7 +5,8 @@ import { isDemoSlug, storefrontUrl } from "@/lib/tote-business";
 import { sendTransactionalEmail } from "@/lib/emails/core";
 import { escapeHtml } from "@/lib/emails/giftTemplates";
 import { pushToToteOwner } from "@/lib/server/push";
-import { AUDIENCES, AUDIENCE_BY_KEY, audienceDraft, type Approach } from "@/lib/max-audiences";
+import { audienceDraft, type Approach, type Audience } from "@/lib/max-audiences";
+import { liveAudienceMap } from "@/lib/server/max-playbook";
 import { AGENT_COOLDOWN_DAYS, agentDrafts, agentFromFind, agentKey, AUTO_SEND_DAILY, canonicalPostUrl, checkAudienceFind, cityKey, DAILY_CAP, isStale, matchFind, operatorMention, postReply, sameAgent, scorePost, type Agent, type MaxLeadKind, type RawFind, type ServiceArea } from "@/lib/max-leads";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -188,7 +189,9 @@ export async function ingestFinds(finds: RawFind[], businesses: MaxBusiness[], o
   };
   const seen = new Set<string>();
   const out: FindOutcome[] = [];
-  const catalog = new Map(AUDIENCES.map((a) => [a.key, { group: a.group, approach: a.approach }]));
+  // The live playbook, so audiences Grokbot added are known here too
+  const audiences = await liveAudienceMap();
+  const catalog = new Map([...audiences.values()].map((a) => [a.key, { group: a.group, approach: a.approach }]));
 
   for (const f of finds) {
     const url = canonicalPostUrl(f.url ?? "");
@@ -276,7 +279,7 @@ export async function ingestFinds(finds: RawFind[], businesses: MaxBusiness[], o
     const saved = agent
       ? await saveAgentLead(b, agent, f, url, m.zip, city)
       : kind === "audience"
-        ? await saveAudienceLead(b, f, url, m.zip, city, approach!)
+        ? await saveAudienceLead(b, audiences.get(f.audience!)!, f, url, m.zip, city, approach!)
         : await savePostLead(b, f, url, m.zip, city, intents, score);
     if (saved === "duplicate") {
       out.push({ url, kind, result: "duplicate" });
@@ -420,8 +423,7 @@ async function savePostLead(b: MaxBusiness, f: RawFind, url: string, zip: string
 }
 
 /** Someone who may not know they need totes yet, with a draft in the right voice for how to reach them */
-async function saveAudienceLead(b: MaxBusiness, f: RawFind, url: string, zip: string | null, city: string | null, approach: Approach): Promise<Saved | "duplicate" | null> {
-  const a = AUDIENCE_BY_KEY.get(f.audience!)!;
+async function saveAudienceLead(b: MaxBusiness, a: Audience, f: RawFind, url: string, zip: string | null, city: string | null, approach: Approach): Promise<Saved | "duplicate" | null> {
   // The whole name: the draft greets a person by first name, a business by its name
   const name = (f.orgName ?? f.author ?? "").trim() || undefined;
   const org = !!f.orgName?.trim();
