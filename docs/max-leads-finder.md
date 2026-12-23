@@ -334,6 +334,61 @@ said it's OK for the business to contact them.
 A `401` means the key is wrong. A `500` means try that batch again later.
 Resending is always safe.
 
+## 5. Lead packs: a free sample for a business we'd like to bring on
+
+When we ask for a one-time, read-only lead pack for a tote rental business
+that isn't on Storage Network yet, post it here instead of writing it up as
+text. We get back a private page to send them
+(`https://storage-network.app/rentals/for/<token>`, up for 45 days): their
+leads laid out with clickable websites, Instagram, phone and email, a mockup
+of their booking site in their colors, and links to see Storage Network.
+Nothing is sent to the business or to any lead.
+
+```
+POST https://storage-network.app/api/max-leads/pack
+Authorization: Bearer <same key as ingest>
+Content-Type: application/json
+```
+
+```json
+{
+  "business": { "name": "Pretty Packed | Moving Totes AZ", "website": "https://www.prettypackedtotes.com", "area": "Phoenix Valley", "color": "#E8649A", "slug": "prettypacked" },
+  "highlights": ["Scottsdale-based, covering 36+ Phoenix Valley cities.", "Listed & Loaded (50 totes, $149) is made for staging."],
+  "catches": ["The \"Email us\" link on your contact page goes to hello@prettypacked.com, not hello@prettypackedtotes.com."],
+  "packages": [{ "name": "Listed & Loaded", "totes": 50, "price_cents": 14900, "period": "staging" }],
+  "window": "Dec 8–22",
+  "posts": [
+    { "title": "Pro Movers before 2027", "url": "https://www.reddit.com/r/AskPhoenix/comments/...", "source": "r/AskPhoenix", "posted": "Dec 18", "note": "2-bedroom condo moving about 2.5 miles.", "confirmed": true }
+  ],
+  "groups": [
+    {
+      "title": "Listing agents and real estate teams",
+      "blurb": "Every listing is a move.",
+      "leads": [
+        { "name": "Openshaw Real Estate Group", "url": "https://openshawrealestategroup.com/", "area": "Gilbert", "note": null, "instagram": "https://www.instagram.com/openshawrealestategroup/", "phone": "(480) 930-4397", "email": "heather@heatheropenshaw.com" }
+      ]
+    }
+  ]
+}
+```
+
+- `business.name` and `business.area` are required, plus at least one lead
+  (in `groups[].leads` or `posts`).
+- Write `highlights`, `catches`, `blurb` and `note` **to the business**, in
+  Storage Network's voice ("your contact page", "a strong fit for your dorm
+  package"). The business reads this page.
+- Keep notes kind and factual. Leave out anything personal about the people
+  in posts (safety, health, money): the move is enough.
+- `color` is their brand color (hex) and `slug` a subdomain idea; both are
+  optional. `packages` show on the site mockup (optional; we use sample
+  packages without them).
+- `confirmed: false` on a post shows it as "Worth a look" (the destination
+  isn't confirmed local).
+- Only public business contacts and public posts.
+
+Comes back: `{ "success": true, "url": "https://storage-network.app/rentals/for/..." }`.
+Give us that link with your summary.
+
 ## Ground rules
 
 - Always say who you are: Storage Network, connecting people with local tote

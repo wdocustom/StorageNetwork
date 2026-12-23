@@ -35,6 +35,19 @@ describe("FAQ", () => {
     expect(all.filter((f) => f.q === "How far ahead should I book?")).toHaveLength(1);
     expect(storefrontFaqs(own, null)).toEqual(own);
   });
+  it("leaves out ours when they answer the same topic in their own words", () => {
+    const own = [
+      { q: "How long do I get the totes?", a: "1 week." },
+      { q: "How far do you deliver?", a: "50 miles." },
+      { q: "What if a tote gets lost or damaged?", a: "$30." },
+    ];
+    const qs = storefrontFaqs(own, defaultFaqs(DEFAULT_TERMS, { minNoticeDays: 2, servesZips: true, paysOnline: false })).map((f) => f.q);
+    expect(qs).not.toContain("Do you deliver to my area?");
+    expect(qs).not.toContain("What if a tote gets damaged or lost?");
+    expect(qs).toContain("What if I need them longer?");
+    expect(qs).toContain("How far ahead should I book?");
+    expect(qs).toContain("Can I cancel or change my dates?");
+  });
   it("needs an answer for each question, and drops empty rows", () => {
     expect(normalizeFaqs([{ q: "Q?", a: "" }]).ok).toBe(false);
     expect(normalizeFaqs([{ q: " ", a: " " }, { q: " Q? ", a: "A" }])).toEqual({ ok: true, faqs: [{ q: "Q?", a: "A" }] });

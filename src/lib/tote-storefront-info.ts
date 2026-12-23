@@ -68,10 +68,21 @@ export function readFaqs(raw: unknown): Faq[] {
 }
 
 /** Customers see both: the business's own first, then ours on topics they didn't cover. */
+const FAQ_TOPICS = [/\bdeliver/, /\bdamaged?\b|\blost\b|\bbroken?\b/, /\bcancel|\breschedul/, /\bahead\b|\bnotice\b/, /\bpay\b/, /\blonger\b|\bextra weeks?\b/];
+
 export function storefrontFaqs(own: Faq[], defaults: Faq[] | null): Faq[] {
   if (!defaults) return own;
-  const asked = new Set(own.map((f) => f.q.toLowerCase()));
-  return [...own, ...defaults.filter((d) => !asked.has(d.q.toLowerCase()))];
+  const asked = own.map((f) => f.q.toLowerCase());
+  // Ours is left out when they ask the same question, or one on the same
+  // topic in their own words ("How far do you deliver?" covers "Do you
+  // deliver to my area?").
+  const covered = (q: string) => {
+    const l = q.toLowerCase();
+    if (asked.includes(l)) return true;
+    const topic = FAQ_TOPICS.find((t) => t.test(l));
+    return !!topic && asked.some((a) => topic.test(a));
+  };
+  return [...own, ...defaults.filter((d) => !covered(d.q))];
 }
 
 export type SocialKind = "instagram" | "facebook" | "google";
