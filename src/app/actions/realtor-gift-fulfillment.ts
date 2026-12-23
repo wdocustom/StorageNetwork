@@ -46,6 +46,26 @@ import {
 // import it directly from "@/lib/realtor-fulfillment-payout".
 import { calcInstallerPayoutCents } from "@/lib/realtor-fulfillment-payout";
 import { displayName, type ToteBusinessPlan } from "@/lib/tote-business";
+import { giftBusinessesFor, quoteFor, type GiftBusiness } from "@/lib/server/gift-fulfillers";
+
+/** Add (or take out) totes from a business's gift stock, never below zero. Retries once if it changed meanwhile. */
+async function moveGiftStock(businessId: string, delta: number): Promise<void> {
+  const db = getServiceClient();
+  for (let i = 0; i < 2; i++) {
+    const { data } = await db.from("tote_businesses").select("gift_tote_stock").eq("id", businessId).maybeSingle();
+    if (!data) return;
+    const now = (data.gift_tote_stock as number) ?? 0;
+    const { data: done } = await db
+      .from("tote_businesses")
+      .update({ gift_tote_stock: Math.max(0, now + delta) })
+      .eq("id", businessId)
+      .eq("gift_tote_stock", now)
+      .select("id")
+      .maybeSingle();
+    if (done) return;
+  }
+  console.error("[Fulfillment] gift stock didn't update for business", businessId, "by", delta);
+}
 import { checkTransferEligibility } from "@/lib/stripe/cross-border";
 
 // ── Eligible-installer query (shared by assign + capacity preview) ───────
@@ -67,72 +87,31 @@ interface EligibleInstaller {
 async function findEligibleInstaller(
   deliveryZip: string,
   toteCount: number,
-  pickupZip?: string | null
-): Promise<EligibleInstaller | null> {
-  const db = getServiceClient();
-
-  // Gift jobs go only to paid tote rental businesses. Installers set up a
-  // rental business from /dashboard/tote-rentals (installer rate, $59/mo once
-  // live), with their service area and gift stock.
-  //
-  // One business must cover the delivery AND the pickup ZIP, so totes are
-  // never stranded at the recipient's house with no one able to retrieve them.
-  const requiredZips =
-    pickupZip && pickupZip !== deliveryZip ? [deliveryZip, pickupZip] : [deliveryZip];
-
-  const activeGifts = async (profileId: string) => {
-    const { count } = await db
-      .from("tote_rental_gifts")
-      .select("id", { count: "exact", head: true })
-      .eq("installer_id", profileId)
-      .in("status", ["assigned", "delivered"]);
-    return count ?? 0;
+  pickupZip?: string | null,
+  preferBusinessId?: string | null
+): Promise<(EligibleInstaller & { business: GiftBusiness }) | null> {
+  // Gift jobs go only to paid tote rental businesses with gifts on, the
+  // totes, room for another job and a Stripe account: the same list that
+  // priced the gift at checkout (src/lib/server/gift-fulfillers.ts). The
+  // business quoted at checkout gets it when it still can. One business must
+  // cover the delivery AND the pickup ZIP, so totes are never stranded.
+  const zips = pickupZip && pickupZip !== deliveryZip ? [deliveryZip, pickupZip] : [deliveryZip];
+  const list = await giftBusinessesFor(zips, toteCount, { checkCapacity: true });
+  const b = (preferBusinessId && list.find((x) => x.id === preferBusinessId)) || list[0];
+  if (!b) return null;
+  return {
+    id: b.ownerId,
+    first_name: b.firstName,
+    last_name: b.lastName,
+    business_name: b.name,
+    slug: null,
+    email: b.email,
+    tote_fulfillment_stock: b.stock,
+    tote_fulfillment_capacity: b.capacity,
+    active_gifts: 0,
+    kind: "tote_business",
+    business: b,
   };
-
-  return findEligibleToteBusiness(requiredZips, toteCount, activeGifts);
-}
-
-/**
- * The first opted-in tote rental business that covers every required ZIP,
- * has the totes, room for another job, a paid-up subscription and a Stripe
- * account to be paid into. Its owner's profile id is what gets assigned, so
- * payouts and the milestone guards work exactly as for installers.
- */
-async function findEligibleToteBusiness(
-  requiredZips: string[],
-  toteCount: number,
-  activeGifts: (profileId: string) => Promise<number>
-): Promise<EligibleInstaller | null> {
-  const db = getServiceClient();
-  const { data: businesses } = await db
-    .from("tote_businesses")
-    .select("owner_id, plan, name, city, contact_email, gift_tote_stock, gift_capacity, profiles!tote_businesses_owner_id_fkey ( first_name, last_name, email, stripe_account_id )")
-    .eq("realtor_gifts_opt_in", true)
-    .in("subscription_status", ["active", "trialing", "past_due"])
-    .gte("gift_tote_stock", toteCount)
-    .contains("service_zips", requiredZips)
-    .order("created_at", { ascending: true })
-    .limit(20);
-
-  for (const b of businesses ?? []) {
-    const owner = b.profiles as unknown as { first_name: string | null; last_name: string | null; email: string | null; stripe_account_id: string | null } | null;
-    if (!owner?.stripe_account_id) continue;
-    const active = await activeGifts(b.owner_id as string);
-    if (active >= (b.gift_capacity as number)) continue;
-    return {
-      id: b.owner_id as string,
-      first_name: owner.first_name,
-      last_name: owner.last_name,
-      business_name: displayName({ plan: b.plan as ToteBusinessPlan, name: b.name as string, city: b.city as string | null }),
-      slug: null,
-      email: ((b.contact_email as string | null) || owner.email || "") as string,
-      tote_fulfillment_stock: b.gift_tote_stock as number,
-      tote_fulfillment_capacity: b.gift_capacity as number,
-      active_gifts: active,
-      kind: "tote_business",
-    };
-  }
-  return null;
 }
 
 // ── Service-callable: assign an installer to a scheduled gift ────────────
@@ -150,7 +129,7 @@ export async function assignFulfillmentInstaller(
        recipient_name, recipient_email, delivery_address, pickup_address,
        delivery_window_start, delivery_window_end,
        pickup_window_start, pickup_window_end,
-       gift_token, realtor_id,
+       gift_token, realtor_id, fulfiller_business_id, business_price_cents,
        tote_rental_packages ( name ),
        profiles!tote_rental_gifts_realtor_id_fkey ( first_name, last_name, realtor_brokerage, email )`
     )
@@ -171,7 +150,8 @@ export async function assignFulfillmentInstaller(
   const installer = await findEligibleInstaller(
     gift.delivery_zip as string,
     gift.tote_count as number,
-    (gift.pickup_zip as string | null) ?? null
+    (gift.pickup_zip as string | null) ?? null,
+    (gift.fulfiller_business_id as string | null) ?? null
   );
 
   if (!installer) {
@@ -181,7 +161,9 @@ export async function assignFulfillmentInstaller(
     console.warn(
       `[Fulfillment] No eligible installer for gift ${giftId} (delivery_zip=${gift.delivery_zip}, pickup_zip=${gift.pickup_zip ?? "(same)"}, totes=${gift.tote_count})`
     );
-    return { ok: false, error: "No installer available in that area yet." };
+    // The retry cron (/api/cron/gift-assign) tries again.
+    await db.from("tote_rental_gifts").update({ assign_attempted_at: new Date().toISOString() }).eq("id", giftId);
+    return { ok: false, error: "No local tote rental business can take it yet." };
   }
 
   // Snapshot the installer's earnings for this gift at assignment time
@@ -192,7 +174,12 @@ export async function assignFulfillmentInstaller(
   // leg was billed separately; keeping both lets the Stripe payout
   // (which sums them) keep working without renaming columns on
   // already-finalized records.
-  const payoutCents = calcInstallerPayoutCents(gift.tote_count as number);
+  // The business is paid its own price: the one quoted at checkout, or (for
+  // a gift sent from a realtor's tote balance) its price for this gift now.
+  const payoutCents =
+    (gift.business_price_cents as number | null) ??
+    quoteFor(installer.business, gift.tote_count as number, gift.duration_days as number)?.businessCents ??
+    calcInstallerPayoutCents(gift.tote_count as number);
 
   // Atomic claim: only the first concurrent caller flips the row. Second
   // caller's UPDATE returns 0 rows and we no-op.
@@ -203,6 +190,7 @@ export async function assignFulfillmentInstaller(
       installer_assigned_at: new Date().toISOString(),
       installer_delivery_fee_cents: payoutCents,
       installer_pickup_fee_cents: 0,
+      fulfiller_business_id: installer.business.id,
       status: "assigned",
     })
     .eq("id", giftId)
@@ -215,6 +203,9 @@ export async function assignFulfillmentInstaller(
     console.error("[Fulfillment] Atomic claim failed for gift", giftId, claimErr);
     return { ok: false, error: "Race condition — please retry." };
   }
+
+  // Those totes are out on this job until they come back
+  await moveGiftStock(installer.business.id, -(gift.tote_count as number));
 
   // Fire-and-forget notifications. Failure here MUST NOT roll back the
   // assignment; ops can resend if Resend hiccups.
@@ -548,7 +539,7 @@ async function flipMilestone(
     .eq("status", fromStatus)
     .select(
       `id, gift_token, recipient_name, recipient_email, tote_count,
-       installer_id,
+       installer_id, fulfiller_business_id,
        profiles!tote_rental_gifts_installer_id_fkey ( first_name, last_name, business_name, slug )`
     )
     .maybeSingle();
@@ -591,32 +582,22 @@ async function flipMilestone(
       giftUrl: `/gift/${updated.gift_token}`,
     }).catch((err) => console.warn("[Fulfillment] returned email failed:", err));
 
-    // Credit the installer's available-tote count by the gift's tote_count.
-    // The atomic milestone claim above guarantees this runs at most once per
-    // gift. We use a raw expression (stock + N) so the read+write happens
-    // server-side; an explicit Postgres function isn't worth the migration
-    // overhead for a single-column increment. On the rare network failure
-    // here the gift is still 'returned' but stock is unchanged — installer
-    // can adjust manually on the dashboard.
+    // The totes are back: a business gets them back in its gift stock; an
+    // older installer job credits the installer's count.
     const toteCount = updated.tote_count as number;
     const installerId = updated.installer_id as string;
+    const businessId = (updated.fulfiller_business_id as string | null) ?? null;
     (async () => {
       try {
+        if (businessId) {
+          await moveGiftStock(businessId, toteCount);
+          return;
+        }
         const { error: incErr } = await db.rpc("increment_installer_tote_stock", {
           p_installer_id: installerId,
           p_amount: toteCount,
         });
-        if (incErr) {
-          console.error(
-            "[Fulfillment] stock-credit RPC failed for gift",
-            giftId,
-            "installer",
-            installerId,
-            "amount",
-            toteCount,
-            incErr
-          );
-        }
+        if (incErr) console.error("[Fulfillment] stock-credit RPC failed for gift", giftId, "installer", installerId, "amount", toteCount, incErr);
       } catch (err) {
         console.error("[Fulfillment] stock-credit threw:", err);
       }

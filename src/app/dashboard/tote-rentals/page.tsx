@@ -15,7 +15,6 @@ import { Check } from "lucide-react";
 import { legible } from "@/app/fonts/legible";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
-import { calcInstallerPayoutCents } from "@/lib/realtor-fulfillment-payout";
 import PageHeader from "@/components/dashboard/PageHeader";
 import { UnlockToteRentals } from "./UnlockToteRentals";
 
@@ -32,7 +31,6 @@ export default async function ToteRentalsPage() {
   if (biz) redirect("/rentals/dashboard");
 
   const hasArea = Boolean(profile?.service_zip);
-  const examplePayout = Math.round(calcInstallerPayoutCents(10) / 100);
 
   return (
     <div className={`${legible.className} min-h-screen bg-slate-950 text-white`}>
@@ -54,7 +52,7 @@ export default async function ToteRentalsPage() {
           <ul className="mt-6 space-y-3 text-base">
             {[
               "Your own tote rental site with online booking and payments",
-              `Realtor gift jobs in your area, about $${examplePayout} for a 10-tote job`,
+              "Realtor gift jobs in your area, paid at your own prices",
               "Calendar, tote tracking, reviews and a sales list in one dashboard",
             ].map((line) => (
               <li key={line} className="flex gap-3">

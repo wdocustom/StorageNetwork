@@ -24,7 +24,8 @@ import { AGENT_COOLDOWN_DAYS, agentDrafts, agentFromFind, agentKey, AUTO_SEND_DA
 const db = () => getServiceClient();
 const DAY = 24 * 60 * 60 * 1000;
 const MAIN = "https://storage-network.app";
-const GIFTS_URL = `${MAIN}/realtors/join`;
+/** The closing gift page for agents, naming the business that delivers (with its prices) */
+export const realtorGiftsLink = (slug: string) => `${MAIN}/realtors?from=${encodeURIComponent(slug)}`;
 
 export interface MaxBusiness {
   id: string;
@@ -342,7 +343,7 @@ async function saveAgentLead(b: MaxBusiness, a: Agent, f: RawFind, url: string, 
     phone: b.contact_phone,
     storefrontUrl: bookingLink(b),
     giftsOn: !b.max_only && b.realtor_gifts_opt_in,
-    giftsUrl: GIFTS_URL,
+    giftsUrl: realtorGiftsLink(b.slug),
   });
   const { data, error } = await db()
     .from("max_leads")

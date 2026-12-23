@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 
 import { onboardRealtor } from "@/app/actions/onboard-realtor";
+import { COVERAGE_ANSWER, PRICE_ANSWER } from "@/lib/realtor-copy";
 import { isDisposableEmail } from "@/lib/disposable-emails";
 import { stampLastLogin } from "@/app/actions/profile";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -38,9 +40,9 @@ const VALUE_PROPS = [
   },
   {
     icon: Package,
-    label: "WHITE GLOVE",
-    title: "Local Pro Delivers & Picks Up",
-    desc: "A vetted local installer handles delivery and pickup. We route the job automatically — you don't manage any hand-off.",
+    label: "DELIVERED LOCALLY",
+    title: "Dropped off and picked up for them",
+    desc: "A local tote rental business delivers before the move and picks up after. Your client picks the days; you don't arrange anything.",
   },
 ];
 
@@ -53,6 +55,8 @@ export default function RealtorJoinPageClient() {
 }
 
 function RealtorJoinPageInner() {
+  const from = useSearchParams().get("from");
+  const fromSlug = from && /^[a-z0-9-]{2,60}$/.test(from) ? from : null;
   const [name, setName] = useState("");
   const [brokerage, setBrokerage] = useState("");
   const [licenseNumber, setLicenseNumber] = useState("");
@@ -95,7 +99,7 @@ function RealtorJoinPageInner() {
       if (signInData?.user) {
         await stampLastLogin(signInData.user.id);
       }
-      window.location.href = result.redirectUrl || "/realtors/dashboard";
+      window.location.href = fromSlug ? `/realtors/dashboard/gifts/new?from=${fromSlug}` : result.redirectUrl || "/realtors/dashboard";
     } else {
       setError(result.error || "Something went wrong.");
       setLoading(false);
@@ -195,7 +199,7 @@ function RealtorJoinPageInner() {
             <div className="mt-8 flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/60 p-4 text-xs text-stone-500">
               <MapPin className="h-4 w-4 shrink-0 text-yellow-400" />
               <span>
-                Fulfillment is handled by our local installer network. We&apos;ll confirm coverage in your buyer&apos;s area before each gift is finalized.
+                Gifts are delivered by local tote rental businesses. We check your client&apos;s ZIP before you pay, and you&apos;re never charged for a gift that can&apos;t be delivered.
               </span>
             </div>
           </div>
@@ -223,19 +227,19 @@ function RealtorJoinPageInner() {
             />
             <FaqItem
               q="How much should a realtor spend on a closing gift?"
-              a="Most agents land between $100 and $400 depending on commission size and relationship. Storage Network packages start around $200 for a 20-tote starter and run up to $500 for a 50-tote premium move — priced per-package, no subscription, only pay when you send."
+              a={PRICE_ANSWER}
             />
             <FaqItem
               q="Are reusable moving totes actually a good closing gift?"
-              a="They're a closing gift that doubles as a service. Buyers and sellers consistently rank moving as the most stressful part of the transaction; handing them 20–50 stackable, reusable totes plus a local pro who delivers and picks them up removes the worst part of the day they remember you for."
+              a="They're a closing gift that doubles as a service. Moving is the most stressful part of the transaction; 20 to 50 stackable, reusable totes, dropped off and picked up by a local tote rental business, take the worst part off their plate."
             />
             <FaqItem
               q="When should I send the gift — at signing or before move-in?"
               a="Send the gift link as soon as you've got a closing date. The recipient picks their own delivery window through the link, so the totes show up the week of the move, not the week of the signature. You get the credit; they get the help on the day they actually need it."
             />
             <FaqItem
-              q="What if my client is in a city where you don't have an installer?"
-              a="We confirm coverage at checkout — if no installer covers the delivery ZIP, the gift won't go through and you won't be charged. Coverage is expanding monthly, but you can always check a specific area before committing."
+              q="What if nobody delivers where my client is?"
+              a={COVERAGE_ANSWER}
             />
           </div>
         </div>

@@ -14,22 +14,27 @@ import {
   createGiftCheckout,
   type ToteRentalPackage,
 } from "@/app/actions/realtor-gifts";
-import { previewToteGiftDelivery } from "@/app/actions/realtor-tote-delivery";
+import { previewGiftPrices, previewToteGiftDelivery, type GiftPriceOptions } from "@/app/actions/realtor-tote-delivery";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // GiftPurchaseFlow — client component
 //
-// Two-step UI:
-//   1. Package selection + duration tab
-//   2. Recipient details form
-// Submit → createGiftCheckout → window.location to Stripe.
+// 1. Where it's going (ZIP): finds the local tote rental business that
+//    delivers there and its prices (its own price plus 15%)
+// 2. Size and rental length, priced for that address
+// 3. Recipient details
+// Submit → createGiftCheckout (charged the price shown) → Stripe.
 // ═══════════════════════════════════════════════════════════════════════════
 
 interface Props {
   packages: ToteRentalPackage[];
+  /** The local business the realtor came from (/realtors?from=<slug>) */
+  fromSlug?: string | null;
 }
 
-export function GiftPurchaseFlow({ packages }: Props) {
+const usd = (c: number) => `$${(c / 100).toFixed(0)}`;
+
+export function GiftPurchaseFlow({ packages, fromSlug = null }: Props) {
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(
     packages[1]?.id ?? packages[0]?.id ?? null
   );
@@ -70,6 +75,30 @@ export function GiftPurchaseFlow({ packages }: Props) {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  // Prices at this address, for every size and length, from the business that delivers there
+  const [local, setLocal] = useState<GiftPriceOptions | null>(null);
+  const priceOf = (totes: number, days: number) => local?.prices[`${totes}-${days}`] ?? null;
+  const zipReady = /^\d{5}$/.test(propertyZip.trim());
+  const pickupKey = pickupDifferent && /^\d{5}$/.test(pickupZip.trim()) ? pickupZip.trim() : "";
+  useEffect(() => {
+    const zip = propertyZip.trim();
+    if (!/^\d{5}$/.test(zip)) {
+      setLocal(null);
+      return;
+    }
+    let cancelled = false;
+    const options = packages.flatMap((p) => p.pricing_tiers.map((t) => ({ totes: p.tote_count, days: t.duration_days })));
+    const handle = window.setTimeout(async () => {
+      const r = await previewGiftPrices({ deliveryZip: zip, pickupZip: pickupKey || null, preferSlug: fromSlug, options }).catch(() => null);
+      if (!cancelled) setLocal(r);
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [propertyZip, pickupKey, packages, fromSlug]);
+  const selectedPrice = selectedPackage && selectedTier ? priceOf(selectedPackage.tote_count, selectedTier.duration_days) : null;
 
   // ── Coverage gates ───────────────────────────────────────────────────
   // Quick-send refuses ZIPs where no tote-fulfillment installer covers the
@@ -186,7 +215,11 @@ export function GiftPurchaseFlow({ packages }: Props) {
       return;
     }
     if (coverageStatus === "no_coverage") {
-      setError(coverageMessage ?? "We don't have an installer covering that ZIP yet.");
+      setError(coverageMessage ?? "No local tote rental business delivers to that ZIP yet.");
+      return;
+    }
+    if (selectedPrice == null) {
+      setError("That size isn't available at this address. Pick another size or length.");
       return;
     }
     if (pickupDifferent) {
@@ -195,7 +228,7 @@ export function GiftPurchaseFlow({ packages }: Props) {
         return;
       }
       if (pickupCoverageStatus === "no_coverage") {
-        setError(pickupCoverageMessage ?? "We don't have an installer covering that pickup ZIP.");
+        setError(pickupCoverageMessage ?? "No local tote rental business covers that pickup ZIP yet.");
         return;
       }
     }
@@ -212,6 +245,7 @@ export function GiftPurchaseFlow({ packages }: Props) {
       pickupAddress: pickupDifferent ? pickupAddress.trim() || undefined : undefined,
       pickupZip: pickupDifferent ? pickupZip.trim() || undefined : undefined,
       personalMessage: personalMessage.trim() || undefined,
+      fromSlug: local?.business?.slug ?? fromSlug,
     });
 
     if (result.success && result.url) {
@@ -232,135 +266,22 @@ export function GiftPurchaseFlow({ packages }: Props) {
     );
   }
 
+  const head = "mb-4 text-sm font-bold text-stone-300";
   return (
     <div className="grid gap-10 lg:grid-cols-[1fr_380px]">
-      {/* ── Left: package picker + recipient form ──────────────────── */}
       <div className="space-y-10">
+        {/* 1. Where it's going: the price depends on the local business there */}
         <section>
-          <h2 className="mb-4 text-xs font-bold uppercase tracking-[0.2em] text-stone-400">
-            1. Package
-          </h2>
+          <h2 className={head}>1. Where are they moving from?</h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            {packages.map((pkg) => {
-              const cheapest = pkg.pricing_tiers.reduce(
-                (lo, t) => (t.price_cents < lo ? t.price_cents : lo),
-                Infinity
-              );
-              const isSelected = selectedPackageId === pkg.id;
-              return (
-                <button
-                  key={pkg.id}
-                  type="button"
-                  onClick={() => selectPackage(pkg.id)}
-                  className={`group relative flex flex-col rounded-2xl border p-5 text-left transition-all ${
-                    isSelected
-                      ? "border-yellow-400/60 bg-yellow-400/5"
-                      : "border-slate-800 bg-slate-900/40 hover:border-slate-700"
-                  }`}
-                >
-                  {isSelected && (
-                    <span className="absolute right-4 top-4 flex h-6 w-6 items-center justify-center rounded-full bg-yellow-400 text-slate-950">
-                      <Check className="h-3.5 w-3.5" strokeWidth={3} />
-                    </span>
-                  )}
-                  <div className="mb-2 flex items-center gap-2">
-                    <PackageIcon className={`h-4 w-4 ${isSelected ? "text-yellow-400" : "text-stone-500"}`} />
-                    <p className="text-base font-bold">{pkg.name}</p>
-                  </div>
-                  <p className="mb-3 text-xs text-stone-400">{pkg.best_for}</p>
-                  <p className="mb-3 text-sm text-stone-300">
-                    <strong className="text-white">{pkg.tote_count}</strong> reusable totes
-                  </p>
-                  <p className="text-xs text-stone-500">From ${(cheapest / 100).toFixed(0)}</p>
-                </button>
-              );
-            })}
+            <TextField label="Property ZIP" value={propertyZip} onChange={(v) => setPropertyZip(v.replace(/\D/g, "").slice(0, 5))} placeholder="62704" maxLength={5} required />
+            <TextField label="Property address (optional)" value={propertyAddress} onChange={setPropertyAddress} placeholder="123 Main St, Springfield" />
           </div>
-        </section>
-
-        {selectedPackage && (
-          <section>
-            <h2 className="mb-4 text-xs font-bold uppercase tracking-[0.2em] text-stone-400">
-              2. Rental length
-            </h2>
-            <div className="flex flex-wrap gap-2">
-              {selectedPackage.pricing_tiers.map((tier) => {
-                const isSelected = durationDays === tier.duration_days;
-                return (
-                  <button
-                    key={tier.duration_days}
-                    type="button"
-                    onClick={() => setDurationDays(tier.duration_days)}
-                    className={`rounded-xl border px-5 py-3 text-sm font-semibold transition-all ${
-                      isSelected
-                        ? "border-yellow-400/60 bg-yellow-400/10 text-yellow-300"
-                        : "border-slate-800 bg-slate-900/40 text-stone-300 hover:border-slate-700"
-                    }`}
-                  >
-                    {tier.duration_days} days &middot;{" "}
-                    <span className={isSelected ? "text-white" : "text-stone-400"}>
-                      ${(tier.price_cents / 100).toFixed(0)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        <section>
-          <h2 className="mb-4 text-xs font-bold uppercase tracking-[0.2em] text-stone-400">
-            3. Recipient
-          </h2>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <TextField label="Recipient name" value={recipientName} onChange={setRecipientName} placeholder="Jane Doe" />
-            <TextField
-              label="Recipient email"
-              value={recipientEmail}
-              onChange={setRecipientEmail}
-              placeholder="jane@example.com"
-              type="email"
-            />
-            <TextField
-              label="Recipient phone (optional)"
-              value={recipientPhone}
-              onChange={setRecipientPhone}
-              placeholder="(555) 123-4567"
-              type="tel"
-              className="sm:col-span-2"
-            />
-            <TextField
-              label="Property address (optional)"
-              value={propertyAddress}
-              onChange={setPropertyAddress}
-              placeholder="123 Main St, Springfield"
-              className="sm:col-span-2"
-            />
-            <TextField
-              label="Property ZIP"
-              value={propertyZip}
-              onChange={setPropertyZip}
-              placeholder="62704"
-              maxLength={5}
-              required
-            />
-          </div>
-
-          {/* ── Coverage status (live as ZIP is typed) ──────────────── */}
           <div className="mt-3">
-            <CoverageStatusPill
-              status={coverageStatus}
-              message={coverageMessage}
-            />
+            <CoverageStatusPill status={coverageStatus} message={coverageMessage} business={local?.business?.name ?? null} />
           </div>
-
-          {/* ── Pickup address (optional override) ────────────────────
-              By default totes are picked up from the same address they
-              were delivered to. Realtors flip this on when the recipient
-              has moved on by the end of the rental, or when the rental
-              spans a relocation (delivery to old place, pickup at new). */}
           <div className="mt-4">
-            <label className="flex items-start gap-2.5 text-xs text-stone-300">
+            <label className="flex items-start gap-2.5 text-sm text-stone-300">
               <input
                 type="checkbox"
                 checked={pickupDifferent}
@@ -368,126 +289,159 @@ export function GiftPurchaseFlow({ packages }: Props) {
                 className="mt-0.5 h-4 w-4 rounded border-slate-700 bg-slate-950 text-yellow-400 focus:ring-yellow-400/30"
               />
               <span className="leading-relaxed">
-                Pickup address is different than delivery
-                <span className="block text-[11px] text-stone-500">
-                  Check this if the totes should be retrieved somewhere other than the delivery address.
-                </span>
+                Pick the totes up somewhere else
+                <span className="block text-xs text-stone-500">For a move to a new address in the same area: dropped off at the old place, picked up at the new one.</span>
               </span>
             </label>
           </div>
           {pickupDifferent && (
             <div className="mt-3 grid gap-3 rounded-xl border border-slate-800 bg-slate-900/40 p-4 sm:grid-cols-2">
-              <TextField
-                label="Pickup address (optional)"
-                value={pickupAddress}
-                onChange={setPickupAddress}
-                placeholder="456 Other St, Other City"
-                className="sm:col-span-2"
-              />
-              <TextField
-                label="Pickup ZIP"
-                value={pickupZip}
-                onChange={(v) => setPickupZip(v.replace(/\D/g, "").slice(0, 5))}
-                placeholder="62705"
-                maxLength={5}
-                required
-              />
+              <TextField label="Pickup ZIP" value={pickupZip} onChange={(v) => setPickupZip(v.replace(/\D/g, "").slice(0, 5))} placeholder="62705" maxLength={5} required />
+              <TextField label="Pickup address (optional)" value={pickupAddress} onChange={setPickupAddress} placeholder="456 Other St, Other City" />
               <div className="sm:col-span-2">
-                <CoverageStatusPill
-                  status={pickupCoverageStatus}
-                  message={pickupCoverageMessage}
-                />
+                <CoverageStatusPill status={pickupCoverageStatus} message={pickupCoverageMessage} business={null} />
               </div>
             </div>
           )}
+        </section>
 
+        {/* 2. Size and length, priced at this address */}
+        <section>
+          <h2 className={head}>2. How many totes?</h2>
+          {!zipReady && <p className="mb-3 text-sm text-stone-400">Enter the ZIP above to see prices from the local business that delivers there.</p>}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {packages.map((pkg) => {
+              const prices = pkg.pricing_tiers.map((t) => priceOf(pkg.tote_count, t.duration_days)).filter((x): x is number => x != null);
+              const from = prices.length ? Math.min(...prices) : null;
+              const isSelected = selectedPackageId === pkg.id;
+              return (
+                <button
+                  key={pkg.id}
+                  type="button"
+                  onClick={() => selectPackage(pkg.id)}
+                  className={`relative flex flex-col rounded-2xl border p-5 text-left ${
+                    isSelected ? "border-yellow-400/60 bg-yellow-400/5" : "border-slate-800 bg-slate-900/40 hover:border-slate-700"
+                  }`}
+                >
+                  {isSelected && (
+                    <span className="absolute right-4 top-4 flex h-6 w-6 items-center justify-center rounded-full bg-yellow-400 text-slate-950">
+                      <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                    </span>
+                  )}
+                  <div className="mb-1 flex items-center gap-2">
+                    <PackageIcon className={`h-4 w-4 ${isSelected ? "text-yellow-400" : "text-stone-500"}`} />
+                    <p className="text-base font-bold">{pkg.tote_count} totes</p>
+                  </div>
+                  <p className="mb-3 text-sm text-stone-400">{pkg.best_for}</p>
+                  <p className="text-sm text-stone-300">{from != null ? `From ${usd(from)}` : zipReady && local ? "Not offered here" : "\u00a0"}</p>
+                </button>
+              );
+            })}
+          </div>
+          {selectedPackage && (
+            <div className="mt-5">
+              <p className="mb-2 text-sm text-stone-400">For how long?</p>
+              <div className="flex flex-wrap gap-2">
+                {selectedPackage.pricing_tiers.map((tier) => {
+                  const isSelected = durationDays === tier.duration_days;
+                  const p = priceOf(selectedPackage.tote_count, tier.duration_days);
+                  return (
+                    <button
+                      key={tier.duration_days}
+                      type="button"
+                      onClick={() => setDurationDays(tier.duration_days)}
+                      className={`rounded-xl border px-5 py-3 text-sm font-semibold ${
+                        isSelected ? "border-yellow-400/60 bg-yellow-400/10 text-yellow-300" : "border-slate-800 bg-slate-900/40 text-stone-300 hover:border-slate-700"
+                      }`}
+                    >
+                      {tier.duration_days === 7 ? "1 week" : tier.duration_days === 14 ? "2 weeks" : `${tier.duration_days} days`}
+                      {p != null && <span className={isSelected ? "text-white" : "text-stone-400"}> · {usd(p)}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* 3. Who it's for */}
+        <section>
+          <h2 className={head}>3. Who is it for?</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField label="Their name" value={recipientName} onChange={setRecipientName} placeholder="Jane Doe" />
+            <TextField label="Their email" value={recipientEmail} onChange={setRecipientEmail} placeholder="jane@example.com" type="email" />
+            <TextField label="Their phone (optional)" value={recipientPhone} onChange={setRecipientPhone} placeholder="(555) 555-0123" type="tel" className="sm:col-span-2" />
+          </div>
           <div className="mt-3">
-            <label className="mb-1.5 block text-xs font-medium text-stone-400">
-              Personal note (optional)
-            </label>
+            <label className="mb-1.5 block text-xs font-medium text-stone-400">Your note (optional)</label>
             <textarea
               value={personalMessage}
               onChange={(e) => setPersonalMessage(e.target.value)}
               maxLength={400}
               rows={3}
-              placeholder="Congrats on the new place — couldn't be happier for you!"
+              placeholder="Congrats on the new place! Couldn't be happier for you."
               className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white placeholder:text-stone-500 focus:border-yellow-400/50 focus:outline-none focus:ring-1 focus:ring-yellow-400/30"
             />
-            <p className="mt-1 text-[11px] text-stone-500">
-              Shows up on the gift email and the recipient page. {personalMessage.length}/400.
-            </p>
+            <p className="mt-1 text-xs text-stone-500">Shown on their gift email and gift page. {personalMessage.length}/400</p>
           </div>
         </section>
       </div>
 
-      {/* ── Right: order summary + checkout ────────────────────────── */}
+      {/* Summary and checkout */}
       <aside className="lg:sticky lg:top-10 lg:self-start">
         <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-6">
-          <p className="mb-4 text-xs font-bold uppercase tracking-[0.2em] text-yellow-400">
-            Summary
-          </p>
-
+          <p className="mb-4 text-sm font-bold text-yellow-400">Your gift</p>
           {selectedPackage && selectedTier ? (
             <>
-              <p className="mb-1 text-lg font-bold">{selectedPackage.name}</p>
-              <p className="mb-5 text-sm text-stone-400">
-                {selectedPackage.tote_count} totes &middot; {selectedTier.duration_days}-day rental
+              <p className="mb-1 text-lg font-bold">
+                {selectedPackage.tote_count} totes for {selectedTier.duration_days === 7 ? "1 week" : selectedTier.duration_days === 14 ? "2 weeks" : `${selectedTier.duration_days} days`}
               </p>
-
-              <ul className="mb-6 space-y-2">
-                {selectedPackage.features.slice(0, 5).map((feature) => (
-                  <li key={feature} className="flex items-start gap-2 text-sm text-stone-300">
+              <ul className="mb-6 mt-4 space-y-2">
+                {[
+                  `${selectedPackage.tote_count} sturdy, reusable moving totes`,
+                  "Dropped off before the move, picked up after",
+                  local?.business ? `Delivered by ${local.business.name}, a local tote rental` : "Delivered by a local tote rental business",
+                  "Your name and note on their gift email and page",
+                ].map((f) => (
+                  <li key={f} className="flex items-start gap-2 text-sm text-stone-300">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-yellow-400" />
-                    <span>{feature}</span>
+                    <span>{f}</span>
                   </li>
                 ))}
               </ul>
-
               <div className="mb-6 flex items-end justify-between border-t border-slate-800 pt-4">
                 <span className="text-sm text-stone-400">Total</span>
-                <span className="text-3xl font-black text-white">
-                  ${(selectedTier.price_cents / 100).toFixed(0)}
-                </span>
+                <span className="text-3xl font-black text-white">{selectedPrice != null ? usd(selectedPrice) : "—"}</span>
               </div>
-
-              {error && (
-                <div className="mb-4 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">
-                  {error}
-                </div>
-              )}
-
+              {!zipReady && <p className="mb-4 text-sm text-stone-400">Enter the ZIP to see the price there.</p>}
+              {error && <div className="mb-4 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">{error}</div>}
               <button
                 onClick={handleSubmit}
                 disabled={
                   loading ||
+                  selectedPrice == null ||
                   coverageStatus === "no_coverage" ||
                   coverageStatus === "checking" ||
-                  (pickupDifferent &&
-                    (pickupCoverageStatus === "no_coverage" ||
-                      pickupCoverageStatus === "checking"))
+                  (pickupDifferent && (pickupCoverageStatus === "no_coverage" || pickupCoverageStatus === "checking"))
                 }
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 px-6 py-3 text-base font-bold text-slate-950 transition-all hover:bg-yellow-300 disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 px-6 py-3 text-base font-bold text-slate-950 hover:bg-yellow-300 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {loading ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Redirecting…
+                    Opening checkout
                   </>
                 ) : (
-                  <>Send gift &amp; pay</>
+                  <>Pay and send the gift</>
                 )}
               </button>
-
-              <div className="mt-4 flex items-start gap-2 text-[11px] text-stone-500">
+              <div className="mt-4 flex items-start gap-2 text-xs text-stone-500">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-stone-500" />
-                <span>
-                  Secure checkout via Stripe. You&apos;re only charged once payment completes; your
-                  recipient gets the link immediately after.
-                </span>
+                <span>Secure checkout with Stripe. They get the gift link by email as soon as you pay. Cancel any time before it&apos;s scheduled for a full refund.</span>
               </div>
             </>
           ) : (
-            <p className="text-sm text-stone-400">Pick a package to see pricing.</p>
+            <p className="text-sm text-stone-400">Pick a size to see the price.</p>
           )}
         </div>
       </aside>
@@ -542,9 +496,11 @@ function TextField({
 function CoverageStatusPill({
   status,
   message,
+  business,
 }: {
   status: "idle" | "checking" | "covered" | "no_coverage";
   message: string | null;
+  business: string | null;
 }) {
   if (status === "idle") return null;
 
@@ -552,7 +508,7 @@ function CoverageStatusPill({
     return (
       <div className="flex items-start gap-2 rounded-xl border border-slate-700 bg-slate-900/40 p-3 text-xs text-stone-300">
         <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-stone-400" />
-        <span className="leading-relaxed">Checking installer coverage&hellip;</span>
+        <span className="leading-relaxed">Finding the local tote rental there</span>
       </div>
     );
   }
@@ -561,9 +517,7 @@ function CoverageStatusPill({
     return (
       <div className="flex items-start gap-2 rounded-xl border border-emerald-400/40 bg-emerald-400/5 p-3 text-xs text-emerald-200">
         <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
-        <span className="leading-relaxed">
-          A network installer covers this ZIP. You&rsquo;re good to send.
-        </span>
+        <span className="leading-relaxed">{business ? `${business} delivers here. Delivery and pickup are included.` : "A local tote rental delivers here. Delivery and pickup are included."}</span>
       </div>
     );
   }
@@ -572,7 +526,7 @@ function CoverageStatusPill({
     <div className="flex items-start gap-2 rounded-xl border border-amber-400/40 bg-amber-400/5 p-3 text-xs text-amber-100">
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
       <span className="leading-relaxed">
-        {message ?? "No installer covers that ZIP yet."}
+        {message ?? "No local tote rental business delivers to that ZIP yet."}
       </span>
     </div>
   );

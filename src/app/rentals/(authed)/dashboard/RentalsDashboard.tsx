@@ -100,7 +100,6 @@ import {
   type ToteBusinessPlan,
 } from "@/lib/tote-business";
 import { listInstallerToteJobs, markGiftDelivered, markGiftReturned, type InstallerToteJob } from "@/app/actions/realtor-gift-fulfillment";
-import { INSTALLER_FEE_BASE_CENTS, INSTALLER_FEE_PER_TOTE_CENTS } from "@/lib/realtor-fulfillment-payout";
 
 const input =
   "w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-500 focus:border-yellow-400";
@@ -1936,9 +1935,9 @@ function GiftsPanel({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBusine
           {biz.realtor_gifts_opt_in && <span className="ml-auto rounded-full bg-emerald-400/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">In the pool</span>}
         </div>
         <p className="text-sm text-slate-400">
-          Realtors on Storage Network send clients tote rentals as closing gifts. Jobs in your service area are routed to you: drop the totes off, pick
-          them up, and you&apos;re paid {formatCents(INSTALLER_FEE_BASE_CENTS)} + {formatCents(INSTALLER_FEE_PER_TOTE_CENTS)} per tote to your Stripe
-          account when the rental is returned.
+          Realtors on Storage Network send clients tote rentals as closing gifts. Gifts in your service area come to you, priced from your own packages
+          (and your delivery charges): drop the totes off, pick them up, and you&apos;re paid your full price to your Stripe account when they&apos;re
+          returned. The totes you set aside here come back to your gift count after each job.
         </p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <label>

@@ -15,7 +15,9 @@ import { listToteRentalPackages } from "@/app/actions/realtor-gifts";
 import { getRealtorToteInventory } from "@/app/actions/realtor-tote-inventory";
 import { GiftPurchaseFlow } from "./GiftPurchaseFlow";
 
-export default async function NewGiftPage() {
+export default async function NewGiftPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
+  const { from } = await searchParams;
+  const fromSlug = typeof from === "string" && /^[a-z0-9-]{2,60}$/.test(from) ? from : null;
   const [packages, inventory] = await Promise.all([
     listToteRentalPackages(),
     getRealtorToteInventory(),
@@ -34,13 +36,10 @@ export default async function NewGiftPage() {
           Dashboard
         </Link>
 
-        <p className="mb-2 text-xs font-bold uppercase tracking-[0.25em] text-yellow-400">
-          New Closing Gift &middot; Quick-send
-        </p>
-        <h1 className="mb-2 text-3xl font-black sm:text-4xl">Pick a tote package</h1>
+        <h1 className="mb-2 text-3xl font-black sm:text-4xl">Send a closing gift</h1>
         <p className="mb-3 max-w-2xl text-sm text-stone-400">
-          Choose the size and rental window. Address it to your buyer or seller. We&apos;ll email
-          them the gift link with your name and message.
+          Moving totes for your buyer or seller, dropped off before the move and picked up after by the local tote rental business. We email them the gift link with
+          your name and note, and they pick the days.
         </p>
 
         <Link
@@ -55,7 +54,7 @@ export default async function NewGiftPage() {
             : "Or buy totes in bulk to send from inventory →"}
         </Link>
 
-        <GiftPurchaseFlow packages={packages} />
+        <GiftPurchaseFlow packages={packages} fromSlug={fromSlug} />
       </div>
     </div>
   );

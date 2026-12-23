@@ -1,9 +1,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // ReferralsSection — Realtor dashboard tile for the referral program
 //
-// Surfaces the realtor's share link + lifetime conversion stats. Booked
-// jobs from this realtor's referrals waive the installer's platform fee
-// AND credit the realtor 5 totes per converted lead (migration 119).
+// Surfaces the realtor's share link + lifetime conversion stats. Each
+// referred lead that pays a deposit credits the realtor 5 totes (migration 119).
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { Link2, Users } from "lucide-react";
@@ -36,7 +35,7 @@ export async function ReferralsSection() {
           </div>
           <p className="text-sm leading-relaxed text-stone-400">
             Share your link with anyone who needs a storage build. When they
-            book with a network installer, you earn{" "}
+            book one and pay the deposit, you get{" "}
             <span className="font-bold text-yellow-300">5 free totes</span>{" "}
             credited straight to your gift inventory.
           </p>
