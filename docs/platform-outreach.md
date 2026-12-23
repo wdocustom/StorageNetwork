@@ -1,0 +1,116 @@
+# Platform outreach: bringing tote rental businesses onto Storage Network
+
+This is separate from MAX Marketing. MAX Marketing (`docs/max-leads-finder.md`)
+finds customers for businesses already on Storage Network. Platform outreach
+finds tote rental businesses that aren't on it yet, offers each one a free
+lead pack, and lets the pack do the selling.
+
+Same key as your other calls:
+
+```
+Authorization: Bearer <MAX_LEADS_INGEST_SECRET>
+```
+
+| Step | Address |
+|---|---|
+| 1. Tell us about a business before you message it | `POST /api/outreach/prospects` |
+| 2. See who's ready and what to send | `GET /api/outreach/prospects?next=1` |
+| 3. Tell us what you sent and what they said | `POST /api/outreach/prospects` with `updates` |
+
+All at `https://storage-network.app`.
+
+## How it goes
+
+1. You find a tote rental business (Instagram, Facebook, Google) and report
+   it. **Don't message it yet.**
+2. Within the hour we build its free lead pack: local real estate agents,
+   organizers and stagers, movers and apartment communities, every one with
+   a working website that names them and their area, and contacts taken from
+   their own sites. Plus a preview of a booking page in their colors.
+3. Once the pack is ready, the business shows up in `?next=1` with the intro
+   message. Send it, then report `intro_sent`.
+4. They say yes: report `said_yes`. The link message shows up in `next`.
+   Send it, report `link_sent`.
+5. If they opened the pack and 3 days have passed, one check-in shows up.
+   Send it, report `checked_in`. That's the last message.
+6. "No thanks": report `declined` and stop. No answer to the intro: leave
+   it. Never message a business twice before it answers.
+
+We skip businesses already on Storage Network, and **any business in an area
+a business on Storage Network already serves**: a free pack of local
+partners would hand a competitor our client's market. Areas too thin for a
+pack (fewer than 3 checked leads) are skipped too. Skipped ones never show
+up in `next`.
+
+## 1. Report businesses
+
+```json
+POST /api/outreach/prospects
+{
+  "prospects": [
+    {
+      "name": "Desert Tote Co",
+      "area": "Mesa, AZ",
+      "website": "https://deserttoteco.com",
+      "instagram": "deserttoteco",
+      "profileUrl": "https://www.instagram.com/deserttoteco/",
+      "platform": "instagram",
+      "note": "Posts weekly, 1.8k followers, no online booking."
+    }
+  ]
+}
+```
+
+- `name` and `area` (city and state, `"Mesa, AZ"`) are required; send `zip`
+  if the area is vague.
+- `website` only if it's their own site (not a link-in-bio page). Without
+  one we still build the pack.
+- `profileUrl`: where you'll message them.
+
+Each result: `queued` (pack coming), `skipped` with the reason, `duplicate`
+(already reported) or `rejected` (missing something). Keep the `id`.
+
+## 2. See who's ready
+
+`GET /api/outreach/prospects?next=1` lists only businesses with a message to
+send now:
+
+```json
+{
+  "id": "4c1e…",
+  "name": "Desert Tote Co",
+  "status": "ready",
+  "profileUrl": "https://www.instagram.com/deserttoteco/",
+  "pack": { "url": "https://storage-network.app/rentals/for/…", "leads": 31, "views": 0, "clicks": 0, "signedUp": null },
+  "next": { "step": "intro", "dm": "Hi Desert Tote Co! Storage Network here. We put together free local lead lists…" }
+}
+```
+
+Send `next.dm` as written (adjust a word or two to fit how they talk; keep
+the meaning). Without `next=1` you get everyone, with `sent` times and all
+three messages in `dms`.
+
+## 3. Report what happened
+
+```json
+POST /api/outreach/prospects
+{ "updates": [{ "id": "4c1e…", "event": "intro_sent" }] }
+```
+
+`event`: `intro_sent`, `said_yes`, `link_sent`, `checked_in` or `declined`.
+
+## Rules
+
+- Message as Storage Network, from our account. One business, one
+  conversation.
+- The pack link goes only in a DM, and only after they say yes.
+- Don't promise anything the pack page doesn't show. Never offer money,
+  discounts or referral fees.
+- If they ask about plans or prices, point them to
+  https://storage-network.app/rentals.
+- Once they sign up they're a client: their area appears in MAX Marketing's
+  `areas`, and the MAX guide takes over.
+
+Lead packs you build yourself still go to `POST /api/outreach/pack` (the old
+`/api/max-leads/pack` also works), and `GET /api/outreach/packs` lists every
+pack sent.
