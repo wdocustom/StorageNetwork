@@ -347,6 +347,11 @@ Resending is always safe.
 
 ## 5. Lead packs: a free sample for a business we'd like to bring on
 
+> Bringing tote rental businesses onto Storage Network is platform outreach,
+> not MAX Marketing: see `docs/platform-outreach.md`. There you report the
+> businesses, we build their packs ahead, and you get the messages to send.
+> The pack format below is for packs you build yourself.
+
 When we ask for a one-time, read-only lead pack for a tote rental business
 that isn't on Storage Network yet, post it here instead of writing it up as
 text. We get back a private page to send them

@@ -3,6 +3,7 @@
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { linkLeadPack, listLeadPacks, type LeadPackSummary } from "@/lib/server/lead-packs";
+import { buildProspectPack, listProspects, type ProspectView } from "@/lib/server/tote-prospects";
 import { readSnapshots, researchLeadPack, type ResearchResult, type SnapshotImage } from "@/lib/server/lead-research";
 import type { SnapshotFacts } from "@/lib/lead-research";
 
@@ -80,4 +81,16 @@ export async function adminLeadPackFromSnapshot(
     console.error("[lead-research]", err instanceof Error ? err.message : err);
     return { facts, result: { ok: false, error: "The search didn't finish. Check the details below and try again." } };
   }
+}
+
+// ── Platform outreach: prospects Grokbot reported ────────────────────────
+
+export async function adminListProspects(): Promise<ProspectView[]> {
+  await requireAdmin();
+  return listProspects({ limit: 150 });
+}
+
+export async function adminBuildProspectPack(id: string): Promise<{ ok: boolean; error?: string }> {
+  await requireAdmin();
+  return buildProspectPack(id);
 }
