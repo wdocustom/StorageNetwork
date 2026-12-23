@@ -86,6 +86,14 @@ send now:
 }
 ```
 
+**Two sessions, one account:** add `&session=<your name>` (like
+`&session=outreach` or `&session=max`). Each business that comes back is
+held for you for 2 hours, or until you report what happened; the other
+session won't get it. If you can't send (logged out, the account needs to
+sign in again), just leave it: the hold runs out and it comes back. Either
+session can pick up a conversation later, since what's been sent lives here,
+not in your notes.
+
 Send `next.dm` as written (adjust a word or two to fit how they talk; keep
 the meaning). Without `next=1` you get everyone, with `sent` times and all
 three messages in `dms`.

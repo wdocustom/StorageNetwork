@@ -33,3 +33,7 @@ create table if not exists tote_prospects (
 create index if not exists tote_prospects_queue on tote_prospects (created_at) where status in ('queued', 'failed');
 create index if not exists tote_prospects_created on tote_prospects (created_at desc);
 alter table tote_prospects enable row level security;
+
+-- Two Grokbot sessions share one social account: whichever takes a business's
+-- next message holds it for a while so the other doesn't message it too.
+alter table tote_prospects add column if not exists claimed_by text, add column if not exists claimed_until timestamptz;

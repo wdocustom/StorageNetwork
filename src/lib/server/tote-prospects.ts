@@ -139,6 +139,8 @@ interface Row {
   link_sent_at: string | null;
   checked_in_at: string | null;
   declined_at: string | null;
+  claimed_by: string | null;
+  claimed_until: string | null;
 }
 
 /** Builds packs for queued prospects (and failed ones, up to 3 tries). Run hourly. */
@@ -215,7 +217,8 @@ export async function markProspect(id: string, event: ProspectEvent): Promise<bo
   const now = new Date().toISOString();
   const { data } = await db()
     .from("tote_prospects")
-    .update({ [EVENT_COLUMN[event]]: now, updated_at: now })
+    // Reporting what happened lets go of the claim
+    .update({ [EVENT_COLUMN[event]]: now, updated_at: now, claimed_by: null, claimed_until: null })
     .eq("id", id)
     .select("id");
   return !!data?.length;
@@ -235,6 +238,8 @@ export interface ProspectView {
   reason: string | null;
   pack: { url: string; leads: number | null; views: number; clicks: number; signedUp: string | null } | null;
   sent: { intro: string | null; saidYes: string | null; link: string | null; checkIn: string | null; declined: string | null };
+  /** Another Grokbot session is handling it until then */
+  claimed: { by: string; until: string } | null;
   /** What Grokbot sends next, in order. null when there's nothing to send yet. */
   next: { step: "intro" | "link" | "check_in"; dm: string } | null;
   dms: { intro: string; link: string | null; checkIn: string };
@@ -278,8 +283,32 @@ export async function listProspects(opts: { since?: string | null; limit?: numbe
       reason: r.skip_reason ?? (r.status === "failed" ? r.last_error : null),
       pack,
       sent: { intro: r.intro_sent_at, saidYes: r.said_yes_at, link: r.link_sent_at, checkIn: r.checked_in_at, declined: r.declined_at },
+      claimed: r.claimed_by && r.claimed_until && Date.parse(r.claimed_until) > now ? { by: r.claimed_by, until: r.claimed_until } : null,
       next,
       dms: { intro: introDm(r), link, checkIn: checkInDm(r) },
     };
   });
+}
+
+const CLAIM_HOURS = 2;
+
+/**
+ * Two Grokbot sessions share one social account. The session asking holds
+ * each business it gets back for 2 hours (or until it reports what
+ * happened), and doesn't get ones another session holds.
+ */
+export async function claimNext(session: string, prospects: ProspectView[]): Promise<ProspectView[]> {
+  const mine = prospects.filter((p) => p.next && (!p.claimed || p.claimed.by === session));
+  if (!mine.length) return [];
+  const until = new Date(Date.now() + CLAIM_HOURS * 3_600_000).toISOString();
+  const now = new Date().toISOString();
+  // Only claim rows nobody else holds right now (another session may have just taken one)
+  const { data } = await db()
+    .from("tote_prospects")
+    .update({ claimed_by: session, claimed_until: until })
+    .in("id", mine.map((p) => p.id))
+    .or(`claimed_until.is.null,claimed_until.lt.${now},claimed_by.eq.${session}`)
+    .select("id");
+  const got = new Set((data ?? []).map((r) => r.id as string));
+  return mine.filter((p) => got.has(p.id)).map((p) => ({ ...p, claimed: { by: session, until } }));
 }

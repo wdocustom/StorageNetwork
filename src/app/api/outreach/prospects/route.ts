@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { finderAuthorized } from "@/lib/server/max-leads/auth";
-import { addProspects, listProspects, markProspect } from "@/lib/server/tote-prospects";
+import { addProspects, claimNext, listProspects, markProspect } from "@/lib/server/tote-prospects";
 import { PROSPECT_EVENTS, type ProspectEvent, type ProspectStatus } from "@/lib/tote-prospects";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +17,9 @@ export const dynamic = "force-dynamic";
 //      checked_in, declined.
 // GET  ?next=1 (only those with a DM to send now) &since= &limit= &status=
 //      Each has its pack link, what's been sent, and `next`: the DM to send.
+//      &session=<name> with next=1: holds what comes back for that session
+//      for 2 hours (until it reports), so another Grokbot session on the
+//      same account doesn't message the same business.
 
 const STATUSES: ProspectStatus[] = ["queued", "building", "ready", "skipped", "failed"];
 
@@ -31,7 +34,8 @@ export async function GET(req: NextRequest) {
       limit: Number(sp.get("limit")) || 100,
       status: status && STATUSES.includes(status) ? status : null,
     });
-    if (sp.get("next") === "1") prospects = prospects.filter((p) => p.next);
+    const session = (sp.get("session") ?? "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 40);
+    if (sp.get("next") === "1") prospects = session ? await claimNext(session, prospects) : prospects.filter((p) => p.next && !p.claimed);
     return NextResponse.json({ success: true, prospects });
   } catch (err) {
     console.error("[max-leads/prospects] GET failed:", err);
