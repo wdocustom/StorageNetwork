@@ -64,21 +64,24 @@ export default function StructureStart({ d }: { d: Designer }) {
   }, [open, close]);
 
   const hens = FLOCK_BANDS[band].hens;
-  // What each coop style would come out as for this flock
+  // What each coop style would come out as for this flock. Only while they're on
+  // screen: designing three coops is most of the page's work, on the server and on every change
+  const choosingCoop = open && kind === "coop";
   const coops = useMemo(() => {
+    if (!choosingCoop) return null;
     const make = (s: CoopStartStyle) => {
       const spec = startCoop(d.spec, { hens, style: s, birdSize });
       return { spec, roomy: coopRoomy(spec) };
     };
     return { raised: make("raised"), "walk-in": make("walk-in"), tractor: make("tractor") };
-  }, [d.spec, hens, birdSize]);
+  }, [choosingCoop, d.spec, hens, birdSize]);
   // A flock too big for a raised coop (or a tractor) goes walk-in
-  const coopStyle: CoopStartStyle = style !== "walk-in" && !coops[style].roomy ? "walk-in" : style;
-  const coop = coops[coopStyle];
+  const coopStyle: CoopStartStyle = style !== "walk-in" && coops && !coops[style].roomy ? "walk-in" : style;
+  const coop = coops?.[coopStyle];
 
   if (!open) return null;
 
-  const start = () => d.begin(kind === "coop" ? coop.spec : applyPreset(d.spec, shed));
+  const start = () => d.begin(coop ? coop.spec : applyPreset(d.spec, shed));
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-6" onClick={(e) => e.target === e.currentTarget && d.openStarter(null)}>
@@ -108,7 +111,7 @@ export default function StructureStart({ d }: { d: Designer }) {
           </KindCard>
         </div>
 
-        {kind === "shed" ? (
+        {!coops || !coop ? (
           <fieldset className="mt-5">
             <legend className="text-sm font-bold text-slate-200">Starting size</legend>
             <div className="mt-2 flex flex-wrap gap-2">
