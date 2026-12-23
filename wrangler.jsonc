@@ -3,6 +3,9 @@
   "name": "storage-network",
   // Custom entry: wraps the OpenNext worker and adds the cron handler.
   "main": "cloudflare/worker.ts",
+  // Runs before wrangler bundles, on every deploy, upload and dev. Halves the
+  // memory the app's code takes (see the script).
+  "build": { "command": "node scripts/compact-worker.mjs" },
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   // Test address (storage-network.<account>.workers.dev) and per-branch
