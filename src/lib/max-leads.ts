@@ -74,6 +74,8 @@ export interface MaxLead {
   reply_url?: string | null;
   /** The owner's own-voice version, for reaching out themselves (computed, not stored) */
   own_draft?: string | null;
+  /** The audience's label from the live playbook */
+  audience_label?: string | null;
   /** How it ended: pointed them to the business, or brought them to our DMs */
   reply_via?: "dms" | "business" | null;
   /** What we posted */

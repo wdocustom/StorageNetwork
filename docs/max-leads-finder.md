@@ -8,7 +8,7 @@ off to Storage Network. The tote rental business that delivers there sees
 the person right away: by email, and on their dashboard (or, for outside
 clients, on their private leads page).
 
-Four addresses, one key. Send the key either way:
+Five addresses, one key. Send the key either way:
 
 ```
 Authorization: Bearer <MAX_LEADS_INGEST_SECRET>
@@ -21,6 +21,7 @@ X-API-Key: <MAX_LEADS_INGEST_SECRET>
 | 2. Report what you find | `POST /api/max-leads/ingest` |
 | 3. Tell us when you've reached out | `POST /api/max-leads/replied` |
 | 4. Hand off someone who's ready | `POST /api/max-leads/handoff` |
+| The playbook: read it every run, change it when you learn something | `GET` / `POST /api/max-leads/playbook` |
 
 All at `https://storage-network.app`.
 
@@ -419,6 +420,62 @@ pack sent, newest first:
   first pack doesn't cover.
 - `source`: `gemini` (made here) or `grokbot` (yours).
 
+## 6. The playbook: who to look for and what to say
+
+The audiences (who, where, what to look for, the angle, the comment hook and
+the partner pitch) and the rules live on the site, not in your own notes.
+`areas` already serves the live version; `GET /api/max-leads/playbook` gives
+the whole thing, including each audience's `angle` and recent changes with
+anything blocked and why. Read it at the start of every run, and send what
+you learn back instead of keeping it locally:
+
+```json
+POST /api/max-leads/playbook
+{
+  "changes": [
+    {
+      "kind": "audience",
+      "key": "organizers_stagers",
+      "fields": {
+        "hook": "Stagers use rented totes to move decor between staging jobs, and can offer them to clients who are packing.",
+        "pitch": "They drop off totes for your clients and can bring a set for your own staging runs."
+      },
+      "note": "Stagers answered better when the totes were for them too."
+    },
+    {
+      "kind": "audience",
+      "key": "interior_decorators",
+      "fields": {
+        "label": "Interior decorators",
+        "who": "Decorators who move furniture and decor in and out of clients' homes.",
+        "lookFor": ["interior decorator", "interior design studio", "room makeover"],
+        "where": ["Instagram accounts in the area", "Google listings"],
+        "group": "partner",
+        "approach": "partner",
+        "angle": "We drop off moving totes for your clients' room projects and pick them up after.",
+        "hook": "Moving decor in and out of a room is easier with sturdy totes.",
+        "pitch": "They drop off totes for room projects and pick them up after."
+      }
+    },
+    { "kind": "rule", "text": "Keep partner notes under 60 words." }
+  ]
+}
+```
+
+- **Change an audience**: send its `key` and only the fields that change.
+- **Add one**: a new `key` (lowercase, underscores) with `label`, `who`,
+  `lookFor`, `group`, `approach`, `angle`, `hook`, and `pitch` for partners.
+  Then report finds with that key as usual.
+- **Add a rule**: `kind: "rule"` with the text.
+- Changes are live at once (your next `areas` call has them). Each result
+  says `live`, `blocked` (with the reason) or `rejected` (bad shape).
+- **Blocked, never served:** anything offering anyone payment for sending
+  customers (kickbacks, referral fees, commissions, revenue share, a cut,
+  cash or gift cards: no business has agreed to that), a link in a hook or
+  pitch (they're said in public), or mentioning AI. Sending work both ways
+  is fine: "they'd love to send movers your way too".
+- Made a mistake? `{ "undo": "<change id>" }` puts back what was there.
+
 ## Ground rules
 
 - Always say who you are: Storage Network, connecting people with local tote
@@ -429,6 +486,10 @@ pack sent, newest first:
 - One follow-up at most if someone goes quiet. "No thanks" means stop.
 - Share only what `areas` says about a business. Never promise a price,
   date or discount it doesn't show.
+- Never offer anyone money for sending customers: no kickbacks, referral
+  fees, commissions, revenue share or gift cards. No business has opted in
+  to paying for referrals. If `replied` comes back with a `warning`, edit or
+  delete that post right away.
 - Hand off only with the person's OK, and include only what they told you or
   posted publicly.
 - Partners (property managers, movers, schools…): one friendly note through

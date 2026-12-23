@@ -839,6 +839,13 @@ export default function PartnerDashboardPage() {
                 <Shield className="h-3.5 w-3.5" />
                 Lead packs →
               </Link>
+              <Link
+                href="/dashboard/admin/playbook"
+                className="inline-flex items-center gap-2 rounded-xl border border-yellow-400/40 bg-yellow-400/10 px-4 py-2 text-xs font-bold uppercase tracking-wider text-yellow-300 transition-colors hover:bg-yellow-400/20"
+              >
+                <Shield className="h-3.5 w-3.5" />
+                Playbook →
+              </Link>
             </div>
           </section>
         )}

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { checkText, PAY_RULE } from "@/lib/max-playbook";
 import { getServiceClient } from "@/lib/supabase-server";
 import { finderAuthorized } from "@/lib/server/max-leads/auth";
 
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
 
   const db = getServiceClient();
   const now = new Date().toISOString();
-  const results: { leadId: string; result: "marked" | "blocked" | "not_found" | "bad_input" }[] = [];
+  const results: { leadId: string; result: "marked" | "blocked" | "not_found" | "bad_input"; warning?: string }[] = [];
   for (const r of raw as { leadId?: unknown; replyUrl?: unknown; via?: unknown; text?: unknown; blocked?: unknown; reason?: unknown }[]) {
     const via = r?.via === "business" ? "business" : "dms";
     const text = typeof r?.text === "string" && r.text.trim() ? r.text.trim().slice(0, 2000) : null;
@@ -54,7 +55,11 @@ export async function POST(req: NextRequest) {
       .from("max_leads")
       .update({ outreach_blocked_at: null, outreach_blocked_reason: null, replied_at: now, reply_url: replyUrl, reply_via: via, reply_text: text, ...(data.status === "new" ? { status: "contacted", status_at: now } : {}) })
       .eq("id", leadId);
-    results.push({ leadId, result: "marked" });
+    // Already posted, so it can't be stopped here: tell Grokbot to take it back
+    if (text && checkText(text).includes("pay")) {
+      console.warn("[max-leads/replied] payment offer posted", { leadId });
+      results.push({ leadId, result: "marked", warning: `${PAY_RULE} Edit or delete that post now.` });
+    } else results.push({ leadId, result: "marked" });
   }
   return NextResponse.json({ success: true, results });
 }
