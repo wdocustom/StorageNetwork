@@ -34,3 +34,13 @@ describe("checkout extras", () => {
     expect(ok.ok && ok.extras.map((x) => x.id)).toEqual(["dolly", "dolly-2"]);
   });
 });
+
+describe("dollies", () => {
+  it("adds the package's dollies and the extras'", () => {
+    const n = normalizeExtras([{ id: "d", name: "Dolly", price_cents: 1500, max_qty: 4, adds_dollies: 1 }] as never);
+    expect(n.ok).toBe(true);
+    const extras = n.ok ? n.extras : [];
+    expect(priceBooking({ price_cents: 100, tote_count: 10, dolly_count: 1, duration_days: 7 }, extras, { d: 2 })).toMatchObject({ dollies: 3, totes: 10 });
+    expect(priceBooking({ price_cents: 100, tote_count: 10, duration_days: 7 }, extras, {}).dollies).toBe(0);
+  });
+});

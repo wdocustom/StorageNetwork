@@ -1,7 +1,7 @@
 import "server-only";
 import { getServiceClient } from "@/lib/supabase-server";
 import { giftQuote, type PricedPackage } from "@/lib/gift-pricing";
-import { resolveTerms } from "@/lib/tote-agreement";
+import { plannedWeekCents, resolveTerms } from "@/lib/tote-agreement";
 import { displayName, type ToteBusinessPlan } from "@/lib/tote-business";
 
 // What /realtors shows: the gift sizes, priced by real local businesses (their
@@ -34,7 +34,7 @@ const SELECT = "slug, plan, name, city, state, brand_color, agreement_terms, tot
 
 function pricesFor(b: Row): Record<string, number> {
   const packages = (b.tote_business_packages ?? []).filter((p) => p.active !== false);
-  const extra = resolveTerms(b.agreement_terms).extra_week_cents;
+  const extra = plannedWeekCents(resolveTerms(b.agreement_terms));
   const out: Record<string, number> = {};
   for (const totes of GIFT_SIZES)
     for (const days of GIFT_DAYS) {

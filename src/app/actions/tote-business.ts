@@ -56,6 +56,7 @@ import {
   TOTE_BUSINESS_LIMITS,
   formatCents,
   normalizeTiers,
+  shortText,
   slugProblem,
   storefrontUrl,
   isDemoSlug,
@@ -96,6 +97,8 @@ export interface ToteBusiness {
   min_notice_days: number;
   /** Totes the business can rent out at once (overbooking protection); null: not tracked */
   rental_tote_stock: number | null;
+  /** Dollies it can rent out at once; null: not tracked */
+  rental_dolly_stock: number | null;
   status: "draft" | "live";
   subscription_status: string;
   billing: ToteBilling;
@@ -152,6 +155,8 @@ export interface ToteBusinessPackage {
   name: string;
   description: string | null;
   tote_count: number;
+  /** Dollies that come with it */
+  dolly_count: number;
   pricing_tiers: PricingTier[];
   active: boolean;
   /** What's included, one line each ("2 dollies", "Delivery & pickup") */
@@ -164,6 +169,8 @@ export interface ToteBusinessBooking {
   id: string;
   package_name: string;
   tote_count: number;
+  /** Dollies it takes (package plus extras) */
+  dolly_count?: number;
   duration_days: number;
   price_cents: number;
   customer_name: string;
@@ -200,7 +207,7 @@ export interface ToteBusinessBooking {
   /** When it was picked up / cancelled */
   returned_at?: string | null;
   cancelled_at?: string | null;
-  /** Asked for dates when the business was short on totes: waits for the owner's OK */
+  /** Asked for dates when the business was short on totes or dollies: waits for the owner's OK */
   needs_approval_at?: string | null;
   approved_at?: string | null;
   /** Booked by the owner from the dashboard (a phone call) */
@@ -212,8 +219,8 @@ export interface ToteBusinessBooking {
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const BUSINESS_COLUMNS =
-  "merch, distance_fees, paydown_percent, id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, rental_tote_stock, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan, max_marketing_status, max_only";
-const PACKAGE_COLUMNS = "id, name, description, tote_count, pricing_tiers, active, features, featured";
+  "merch, distance_fees, paydown_percent, id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, rental_tote_stock, rental_dolly_stock, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan, max_marketing_status, max_only";
+const PACKAGE_COLUMNS = "id, name, description, tote_count, dolly_count, pricing_tiers, active, features, featured";
 
 async function limit(action: string, n: number, window: "1 h" | "60 s", identify: "ip" | "user-or-ip"): Promise<string | null> {
   try {
@@ -533,6 +540,7 @@ export async function updateToteBusiness(input: {
   websiteUrl?: string;
   /** Totes it owns for rent; null or omitted: not tracked */
   rentalToteStock?: number | null;
+  rentalDollyStock?: number | null;
 }): Promise<Result<{ business: ToteBusiness }>> {
   const id = await myBusinessId();
   if (!id) return { ok: false, error: "Sign in to your rental business account." };
@@ -563,6 +571,8 @@ export async function updateToteBusiness(input: {
   if (!(notice >= 0 && notice <= 30)) return { ok: false, error: "Notice must be 0–30 days." };
   const stock = input.rentalToteStock === null || input.rentalToteStock === undefined ? null : Math.round(Number(input.rentalToteStock));
   if (stock !== null && !(stock >= 1 && stock <= 100000)) return { ok: false, error: "Totes you own must be 1–100,000, or blank." };
+  const dollyStock = input.rentalDollyStock === null || input.rentalDollyStock === undefined ? null : Math.round(Number(input.rentalDollyStock));
+  if (dollyStock !== null && !(dollyStock >= 0 && dollyStock <= 100000)) return { ok: false, error: "Dollies you own must be 0–100,000, or blank." };
 
   const { data, error } = await db()
     .from("tote_businesses")
@@ -579,6 +589,7 @@ export async function updateToteBusiness(input: {
       state: (input.state ?? "").trim().slice(0, 30) || null,
       min_notice_days: notice,
       ...(input.rentalToteStock !== undefined ? { rental_tote_stock: stock } : {}),
+      ...(input.rentalDollyStock !== undefined ? { rental_dolly_stock: dollyStock } : {}),
       ...(branded ?? {}),
       updated_at: new Date().toISOString(),
     })
@@ -631,7 +642,7 @@ export async function listMyPackages(): Promise<ToteBusinessPackage[]> {
 
 /** Replace the whole package list (the editor saves it as one). Existing ids are updated, missing ones removed. */
 export async function saveMyPackages(
-  packages: { id?: string; name: string; description?: string; tote_count: number; pricing_tiers: PricingTier[]; active: boolean; features?: string[]; featured?: boolean }[],
+  packages: { id?: string; name: string; description?: string; tote_count: number; dolly_count?: number; pricing_tiers: PricingTier[]; active: boolean; features?: string[]; featured?: boolean }[],
 ): Promise<Result<{ packages: ToteBusinessPackage[] }>> {
   const id = await myBusinessId();
   if (!id) return { ok: false, error: "Sign in to your rental business account." };
@@ -645,6 +656,8 @@ export async function saveMyPackages(
     if (!name) return { ok: false, error: `Package ${i + 1} needs a name.` };
     const totes = Math.round(Number(p.tote_count));
     if (!(totes >= 1 && totes <= TOTE_BUSINESS_LIMITS.maxToteCount)) return { ok: false, error: `${name}: totes must be 1–${TOTE_BUSINESS_LIMITS.maxToteCount}.` };
+    const dollies = Math.round(Number(p.dolly_count ?? 0));
+    if (!(dollies >= 0 && dollies <= 100)) return { ok: false, error: `${name}: dollies must be 0–100.` };
     const tiers = normalizeTiers(p.pricing_tiers);
     if (!tiers) return { ok: false, error: `${name}: each rental length needs a different number of days (1–${TOTE_BUSINESS_LIMITS.maxDurationDays}) and a price.` };
     rows.push({
@@ -653,6 +666,7 @@ export async function saveMyPackages(
       name,
       description: (p.description ?? "").trim().slice(0, 140) || null,
       tote_count: totes,
+      dolly_count: dollies,
       pricing_tiers: tiers,
       active: p.active !== false,
       features: (Array.isArray(p.features) ? p.features : [])
@@ -992,7 +1006,7 @@ export async function listMyBookings(): Promise<ToteBusinessBooking[]> {
   const { data } = await db()
     .from("tote_business_bookings")
     .select(
-      "id, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, status, payment_status, platform_fee_cents, pickup_requested_at, access_token, agreement_signed_name, agreement_signed_at, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents, created_at, returned_at, cancelled_at, needs_approval_at, approved_at, entered_by_owner, pay_requested_at",
+      "id, package_name, tote_count, dolly_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, status, payment_status, platform_fee_cents, pickup_requested_at, access_token, agreement_signed_name, agreement_signed_at, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents, created_at, returned_at, cancelled_at, needs_approval_at, approved_at, entered_by_owner, pay_requested_at",
     )
     .eq("business_id", id)
     // A checkout the customer never finished isn't a booking.
@@ -1314,6 +1328,14 @@ const uuidOrNull = (v: string | null | undefined) => (v && UUID_RE.test(v) ? v :
 /** Today in UTC, YYYY-MM-DD (as the move details check uses). */
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
+/** For a rental's dates: the most dollies it would leave the business short, 0 when they fit or aren't tracked. */
+async function dolliesShort(businessId: string, stock: number | null | undefined, need: number, from: string, to: string): Promise<number> {
+  if (typeof stock !== "number" || need <= 0) return 0;
+  const { data } = await db().rpc("dolly_daily_use", { p_business: businessId, p_from: from, p_to: to });
+  const peak = Math.max(0, ...((data ?? []) as { dollies: number }[]).map((d) => Number(d.dollies)));
+  return Math.max(0, peak + need - stock);
+}
+
 /** Days with no room for `totes` more totes, as ranges (empty when stock isn't tracked). */
 async function fullRanges(businessId: string, totes: number, from: string, excludeHold: string | null): Promise<{ tracked: boolean; full: BlockedRange[] }> {
   const supabase = db();
@@ -1339,7 +1361,7 @@ async function fullRanges(businessId: string, totes: number, from: string, exclu
 async function bookableBusiness(slug: string) {
   const { data: biz } = await db()
     .from("tote_businesses")
-    .select("id, name, plan, city, status, subscription_status, billing, intro_ends_at, owner_id, extras, min_notice_days, closed_weekdays")
+    .select("id, name, plan, city, status, subscription_status, billing, intro_ends_at, owner_id, extras, min_notice_days, closed_weekdays, rental_dolly_stock")
     .eq("slug", (slug ?? "").toLowerCase())
     .maybeSingle();
   if (!biz) return null;
@@ -1385,7 +1407,7 @@ export async function holdToteDates(input: {
   deliveryDate: string;
   holdId?: string | null;
   holdToken?: string | null;
-}): Promise<Result<{ hold: ToteDateHold | null; pickupDate: string; totes: number; request?: { free: number } }>> {
+}): Promise<Result<{ hold: ToteDateHold | null; pickupDate: string; totes: number; request?: { free: number; dollies?: boolean } }>> {
   const limited = await limit("tote-date-hold", 120, "1 h", "ip");
   if (limited) return { ok: false, error: limited };
   const biz = await bookableBusiness(input.slug);
@@ -1393,14 +1415,14 @@ export async function holdToteDates(input: {
   const supabase = db();
   const { data: pkg } = await supabase
     .from("tote_business_packages")
-    .select("id, tote_count, pricing_tiers, active")
+    .select("id, tote_count, dolly_count, pricing_tiers, active")
     .eq("id", input.packageId)
     .eq("business_id", biz.id)
     .maybeSingle();
   if (!pkg || !pkg.active) return { ok: false, error: "Pick a package." };
   const tier = (pkg.pricing_tiers as PricingTier[]).find((t) => t.duration_days === Math.round(Number(input.durationDays)));
   if (!tier) return { ok: false, error: "Pick a rental length." };
-  const priced = priceBooking({ price_cents: tier.price_cents, tote_count: pkg.tote_count as number, duration_days: tier.duration_days }, readExtras(biz.extras), input.extras);
+  const priced = priceBooking({ price_cents: tier.price_cents, tote_count: pkg.tote_count as number, dolly_count: pkg.dolly_count as number, duration_days: tier.duration_days }, readExtras(biz.extras), input.extras);
 
   const today = todayIso();
   const dates = checkBookingDates(input.deliveryDate, {
@@ -1431,6 +1453,11 @@ export async function holdToteDates(input: {
   // Short on totes those days: no hold, but the booking still goes through,
   // as a request the business approves (it may add totes).
   if (!h.ok) return { ok: true, pickupDate: dates.pickupDate, totes: priced.totes, hold: null, request: { free: h.free ?? 0 } };
+  // Enough totes but not dollies: also a request, so nothing to hold
+  if (await dolliesShort(biz.id as string, biz.rental_dolly_stock as number | null, priced.dollies, input.deliveryDate, dates.pickupDate)) {
+    if (h.hold_id && h.hold_token) await supabase.from("tote_date_holds").delete().eq("id", h.hold_id).eq("token", h.hold_token);
+    return { ok: true, pickupDate: dates.pickupDate, totes: priced.totes, hold: null, request: { free: h.free ?? 0, dollies: true } };
+  }
   return {
     ok: true,
     pickupDate: dates.pickupDate,
@@ -1474,7 +1501,7 @@ export async function requestToteBooking(input: {
   const supabase = db();
   const { data: biz } = await supabase
     .from("tote_businesses")
-    .select("id, plan, name, city, slug, logo_url, status, subscription_status, billing, service_zips, home_zip, distance_fees, min_notice_days, rental_tote_stock, contact_email, contact_phone, owner_id, payments_enabled, extras, time_windows, intro_ends_at, closed_weekdays, network_id, network_cut_type, network_cut_value, paydown_percent, stripe_customer_id, stripe_subscription_id, network_covers_plan, max_marketing_status, max_marketing_subscription_id, max_only, max_comped")
+    .select("id, plan, name, city, slug, logo_url, status, subscription_status, billing, service_zips, home_zip, distance_fees, min_notice_days, rental_tote_stock, rental_dolly_stock, contact_email, contact_phone, owner_id, payments_enabled, extras, time_windows, intro_ends_at, closed_weekdays, network_id, network_cut_type, network_cut_value, paydown_percent, stripe_customer_id, stripe_subscription_id, network_covers_plan, max_marketing_status, max_marketing_subscription_id, max_only, max_comped")
     .eq("slug", (input.slug ?? "").toLowerCase())
     .maybeSingle();
   if (!biz) return { ok: false, error: "This business isn't taking bookings right now." };
@@ -1485,7 +1512,7 @@ export async function requestToteBooking(input: {
 
   const { data: pkg } = await supabase
     .from("tote_business_packages")
-    .select("id, name, tote_count, pricing_tiers, active")
+    .select("id, name, tote_count, dolly_count, pricing_tiers, active")
     .eq("id", input.packageId)
     .eq("business_id", biz.id)
     .maybeSingle();
@@ -1502,7 +1529,7 @@ export async function requestToteBooking(input: {
   if (!name) return { ok: false, error: "Enter your name." };
   if (!EMAIL_RE.test(email) || email.length > 200) return { ok: false, error: "Enter a valid email." };
   // Extras: priced here from the business's own list, never from the browser.
-  const priced = priceBooking({ price_cents: tier.price_cents, tote_count: pkg.tote_count as number, duration_days: tier.duration_days }, readExtras(biz.extras), input.extras);
+  const priced = priceBooking({ price_cents: tier.price_cents, tote_count: pkg.tote_count as number, dolly_count: pkg.dolly_count as number, duration_days: tier.duration_days }, readExtras(biz.extras), input.extras);
 
   // The dates: a day the business can take, checked again here.
   const today = todayIso();
@@ -1552,6 +1579,7 @@ export async function requestToteBooking(input: {
     package_id: pkg.id,
     package_name: pkg.name,
     tote_count: priced.totes,
+    dolly_count: priced.dollies,
     duration_days: priced.days,
     price_cents: totalCents,
     package_price_cents: tier.price_cents,
@@ -1603,14 +1631,16 @@ export async function requestToteBooking(input: {
   // Only the owner can book a site that isn't live yet: their test booking
   if (biz.status !== "live") await recordBusinessStep(biz.id as string, "test_booking");
 
-  // Overbooking protection: the dates go on the booking only if its totes
-  // fit on every day (atomic, per business). The customer's form hold is
-  // released into it; a booking waiting on payment keeps holding the totes
+  // Overbooking protection: the booking goes straight through only if its
+  // totes and dollies fit on every day (atomic, per business). The
+  // customer's form hold is released into it; a booking waiting on payment keeps holding the totes
   // a little longer than the payment page stays open.
-  let shortBy: number | null = overStock ? priced.totes - (stockCap ?? 0) : null;
-  if (!overStock) {
+  let short: { totes: number; dollies: number } | null = overStock ? { totes: priced.totes - (stockCap ?? 0), dollies: 0 } : null;
+  if (short) {
+    short.dollies = await dolliesShort(biz.id as string, biz.rental_dolly_stock as number | null, priced.dollies, input.deliveryDate, dates.pickupDate);
+  } else {
     const { data: claim, error: claimErr } = await supabase
-      .rpc("claim_tote_dates", {
+      .rpc("claim_rental_dates", {
         p_booking: inserted.id,
         p_delivery: input.deliveryDate,
         p_pickup: dates.pickupDate,
@@ -1619,19 +1649,19 @@ export async function requestToteBooking(input: {
         p_hold_minutes: checkout ? CHECKOUT_HOLD_MINUTES : null,
       })
       .single();
-    const fit = claim as { ok: boolean; free: number | null } | null;
+    const fit = claim as { ok: boolean; totes_short: number; dollies_short: number } | null;
     if (claimErr || !fit) {
       await supabase.from("tote_business_bookings").delete().eq("id", inserted.id);
       console.error("[ToteBusiness] claim dates failed:", claimErr?.message);
       return { ok: false, error: "We couldn't send your request. Please try again." };
     }
-    if (!fit.ok) shortBy = Math.max(priced.totes - (fit.free ?? 0), 1);
+    if (!fit.ok) short = { totes: fit.totes_short, dollies: fit.dollies_short };
   }
 
-  // Short on totes for those dates: the booking comes through unpaid, as a
+  // Short on totes or dollies for those dates: the booking comes through unpaid, as a
   // request in the owner's "Needs your OK". Approving it emails the customer
   // a link to pay.
-  if (shortBy !== null) {
+  if (short) {
     const { error: flagErr } = await supabase
       .from("tote_business_bookings")
       .update({
@@ -1655,10 +1685,10 @@ export async function requestToteBooking(input: {
       delivery_date: input.deliveryDate,
       pickup_date: dates.pickupDate,
       access_token: inserted.access_token as string,
-    }, shortBy).catch((err: unknown) => console.error("[ToteBusiness] approval emails failed:", err));
+    }, short).catch((err: unknown) => console.error("[ToteBusiness] approval emails failed:", err));
     await pushToToteOwner(biz.id as string, "booking", {
       title: `Needs your OK: ${row.customer_name}`,
-      body: `${row.package_name}, ${row.tote_count} totes from ${fmtShortDate(input.deliveryDate)}. You're ${shortBy} short those days.`,
+      body: `${row.package_name}, ${row.tote_count} totes from ${fmtShortDate(input.deliveryDate)}. You're ${shortText(short)} short those days.`,
       url: "/rentals/dashboard?tab=bookings",
       tag: `tote-booking-${inserted.id as string}`,
     });
@@ -1779,19 +1809,30 @@ export async function releaseToteCheckout(slug: string, token: string): Promise<
 export interface ToteDailyUse {
   /** Totes the business rents out (null: it doesn't track its stock) */
   capacity: number | null;
-  /** Totes committed each day, from today */
-  days: { day: string; totes: number }[];
+  /** Dollies it rents out (null: not tracked) */
+  dollyCapacity: number | null;
+  /** Committed each day, from today */
+  days: { day: string; totes: number; dollies: number }[];
 }
 
 /** Totes committed each day ahead: the booking sheet shows what fits as the owner picks dates. */
 export async function getMyToteDailyUse(): Promise<ToteDailyUse> {
   const id = await myBusinessId();
-  if (!id) return { capacity: null, days: [] };
-  const { data: cap } = await db().rpc("tote_rental_capacity", { p_business: id });
-  if (typeof cap !== "number") return { capacity: null, days: [] };
+  const none = { capacity: null, dollyCapacity: null, days: [] };
+  if (!id) return none;
+  const { data: biz } = await db().from("tote_businesses").select("rental_tote_stock, rental_dolly_stock").eq("id", id).single();
+  const capacity = (biz?.rental_tote_stock as number | null) ?? null;
+  const dollyCapacity = (biz?.rental_dolly_stock as number | null) ?? null;
+  if (capacity === null && dollyCapacity === null) return none;
   const from = todayIso();
-  const { data } = await db().rpc("tote_daily_use", { p_business: id, p_from: from, p_to: addDays(from, AVAILABILITY_DAYS) });
-  return { capacity: cap, days: ((data ?? []) as { day: string; totes: number }[]).map((d) => ({ day: d.day, totes: Number(d.totes) })) };
+  const range = { p_business: id, p_from: from, p_to: addDays(from, AVAILABILITY_DAYS) };
+  const [totes, dollies] = await Promise.all([db().rpc("tote_daily_use", range), db().rpc("dolly_daily_use", range)]);
+  const dollyDays = new Map(((dollies.data ?? []) as { day: string; dollies: number }[]).map((d) => [d.day, Number(d.dollies)]));
+  return {
+    capacity,
+    dollyCapacity,
+    days: ((totes.data ?? []) as { day: string; totes: number }[]).map((d) => ({ day: d.day, totes: Number(d.totes), dollies: dollyDays.get(d.day) ?? 0 })),
+  };
 }
 
 const OWNER_BIZ_COLUMNS =
@@ -1805,7 +1846,7 @@ async function payLinkAvailable(biz: Record<string, unknown>, totalCents: number
 }
 
 const LIST_COLUMNS =
-  "id, package_name, tote_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, status, payment_status, platform_fee_cents, pickup_requested_at, access_token, agreement_signed_name, agreement_signed_at, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents, created_at, returned_at, cancelled_at, needs_approval_at, approved_at, entered_by_owner, pay_requested_at";
+  "id, package_name, tote_count, dolly_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, status, payment_status, platform_fee_cents, pickup_requested_at, access_token, agreement_signed_name, agreement_signed_at, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents, created_at, returned_at, cancelled_at, needs_approval_at, approved_at, entered_by_owner, pay_requested_at";
 
 /**
  * The owner books a rental themselves (a customer on the phone). It goes
@@ -1838,7 +1879,7 @@ export async function createOwnerBooking(input: {
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
   const { data: pkg } = await supabase
     .from("tote_business_packages")
-    .select("id, name, tote_count, pricing_tiers")
+    .select("id, name, tote_count, dolly_count, pricing_tiers")
     .eq("id", input.packageId)
     .eq("business_id", id)
     .maybeSingle();
@@ -1865,7 +1906,7 @@ export async function createOwnerBooking(input: {
   const windows = (biz.time_windows as string[] | null) ?? [];
   const windowOf = (w?: string) => (w && windows.includes(w) ? w : null);
 
-  const priced = priceBooking({ price_cents: tier.price_cents, tote_count: pkg.tote_count as number, duration_days: tier.duration_days }, readExtras(biz.extras), input.extras);
+  const priced = priceBooking({ price_cents: tier.price_cents, tote_count: pkg.tote_count as number, dolly_count: pkg.dolly_count as number, duration_days: tier.duration_days }, readExtras(biz.extras), input.extras);
   const pickupDate = addDays(input.deliveryDate, priced.days);
   const { payOnline } = await payLinkAvailable(biz, priced.totalCents);
   const agreement = await currentAgreement(id);
@@ -1882,6 +1923,7 @@ export async function createOwnerBooking(input: {
       package_id: pkg.id,
       package_name: pkg.name,
       tote_count: priced.totes,
+      dolly_count: priced.dollies,
       duration_days: priced.days,
       price_cents: priced.totalCents,
       package_price_cents: tier.price_cents,

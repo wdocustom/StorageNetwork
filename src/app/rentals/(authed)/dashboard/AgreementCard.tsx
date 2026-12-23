@@ -18,13 +18,13 @@ const label = "mb-1 block text-xs font-bold uppercase tracking-wider text-slate-
 const dollars = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2).replace(/\.00$/, ""));
 const toCents = (s: string) => (s.trim() === "" ? null : Math.round(Number(s.replace(/[$,\s]/g, "")) * 100));
 
-function Money({ value, onChange, labelText }: { value: string; onChange: (v: string) => void; labelText: string }) {
+function Money({ value, onChange, labelText, placeholder }: { value: string; onChange: (v: string) => void; labelText: string; placeholder?: string }) {
   return (
     <label>
       <span className={label}>{labelText}</span>
       <div className="flex items-center rounded-lg border border-slate-700 bg-slate-900 focus-within:border-yellow-400">
         <span className="pl-3 text-sm text-slate-500">$</span>
-        <input className="min-w-0 flex-1 bg-transparent px-2 py-2.5 text-sm text-white outline-none" inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} />
+        <input className="min-w-0 flex-1 bg-transparent px-2 py-2.5 text-sm text-white outline-none placeholder:text-slate-500" inputMode="decimal" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
       </div>
     </label>
   );
@@ -50,8 +50,10 @@ export default function AgreementCard({ biz, setBiz, previewKey }: { biz: ToteBu
   const [county, setCounty] = useState(biz.legal_county ?? "");
   const [f, setF] = useState({
     week: dollars(t.extra_week_cents),
+    weekAhead: dollars(t.extra_week_advance_cents),
     damaged: dollars(t.damaged_tote_cents),
     missing: dollars(t.missing_tote_cents),
+    lid: dollars(t.lid_cents),
     dollies: t.dolly_cents !== null,
     dolly: dollars(t.dolly_cents ?? 10000),
     blankets: t.blanket_cents !== null,
@@ -70,8 +72,10 @@ export default function AgreementCard({ biz, setBiz, previewKey }: { biz: ToteBu
     e.preventDefault();
     const terms: Partial<Record<keyof AgreementTerms, number | null>> = {
       extra_week_cents: toCents(f.week) ?? DEFAULT_TERMS.extra_week_cents,
+      extra_week_advance_cents: toCents(f.weekAhead),
       damaged_tote_cents: toCents(f.damaged) ?? 0,
       missing_tote_cents: toCents(f.missing) ?? 0,
+      lid_cents: toCents(f.lid),
       dolly_cents: f.dollies ? (toCents(f.dolly) ?? 0) : null,
       blanket_cents: f.blankets ? (toCents(f.blanket) ?? 0) : null,
       full_refund_hours: Number(f.fullHours || 0),
@@ -130,10 +134,17 @@ export default function AgreementCard({ biz, setBiz, previewKey }: { biz: ToteBu
       <fieldset>
         <legend className="mb-2 text-sm font-bold">Fees</legend>
         <div className="grid gap-4 sm:grid-cols-3">
-          <Money labelText="Each extra week" value={f.week} onChange={set("week")} />
           <Money labelText="Damaged tote" value={f.damaged} onChange={set("damaged")} />
           <Money labelText="Missing tote" value={f.missing} onChange={set("missing")} />
+          <Money labelText="Lost or damaged lid" value={f.lid} onChange={set("lid")} placeholder="No separate fee" />
         </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <Money labelText="Extra week, set up in advance" value={f.weekAhead} onChange={set("weekAhead")} placeholder="Same as below" />
+          <Money labelText="Extra week, kept past pickup" value={f.week} onChange={set("week")} />
+        </div>
+        <p className="mt-2 text-xs text-slate-500">
+          The advance rate only sets what the agreement says. To let customers add a week when they book, use Extras under Pricing.
+        </p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <label className="flex items-center gap-2 text-sm font-semibold">

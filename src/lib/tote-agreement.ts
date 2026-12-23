@@ -8,8 +8,12 @@
 export interface AgreementTerms {
   /** Each extra week (or part of one) past the pickup date */
   extra_week_cents: number;
+  /** An extra week arranged before the pickup date. Null: the same as any extra week */
+  extra_week_advance_cents: number | null;
   damaged_tote_cents: number;
   missing_tote_cents: number;
+  /** A lid on its own. Null: the business doesn't charge separately for lids */
+  lid_cents: number | null;
   /** Null: the business doesn't hand out dollies */
   dolly_cents: number | null;
   /** Null: the business doesn't hand out moving blankets */
@@ -26,8 +30,10 @@ export interface AgreementTerms {
 
 export const DEFAULT_TERMS: AgreementTerms = {
   extra_week_cents: 4900,
+  extra_week_advance_cents: null,
   damaged_tote_cents: 1500,
   missing_tote_cents: 2500,
+  lid_cents: null,
   dolly_cents: null,
   blanket_cents: null,
   full_refund_hours: 48,
@@ -48,8 +54,10 @@ export function resolveTerms(raw: unknown): AgreementTerms {
   const pick = (k: keyof AgreementTerms, min: number, max: number) => cents(r[k], min, max) ?? (DEFAULT_TERMS[k] as number);
   return {
     extra_week_cents: pick("extra_week_cents", 0, 100_000),
+    extra_week_advance_cents: cents(r.extra_week_advance_cents, 0, 100_000),
     damaged_tote_cents: pick("damaged_tote_cents", 0, 100_000),
     missing_tote_cents: pick("missing_tote_cents", 0, 100_000),
+    lid_cents: cents(r.lid_cents, 0, 100_000),
     dolly_cents: "dolly_cents" in r ? cents(r.dolly_cents, 0, 200_000) : DEFAULT_TERMS.dolly_cents,
     blanket_cents: "blanket_cents" in r ? cents(r.blanket_cents, 0, 100_000) : DEFAULT_TERMS.blanket_cents,
     full_refund_hours: pick("full_refund_hours", 0, 720),
@@ -58,6 +66,9 @@ export function resolveTerms(raw: unknown): AgreementTerms {
     missing_grace_days: pick("missing_grace_days", 0, 30),
   };
 }
+
+/** What an extra week costs when it's planned ahead (a longer rental booked up front). */
+export const plannedWeekCents = (t: AgreementTerms) => t.extra_week_advance_cents ?? t.extra_week_cents;
 
 export interface AgreementParty {
   /** Registered business, e.g. "Acme Moving LLC" */
@@ -179,7 +190,12 @@ export function buildAgreement(p: AgreementParty, t: AgreementTerms): AgreementD
         list: [
           "Your rental runs from the delivery date to the pickup date you chose when booking.",
           `The Equipment must be ready for pickup on the pickup date (see ${sec(5)}).`,
-          `Each extra week, or part of a week, you keep the Equipment past the pickup date costs ${usd(t.extra_week_cents)}, unless we agree to a different extension in writing.`,
+          ...(t.extra_week_advance_cents === null
+            ? [`Each extra week, or part of a week, you keep the Equipment past the pickup date costs ${usd(t.extra_week_cents)}, unless we agree to a different extension in writing.`]
+            : [
+                `Need more time? Each extra week you arrange with us before your pickup date costs ${usd(t.extra_week_advance_cents)}. It moves your pickup date.`,
+                `Each extra week, or part of a week, you keep the Equipment past the pickup date without arranging it with us first costs ${usd(t.extra_week_cents)}.`,
+              ]),
         ],
       },
     ],
@@ -264,6 +280,7 @@ export function buildAgreement(p: AgreementParty, t: AgreementTerms): AgreementD
     ["Damaged tote", `${usd(t.damaged_tote_cents)} per tote`],
     ["Missing or unreturned tote", `${usd(t.missing_tote_cents)} per tote`],
   ];
+  if (t.lid_cents !== null) feeRows.push(["Missing or damaged lid", `${usd(t.lid_cents)} per lid`]);
   if (t.dolly_cents !== null) feeRows.push(["Missing or damaged dolly", `${usd(t.dolly_cents)} per dolly`]);
   if (t.blanket_cents !== null) feeRows.push(["Missing or damaged moving blanket", `${usd(t.blanket_cents)} per blanket`]);
   sections.push({

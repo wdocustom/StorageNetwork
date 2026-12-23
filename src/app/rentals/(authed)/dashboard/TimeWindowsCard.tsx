@@ -45,7 +45,7 @@ export default function TimeWindowsCard({ windows, onSaved }: { windows: string[
           <h2 id="windows-h" className="text-lg font-extrabold">
             Delivery and pickup times
           </h2>
-          <p className="text-sm text-slate-400">Customers pick a window when they book. Leave empty to set times with them yourself.</p>
+          <p className="text-sm text-slate-400">Customers pick a delivery and a pickup window right after they book, on the page where they add their address. Leave empty to set times with them yourself.</p>
         </div>
       </div>
 

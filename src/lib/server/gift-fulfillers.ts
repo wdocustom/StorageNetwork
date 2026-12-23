@@ -2,7 +2,7 @@ import "server-only";
 import zipcodes from "@/lib/zipcodes";
 import { getServiceClient } from "@/lib/supabase-server";
 import { giftQuote, type GiftQuote, type PricedPackage } from "@/lib/gift-pricing";
-import { resolveTerms } from "@/lib/tote-agreement";
+import { plannedWeekCents, resolveTerms } from "@/lib/tote-agreement";
 import { readDistanceFees } from "@/lib/tote-distance-fees";
 import { displayName, type ToteBusinessPlan } from "@/lib/tote-business";
 
@@ -87,7 +87,7 @@ export async function giftBusinessesFor(zips: string[], totes: number, opts: { c
       slug: b.slug,
       miles: miles == null ? null : Math.round(miles),
       packages: (b.tote_business_packages ?? []).filter((p) => p.active !== false),
-      extraWeekCents: resolveTerms(b.agreement_terms).extra_week_cents,
+      extraWeekCents: plannedWeekCents(resolveTerms(b.agreement_terms)),
       distanceFees: readDistanceFees(b.distance_fees),
     });
   }

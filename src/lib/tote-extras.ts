@@ -13,16 +13,18 @@ export interface ToteExtra {
   adds_days: number;
   /** Each one adds this many totes to the order */
   adds_totes: number;
+  /** Each one takes this many of the business's dollies */
+  adds_dollies: number;
 }
 
-export const EXTRA_LIMITS = { maxExtras: 10, maxQty: 20, maxPriceCents: 200_000, maxAddsDays: 30, maxAddsTotes: 100 };
+export const EXTRA_LIMITS = { maxExtras: 10, maxQty: 20, maxPriceCents: 200_000, maxAddsDays: 30, maxAddsTotes: 100, maxAddsDollies: 20 };
 
 /** Ready-made extras a business can add with one tap. */
 export const EXTRA_SUGGESTIONS: Omit<ToteExtra, "id">[] = [
-  { name: "Extra week", price_cents: 4900, max_qty: 4, adds_days: 7, adds_totes: 0 },
-  { name: "10 more totes", price_cents: 4900, max_qty: 5, adds_days: 0, adds_totes: 10 },
-  { name: "Dolly", price_cents: 1500, max_qty: 4, adds_days: 0, adds_totes: 0 },
-  { name: "Out-of-town delivery", price_cents: 10000, max_qty: 1, adds_days: 0, adds_totes: 0 },
+  { name: "Extra week", price_cents: 4900, max_qty: 4, adds_days: 7, adds_totes: 0, adds_dollies: 0 },
+  { name: "10 more totes", price_cents: 4900, max_qty: 5, adds_days: 0, adds_totes: 10, adds_dollies: 0 },
+  { name: "Dolly", price_cents: 1500, max_qty: 4, adds_days: 0, adds_totes: 0, adds_dollies: 1 },
+  { name: "Out-of-town delivery", price_cents: 10000, max_qty: 1, adds_days: 0, adds_totes: 0, adds_dollies: 0 },
 ];
 
 const int = (v: unknown, min: number, max: number) => {
@@ -53,10 +55,11 @@ export function normalizeExtras(raw: unknown): { ok: true; extras: ToteExtra[] }
     if (maxQty === null) return { ok: false, error: `${name}: customers can add 1–${EXTRA_LIMITS.maxQty}.` };
     const addsDays = int(x.adds_days ?? 0, 0, EXTRA_LIMITS.maxAddsDays);
     const addsTotes = int(x.adds_totes ?? 0, 0, EXTRA_LIMITS.maxAddsTotes);
-    if (addsDays === null || addsTotes === null) return { ok: false, error: `${name}: check the days or totes it adds.` };
+    const addsDollies = int(x.adds_dollies ?? 0, 0, EXTRA_LIMITS.maxAddsDollies);
+    if (addsDays === null || addsTotes === null || addsDollies === null) return { ok: false, error: `${name}: check the days, totes or dollies it adds.` };
     const given = typeof x.id === "string" && /^[a-z0-9-]{1,30}$/.test(x.id) && !ids.has(x.id) ? x.id : extraId(name, ids);
     ids.add(given);
-    out.push({ id: given, name, price_cents: price, max_qty: maxQty, adds_days: addsDays, adds_totes: addsTotes });
+    out.push({ id: given, name, price_cents: price, max_qty: maxQty, adds_days: addsDays, adds_totes: addsTotes, adds_dollies: addsDollies });
   }
   return { ok: true, extras: out };
 }
@@ -72,25 +75,28 @@ export interface PricedBooking {
   extrasCents: number;
   totalCents: number;
   totes: number;
+  dollies: number;
   days: number;
 }
 
 /** What a package + chosen extras comes to. Unknown extras and quantities over the max are ignored/capped. */
 export function priceBooking(
-  base: { price_cents: number; tote_count: number; duration_days: number },
+  base: { price_cents: number; tote_count: number; dolly_count?: number | null; duration_days: number },
   extras: ToteExtra[],
   picks: Record<string, number> | undefined,
 ): PricedBooking {
   const lines: PricedBooking["lines"] = [];
   let totes = base.tote_count;
+  let dollies = base.dolly_count ?? 0;
   let days = base.duration_days;
   for (const x of extras) {
     const qty = Math.min(x.max_qty, Math.max(0, Math.floor(Number(picks?.[x.id] ?? 0)) || 0));
     if (!qty) continue;
     lines.push({ id: x.id, name: x.name, unit_cents: x.price_cents, qty });
     totes += x.adds_totes * qty;
+    dollies += x.adds_dollies * qty;
     days += x.adds_days * qty;
   }
   const extrasCents = lines.reduce((s, l) => s + l.unit_cents * l.qty, 0);
-  return { lines, extrasCents, totalCents: base.price_cents + extrasCents, totes, days };
+  return { lines, extrasCents, totalCents: base.price_cents + extrasCents, totes, dollies, days };
 }

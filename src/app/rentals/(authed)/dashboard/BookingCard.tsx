@@ -106,7 +106,7 @@ export default function BookingCard({
 
       {/* What they booked */}
       <p className="mt-3 text-sm text-slate-300">
-        {b.package_name} · {b.tote_count} totes · {span(b.duration_days)}
+        {b.package_name} · {b.tote_count} totes{(b.dolly_count ?? 0) > 0 && ` · ${b.dolly_count} ${b.dolly_count === 1 ? "dolly" : "dollies"}`} · {span(b.duration_days)}
         {b.extras?.length > 0 && <> · {b.extras.map((x) => `${x.name}${x.qty > 1 ? ` ×${x.qty}` : ""}`).join(", ")}</>}
         {b.discount_cents > 0 && <span className="text-slate-500"> · {b.discount_code} −{money(b.discount_cents)}</span>}
         {b.entered_by_owner && <span className="text-slate-500"> · booked by you</span>}

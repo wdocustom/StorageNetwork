@@ -30,14 +30,16 @@ export function defaultFaqs(t: AgreementTerms, o: { minNoticeDays: number; serve
     ...(o.servesZips ? [{ q: "Do you deliver to my area?", a: o.delivery ? `${o.delivery} Enter your ZIP code when you book and you'll see your delivery cost right away.` : "Ask us with your ZIP code, or book and we'll confirm your address." }] : []),
     {
       q: "What if I need them longer?",
-      a: t.extra_week_cents > 0 ? `No problem. Each extra week is ${money(t.extra_week_cents)}. Just let us know before your pickup date.` : "No problem. Just let us know before your pickup date.",
+      a: t.extra_week_advance_cents !== null
+        ? `No problem. Each extra week is ${money(t.extra_week_advance_cents)} when you set it up before your pickup date, or ${money(t.extra_week_cents)} if you keep them without telling us first.`
+        : t.extra_week_cents > 0 ? `No problem. Each extra week is ${money(t.extra_week_cents)}. Just let us know before your pickup date.` : "No problem. Just let us know before your pickup date.",
     },
     ...(cancel ? [{ q: "Can I cancel or change my dates?", a: cancel }] : []),
     {
       q: "What if a tote gets damaged or lost?",
       a:
         t.damaged_tote_cents || t.missing_tote_cents
-          ? `Normal wear is fine. A broken tote is ${money(t.damaged_tote_cents)} and a missing one is ${money(t.missing_tote_cents)}, and you have ${t.missing_grace_days} days to return a missing tote first.`
+          ? `Normal wear is fine. A broken tote is ${money(t.damaged_tote_cents)} and a missing one is ${money(t.missing_tote_cents)}${t.lid_cents !== null ? `. A lost or broken lid is ${money(t.lid_cents)}` : ""}${t.lid_cents !== null ? ". You" : ", and you"} have ${t.missing_grace_days} days to return a missing tote first.`
           : "Normal wear is fine. Tell us if something breaks and we'll sort it out.",
     },
     ...(o.paysOnline ? [{ q: "When do I pay?", a: "When you book, by card. If we can't take your dates, you're refunded in full." }] : []),
