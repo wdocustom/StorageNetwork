@@ -19,7 +19,7 @@ import {
   sendGiftCancelledRecipient,
   sendGiftEarlyPickupRequestAlert,
 } from "@/lib/email";
-import { previewToteGiftDelivery } from "@/app/actions/realtor-tote-delivery";
+import { quoteGift } from "@/lib/server/gift-fulfillers";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Realtor Gift Checkout & Redemption — Phase A2
@@ -105,6 +105,8 @@ export interface CreateGiftCheckoutInput {
   pickupAddress?: string;
   pickupZip?: string;
   personalMessage?: string;
+  /** The local business the realtor came from (/realtors?from=<slug>): it delivers when it covers the address */
+  fromSlug?: string | null;
 }
 
 export interface CreateGiftCheckoutResult {
@@ -174,33 +176,9 @@ export async function createGiftCheckout(
         "installer can deliver this gift.",
     };
   }
-  const coverage = await previewToteGiftDelivery({ deliveryZip: propertyZipTrimmed });
-  if (coverage.tier === "no_coverage") {
-    return { success: false, error: coverage.message };
-  }
-
-  // Pickup address is optional; default is "same as delivery". When the
-  // realtor explicitly supplies a different pickup ZIP, validate that an
-  // installer in our network covers that ZIP too. findEligibleInstaller
-  // tightens this at assignment time by requiring ONE installer who
-  // covers BOTH addresses; this check just protects against the obvious
-  // "no network presence at all" case at form-fill time.
   const pickupZipTrimmed = input.pickupZip?.trim() ?? "";
-  if (pickupZipTrimmed) {
-    if (!/^\d{5}$/.test(pickupZipTrimmed)) {
-      return { success: false, error: "Pickup ZIP must be 5 digits." };
-    }
-    if (pickupZipTrimmed !== propertyZipTrimmed) {
-      const pickupCoverage = await previewToteGiftDelivery({ deliveryZip: pickupZipTrimmed });
-      if (pickupCoverage.tier === "no_coverage") {
-        return {
-          success: false,
-          error:
-            "No installer covers the pickup ZIP yet — we can't retrieve totes from " +
-            "that address. Try a different pickup ZIP or uncheck the different-pickup option.",
-        };
-      }
-    }
+  if (pickupZipTrimmed && !/^\d{5}$/.test(pickupZipTrimmed)) {
+    return { success: false, error: "Pickup ZIP must be 5 digits." };
   }
 
   // Resolve package + price from the catalog (don't trust client-supplied price).
@@ -222,6 +200,25 @@ export async function createGiftCheckout(
     return { success: false, error: "Selected duration is not available for this package." };
   }
 
+  // The price here: the local business's own price for this many totes and
+  // days, plus 15%. Its owner is paid its price when the totes come back.
+  const local = await quoteGift({
+    deliveryZip: propertyZipTrimmed,
+    pickupZip: pickupZipTrimmed || null,
+    totes: pkg.tote_count as number,
+    days: tier.duration_days,
+    preferSlug: input.fromSlug ?? null,
+  });
+  if (!local) {
+    return {
+      success: false,
+      error: pickupZipTrimmed
+        ? "No local tote rental business covers both the delivery and the pickup address yet. Try the same address for both, or a different ZIP."
+        : "No local tote rental business delivers to that ZIP yet, so we can't send a gift there.",
+    };
+  }
+  const priceCents = local.quote.realtorCents;
+
   // Insert the gift row in pending_payment state. We do this BEFORE the
   // Stripe Session so the session metadata can carry the gift_id — that's
   // what finalizeGiftPurchase keys off of.
@@ -234,7 +231,10 @@ export async function createGiftCheckout(
       package_id: pkg.id,
       duration_days: tier.duration_days,
       tote_count: pkg.tote_count,
-      amount_cents: tier.price_cents,
+      amount_cents: priceCents,
+      fulfiller_business_id: local.business.id,
+      business_price_cents: local.quote.businessCents,
+      platform_fee_cents: priceCents - local.quote.businessCents,
       recipient_name: recipientName,
       recipient_email: recipientEmail,
       recipient_phone: recipientPhone,
@@ -266,9 +266,9 @@ export async function createGiftCheckout(
             currency: "usd",
             product_data: {
               name: `Closing Gift — ${productLabel}`,
-              description: `Reusable moving totes delivered to ${recipientName} on behalf of ${realtorName}.`,
+              description: `Reusable moving totes delivered to ${recipientName} by ${local.business.name}, on behalf of ${realtorName}.`,
             },
-            unit_amount: tier.price_cents,
+            unit_amount: priceCents,
           },
           quantity: 1,
         },

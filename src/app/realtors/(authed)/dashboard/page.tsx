@@ -1,9 +1,6 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// Realtor Dashboard — Phase A1 shell
-//
-// This is the landing page realtors hit after signup. In A1 it's an empty
-// state pointing at what's coming. A2 adds the package picker and gift
-// flow. A3 adds gift history + installer-fulfillment status.
+// Realtor dashboard. The main tab is sending gifts and seeing how they went;
+// a second tab (?tab=more) has the tote balance (bulk packs) and referrals.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export const dynamic = "force-dynamic";
@@ -25,7 +22,7 @@ import {
 export default async function RealtorDashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tote_purchase?: string; session_id?: string }>;
+  searchParams: Promise<{ tote_purchase?: string; session_id?: string; tab?: string }>;
 }) {
   const query = await searchParams;
   // Layout already guarantees we're a realtor; this read is just for the
@@ -54,15 +51,15 @@ export default async function RealtorDashboardPage({
   ]);
 
   const greeting = profile?.first_name ? `Welcome, ${profile.first_name}.` : "Welcome.";
+  const more = query.tab === "more" || query.tote_purchase === "success";
+  const tab = (on: boolean) =>
+    `inline-flex min-h-11 items-center rounded-xl px-4 text-sm font-bold ${on ? "bg-white text-slate-950" : "text-stone-300 hover:bg-slate-800"}`;
 
   return (
     <div className="min-h-screen bg-slate-950 text-white">
       <div className="mx-auto max-w-6xl px-6 py-12 sm:py-16">
         <div className="mb-12 flex items-center justify-between">
           <div>
-            <p className="mb-2 text-xs font-bold uppercase tracking-[0.25em] text-yellow-400">
-              Realtor Portal
-            </p>
             <h1 className="text-3xl font-black sm:text-4xl">{greeting}</h1>
             {profile?.realtor_brokerage && (
               <p className="mt-1 text-sm text-stone-400">{profile.realtor_brokerage}</p>
@@ -77,82 +74,54 @@ export default async function RealtorDashboardPage({
           </Link>
         </div>
 
-        {/* ── Action tiles ─────────────────────────────────────────── */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <ActionTile
-            icon={Gift}
-            label="Send a Gift"
-            description="Pick a tote package, address it to your buyer or seller, and send the link."
-            href="/realtors/dashboard/gifts/new"
-            primary
-          />
-          <ActionTile
-            icon={Package}
-            label="Your Gifts"
-            description="Track delivery, pickup, and redemption status for every gift you've sent."
-            href="/realtors/dashboard/gifts"
-          />
-        </div>
+        <nav className="mb-8 flex gap-2" aria-label="Dashboard">
+          <Link href="/realtors/dashboard" className={tab(!more)} aria-current={!more ? "page" : undefined}>
+            Gifts
+          </Link>
+          <Link href="/realtors/dashboard?tab=more" className={tab(more)} aria-current={more ? "page" : undefined}>
+            Tote balance and referrals
+          </Link>
+        </nav>
 
-        {/* ── How it works ─────────────────────────────────────────── */}
-        <div className="mt-12 rounded-2xl border border-slate-800 bg-slate-900/40 p-8">
-          <h2 className="mb-6 text-lg font-bold">How the closing-gift toolkit works</h2>
-          <ol className="space-y-5">
-            <Step
-              n={1}
-              title="Pick a package"
-              desc="Starter (20 totes), Standard (30), Pro (40), or Premium (50). 7- or 14-day rentals. Pricing matches the published catalog."
-            />
-            <Step
-              n={2}
-              title="Address it to your buyer or seller"
-              desc="Enter their name, email, and the property address. Add a personal note &mdash; it shows up on the gift page they see."
-            />
-            <Step
-              n={3}
-              title="Send the link"
-              desc="They click, verify with a one-time code, and schedule delivery and pickup. Account creation is automatic."
-            />
-            <Step
-              n={4}
-              title="A local pro delivers and picks up"
-              desc="We route fulfillment to the nearest vetted installer in our network. Delivery, rental, and pickup — all handled."
-            />
-          </ol>
-        </div>
+        {!more ? (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <ActionTile icon={Gift} label="Send a gift" description="Pick how many totes and for how long, add a note, and send it to your buyer or seller." href="/realtors/dashboard/gifts/new" primary />
+              <ActionTile icon={Package} label="Your gifts" description="See when each gift is scheduled, delivered and picked up." href="/realtors/dashboard/gifts" />
+            </div>
+            {inventory.balance > 0 && (
+              <p className="mt-4 text-sm text-stone-400">
+                You have {inventory.balance.toLocaleString()} totes in your balance.{" "}
+                <Link href="/realtors/dashboard/gifts/new/inventory" className="font-bold text-yellow-400 hover:underline">
+                  Send a gift from your balance
+                </Link>
+              </p>
+            )}
 
-        {/* ── Analytics (real numbers from this realtor's gifts) ───── */}
-        <div className="mt-12">
-          <AnalyticsSection realtorId={user!.id} />
-        </div>
+            <div className="mt-12">
+              <AnalyticsSection realtorId={user!.id} />
+            </div>
+            <div className="mt-8">
+              <RecentActivitySection realtorId={user!.id} />
+            </div>
 
-        {/* ── Recent activity timeline ──────────────────────────────
-            Self-hides when this realtor has no events yet; the Analytics
-            section's empty state already covers the first-use case. */}
-        <div className="mt-8">
-          <RecentActivitySection realtorId={user!.id} />
-        </div>
-
-        {/* ── Tote inventory ───────────────────────────────────────────
-            Replaces the prior "Realtor Pro" Coming Soon slot. Buy 27-gal
-            totes in bulk, dispatch 10–50 per gift via inventory mode
-            (PR4 wires the gift-side flow). */}
-        <div className="mt-8">
-          <ToteInventorySection
-            inventory={inventory}
-            packs={packCatalog.packs}
-            custom={packCatalog.custom}
-          />
-        </div>
-
-        {/* ── Referrals (migration 119) ────────────────────────────────
-            Share link + lifetime conversion stats. Each converted
-            referral waives the installer's platform fee AND credits
-            this realtor 5 totes. */}
-        <div className="mt-8">
-          <ReferralsSection />
-        </div>
-
+            <div className="mt-12 rounded-2xl border border-slate-800 bg-slate-900/40 p-8">
+              <h2 className="mb-6 text-lg font-bold">How a gift works</h2>
+              <ol className="space-y-5">
+                <Step n={1} title="You send it" desc="Enter the property ZIP to see the local price, pick how many totes and for how long, add a note and pay." />
+                <Step n={2} title="They pick the days" desc="We email them the gift link with your name and note. They confirm with a one-time code and choose drop-off and pickup days." />
+                <Step n={3} title="A local tote rental delivers and picks up" desc="The local tote rental business drops the totes off and picks them up. You get an email when it's scheduled and when it's done." />
+              </ol>
+            </div>
+          </>
+        ) : (
+          <>
+            <ToteInventorySection inventory={inventory} packs={packCatalog.packs} custom={packCatalog.custom} />
+            <div className="mt-8">
+              <ReferralsSection />
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

@@ -36,6 +36,7 @@ export const CRON_JOBS: CronJob[] = [
   // Damaged-tote fees: charged to the card on file once the customer's
   // notice period is up (DAMAGE_NOTICE_HOURS after the tote is retired).
   { path: "/api/cron/tote-damage-charges", schedule: "20 * * * *" },
+  { path: "/api/cron/gift-assign", schedule: "20 * * * *" },
   { path: "/api/cron/plan-review-requests", schedule: "0 16 * * *" },
   // One-time "review your plans, get the jig plans free" email to past buyers
   // (the first run after deploy sends); later runs only retry failed sends.

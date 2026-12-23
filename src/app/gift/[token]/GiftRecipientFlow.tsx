@@ -289,7 +289,7 @@ function SchedulePanel({
       <div className="mt-5 rounded-lg border border-slate-800 bg-slate-950/60 p-4 text-xs text-stone-400">
         <strong className="text-stone-200">Pickup:</strong> automatically scheduled for the
         same time window, {gift.durationDays} days after delivery. We&apos;ll confirm both with
-        your installer.
+        the local tote rental business.
       </div>
 
       {error && (
@@ -334,12 +334,12 @@ function DonePanel({ token, gift }: { token: string; gift: RecipientGiftView }) 
         : "You're scheduled.";
 
   const lead = gift.returned
-    ? `${gift.installerName ?? "Your installer"} picked up the totes. Hope the new place is starting to feel like home.`
+    ? `${gift.installerName ?? "The tote rental"} picked up the totes. Hope the new place is starting to feel like home.`
     : gift.delivered
-      ? `${gift.installerName ?? "Your installer"} dropped off your totes. Pack on your own schedule — pickup is already booked.`
+      ? `${gift.installerName ?? "The tote rental"} dropped off your totes. Pack on your own schedule — pickup is already booked.`
       : gift.installerName
-        ? `${gift.installerName} from the Storage Network installer network is set to handle your delivery and pickup.`
-        : "We're routing a local pro from the Storage Network installer network to your area. You'll get an email the moment they're assigned.";
+        ? `${gift.installerName}, a local tote rental, will drop off your totes and pick them up.`
+        : "We're lining up a local tote rental business for your dates. You'll get an email as soon as they're set.";
 
   return (
     <>
@@ -447,7 +447,7 @@ function EarlyPickupPanel({
           <Bell className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" />
           <div>
             <p className="text-sm font-bold text-emerald-100">
-              We told {installerName ?? "your installer"} you&rsquo;re ready
+              We told {installerName ?? "the tote rental"} you&rsquo;re ready
             </p>
             <p className="mt-1 text-xs leading-relaxed text-emerald-200/80">
               They&rsquo;ll reach out if they can come by sooner. The originally

@@ -174,7 +174,7 @@ describe("listing agents", () => {
     expect(out.map((o) => o.result)).toEqual(["added", "agent_cooldown", "outside_area"]);
     const lead = tables.max_leads[0];
     expect(lead).toMatchObject({ business_id: "omaha", kind: "listing_agent", agent_email: "jamie@prairie.test", brokerage: "Prairie Realty", source: "instagram", source_url: "https://instagram.com/p/L1" });
-    expect(String(lead.draft_email)).toContain("https://storage-network.app/realtors/join");
+    expect(String(lead.draft_email)).toContain("https://storage-network.app/realtors?from=omaha-totes");
     expect(lead.contact_id).toBeTruthy();
     expect(tables.tote_business_contacts[0]).toMatchObject({ business_id: "omaha", kind: "realtor", stage: "lead", source: "just_listed_agent", email: "jamie@prairie.test" });
     expect(send).not.toHaveBeenCalled();

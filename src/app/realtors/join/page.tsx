@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import RealtorJoinPageClient from "./RealtorJoinPageClient";
+import { COVERAGE_ANSWER, PRICE_ANSWER } from "@/lib/realtor-copy";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // /realtors/join — server wrapper so we can export metadata + JSON-LD
@@ -18,7 +19,7 @@ export const metadata: Metadata = {
   title:
     "Realtor Closing Gifts — Reusable Moving Tote Rentals | Storage Network",
   description:
-    "The closing gift that gets remembered. Storage Network sends 20–50 reusable moving totes to your buyer or seller — delivered and picked up by a local pro. Free realtor account, no subscription, only pay when you send.",
+    "The closing gift that gets remembered. Storage Network sends 20–50 reusable moving totes to your buyer or seller — delivered and picked up by a local tote rental business. Free realtor account, no subscription, only pay when you send.",
   keywords: [
     // Core realtor / closing gift intent
     "real estate closing gifts",
@@ -81,7 +82,7 @@ const faqSchema = {
       name: "How much should a realtor spend on a closing gift?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Most agents land between $100 and $400 depending on commission size and relationship. Storage Network packages start around $200 for a 20-tote starter and run up to $500 for a 50-tote premium move — priced per-package, no subscription, only pay when you send.",
+        text: PRICE_ANSWER,
       },
     },
     {
@@ -89,7 +90,7 @@ const faqSchema = {
       name: "Are reusable moving totes actually a good closing gift?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "They're a closing gift that doubles as a service. Buyers and sellers consistently rank moving as the most stressful part of the transaction; handing them 20–50 stackable, reusable totes plus a local pro who delivers and picks them up removes the worst part of the day they remember you for.",
+        text: "They're a closing gift that doubles as a service. Moving is the most stressful part of the transaction; 20 to 50 stackable, reusable totes, dropped off and picked up by a local tote rental business, take the worst part off their plate.",
       },
     },
     {
@@ -102,10 +103,10 @@ const faqSchema = {
     },
     {
       "@type": "Question",
-      name: "What if my client is in a city where you don't have an installer?",
+      name: "What if nobody delivers where my client is?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "We confirm coverage at checkout — if no installer covers the delivery ZIP, the gift won't go through and you won't be charged. Coverage is expanding monthly, but you can always check a specific area before committing.",
+        text: COVERAGE_ANSWER,
       },
     },
   ],
@@ -129,15 +130,11 @@ const serviceSchema = {
     audienceType: "Real Estate Agents and Brokers",
   },
   description:
-    "Realtors send a closing gift of 20–50 reusable moving totes to their buyer or seller. A local pro delivers the totes before the move and picks them up after — no cardboard, no follow-up, only pay when you send.",
+    "Realtors send a closing gift of 20–50 reusable moving totes to their buyer or seller. A local tote rental business delivers the totes before the move and picks them up after. No cardboard, no follow-up, only pay when you send.",
   offers: {
-    "@type": "AggregateOffer",
+    "@type": "Offer",
     priceCurrency: "USD",
-    lowPrice: "200",
-    highPrice: "500",
-    offerCount: "4",
-    description:
-      "Starter (20 totes), Standard (30), Pro (40), and Premium (50). 7- or 14-day rental windows. Pricing matches the published catalog.",
+    description: "20, 30, 40 or 50 totes for 1 or 2 weeks, priced by the local tote rental business that delivers. See storage-network.app/realtors.",
   },
 };
 

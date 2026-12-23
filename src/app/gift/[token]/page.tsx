@@ -102,8 +102,8 @@ export default async function GiftRecipientPage({ params }: PageProps) {
         <div className="mt-10 flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-900/30 p-4 text-xs text-stone-500">
           <PackageIcon className="mt-0.5 h-4 w-4 shrink-0 text-stone-500" />
           <p>
-            Reusable totes are delivered and picked up by a local pro from the Storage
-            Network installer network. No cardboard ever leaves your house.
+            Reusable totes, dropped off and picked up by a local tote rental business. No
+            cardboard to buy or break down.
           </p>
         </div>
       </div>

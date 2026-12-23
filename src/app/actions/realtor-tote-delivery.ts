@@ -1,39 +1,14 @@
 "use server";
 
-import zipcodes from "zipcodes";
-
-import { getServiceClient } from "@/lib/supabase-server";
+import { giftBusinessesFor, quoteFor, quoteGift, type GiftBusiness } from "@/lib/server/gift-fulfillers";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Inventory-mode gift delivery preview
-//
-// Computes the realtor-facing distance gate for inventory-mode gifts at
-// form-fill time. The gate has three states:
-//
-//   • free      — distance ≤ 50 mi from a covering installer. No surcharge.
-//   • surcharge — 51–75 mi. Realtor pays an extra $25 at checkout.
-//   • inquire   — > 75 mi. No automatic dispatch; form offers a mailto.
-//
-// "Distance from a covering installer" — we look up an installer whose
-// service_zips list contains the recipient's ZIP and measure the centroid
-// distance (zipcodes.distance, the same library delivery-fee.ts uses). If
-// no installer covers the ZIP at all, the preview returns 'no_coverage' so
-// the form can show a clear empty state.
-//
-// This is a PREVIEW. The actual installer chosen by assignFulfillmentInstaller
-// after recipient redeems may differ (stock, capacity, prio); however, the
-// covering set is the same, so the distance tier is stable in practice. The
-// computed surcharge is snapshotted onto the gift row at dispatch time
-// (amount_cents on tote_rental_gifts) — see migration 115.
+// Gift delivery preview: which local tote rental business would deliver a
+// realtor's gift to an address, and (given a size) what it costs there. Uses
+// the same list as the job assignment (src/lib/server/gift-fulfillers.ts).
+// The "surcharge" and "inquire" tiers are kept for older screens; delivery
+// within a business's area is always included now.
 // ═══════════════════════════════════════════════════════════════════════════
-
-// Internal-only — Next.js "use server" files can only export async functions.
-// These constants are not exported; the values reach the client via the
-// previewToteGiftDelivery() return value (DeliveryPreview.surchargeCents +
-// the prebuilt `message` string).
-const FREE_DELIVERY_RADIUS_MILES = 50;
-const SURCHARGE_RADIUS_MILES = 75;
-const SURCHARGE_CENTS = 2500; // $25 flat for the 51–75 mi band
 
 export type DeliveryTier = "free" | "surcharge" | "inquire" | "no_coverage";
 
@@ -46,123 +21,94 @@ export interface DeliveryPreview {
     displayName: string;
     email: string;
   };
+  /** The local business that would deliver it */
+  business: null | { name: string; slug: string };
+  /** With a gift size: what the realtor pays here (the business's own price plus 15%) */
+  priceCents: number | null;
   /** UI copy describing the tier, prebuilt so the client doesn't drift. */
   message: string;
 }
 
+const none = (message: string): DeliveryPreview => ({ tier: "no_coverage", distanceMiles: null, surchargeCents: 0, installer: null, business: null, priceCents: null, message });
+
+/**
+ * Who would deliver a gift to this ZIP, from the same list that gets the job
+ * (src/lib/server/gift-fulfillers.ts). Delivery and pickup are included in
+ * the business's area; its own charge for farther addresses is in the price.
+ * Give totes and days to get the price at this address.
+ */
 export async function previewToteGiftDelivery(input: {
   deliveryZip: string;
+  pickupZip?: string | null;
+  totes?: number;
+  days?: number;
+  preferSlug?: string | null;
 }): Promise<DeliveryPreview> {
   const zip = (input.deliveryZip ?? "").trim();
+  if (!/^\d{5}$/.test(zip)) return none("Enter a 5-digit delivery ZIP to see the price there.");
+  const pickup = input.pickupZip && /^\d{5}$/.test(input.pickupZip.trim()) ? input.pickupZip.trim() : null;
+  const totes = input.totes && input.totes > 0 ? Math.round(input.totes) : 10;
 
-  if (!/^\d{5}$/.test(zip)) {
-    return {
-      tier: "no_coverage",
-      distanceMiles: null,
-      surchargeCents: 0,
-      installer: null,
-      message: "Enter a 5-digit delivery ZIP to preview pricing.",
-    };
+  if (input.days) {
+    const q = await quoteGift({ deliveryZip: zip, pickupZip: pickup, totes, days: input.days, preferSlug: input.preferSlug });
+    if (!q) return none(NO_COVERAGE);
+    return found(q.business, q.quote.realtorCents);
   }
+  const list = await giftBusinessesFor(pickup && pickup !== zip ? [zip, pickup] : [zip], totes);
+  if (!list.length) return none(NO_COVERAGE);
+  const pick = (input.preferSlug && list.find((b) => b.slug === input.preferSlug)) || list[0];
+  return found(pick, null);
+}
 
-  const db = getServiceClient();
+const NO_COVERAGE =
+  "No local tote rental business delivers there yet, so we can't send a gift to this address. Try a different ZIP, or write to us and we'll tell you when we're there.";
 
-  // Find an installer covering this ZIP. We don't filter by stock or capacity
-  // here — this is a preview at form-fill time, not the routing decision.
-  // is_pro / completed_jobs ordering mirrors findEligibleInstaller so the
-  // preview is consistent with who will actually get assigned.
-  const { data: candidates } = await db
-    .from("profiles")
-    .select("id, first_name, last_name, business_name, email, service_zip")
-    .eq("tote_fulfillment_active", true)
-    .contains("service_zips", [zip])
-    .not("stripe_account_id", "is", null)
-    .not("service_zip", "is", null)
-    .order("is_pro", { ascending: false })
-    .order("completed_jobs", { ascending: false })
-    .limit(5);
-
-  if (!candidates || candidates.length === 0) {
-    return {
-      tier: "no_coverage",
-      distanceMiles: null,
-      surchargeCents: 0,
-      installer: null,
-      message:
-        "No installer covers that ZIP yet — we can't fulfill a gift to this " +
-        "address. Try a different delivery ZIP, or contact support to ask " +
-        "when we'll expand coverage in this area.",
-    };
-  }
-
-  // Pick the closest covering installer (smallest centroid distance).
-  // Ties broken by the original is_pro/completed_jobs ordering.
-  let best: {
-    profile: (typeof candidates)[number];
-    distance: number;
-  } | null = null;
-
-  for (const profile of candidates) {
-    const installerZip = profile.service_zip as string;
-    const distance = zipcodes.distance(installerZip, zip);
-    if (distance === null || distance === undefined) continue;
-    if (best === null || distance < best.distance) {
-      best = { profile, distance };
-    }
-  }
-
-  if (!best) {
-    return {
-      tier: "no_coverage",
-      distanceMiles: null,
-      surchargeCents: 0,
-      installer: null,
-      message:
-        "Couldn't resolve installer distance for that ZIP. " +
-        "Please verify the address or contact support.",
-    };
-  }
-
-  const distanceMiles = Math.round(best.distance);
-  const installer = {
-    id: best.profile.id as string,
-    displayName:
-      (best.profile.business_name as string | null) ||
-      [best.profile.first_name, best.profile.last_name].filter(Boolean).join(" ") ||
-      "Your local installer",
-    email: best.profile.email as string,
-  };
-
-  if (distanceMiles <= FREE_DELIVERY_RADIUS_MILES) {
-    return {
-      tier: "free",
-      distanceMiles,
-      surchargeCents: 0,
-      installer,
-      message: `${distanceMiles} mi from your installer — delivery + pickup included.`,
-    };
-  }
-
-  if (distanceMiles <= SURCHARGE_RADIUS_MILES) {
-    return {
-      tier: "surcharge",
-      distanceMiles,
-      surchargeCents: SURCHARGE_CENTS,
-      installer,
-      message:
-        `${distanceMiles} mi from your installer. First ${FREE_DELIVERY_RADIUS_MILES} mi included; ` +
-        `extended delivery adds a $${(SURCHARGE_CENTS / 100).toFixed(0)} surcharge.`,
-    };
-  }
-
+function found(b: GiftBusiness, priceCents: number | null): DeliveryPreview {
   return {
-    tier: "inquire",
-    distanceMiles,
+    tier: "free",
+    distanceMiles: b.miles,
     surchargeCents: 0,
-    installer,
-    message:
-      `${distanceMiles} mi exceeds our ${SURCHARGE_RADIUS_MILES}-mi delivery range. ` +
-      `Email the installer directly to arrange this gift — they may agree to ` +
-      `a custom delivery quote.`,
+    installer: { id: b.ownerId, displayName: b.name, email: b.email },
+    business: { name: b.name, slug: b.slug },
+    priceCents,
+    message: `${b.name} delivers here. Delivery and pickup are included.`,
   };
+}
+
+export interface GiftPriceOptions {
+  business: { name: string; slug: string } | null;
+  /** "<totes>-<days>" → what the realtor pays there, in cents */
+  prices: Record<string, number>;
+  message: string | null;
+}
+
+/** Prices for each gift size and length at an address, from the business that would deliver it */
+export async function previewGiftPrices(input: {
+  deliveryZip: string;
+  pickupZip?: string | null;
+  preferSlug?: string | null;
+  options: { totes: number; days: number }[];
+}): Promise<GiftPriceOptions> {
+  const zip = (input.deliveryZip ?? "").trim();
+  if (!/^\d{5}$/.test(zip)) return { business: null, prices: {}, message: null };
+  const pickup = input.pickupZip && /^\d{5}$/.test(input.pickupZip.trim()) ? input.pickupZip.trim() : null;
+  const options = (input.options ?? []).slice(0, 12).filter((o) => o.totes > 0 && o.totes <= 500 && o.days > 0 && o.days <= 60);
+  if (!options.length) return { business: null, prices: {}, message: null };
+  const smallest = Math.min(...options.map((o) => o.totes));
+  const list = await giftBusinessesFor(pickup && pickup !== zip ? [zip, pickup] : [zip], smallest);
+  if (!list.length) return { business: null, prices: {}, message: NO_COVERAGE };
+  const ordered = input.preferSlug ? [...list.filter((b) => b.slug === input.preferSlug), ...list.filter((b) => b.slug !== input.preferSlug)] : list;
+  // One business prices every option (the one that can price the most of them), so the page reads as one shop
+  let best: { b: GiftBusiness; prices: Record<string, number> } | null = null;
+  for (const b of ordered) {
+    const prices: Record<string, number> = {};
+    for (const o of options) {
+      if (b.stock < o.totes) continue;
+      const q = quoteFor(b, o.totes, o.days);
+      if (q) prices[`${o.totes}-${o.days}`] = q.realtorCents;
+    }
+    if (!best || Object.keys(prices).length > Object.keys(best.prices).length) best = { b, prices };
+  }
+  if (!best || !Object.keys(best.prices).length) return { business: null, prices: {}, message: NO_COVERAGE };
+  return { business: { name: best.b.name, slug: best.b.slug }, prices: best.prices, message: null };
 }

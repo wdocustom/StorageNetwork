@@ -70,6 +70,8 @@ turn MAX Marketing off.
       "businessId": "6f1c…",
       "name": "Omaha Totes",
       "link": "https://omaha-totes.storage-network.app",
+      "realtorGifts": true,
+      "realtorLink": "https://storage-network.app/realtors?from=omaha-totes",
       "city": "Omaha", "state": "NE",
       "phone": "402-555-0199",
       "zips": ["68105", "68106"],
@@ -141,6 +143,14 @@ every run in `comments` (they can change; always use the latest):
     on that platform. For listing posts from a business with `realtorGifts`,
     this is the closing-gift note: "we also set agents up with closing gifts
     their clients will actually use… {business} ({handle}) can do it for you."
+- **Closing gifts, in DMs with listing agents:** when an agent replies about
+  the closing-gift note, or asks how it works, send them the business's
+  `realtorLink` in the DM. It's a page for agents that names the business,
+  shows its gift prices (20 to 50 totes, 1 or 2 weeks; delivery and pickup
+  included), and lets them sign up free and send the first gift in about two
+  minutes. Their client gets an email with the agent's name and note and picks
+  the days. Never put the link in a public comment. Only businesses with
+  `realtorGifts: true` have one.
 - **Talk about the business, not as it:** "they drop off totes", "WDO Custom
   can set that up". You're Storage Network getting the conversation going for
   them; the business speaks for itself once it's handed off.
@@ -388,6 +398,26 @@ Content-Type: application/json
 
 Comes back: `{ "success": true, "url": "https://storage-network.app/rentals/for/..." }`.
 Give us that link with your summary.
+
+### Picking up where the first pack left off
+
+Most first packs are now made on Storage Network itself (a quick Google
+search per kind of partner, with every lead's website checked), so you don't
+need to build them. Carry on from them instead:
+
+`GET /api/max-leads/packs?since=<ISO date>&limit=50` (same key) lists every
+pack sent, newest first:
+
+- `views`, `first_viewed_at`, `clicks`, `last_clicked_at`: they opened it and
+  tapped through to see Storage Network. Those are the warm ones to follow up
+  with first.
+- `signed_up`: `{ "slug", "status" }` once they're on Storage Network. From
+  then on they're a client: their area shows up in `areas`, and you find and
+  warm up leads for them as usual.
+- `already_found`: the leads in their pack (group, name, website, area). Don't
+  send these again; find new ones, and the posts and people moving that the
+  first pack doesn't cover.
+- `source`: `gemini` (made here) or `grokbot` (yours).
 
 ## Ground rules
 

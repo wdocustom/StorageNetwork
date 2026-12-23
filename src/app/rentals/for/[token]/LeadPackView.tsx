@@ -12,6 +12,7 @@ export default function LeadPackView({ pack, token }: { pack: LeadPack; token: s
   const color = pack.business.color ?? "#0E1A2B";
   const partners = pack.groups.reduce((n, g) => n + g.leads.length, 0);
   const confirmed = pack.posts.filter((p) => p.confirmed);
+  const reachable = pack.groups.reduce((n, g) => n + g.leads.filter((l) => l.phone || l.email).length, 0);
   const maybe = pack.posts.filter((p) => !p.confirmed);
   const go = (to?: string) => `/rentals/for/${token}/go${to ? `?to=${to}` : ""}`;
 
@@ -40,7 +41,7 @@ export default function LeadPackView({ pack, token }: { pack: LeadPack; token: s
               [
                 [partners, partners === 1 ? "Partner" : "Partners"],
                 [pack.groups.length, pack.groups.length === 1 ? "Kind of partner" : "Kinds of partners"],
-                [pack.posts.length, pack.posts.length === 1 ? "Moving post" : "Moving posts"],
+                pack.posts.length > 0 ? [pack.posts.length, pack.posts.length === 1 ? "Moving post" : "Moving posts"] : [reachable, "Phone or email"],
               ] as const
             ).map(([n, label]) => (
               <div key={label} className="rounded-2xl bg-white/[0.06] p-4 ring-1 ring-white/10">
