@@ -6,7 +6,7 @@
 // can be exported).
 // ═══════════════════════════════════════════════════════════════════════════
 
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 import { countryOfPostal, type CountryCode } from "./postal";
 
 // ── Density tiers ──

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-server", () => ({ getServiceClient: () => ({}) }));

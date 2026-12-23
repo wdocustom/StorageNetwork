@@ -1,7 +1,7 @@
 "use server";
 
 import { getServiceClient } from "@/lib/supabase-server";
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 import { postalKey } from "@/lib/geo/postal";
 
 // ═══════════════════════════════════════════════════════════════════════════

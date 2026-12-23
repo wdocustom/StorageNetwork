@@ -2,7 +2,7 @@
 
 import { getServiceClient } from "@/lib/supabase-server";
 import { cookies } from "next/headers";
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 import { slugify } from "@/lib/utils";
 import { sendInstallerOnboardingEmail } from "@/lib/email";
 import { assignTerritoryCluster } from "@/app/actions/territory";

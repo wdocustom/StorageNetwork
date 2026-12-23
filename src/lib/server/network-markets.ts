@@ -1,6 +1,6 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 import { getServiceClient } from "@/lib/supabase-server";
 import { US_CITIES } from "@/lib/us-map-projection";
 import { REGION_NAMES, buildMarkets, type Market } from "@/lib/network-markets";

@@ -2,7 +2,7 @@
 
 import { getServiceClient } from "@/lib/supabase-server";
 import { getAuthenticatedUser } from "@/lib/auth";
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 import type { DeliveryFeeConfig } from "@/app/actions/delivery-fee";
 import { countryOfPostal, postalKey, INVALID_POSTAL_MESSAGE } from "@/lib/geo/postal";
 import { detectDensityTier, sameCountryRadius } from "@/lib/geo/territory-tiers";

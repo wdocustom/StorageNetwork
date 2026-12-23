@@ -18,7 +18,7 @@
 import "server-only";
 
 import { createHmac, timingSafeEqual } from "crypto";
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 
 import { getOffer } from "./offers";
 import { formatUsPhone, nearestPerOffer, type RawPlace } from "./places";
@@ -40,10 +40,9 @@ export function originFromZip(zip: string): Origin | null {
 export function originFromCoords(lat: number, lon: number): Origin {
   // The area's name is the commonest city among the nearest ZIP centroids —
   // the single nearest is sometimes one building's private ZIP ("City
-  // National Bank"). (The package's own lookupByCoords leaks a global, which
-  // throws once bundled in strict mode.)
+  // National Bank").
   const near: { mi: number; label: string }[] = [];
-  for (const code of Object.values(zipcodes.codes)) {
+  for (const code of zipcodes.all()) {
     if (code.country !== "US" || !code.latitude || !code.longitude) continue;
     if (Math.abs(code.latitude - lat) > 0.4 || Math.abs(code.longitude - lon) > 0.5) continue;
     const mi = milesBetween({ lat, lon }, { lat: code.latitude, lon: code.longitude });

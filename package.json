@@ -54,7 +54,6 @@
     "stripe": "^20.2.0",
     "three": "^0.170.0",
     "web-push": "^3.6.7",
-    "zipcodes": "^8.0.0",
     "zod": "^4.3.6"
   },
   "devDependencies": {
@@ -69,7 +68,8 @@
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.3",
     "vitest": "^4.0.18",
-    "wrangler": "^4.159.0"
+    "wrangler": "^4.159.0",
+    "zipcodes": "^8.0.0"
   },
   "overrides": {
     "sharp": "^0.35.5"

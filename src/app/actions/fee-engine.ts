@@ -1,7 +1,7 @@
 "use server";
 
 import { getServiceClient } from "@/lib/supabase-server";
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 import { roundMoney, calculateBalanceDue } from "@/utils/mathHelpers";
 import { isDirectLeadSource } from "@/lib/lead-source";
 import { parsePostalCode, regionCodeFromLookup } from "@/lib/geo/postal";

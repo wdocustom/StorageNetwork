@@ -1,7 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { getServiceClient } from "@/lib/supabase-server";
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 import { normalizeLeadPack, shortPackName, suggestPackSlug, type LeadPack } from "@/lib/lead-pack";
 import { stateOf } from "@/lib/lead-research";
 import { packContacts, packPackageRows } from "@/lib/pack-signup";

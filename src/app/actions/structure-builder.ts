@@ -1,6 +1,6 @@
 "use server";
 
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { getBlockedEmailDomain } from "@/lib/disposable-emails";

@@ -1,6 +1,6 @@
 import "server-only";
 import { after } from "next/server";
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 import { getServiceClient } from "@/lib/supabase-server";
 import { regionSlug } from "@/lib/server/region-pages";
 import { isDemoSlug } from "@/lib/tote-business";

@@ -1,4 +1,4 @@
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 import { getServiceClient } from "@/lib/supabase-server";
 import { fullStateName, parseRegionSlug, regionSlug } from "@/lib/server/region-pages";
 import type { CoveredCity } from "@/lib/moving-guides";

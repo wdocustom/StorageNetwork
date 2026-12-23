@@ -1,5 +1,5 @@
 import "server-only";
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 import { getServiceClient } from "@/lib/supabase-server";
 import { giftQuote, type GiftQuote, type PricedPackage } from "@/lib/gift-pricing";
 import { resolveTerms } from "@/lib/tote-agreement";
