@@ -33,6 +33,14 @@ const url = (v: unknown): string | null => {
   return s && /^https:\/\/[^\s]+$/i.test(s) ? s : null;
 };
 
+// The site's image policy (img-src in the CSP) only loads pictures from our
+// own storage, so a photo hotlinked from anywhere else would show broken:
+// only uploaded photos are shown.
+const photoUrl = (v: unknown): string | null => {
+  const s = url(v);
+  return s && /^https:\/\/[a-z0-9-]+\.supabase\.co\//i.test(s) ? s : null;
+};
+
 /** Stored merch, cleaned; null when there's nothing to show. */
 export function readMerch(raw: unknown): ToteMerch | null {
   if (!raw || typeof raw !== "object") return null;
@@ -50,6 +58,6 @@ export function readMerch(raw: unknown): ToteMerch | null {
     how_to_order: str(r.how_to_order, 600),
     order_email: email && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) ? email : null,
     order_url: url(r.order_url),
-    photo_url: url(r.photo_url),
+    photo_url: photoUrl(r.photo_url),
   };
 }

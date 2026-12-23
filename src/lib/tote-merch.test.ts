@@ -19,4 +19,9 @@ describe("readMerch", () => {
     expect(m?.order_url).toBeNull();
     expect(m?.photo_url).toBeNull();
   });
+  it("shows only photos from our own storage (the image policy blocks others)", () => {
+    const items = [{ name: "Hoodie", price_cents: 5000 }];
+    expect(readMerch({ items, photo_url: "https://calltoteboss.com/a.jpg" })?.photo_url).toBeNull();
+    expect(readMerch({ items, photo_url: "https://abc.supabase.co/storage/v1/object/public/x/a.jpg" })?.photo_url).toBe("https://abc.supabase.co/storage/v1/object/public/x/a.jpg");
+  });
 });
