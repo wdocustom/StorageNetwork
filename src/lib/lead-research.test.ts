@@ -99,3 +99,29 @@ describe("lead research", () => {
     expect(slugIdea("Pretty Packed | Moving Totes AZ")).toBe("prettypacked");
   });
 });
+
+describe("snapshotFacts", () => {
+  it("keeps what an Instagram screenshot shows and drops link-in-bio sites", async () => {
+    const { snapshotFacts } = await import("./lead-research");
+    const f = snapshotFacts({
+      name: "Desert Tote Co",
+      website: "linktr.ee/deserttote",
+      area: "Mesa, AZ",
+      instagram: "@deserttote.co",
+      phone: "(480) 555-0142",
+      color: "#e8649a",
+      packages: [{ name: "Studio", totes: 15, price: "$79", period: "1 week" }, { name: "Bad", totes: 0, price: "$1" }],
+      highlights: ["Your Studio pack fits apartment movers."],
+    });
+    expect(f).toMatchObject({ name: "Desert Tote Co", website: null, area: "Mesa, AZ", instagram: "deserttote.co", color: "#E8649A" });
+    expect(f?.packages).toHaveLength(1);
+    expect(f?.phone).toBe("(480) 555-0142");
+  });
+
+  it("turns a domain into their website and needs a name", async () => {
+    const { snapshotFacts } = await import("./lead-research");
+    expect(snapshotFacts({ name: "Tote Bros", website: "www.totebros.com/book" })?.website).toBe("https://totebros.com/");
+    expect(snapshotFacts({ name: "", website: "totebros.com" })).toBeNull();
+    expect(snapshotFacts({ name: "X", website: "facebook.com/x", phone: "555" })).toMatchObject({ website: null, phone: null });
+  });
+});

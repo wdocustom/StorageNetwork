@@ -267,3 +267,68 @@ export function slugIdea(name: string): string {
       .slice(0, 30) || "yourbusiness"
   );
 }
+
+// ── Snapshots ─────────────────────────────────────────────────────────────
+// A screenshot of a business (their Instagram or Facebook page, Google
+// listing, website or a post) is read by the same model to fill in the
+// name, website and area, plus anything else it shows.
+
+export const SNAPSHOT_PROMPT = `These are screenshots of a tote rental or moving box rental business: their social media profile, Google listing, website or a post.
+Read only what is visible. Reply with JSON only:
+{"name":"","website":"","area":"","instagram":"","phone":"","color":"","packages":[{"name":"","totes":0,"price":"$0","period":""}],"highlights":[""]}
+
+- name: the business name as shown.
+- website: their own website if one is shown (in a bio, link or address bar), as a domain or URL. Not a linktree, Instagram, Facebook, Google or Yelp link. "" if none.
+- area: the city or area they serve, with the state ("Phoenix, AZ", "Fox Valley, IL"). Use a state only if one is shown or the city makes it certain. "" if not shown.
+- instagram: their Instagram handle if shown, "" otherwise.
+- phone: if shown, "" otherwise.
+- color: their main brand color as a hex code ("#E8649A") if clear from a logo or page, "" otherwise.
+- packages: rental packages if shown (tote count, price, rental period), else [].
+- highlights: up to 3 short sentences to the owner, each naming one of their packages or offers and the kind of local partner who'd send customers for it (listing agents, organizers and stagers, movers and remodelers, apartments and student housing). Use only what is shown; [] if nothing fits.
+Never guess. Leave a field "" rather than make it up.`;
+
+export interface SnapshotFacts {
+  name: string;
+  website: string | null;
+  area: string;
+  instagram: string | null;
+  phone: string | null;
+  color: string | null;
+  packages: { name: string; totes: number; price: string; period: string | null }[];
+  highlights: string[];
+}
+
+/** Social, link-in-bio and listing sites: never a business's own website */
+const NOT_OWN_SITE = /(^|\.)(instagram|facebook|fb|tiktok|linktr|linktree|beacons|google|goo|maps\.app|yelp|nextdoor|thumbtack|x|twitter|youtube|threads|bit|tinyurl|square\.site|wa)\.(com|ee|ai|me|ly|net|app|gl|site)$/i;
+
+const text = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+
+/** What the model read off the snapshots, cleaned up; null when there's no name */
+export function snapshotFacts(raw: unknown): SnapshotFacts | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const name = text(r.name, 120);
+  if (!name) return null;
+  let site = text(r.website, 200).replace(/^@/, "");
+  if (site && !/^https?:\/\//i.test(site)) site = `https://${site}`;
+  const host = hostOf(site);
+  const website = host && host.includes(".") && !NOT_OWN_SITE.test(host) && !isDirectory(host) ? `https://${host}/` : null;
+  const handle = text(r.instagram, 60).replace(/^@/, "").replace(/^.*instagram\.com\//i, "").replace(/[/?#].*$/, "");
+  const phone = text(r.phone, 30);
+  const color = text(r.color, 7);
+  const packages = (Array.isArray(r.packages) ? r.packages : [])
+    .map((p) => (p && typeof p === "object" ? (p as Record<string, unknown>) : {}))
+    .map((p) => ({ name: text(p.name, 60), totes: Math.round(Number(p.totes) || 0), price: text(p.price, 20), period: text(p.period, 30) || null }))
+    .filter((p) => p.name && p.totes > 0 && priceCents(p.price))
+    .slice(0, 6);
+  return {
+    name,
+    website,
+    area: text(r.area, 80),
+    instagram: /^[a-z0-9._]{2,30}$/i.test(handle) ? handle : null,
+    phone: phone.replace(/\D/g, "").length >= 10 ? phone : null,
+    color: /^#[0-9a-f]{6}$/i.test(color) ? color.toUpperCase() : null,
+    packages,
+    highlights: (Array.isArray(r.highlights) ? r.highlights : []).map((h) => text(h, 240)).filter(Boolean).slice(0, 3),
+  };
+}
