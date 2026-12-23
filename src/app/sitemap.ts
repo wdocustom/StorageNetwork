@@ -137,6 +137,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
     // Legal
     { url: `${BASE}/legal/privacy`, lastModified: updated("/legal/privacy"), changeFrequency: "yearly", priority: 0.3 },
+    { url: `${BASE}/legal/refunds`, lastModified: updated("/legal/refunds"), changeFrequency: "yearly", priority: 0.3 },
     { url: `${BASE}/legal/terms`, lastModified: updated("/legal/terms"), changeFrequency: "yearly", priority: 0.3 },
   ];
 

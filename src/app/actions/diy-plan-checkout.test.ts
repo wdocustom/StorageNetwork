@@ -53,6 +53,7 @@ vi.mock("@/lib/supabase-server", () => ({
   }),
 }));
 
+import { TOTE_PLAN_FRIDAY } from "@/lib/tote-plans";
 import { checkPlanPromo, createDIYPlanCheckout, getMiniPlanPrice } from "./diy-plan-checkout";
 
 const design = { units: [{ cols: 4, rows: 4, toteType: "HDX", hasWheels: true, hasTop: true }] };
@@ -68,6 +69,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
+
+const TOTE_PLAN_FRIDAY_SWITCH = TOTE_PLAN_FRIDAY as { active: boolean };
 
 describe("retention offer", () => {
   it("is $3 off now, $5 off on old links, $19 otherwise", async () => {
@@ -94,7 +97,23 @@ describe("Stripe payment description", () => {
   });
 });
 
-describe("FRIDAY", () => {
+describe("FRIDAY, ended", () => {
+  it("is turned down, and never quietly charges the regular price", async () => {
+    expect(await checkPlanPromo("friday", "jo@example.com")).toMatchObject({ ok: false, field: "code" });
+    const res = await createDIYPlanCheckout(design, "t", null, null, "friday", "jo@example.com");
+    expect(res).toMatchObject({ success: false, error: expect.stringContaining("has ended") });
+    expect(sessions).toHaveLength(0);
+  });
+});
+
+describe("FRIDAY, if it's turned back on", () => {
+  beforeEach(() => {
+    TOTE_PLAN_FRIDAY_SWITCH.active = true;
+  });
+  afterEach(() => {
+    TOTE_PLAN_FRIDAY_SWITCH.active = false;
+  });
+
   it("checks the code (any case) and the email", async () => {
     expect(await checkPlanPromo(" Friday ", "Jo@Example.com")).toMatchObject({ ok: true, code: "friday", price: 1400, email: "jo@example.com" });
     expect(await checkPlanPromo("SATURDAY", "jo@example.com")).toMatchObject({ ok: false, field: "code" });

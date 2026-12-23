@@ -68,6 +68,8 @@ import SystemMap from "@/components/plans/SystemMap";
 import { CONTACT_EMAIL, libraryHref } from "@/lib/plan-library";
 import { AFFILIATE_DISCLOSURE } from "@/lib/plan-product-links";
 import { HOME_DEPOT_NOTE, homeDepotLink } from "@/lib/home-depot-links";
+import BuyerNextSteps from "@/components/plans/BuyerNextSteps";
+import { trackPlanEvent } from "@/lib/plan-events";
 import DeviceVerify from "@/components/plans/DeviceVerify";
 import PlanReviewCard from "@/components/plans/PlanReviewCard";
 import UnitsToggle from "@/components/plans/UnitsToggle";
@@ -898,6 +900,7 @@ function BuildPlanInner() {
         {result.jig && (
           <Link
             href={result.jig.href}
+            onClick={() => trackPlanEvent("buyer_next_click", "jig")}
             className="flex items-center gap-4 rounded-2xl border border-dashed border-emerald-500/40 bg-emerald-500/5 p-4 transition hover:border-emerald-400"
           >
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-400/10">
@@ -940,6 +943,8 @@ function BuildPlanInner() {
         )}
 
         <Checklists data={result} />
+
+        {result.access === "purchase" && result.token && <BuyerNextSteps mini={bundleMiniToken ? undefined : result.miniOffer} />}
 
         {(result.access === "purchase" || asCustomer) && <BuildForALiving />}
 

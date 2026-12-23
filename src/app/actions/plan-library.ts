@@ -17,6 +17,7 @@
 import { recordPlanActivity } from "@/lib/server/plan-activity";
 import { buyerByToken, otherPurchaseItems, otherPurchasesFor, sameEmail, whereEmail } from "@/lib/server/plan-buyer";
 import { STRUCTURES_PATH } from "@/lib/schema/structures";
+import { miniOwnerOffer } from "@/lib/plan-library";
 import { getServiceClient } from "@/lib/supabase-server";
 import { checkPlanDevice } from "@/lib/server/plan-device";
 import { getPlanById } from "@/lib/plans-config";
@@ -51,6 +52,8 @@ export type LibraryResult =
       items: LibraryItem[];
       /** Shown when they own a tote plan but not the jig */
       jigOffer?: { href: string; price: number };
+      /** Shown when they own the 27-gallon plans but not the Mini ones */
+      miniOffer?: { href: string; price: number };
       /** All-Access owners: the designer in "included" mode */
       buildAnotherHref?: string;
       /** Shed or coop design owners: the designer, for the next one */
@@ -107,12 +110,16 @@ export async function listMyPlans(token: string): Promise<LibraryResult> {
     const items: LibraryItem[] = [];
     let firstToteToken: string | null = null;
     let ownsJig = false;
+    let allAccessToken: string | null = null;
+    let ownsMini = false;
 
     for (const row of (rows ?? []) as Row[]) {
       if (isTotePlanProduct(row.plan_id)) {
         const design = parseTotePlanDesign(row.build_config);
         if (!design || !isTotePlanTier(row.tier)) continue;
         firstToteToken ??= row.access_token;
+        if (row.plan_id === TOTE_PLAN_ID) allAccessToken ??= row.access_token;
+        else ownsMini = true;
         items.push({
           kind: "tote",
           title: totePlanName(design),
@@ -157,6 +164,7 @@ export async function listMyPlans(token: string): Promise<LibraryResult> {
       ...(firstToteToken && !ownsJig
         ? { jigOffer: { href: `${LADDER_JIG_PATH}?owner=${firstToteToken}`, price: LADDER_JIG_OWNER_PRICE } }
         : {}),
+      ...(allAccessToken && !ownsMini ? { miniOffer: miniOwnerOffer(allAccessToken) } : {}),
       ...(firstToteToken ? { buildAnotherHref: `${TOTE_RACKS_PATH}?member=${firstToteToken}` } : {}),
     };
   } catch (err) {

@@ -206,13 +206,13 @@ export default async function PlansPage() {
         </nav>
         <div className="flex items-center gap-6 text-lg font-semibold text-[#C3CEDD]">
           <a href="#gift" className="flex min-h-12 items-center hover:text-white">Gift</a>
-          <a href="#my-plans" className="flex min-h-12 items-center hover:text-white">My plans</a>
+          <Link href="/plans/library" className="flex min-h-12 items-center hover:text-white">My plans</Link>
         </div>
       </header>
 
       <main className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="pb-3 sm:pb-6">
-          <PlansOffer price={PLANS_PRICES.allAccess} proof={proof} />
+          <PlansOffer price={PLANS_PRICES.allAccess} miniPrice={PLANS_PRICES.mini} proof={proof} />
         </div>
 
         <PlansDesignerSection proof={proof} />

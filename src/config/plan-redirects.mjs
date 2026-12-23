@@ -37,10 +37,54 @@ export const PLAN_PAGE_REDIRECTS = [
   { source: "/plans/adirondack-chair", destination: "/plans/outdoor/adirondack-chair" },
 ];
 
+/**
+ * Ads and links for something other than tote racks, tagged like any ad: they
+ * open that product's page, not the tote designer. Two ways to say so:
+ *   ?for=shed (coop, chair)          on the ad's link; works with any tags.
+ *     Facebook fills utm_campaign with the campaign's number, so its ads
+ *     need this one.
+ *   a utm_campaign or utm_content that starts with the word: "shed-spring",
+ *     "Coops | video 2". Only at the start: "clean-out-your-shed" is a tote ad.
+ */
+export const LANDING_PAGES = [
+  { word: "shed", destination: "/plans/sheds-and-coops/sheds" },
+  { word: "coop", destination: "/plans/sheds-and-coops/chicken-coops" },
+  { word: "chair", destination: "/plans/outdoor/adirondack-chair" },
+];
+
+/** "shed" → [sS][hH][eE][dD]: Next.js matches query values case-sensitively */
+const anyCase = (word) => [...word].map((c) => `[${c}${c.toUpperCase()}]`).join("");
+
+function landingRedirects() {
+  return LANDING_PAGES.flatMap(({ word, destination }) => {
+    const starts = `${anyCase(word)}[sS]?([^a-zA-Z].*)?`;
+    return [
+      { key: "for", value: `${anyCase(word)}[sS]?` },
+      { key: "utm_campaign", value: starts },
+      { key: "utm_content", value: starts },
+    ].map((q) => ({
+      source: "/plans",
+      has: [{ type: "query", ...q }],
+      // A link that carries a tote design is for that design, whatever its campaign
+      missing: [{ type: "query", key: "design" }],
+      destination,
+      permanent: false,
+    }));
+  });
+}
+
 /** Every redirect for the plans area, in the order Next.js should try them */
 export function planRedirects() {
   return [
     { source: "/plans/checkout", destination: TOTE_RACKS, permanent: true },
+    // Addresses people type or guess
+    { source: "/tote-rack", destination: TOTE_RACKS, permanent: true },
+    { source: "/tote-racks", destination: TOTE_RACKS, permanent: true },
+    { source: "/plans/ladder-jig", destination: "/plans/tote-racks/ladder-jig", permanent: true },
+    // The old giveaway's rules page (emails, the old footer)
+    { source: "/refund-rules", destination: "/legal/refunds", permanent: true },
+    // Shed, coop and chair ads first: the tote rules below catch every tagged link
+    ...landingRedirects(),
     // /plans was the tote rack designer: links to it with a design, an offer
     // or an ad's click id still open the designer (temporary: ad URLs move
     // to /plans/tote-racks). Bare /plans is the plans hub.

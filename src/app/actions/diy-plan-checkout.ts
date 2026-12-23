@@ -169,6 +169,11 @@ async function validatePromo(rawCode: unknown, rawEmail: unknown): Promise<PlanP
   const code = normalizePromoCode(rawCode);
   if (!code) return { ok: false, error: "Enter a code.", field: "code" };
   if (code !== TOTE_PLAN_FRIDAY.code) return { ok: false, error: "That code isn't valid.", field: "code" };
+  // Refused, never quietly charged at the regular price: a page left open from
+  // before the code ended still shows the lower one.
+  if (!TOTE_PLAN_FRIDAY.active) {
+    return { ok: false, error: `The ${TOTE_PLAN_FRIDAY.display} code has ended. Reload the page to see today's price.`, field: "code" };
+  }
   const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
   if (!email || email.length > 254 || !EMAIL_RE.test(email)) {
     return { ok: false, error: "Enter the email you'll get your plans at.", field: "email" };

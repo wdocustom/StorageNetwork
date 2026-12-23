@@ -19,6 +19,14 @@ describe("estimatePlanMaterials", () => {
     expect(needs!.tools.slice(0, needs!.powerTools)).toEqual(["Table Saw", "Miter Saw", "Drill/Driver"]);
   });
 
+  it("previews three cut-list lines of this rack, and says how many are left", async () => {
+    const needs = await estimatePlanMaterials({ units: [{ cols: 4, rows: 4, toteType: "HDX", hasWheels: true, hasTop: true }] });
+    expect(needs!.cutPreview.lines.map((l) => l.name)).toEqual(["Upright", "Plate", "Rail"]);
+    expect(needs!.cutPreview.more).toBe(2);
+    // Nothing else of the plan leaves the server
+    expect(JSON.stringify(needs)).not.toMatch(/Back Brace|cutBoards|moduleTypes|instruction/);
+  });
+
   it("is null for something that isn't a design", async () => {
     expect(await estimatePlanMaterials({ nope: true })).toBeNull();
   });

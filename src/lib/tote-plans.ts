@@ -178,12 +178,16 @@ export function offerIncludesInventory(code: unknown): boolean {
 }
 
 /**
- * Black Friday promo code: $5 off All-Access, once per customer email, no
- * end date. Typed in by the buyer (any case); the server checks the email
- * hasn't used it and locks that email at Stripe checkout. Not combinable
- * with the retention offer, and not valid on gifts (they have volume pricing).
+ * Black Friday promo code: $5 off All-Access, once per customer email. Off
+ * since Dec 23, 2026 (`active`): the server turns it down, the designer no
+ * longer asks for a code, and /go/friday opens the regular designer. Typed in
+ * by the buyer (any case); the server checks the email hasn't used it and
+ * locks that email at Stripe checkout. Not combinable with the retention
+ * offer, and not valid on gifts (they have volume pricing).
  */
 export const TOTE_PLAN_FRIDAY = {
+  /** false = ended: refused at checkout, and "Have a code?" is hidden */
+  active: false as boolean,
   /** As stored and sent (lowercase); buyers may type "Friday", "FRIDAY"… */
   code: "friday",
   /** As shown */
