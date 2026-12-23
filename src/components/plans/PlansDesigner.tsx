@@ -42,6 +42,10 @@ import UnitsToggle from "@/components/plans/UnitsToggle";
 import { formatLengthIn, useUnits } from "@/lib/measure-units";
 import PlanRack3D from "@/components/plans/PlanRack3D";
 import BuildNeedsCard, { useBuildNeeds } from "@/components/plans/BuildNeedsCard";
+import CutListPreview from "@/components/plans/CutListPreview";
+import WelcomeBack from "@/components/plans/WelcomeBack";
+import { saveDesign, takeSavedDesign } from "@/lib/saved-design";
+import { setDesignerProduct } from "@/lib/designer-product";
 import BuildItForMe from "@/components/plans/BuildItForMe";
 import EmbeddedCheckoutPanel from "@/components/payments/EmbeddedCheckoutPanel";
 import { IncludedPlanCard, PromoCode } from "@/components/plans/AllAccessOffer";
@@ -91,6 +95,7 @@ import {
   unitDepthIn,
   bayOpeningSidewaysIn,
   type TotePlanToteType,
+  TOTE_PLAN_FRIDAY,
   TOTE_PLAN_EXIT_OFFER,
   TOTE_PLAN_FLASH_SALE,
   planFlashSaleOn,
@@ -255,6 +260,8 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   // Mini Tote Rack Plans are their own product: owned separately, and 27-gal
   // owners pay the owner price (both checked server-side from the plan link).
   const isMini = isMiniDesign(design);
+  // The header's price follows the totes picked here
+  useEffect(() => setDesignerProduct(isMini ? "mini" : "full"), [isMini]);
   const [ownMemberMini, setMemberMini] = useState<{ token: string; emailHint: string } | null>(null);
   // The flash sale beats every other price (createDIYPlanCheckout prices it).
   // Read from the clock after mount: the page HTML can be prerendered.
@@ -295,6 +302,8 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   const [ref] = useState(() => cleanReferralId(searchParams.get("ref")));
   // Arrived from Facebook / Instagram's "Buy with Apple / Google Pay": open
   // the payment form straight away (read once; the URL is rewritten below).
+  // Opened on a rack of its own (a link, a reload): never replaced by a saved one
+  const [linkedDesign] = useState(() => designFromSearchParams(searchParams) !== null);
   const [autoPay] = useState(() => searchParams.get("pay") === "1");
   // When the visitor last changed their design: the exit offer never
   // interrupts someone who is still designing.
@@ -314,6 +323,8 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   const [exitOpen, setExitOpen] = useState(false);
   // The last-chance offer, after "No thanks" on the exit offer (see showLastChance).
   const [lastChanceOpen, setLastChanceOpen] = useState(false);
+  // "Your 4×4 rack is still here", on a return visit (see Welcome back).
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
   // A promo code (FRIDAY), checked server-side against the buyer's email.
   // Replaces the retention offer for this checkout: never combined.
   const [promo, setPromo] = useState<AppliedPromo | null>(null);
@@ -355,7 +366,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
         if (r.ok) setPromo(rememberPromo(r));
         else forgetPromo();
       });
-    } else if (code) {
+    } else if (code && TOTE_PLAN_FRIDAY.active) {
       setPrefillPromo(normalizePromoCode(code).toUpperCase() || undefined);
     }
     // Read once on load; the URL is rewritten as the design changes.
@@ -409,7 +420,10 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   metaProduct.current = { value: orderCents / 100, contentName: isMini ? META_PLAN_NAMES.mini : META_PLAN_NAMES.full };
 
   useEffect(() => {
-    checkDIYPlanAccess().then(setFreeAccess);
+    // Couldn't check (a dropped connection): a visitor, like most. Access is re-verified on the server.
+    checkDIYPlanAccess()
+      .then(setFreeAccess)
+      .catch(() => setFreeAccess({ hasFreeAccess: false }));
   }, []);
 
   // "Build another plan" links carry the buyer's plan link as ?member=; this
@@ -462,6 +476,8 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   // Keep the URL in step with the design so a refresh or shared link keeps it.
   useEffect(() => {
     window.history.replaceState(null, "", `${totePlanDesignHref(design, source, ref)}${keptUtm}`);
+    // Their own rack (they changed it): kept for their next visit
+    if (lastEditAt.current) saveDesign(design);
   }, [design, source, ref, keptUtm]);
 
   const unitIndex = Math.min(selected, design.units.length - 1);
@@ -631,7 +647,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   const canOffer = !hasFree && !activeMember && !promo && !isMini && !saleOn;
   const showExitOffer = (trigger: "closed" | "hesitate" | "return") => {
     // ("closed" fires while the panel is still closing, so it skips that check)
-    if (!canOffer || exitOpen || lastChanceOpen || (checkout && trigger !== "closed") || offerAlreadySeen()) return;
+    if (!canOffer || exitOpen || lastChanceOpen || welcomeOpen || (checkout && trigger !== "closed") || offerAlreadySeen()) return;
     setOffer(activateOffer());
     setExitOpen(true);
     trackPlanEvent("exit_offer_shown", trigger);
@@ -802,6 +818,25 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   const includedFull = hasFree || !!member;
   const includedMini = hasFree || !!memberMini;
   const plansIncluded = hasFree || !!activeMember;
+  // ── Welcome back ──────────────────────────────────────────────────────
+  // A rack they designed on an earlier visit, and no other design in the
+  // link: open the designer on it and say so, once per visit. Only for
+  // visitors who'd pay; a buyer's device has its plan link (MEMBER_KEY).
+  useEffect(() => {
+    if (freeAccess === null || plansIncluded || proPdf || arrivedToPay || linkedDesign || lastEditAt.current || memberTokenRef.current) return;
+    const saved = takeSavedDesign();
+    if (!saved) return;
+    setDesign(saved);
+    setSelected(0);
+    setWelcomeOpen(true);
+    trackPlanEvent("return_banner_shown");
+    // Decided once, when we know who they are
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [freeAccess]);
+  const closeWelcome = useCallback(() => {
+    trackPlanEvent("return_banner_click", "keep");
+    setWelcomeOpen(false);
+  }, []);
   /** The buy bar: only for visitors who'd pay (not Pro / admin / owners), and not while checkout is open */
   const showBuyBar = !plansIncluded && !checkout;
   const dollars = (n: number) => `$${Math.round(n).toLocaleString()}`;
@@ -1130,14 +1165,28 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
                         className="flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl bg-[#FFC42E] px-3 text-xl font-extrabold text-[#0E1A2B] shadow-[0_2px_0_#F0B200] transition hover:bg-[#FFD35C] active:translate-y-px disabled:opacity-60"
                       >
                         {buying && <Loader2 className="h-5 w-5 animate-spin" aria-hidden />}
-                        {buying ? "Opening checkout…" : `Get lifetime access — ${formatPlanPrice(orderCents)}`}
+                        {buying ? "Opening checkout…" : `Get the plans for ${multi ? "these racks" : "this rack"} — ${formatPlanPrice(orderCents)}`}
                       </button>
-                      <p className="mt-2 text-center text-base text-[#C3CEDD]">Instant access. Download the PDF right away.</p>
+                      <p className="mt-2 text-center text-base text-[#C3CEDD]">Instant access after payment. All sales final.</p>
                       {inApp && inApp.os !== "other" && (
                         <div className="mt-1">
                           <WalletEscape inApp={inApp} buildUrl={escapeUrl} variant="link" />
                         </div>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          trackPlanEvent("sample", "interactive");
+                          setSampleTier("interactive");
+                        }}
+                        className="mt-3 min-h-14 w-full rounded-2xl border-2 border-[#4A6087] px-3 text-lg font-bold transition hover:bg-[#2A3D5E]"
+                      >
+                        See a sample guide first
+                      </button>
+                      <EmailDesignLink onSend={sendDesign} />
+
+                      {needs && <CutListPreview cuts={needs.cutPreview} />}
 
                       {/* Proof, at the moment of deciding */}
                       <div className="mt-4 border-t border-[#2A3D5E] pt-4">
@@ -1169,14 +1218,11 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
 
                       <div className="mt-3 grid gap-1 border-t border-[#2A3D5E] pt-3 text-lg">
                         <div className="flex flex-wrap gap-x-6">
-                          <button type="button" onClick={() => { trackPlanEvent("sample", "interactive"); setSampleTier("interactive"); }} className="min-h-12 font-bold underline underline-offset-4 hover:text-[#FFC42E]">
-                            See a sample guide
-                          </button>
                           <button type="button" onClick={() => { trackPlanEvent("sample", "pdf"); setSampleTier("pdf"); }} className="min-h-12 font-bold underline underline-offset-4 hover:text-[#FFC42E]">
                             See a sample PDF
                           </button>
                         </div>
-                        {!isMini && !saleOn && (
+                        {!isMini && !saleOn && TOTE_PLAN_FRIDAY.active && (
                           <PromoCode
                             promo={promo}
                             retentionActive={!!offer}
@@ -1187,7 +1233,6 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
                         )}
                       </div>
                     </div>
-                    <EmailDesignLink onSend={sendDesign} />
                     <p className="mt-3 text-base text-[#C3CEDD]">
                       Already own the plans? Open any of your plans and tap &ldquo;Build another plan&rdquo;.
                     </p>
@@ -1210,7 +1255,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
         {/* ── The buy bar: pinned to the bottom from the first second, with the
             rack and what it costs to build, so anyone already sold can buy.
             Hides while the card's own button is on screen. ── */}
-        {showBuyBar && !buyInView && !exitOpen && !lastChanceOpen && (
+        {showBuyBar && !buyInView && !exitOpen && !lastChanceOpen && !welcomeOpen && (
           <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#2A3D5E] bg-[#0E1A2B]/95 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-12px_30px_-12px_rgba(0,0,0,0.8)] backdrop-blur">
             <div className="mx-auto flex max-w-3xl items-center gap-3 px-4">
               <div className="min-w-0 flex-1 leading-tight">
@@ -1246,6 +1291,26 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
         />
 
         {sampleTier && <PlanSampleLightbox tier={sampleTier} onClose={() => setSampleTier(null)} />}
+        {welcomeOpen && !plansIncluded && (
+          <WelcomeBack
+            title={`Your ${rackLabel} ${multi ? "are" : "is"} still here`}
+            size={`${formatLengthIn(size.widthIn, units)} wide, ${formatLengthIn(size.heightIn, units)} tall, ${formatLengthIn(size.depthIn, units)} deep`}
+            materials={needs && !needsLoading ? dollars(needs.materialsTotal) : null}
+            price={formatPlanPrice(orderCents)}
+            buying={buying}
+            onKeep={closeWelcome}
+            onBuy={async () => {
+              trackPlanEvent("return_banner_click", "buy");
+              await handleBuy("offer");
+              setWelcomeOpen(false);
+            }}
+            onEmail={async (email) => {
+              const r = await sendDesign(email);
+              if (r.ok) trackPlanEvent("return_banner_click", "email");
+              return r;
+            }}
+          />
+        )}
         {exitOpen && (
           <ExitOffer
             designName={totePlanName(design)}

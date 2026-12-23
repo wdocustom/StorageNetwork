@@ -45,6 +45,7 @@ import {
   enforceActionRateLimit,
   RateLimitError,
 } from "@/lib/server/action-rate-limit";
+import { miniOwnerOffer } from "@/lib/plan-library";
 import { LADDER_JIG_PLAN_ID, ladderJigHref, LADDER_JIG_PATH } from "@/lib/ladder-jig";
 import {
   TOTE_PLAN_ALL_ACCESS_TIER,
@@ -96,6 +97,8 @@ export type OpenTotePlanResult =
       access: "purchase" | "pro" | "admin" | "installer";
       /** Ladder jig link: their own jig plans if bought, else the $5 owner offer (purchases only) */
       jig?: { owned: boolean; href: string };
+      /** 27-gallon buyers without the Mini plans: the mini designer at the owner price */
+      miniOffer?: { href: string; price: number };
     }
   | {
       ok: false;
@@ -136,13 +139,11 @@ async function buildResult(
   // Mini plans are their own product; the ladder jig marks 2×4 rails only.
   const mini = row.plan_id === TOTE_PLAN_MINI.id;
   const plan = await generateDIYPlan(design);
-  const { data: jigRow } = await getServiceClient()
-    .from("public_plan_purchases")
-    .select("access_token")
-    .eq("email", row.email)
-    .eq("plan_id", LADDER_JIG_PLAN_ID)
-    .limit(1)
-    .maybeSingle();
+  const owned = (planId: string) =>
+    getServiceClient().from("public_plan_purchases").select("access_token").eq("email", row.email).eq("plan_id", planId).limit(1).maybeSingle();
+  const [{ data: jigRow }, { data: miniRow }] = mini
+    ? [{ data: null }, { data: null }]
+    : await Promise.all([owned(LADDER_JIG_PLAN_ID), owned(TOTE_PLAN_MINI.id)]);
   return {
     ok: true,
     // All-Access: every tote plan opens with the 3D guide and the PDF,
@@ -160,6 +161,7 @@ async function buildResult(
           jig: jigRow
             ? { owned: true, href: `${LADDER_JIG_PATH}?token=${jigRow.access_token}` }
             : { owned: false, href: ladderJigHref(row.access_token) },
+          ...(miniRow ? {} : { miniOffer: miniOwnerOffer(row.access_token) }),
         }),
     ...extras,
   };

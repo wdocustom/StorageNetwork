@@ -15,6 +15,8 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
+import BuyerNextSteps from "@/components/plans/BuyerNextSteps";
+import { trackPlanEvent } from "@/lib/plan-events";
 import DeviceVerify from "@/components/plans/DeviceVerify";
 import { SmartInventoryCta } from "@/components/plans/SmartInventory";
 import Link from "next/link";
@@ -146,6 +148,7 @@ function LibraryInner() {
             {result.jigOffer && (
               <Link
                 href={result.jigOffer.href}
+                onClick={() => trackPlanEvent("buyer_next_click", "jig")}
                 className="flex items-center gap-4 rounded-2xl border border-dashed border-emerald-500/40 bg-emerald-500/5 p-4 transition hover:border-emerald-400"
               >
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-400/10">
@@ -160,6 +163,8 @@ function LibraryInner() {
                 <ChevronRight className="h-5 w-5 shrink-0 text-emerald-400" />
               </Link>
             )}
+
+            {result.buildAnotherHref && <BuyerNextSteps mini={result.miniOffer} />}
 
             {/* Tote plan owners: the next build is often a coop or shed. One card
                 to the plans hub (no utm_ tags: /plans with those opens the tote designer). */}

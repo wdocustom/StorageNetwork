@@ -6,6 +6,7 @@ import { ArrowRight, Check, Clock, Gauge, Hammer, Ruler } from "lucide-react";
 import { legible } from "@/app/fonts/legible";
 import { GetItBuilt } from "@/app/plans/sheds-and-coops/parts";
 import { Breadcrumbs, PlansFooter, PlansHeader, ui } from "@/components/plans/catalog/chrome";
+import TrackLink from "@/components/plans/catalog/TrackLink";
 import PlanCard from "@/components/plans/catalog/PlanCard";
 import { LOCAL_COSTS_ON, MaterialCost, ZipCostsControl, ZipCostsProvider } from "@/components/plans/catalog/ZipCosts";
 import { categoryPath, designerHref, getCategory, getItem, isInstallable, itemPath, itemsInCategory, offerFor, PLANS_HUB_PATH, type CatalogItem } from "@/lib/catalog";
@@ -143,10 +144,10 @@ export default async function PlanItemPage({ item }: { item: CatalogItem | null 
                   <span className={ui.muted}>{scopeNote(offer)}</span>
                 </p>
                 <p className={`mt-1 text-base ${ui.muted}`}>{offer.tagline}</p>
-                <Link href={design} className={`${ui.primary} mt-4 w-full`}>
+                <TrackLink event="item_design_click" detail={item.slug} href={design} className={`${ui.primary} mt-4 w-full`}>
                   Design it free in 3D
                   <ArrowRight className="h-5 w-5" aria-hidden />
-                </Link>
+                </TrackLink>
                 <p className={`mt-2 text-center text-base ${ui.faint}`}>No account needed. You pay only when you want the plans.</p>
               </div>
             </div>

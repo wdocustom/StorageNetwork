@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { HUB_CHOICES } from "@/content/plans/hub";
-import { getItem, publishedItems } from "@/lib/catalog";
+import { HUB_CHOICES, HUB_STARTS } from "@/content/plans/hub";
+import { designerHref, getItem, publishedItems } from "@/lib/catalog";
 
 // The hub's first screen: a tile whose plan was renamed or unpublished would
 // quietly disappear, so each must resolve to a published plan with a picture.
@@ -31,5 +31,12 @@ describe("the hub's choices", () => {
 
   it("tote racks lead: they're most of the sales", () => {
     expect(HUB_CHOICES[0].title).toBe("Tote racks");
+  });
+
+  it("the starting points open a designer", () => {
+    for (const s of HUB_STARTS) {
+      expect(getItem(s.slug)?.status, s.slug).toBe("published");
+      expect(designerHref(getItem(s.slug)!), s.slug).toContain("design=");
+    }
   });
 });

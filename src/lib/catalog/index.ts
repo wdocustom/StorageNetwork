@@ -77,7 +77,7 @@ export function categoryPath(category: Category | string): string {
 export const PLANS_HUB_PATH = "/plans";
 
 /** When the hub, category and plan pages' content last changed (sitemap lastmod) */
-export const CATALOG_UPDATED = "2026-12-13";
+export const CATALOG_UPDATED = "2026-12-23";
 
 /** Every plan page's URL */
 export function planPagePathsAll(): string[] {

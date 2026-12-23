@@ -104,6 +104,35 @@ describe("catalog entries", () => {
     expect(all).toContainEqual({ source: "/sheds-and-coops", destination: "/plans/sheds-and-coops", permanent: true });
   });
 
+  it("shed, coop and chair ads open their own page; tote ads stay on the tote designer", () => {
+    type Rule = { source: string; destination: string; has?: { key: string; value?: string }[]; missing?: { key: string }[] };
+    const rules = (planRedirects() as Rule[]).filter((r) => r.source === "/plans");
+    // First match wins, matched the way Next.js does: ^value$
+    const to = (query: string) => {
+      const q = new URLSearchParams(query);
+      return rules.find(
+        (r) =>
+          (r.has ?? []).every((h) => q.has(h.key) && (h.value === undefined || new RegExp(`^${h.value}$`).test(q.get(h.key)!))) &&
+          (r.missing ?? []).every((m) => !q.has(m.key)),
+      )?.destination;
+    };
+    const SHED = "/plans/sheds-and-coops/sheds";
+    const COOP = "/plans/sheds-and-coops/chicken-coops";
+    expect(to("utm_source=fb&utm_campaign=120251277310860194&for=shed&fbclid=x")).toBe(SHED);
+    expect(to("for=Coops")).toBe(COOP);
+    expect(to("utm_source=video&utm_campaign=shed-spring")).toBe(SHED);
+    expect(to("utm_source=fb&utm_content=Coops%20%7C%20video%202")).toBe(COOP);
+    expect(to("utm_campaign=chair_july")).toBe("/plans/outdoor/adirondack-chair");
+    expect(to("utm_campaign=clean-out-your-shed")).toBe(TOTE_RACKS);
+    expect(to("utm_campaign=cooper-garage")).toBe(TOTE_RACKS);
+    expect(to("utm_source=fb&utm_campaign=120251277310860194&fbclid=x")).toBe(TOTE_RACKS);
+    expect(to("utm_campaign=shed-spring&design=H4x4t")).toBe(TOTE_RACKS);
+    expect(to("from=library")).toBeUndefined();
+    for (const p of ["/plans/sheds-and-coops/sheds", "/plans/sheds-and-coops/chicken-coops"]) {
+      expect(existsSync(path.join(APP_PLANS, p.replace("/plans/", ""), "page.tsx")), p).toBe(true);
+    }
+  });
+
   it("every published plan has a page at its URL", () => {
     for (const item of publishedItems()) {
       const own = existsSync(path.join(APP_PLANS, item.primaryCategory, item.slug, "page.tsx"));

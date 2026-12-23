@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { TOTE_RACKS_PATH } from "@/lib/tote-plans";
+import { TOTE_PLAN_FRIDAY, TOTE_RACKS_PATH } from "@/lib/tote-plans";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Short links for videos and posts: storage-network.app/go/<name>
@@ -20,9 +20,12 @@ const DESIGNS: Record<string, string> = {
   "mini-challenge": "M9x13t",
 };
 
-/** Short link name → promo code typed in at checkout (see TOTE_PLAN_FRIDAY) */
+/**
+ * Short link name → promo code typed in at checkout. None today: /go/friday
+ * opens the regular designer since the code ended (TOTE_PLAN_FRIDAY).
+ */
 const PROMOS: Record<string, string> = {
-  friday: "friday",
+  ...(TOTE_PLAN_FRIDAY.active ? { friday: TOTE_PLAN_FRIDAY.code } : {}),
 };
 
 /** Short link names that open the gift page instead of the designer */

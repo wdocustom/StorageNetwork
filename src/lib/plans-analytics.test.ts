@@ -284,7 +284,9 @@ describe("summarizeDesignerEvents", () => {
       { event: "nope", visitor_id: "c", session_id: null },
     ];
     const out = summarizeDesignerEvents(rows);
-    expect(out[0]).toMatchObject({ event: "edit_size", visitors: 2 });
+    // The hub comes before the designer
+    expect(out[0]).toMatchObject({ event: "hub_choice", visitors: 0 });
+    expect(out.find((d) => d.event === "edit_size")?.visitors).toBe(2);
     expect(out.find((d) => d.event === "buy_click")?.visitors).toBe(1);
     expect(out.some((d) => d.event === ("nope" as never))).toBe(false);
   });

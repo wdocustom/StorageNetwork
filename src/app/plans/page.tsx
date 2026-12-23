@@ -6,9 +6,12 @@ import { legible } from "@/app/fonts/legible";
 import { PlansFooter, PlansHeader, ui } from "@/components/plans/catalog/chrome";
 import { PlanGrid } from "@/components/plans/catalog/PlanGrid";
 import { ZipCostsProvider } from "@/components/plans/catalog/ZipCosts";
-import { categoryPath, getItem, hubLayout, itemPath, itemsInCategory, offerFor, PLANS_HUB_PATH, publishedItems, visibleCategories, type CatalogItem, type HubRowCandidate } from "@/lib/catalog";
+import { categoryPath, designerHref, getCategory, getItem, hubLayout, itemPath, itemsInCategory, offerFor, PLANS_HUB_PATH, publishedItems, visibleCategories, type CatalogItem, type HubRowCandidate } from "@/lib/catalog";
 import { priceLabel } from "@/lib/catalog/format";
-import { HUB_CHOICES } from "@/content/plans/hub";
+import { searchWords, type SearchEntry } from "@/lib/catalog/search";
+import HubSearch from "@/components/plans/catalog/HubSearch";
+import TrackLink from "@/components/plans/catalog/TrackLink";
+import { HUB_CHOICES, HUB_STARTS } from "@/content/plans/hub";
 import { catalogListJsonLd } from "@/lib/schema/catalog";
 import { generateBreadcrumbJsonLd } from "@/lib/schema/breadcrumb";
 import { PRO_PATH } from "@/lib/schema/structures";
@@ -59,7 +62,9 @@ function Choices() {
         const offer = offerFor(item);
         return (
           <li key={c.slug}>
-            <Link
+            <TrackLink
+              event="hub_choice"
+              detail={c.title}
               href={c.href ?? itemPath(item)}
               className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[#2A3D5E] bg-[#13233A] hover:border-[#FFC42E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC42E]"
             >
@@ -72,15 +77,33 @@ function Choices() {
                   <span className={`block text-[15px] leading-snug sm:text-base ${ui.muted}`}>
                     <b className="font-bold text-[#FFC42E]">{priceLabel(offer)}</b> {c.note}
                   </span>
+                  <span className={`block text-[15px] leading-snug sm:text-base ${ui.muted}`}>{item.kind === "fixed" ? "Finished plan" : "Design free"}</span>
                 </span>
                 <ChevronRight aria-hidden className="mt-0.5 h-5 w-5 flex-none text-[#8FA0B8] group-hover:text-[#FFC42E]" />
               </span>
-            </Link>
+            </TrackLink>
           </li>
         );
       })}
     </ul>
   );
+}
+
+/** Every plan, small enough to send to the browser: what the search box matches against */
+function searchEntries(items: readonly CatalogItem[]): SearchEntry[] {
+  return items.map((i) => {
+    const categories = i.categories.map((c) => getCategory(c)?.name ?? "");
+    return {
+      slug: i.slug,
+      title: i.title,
+      note: `${getCategory(i.primaryCategory)?.name ?? "Plans"} · ${priceLabel(offerFor(i))}`,
+      href: itemPath(i),
+      thumb: i.media.thumb,
+      titleWords: searchWords(i.title).join(" "),
+      words: [...new Set(searchWords([...categories, ...i.tags, ...(i.seo.keywords ?? []), i.summary].join(" ")))].join(" "),
+      popularity: i.popularity ?? 0,
+    };
+  });
 }
 
 const byPopularity = (a: CatalogItem, b: CatalogItem) => (b.popularity ?? 0) - (a.popularity ?? 0);
@@ -113,8 +136,27 @@ export default function PlansHubPage() {
           <h1 id="choose" className="text-[clamp(26px,4.5vw,48px)] font-extrabold leading-[1.1]">
             What do you want to build?
           </h1>
-          <p className={`mb-3 mt-1 sm:mb-6 sm:mt-3 sm:text-xl ${ui.muted}`}>Design it free in 3D. Pay only for the plans.</p>
+          <p className={`mb-3 mt-1 sm:mb-6 sm:mt-3 sm:text-xl ${ui.muted}`}>Design it in 3D before you pay. See the size, the options and what the materials cost.</p>
+          <HubSearch entries={searchEntries(items)} />
           <Choices />
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            <h2 className={`mr-1 w-full text-base sm:w-auto ${ui.muted}`}>Popular starting points</h2>
+            {HUB_STARTS.map(({ slug, label }) => {
+              const item = getItem(slug)!;
+              return (
+                <TrackLink
+                  key={slug}
+                  event="hub_choice"
+                  detail={`start:${label}`}
+                  href={designerHref(item) ?? itemPath(item)}
+                  className="flex min-h-12 items-center rounded-full border border-[#2A3D5E] bg-[#13233A] px-4 text-base font-semibold text-white hover:border-[#FFC42E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC42E]"
+                >
+                  {label}
+                  {item.offer === "mini-all-access" && ` · ${priceLabel(offerFor(item))}`}
+                </TrackLink>
+              );
+            })}
+          </div>
           <p className={`mt-4 text-base ${ui.muted}`}>
             Already bought plans?{" "}
             <Link href="/plans/library" className="font-semibold text-[#FFC42E] underline underline-offset-4">
@@ -151,7 +193,7 @@ export default function PlansHubPage() {
               <h2 id="all-plans" className="sr-only">
                 All plans
               </h2>
-              <PlanGrid items={layout.slugs.map((s) => getItem(s)!)} />
+              <PlanGrid items={layout.slugs.map((s) => getItem(s)!)} track="hub_card" />
             </section>
           ) : (
             layout.rows.map((row, i) => (
@@ -159,7 +201,7 @@ export default function PlansHubPage() {
                 <h2 id={`row-${row.id}`} className={`${ui.h2} mb-5`}>
                   {row.title}
                 </h2>
-                <PlanGrid items={row.slugs.map((s) => getItem(s)!)} zip={i === 0} />
+                <PlanGrid items={row.slugs.map((s) => getItem(s)!)} zip={i === 0} track="hub_card" />
               </section>
             ))
           )}
@@ -185,12 +227,13 @@ export default function PlansHubPage() {
         <section aria-labelledby="built" className="mt-16 grid gap-5 md:grid-cols-2">
           <div className={`p-6 ${ui.panel}`}>
             <h2 id="built" className="text-2xl font-extrabold">
-              Rather have it built?
+              Don&apos;t want to build it yourself?
             </h2>
-            <p className={`mt-2 ${ui.muted}`}>
-              Storage Network installers build tote racks, sheds and coops in many areas. Open a design and press <b className="text-white">Have it built</b> or{" "}
-              <b className="text-white">Get it built</b> to find one near you and send them exactly what you want.
-            </p>
+            <p className={`mt-2 ${ui.muted}`}>Design your tote rack, shed or coop, then ask a Storage Network installer near you for a price.</p>
+            <TrackLink event="built_for_me_hub" href="#choose" className={`${ui.secondary} mt-4`}>
+              Design it, then ask for a price
+            </TrackLink>
+            <p className={`mt-3 text-base ${ui.faint}`}>Availability depends on your area.</p>
           </div>
           <div className={`p-6 ${ui.panel}`}>
             <h2 className="text-2xl font-extrabold">Already bought plans?</h2>

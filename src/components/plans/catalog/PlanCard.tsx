@@ -1,9 +1,10 @@
 import Image from "next/image";
-import Link from "next/link";
 import { Clock, Gauge, Ruler } from "lucide-react";
 import { getCategory, itemPath, offerFor, type CatalogItem } from "@/lib/catalog";
 import { priceLabel, scopeNote, sizeLabel } from "@/lib/catalog/format";
 import { skillLabel, timeLabel, type PlanFacts } from "@/lib/catalog/types";
+import TrackLink from "@/components/plans/catalog/TrackLink";
+import type { PlanEvent } from "@/lib/plan-events";
 import { MaterialCost } from "@/components/plans/catalog/ZipCosts";
 
 // One plan in a grid: picture, what it is, the facts people decide on
@@ -11,7 +12,7 @@ import { MaterialCost } from "@/components/plans/catalog/ZipCosts";
 // the plan's page. Facts come from the server (catalog-facts), never typed
 // into the card.
 
-export default function PlanCard({ item, facts, showCategory = true, priority = false }: { item: CatalogItem; facts: PlanFacts; showCategory?: boolean; priority?: boolean }) {
+export default function PlanCard({ item, facts, showCategory = true, priority = false, track = "category_card" }: { item: CatalogItem; facts: PlanFacts; showCategory?: boolean; priority?: boolean; track?: PlanEvent }) {
   const offer = offerFor(item);
   const size = sizeLabel(item, facts);
   const skill = skillLabel(facts.skill);
@@ -29,9 +30,9 @@ export default function PlanCard({ item, facts, showCategory = true, priority = 
         {showCategory && <p className="text-sm font-bold uppercase tracking-wide text-[#FFC42E]">{getCategory(item.primaryCategory)?.name}</p>}
         <h3 className="mt-0.5 text-xl font-extrabold leading-snug text-white">
           {/* The link covers the card (one tab stop, one announcement) */}
-          <Link href={itemPath(item)} className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">
+          <TrackLink event={track} detail={item.slug} href={itemPath(item)} className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">
             {item.title}
-          </Link>
+          </TrackLink>
         </h3>
         <p className="mt-1 text-base text-[#C3CEDD]">{item.summary}</p>
         <ul className="mb-4 mt-3 space-y-1 text-base text-[#C3CEDD]">

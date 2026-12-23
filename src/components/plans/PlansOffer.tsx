@@ -1,26 +1,35 @@
 "use client";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// The offer at the top of the tote designer, in two lines on a phone: what it
-// is, and what $19 buys (with the sample guide right beside the price). Short
-// on purpose, so the rack and its size controls are on the first screen. Who
-// bought it shows from tablets up; on phones it's in the buy card.
+// The offer at the top of the tote designer: what you do here, what paying
+// gets you, and the price of the product the designer is on (27-gallon or
+// Mini). Short on purpose, so the rack and its size controls are on the first
+// screen. Who bought it shows from tablets up; on phones it's in the buy card.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import Image from "next/image";
 import { PlanSampleLightbox } from "@/components/plans/PlanSample";
 import { RACK_PHOTOS } from "@/lib/plan-rack-photos";
 import { trackPlanEvent } from "@/lib/plan-events";
+import { setDesignerProduct, useDesignerProduct } from "@/lib/designer-product";
+import { designFromSearchParams, isMiniDesign } from "@/lib/tote-plans";
 import type { DesignerProof } from "@/components/plans/PlansDesigner";
 
-export default function PlansOffer({ price, proof }: { price: string; proof: DesignerProof }) {
+export default function PlansOffer({ price, miniPrice, proof }: { price: string; miniPrice: string; proof: DesignerProof }) {
   const [sampleOpen, setSampleOpen] = useState(false);
+  const mini = useDesignerProduct() === "mini";
+  // A link to a Mini design: its price before the first paint, not after the designer loads
+  useLayoutEffect(() => {
+    const design = designFromSearchParams(new URLSearchParams(window.location.search));
+    setDesignerProduct(design && isMiniDesign(design) ? "mini" : "full");
+  }, []);
   return (
     <div>
-      <h1 className="max-w-3xl text-[20px] font-extrabold leading-tight sm:text-[40px]">Tote rack plans sized to your wall</h1>
+      <h1 className="max-w-3xl text-[20px] font-extrabold leading-tight sm:text-[40px]">Design a tote rack that fits your wall</h1>
       <p className="mt-0.5 max-w-2xl text-base leading-snug text-[#E1E7EF] sm:mt-1 sm:text-xl">
-        <strong className="text-white">{price} once.</strong> Every size, for life.{" "}
+        Design it free. <strong className="text-white">Pay {mini ? miniPrice : price} once</strong> for the cut list, shopping list, printable PDF and 3D
+        step-by-step guide, for every {mini ? "mini size" : "size"}, for life.{" "}
         <button
           type="button"
           onClick={() => {

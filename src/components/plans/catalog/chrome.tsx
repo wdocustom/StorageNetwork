@@ -91,7 +91,7 @@ export function PlansFooter() {
         <Link href="/pro" className="hover:text-white hover:underline">
           For installers
         </Link>
-        <Link href="/refund-rules" className="hover:text-white hover:underline">
+        <Link href="/legal/refunds" className="hover:text-white hover:underline">
           Refunds
         </Link>
         <Link href="/legal/terms" className="hover:text-white hover:underline">

@@ -22,6 +22,15 @@ const META_EVENTS: Partial<Record<string, string>> = {
 
 /** Every event the designer may send; the API drops anything else. */
 export const PLAN_EVENTS = {
+  // The hub and the plan pages, before any designer
+  hub_choice: "Tapped a tile on the plans hub (detail: which)",
+  hub_search: "Searched the plans hub (detail: how many plans matched)",
+  hub_card: "Opened a plan from the hub",
+  category_card: "Opened a plan from a category page",
+  item_design_click: "Tapped “Design it” on a plan's page",
+  built_for_me_hub: "Tapped “ask for a price” on the hub",
+  return_banner_shown: "Came back: saw their saved rack",
+  return_banner_click: "Used the welcome-back sheet (detail: which button)",
   edit_size: "Changed the size",
   edit_option: "Changed an option",
   add_unit: "Added a unit",
@@ -53,6 +62,7 @@ export const PLAN_EVENTS = {
   inventory_buy_tap: "Buyer tapped buy on Smart Inventory",
   inventory_bought: "Buyer bought Smart Inventory",
   inventory_rack_added: "Buyer added a rack to Smart Inventory",
+  buyer_next_click: "Buyer tapped a next step (detail: jig, mini or gift)",
   save_home: "Buyer tapped save to home screen / bookmark",
   save_home_added: "Buyer added plans to home screen",
   units: "Switched inches / millimetres",
