@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, AtSign, Check, Globe, Mail, Phone, Sparkles } from "lucide-react";
+import { ArrowRight, AtSign, Check, Globe, Mail, Phone } from "lucide-react";
 import { legible } from "@/app/fonts/legible";
 import { igHandle, leadPackCount, shortPackName, siteLabel, suggestPackSlug, telHref, type LeadPack, type LeadPackLead, type LeadPackPost } from "@/lib/lead-pack";
 import { brandInk, formatCents } from "@/lib/tote-business";
@@ -117,10 +117,10 @@ export default function LeadPackView({ pack, token }: { pack: LeadPack; token: s
             Rather not make {leadPackCount(pack)} calls? We&apos;ll make the connections.
           </h2>
           <p className="mt-4 max-w-2xl text-xl leading-relaxed text-[#C3CEDD]">
-            With MAX, Storage Network reaches out to leads like these, talks with them, and brings {name} the ones ready to book.
+            With MAX, Storage Network warms up the comment sections where your customers are, talks with them in DMs, and sells the tote rental for {name}.
           </p>
           <div className="mt-8">
-            <MaxLoop business={name} />
+            <MaxLoop business={name} outsideHref={go("outside")} />
           </div>
           <a href={go("max")} className="mt-8 inline-flex min-h-14 items-center justify-center gap-2 rounded-xl bg-[#FFC42E] px-7 text-xl font-extrabold text-[#0E1A2B] hover:bg-[#FFD35C]">
             See how MAX works <ArrowRight className="h-5 w-5" aria-hidden />
@@ -129,13 +129,12 @@ export default function LeadPackView({ pack, token }: { pack: LeadPack; token: s
 
         {/* ── The close: gentle ── */}
         <section className="my-16 overflow-hidden rounded-3xl bg-white p-7 ring-1 ring-[#DCE3EC] sm:my-20 sm:p-12" aria-labelledby="more">
-          <Sparkles className="h-8 w-8 text-[#0E1A2B]" aria-hidden />
-          <h2 id="more" className="mt-4 max-w-2xl text-[32px] font-extrabold leading-[1.08] tracking-tight sm:text-[44px]">
-            This was one search. Imagine it every week.
+          <h2 id="more" className="max-w-2xl text-[32px] font-extrabold leading-[1.08] tracking-tight sm:text-[44px]">
+            This was one search. We run them several times a day.
           </h2>
           <p className="mt-4 max-w-2xl text-xl leading-relaxed text-[#3F5068]">
-            Storage Network runs the booking site, payments, scheduling and follow-ups for tote rental businesses, and keeps finding and reaching out to leads like these.
-            Take a look at what it could do for {name}.
+            Storage Network runs the booking site, payments, scheduling and follow-ups for tote rental businesses, and keeps finding, warming up and talking with leads like
+            these. Take a look at what it could do for {name}.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <a href={go()} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-xl bg-[#0E1A2B] px-7 text-xl font-extrabold text-white hover:bg-[#1B2D48]">

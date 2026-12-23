@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Check, CreditCard, FileSignature, Globe, Mail, Megaphone, Minus, QrCode, Star, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, CreditCard, FileSignature, Globe, Mail, Megaphone, Minus, QrCode, ThumbsUp, Users } from "lucide-react";
 import { legible } from "@/app/fonts/legible";
 import { ldJson, rentalsPlatformJsonLd } from "@/lib/schema/tote-rentals";
 import { INTRO_OFFER, INTRO_SPOTS, MAX_MARKETING_MONTHLY_CENTS, PLAN_INCLUDES, TOTES_ADDON_PRICE_CENTS, TOTE_BUSINESS_PLANS, TOTE_RACK_ADDON, formatCents, introCents } from "@/lib/tote-business";
@@ -65,7 +65,7 @@ const TOOLS: { icon: typeof Globe; name: string; does: string; instead: string }
   { icon: FileSignature, name: "Rental agreements", does: "Signed at checkout, with a copy emailed to both of you.", instead: "an e-signature service" },
   { icon: Mail, name: "Customer emails", does: "Confirmations, reminders and pickup notices, sent for you.", instead: "email software" },
   { icon: Users, name: "Sales and contacts", does: "Customers, realtors and partners, with follow-ups due today.", instead: "a CRM" },
-  { icon: Star, name: "Reviews", does: "Asked after every pickup and shown on your site.", instead: "a review tool" },
+  { icon: ThumbsUp, name: "Reviews", does: "Asked after every pickup and shown on your site.", instead: "a review tool" },
   { icon: Megaphone, name: "Marketing", does: "Your city page, flyers, tote labels and QR codes.", instead: "a designer and a print run" },
 ];
 
@@ -325,8 +325,8 @@ export default async function RentalsSalesPage() {
                 We go get the customers, too.
               </h2>
               <p className={`${lede} text-[#C3CEDD]`}>
-                We make the connections for you: local realtors, organizers, movers and people about to move. We talk with them until they&apos;re ready, then bring them to
-                you.
+                We warm up the comment sections where your customers are: realtors&apos; listing posts, moving and storage companies, renovation posts and campus parent
+                groups near you. Then we talk with them in DMs and sell the tote rental for you.
               </p>
             </div>
             <div className="mt-10">
@@ -387,9 +387,9 @@ export default async function RentalsSalesPage() {
                   <span className="text-lg font-semibold">/month</span>
                 </p>
                 <p className="mt-1 text-base font-bold">First month half off. Your plan is included.</p>
-                <p className="mt-4 text-lg leading-snug">We find people near you who are about to move, talk with them, and send you the ones ready to book.</p>
+                <p className="mt-4 text-lg leading-snug">We find people near you who are about to move, talk with them in DMs and sell the tote rental for you, several times a day.</p>
                 <ul className="mt-4 space-y-2 text-lg">
-                  {["Everything in either plan", "Local leads found and reached for you", "Hand-offs when they're ready to book"].map((x) => (
+                  {["Everything in either plan", "Comments and DMs as Storage Network", "Customers who book on your site"].map((x) => (
                     <li key={x} className="flex gap-2">
                       <Check className="mt-1 h-5 w-5 shrink-0" strokeWidth={3} aria-hidden />
                       {x}

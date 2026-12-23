@@ -4,8 +4,9 @@ import { countLeadPackClick } from "@/lib/server/lead-packs";
 export const dynamic = "force-dynamic";
 
 // A tap from a lead pack page to /rentals: counted, then on to the page
-// (?to=plans: the plans; ?to=max: MAX with Marketing).
-const TO: Record<string, string> = { plans: "/rentals?from=leads#plans", max: "/rentals?from=leads#max" };
+// (?to=plans: the plans; ?to=max: MAX with Marketing; ?to=outside: MAX
+// for a business keeping its own website and booking, /max).
+const TO: Record<string, string> = { plans: "/rentals?from=leads#plans", max: "/rentals?from=leads#max", outside: "/max?from=leads" };
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
