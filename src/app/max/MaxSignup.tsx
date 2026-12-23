@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { startMaxSignup } from "@/app/actions/max-signup";
 
@@ -10,10 +10,13 @@ const field =
   "w-full rounded-xl border-2 border-[#2A3D5E] bg-[#13233A] px-4 py-3 text-base text-white outline-none placeholder:text-[#8FA0B8] focus:border-[#FFC42E]";
 const RADII = [10, 15, 25, 40, 60];
 
-export default function MaxSignup({ canceled }: { canceled: boolean }) {
+export default function MaxSignup() {
   const [f, setF] = useState({ name: "", website: "", email: "", phone: "", homeZip: "", radiusMiles: "25", fromPrice: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Back from Stripe without paying
+  const [canceled, setCanceled] = useState(false);
+  useEffect(() => setCanceled(new URLSearchParams(window.location.search).get("canceled") === "1"), []);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
 
   return (

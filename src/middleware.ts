@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { siteConfig } from "@/config/site";
 import { getCacheConfig, buildCacheHeader } from "@/lib/edge-config";
+import { needsDesignVisit } from "@/lib/design-visit";
 import { isDemoSlug, slugFromHost } from "@/lib/tote-business";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -132,8 +133,13 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
-  const response = NextResponse.next();
-
+  // /design is pre-built; a link naming an installer, a ZIP… gets the page that looks it up
+  let response = NextResponse.next();
+  if (needsDesignVisit(pathname, request.nextUrl.searchParams)) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/design/visit";
+    response = NextResponse.rewrite(url);
+  }
 
   // ── Edge Config Cache Control ──────────────────────────────────────────
   // Dynamic cache headers for /design and /join — tunable from Vercel dashboard

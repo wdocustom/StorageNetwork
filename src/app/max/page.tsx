@@ -8,7 +8,8 @@ import LeadsPagePreview from "./LeadsPagePreview";
 
 // /max — MAX Marketing on its own, for tote rental businesses with their
 // own website ($179/month). Sign-up and checkout in ./MaxSignup; each
-// client's private leads page is /max/<token>.
+// client's private leads page is /max/<token>. Pre-built: reading the address
+// here would make every visit wait on the server (./MaxSignup reads it).
 
 export const revalidate = 3600;
 
@@ -107,8 +108,7 @@ const PLATFORM: { title: string; items: string[] }[] = [
   },
 ];
 
-export default async function MaxPage({ searchParams }: { searchParams: Promise<{ canceled?: string }> }) {
-  const { canceled } = await searchParams;
+export default function MaxPage() {
   const groups = (["moving", "hidden", "partner"] as AudienceGroup[]).map((g) => ({
     group: g,
     labels: AUDIENCES.filter((a) => a.group === g).map((a) => a.label),
@@ -248,7 +248,7 @@ export default async function MaxPage({ searchParams }: { searchParams: Promise<
                 ))}
               </ul>
             </div>
-            <MaxSignup canceled={canceled === "1"} />
+            <MaxSignup />
           </div>
         </section>
 
