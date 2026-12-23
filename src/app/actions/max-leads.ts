@@ -7,6 +7,7 @@
 
 import { ownAudienceDraft, type Approach, type Audience } from "@/lib/max-audiences";
 import { liveAudienceMap } from "@/lib/server/max-playbook";
+import { threadsFor } from "@/lib/server/max-conversation";
 import { awaitingOutreach, ownPostReply } from "@/lib/max-leads";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
@@ -69,11 +70,11 @@ export async function getMyMaxLeads(): Promise<MyMaxLeads> {
   // (or handed it off). One we couldn't reach never shows.
   const visible = rows.filter((l) => !(l.status === "new" && l.outreach_blocked_at) && !awaitingOutreach(l));
   // The live playbook, so audiences Grokbot added have their label and draft
-  const audiences = await liveAudienceMap();
+  const [audiences, threads] = await Promise.all([liveAudienceMap(), threadsFor(visible.map((l) => l.id))]);
   return {
     enabled: biz.max_marketing_status === "active" || biz.max_marketing_status === "trialing",
     autoSend: biz.max_leads_auto_send,
-    leads: visible.map(({ outreach_blocked_at: _b, ...l }) => ({ ...l, own_draft: ownDraftFor(l, biz, audiences), audience_label: l.audience ? (audiences.get(l.audience)?.label ?? null) : null })),
+    leads: visible.map(({ outreach_blocked_at: _b, ...l }) => ({ ...l, own_draft: ownDraftFor(l, biz, audiences), audience_label: l.audience ? (audiences.get(l.audience)?.label ?? null) : null, conversation: threads.get(l.id) ?? [] })),
     handoffs: await handoffsFor(biz.id),
     reachingOut: rows.filter((l) => !l.outreach_blocked_at && awaitingOutreach(l)).length,
   };

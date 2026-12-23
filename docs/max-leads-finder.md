@@ -284,6 +284,30 @@ The lead shows up as contacted on the business's MAX leads with the person's
 details, what you posted and a link to it: "Storage Network pointed them to
 you" or "Storage Network is talking with them in messages".
 
+### Keep the business in the loop: send the conversation
+
+The business follows each lead on its dashboard. After every message you
+send or get on a lead (comments and DMs), send it here:
+
+```json
+POST /api/max-leads/conversation
+{
+  "leadId": "8b2e…",
+  "messages": [
+    { "from": "us", "channel": "dm", "text": "Happy to help! When are your sellers moving?", "at": "2026-12-23T04:10:00Z" },
+    { "from": "them", "channel": "dm", "text": "Around Jan 10, a 3 bedroom.", "at": "2026-12-23T04:31:00Z" }
+  ]
+}
+```
+
+- `from`: `us` or `them`. `channel`: `comment` or `dm`. `at`: when it was
+  sent.
+- Resending the whole thread is fine: repeats are ignored.
+- The business sees everything we say and their public comments. **Their
+  DMs stay private** (the card just says they replied) until you hand them
+  off with their OK; then the business sees the whole conversation.
+- The text you send to `replied` already starts the conversation.
+
 ## 4. Hand off someone who's ready
 
 `POST /api/max-leads/handoff`, up to 50 per call. Only hand off people who

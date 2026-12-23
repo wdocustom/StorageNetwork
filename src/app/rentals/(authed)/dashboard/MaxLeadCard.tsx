@@ -186,7 +186,33 @@ export default function MaxLeadCard({ lead, onStatus, onSend, now }: MaxLeadCard
               </div>
             </dl>
           )}
-          {lead.replied_at && (
+          {(lead.conversation?.length ?? 0) > 0 && (
+            <div>
+              <p className="mb-1 text-xs font-bold text-slate-400">Storage Network&apos;s conversation with them</p>
+              <ol className="space-y-2 rounded-lg bg-slate-950/60 p-3">
+                {lead.conversation!.map((m, i) => (
+                  <li key={i} className={`flex ${m.fromUs ? "justify-end" : "justify-start"}`}>
+                    <div className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${m.fromUs ? "bg-sky-400/15 text-sky-50" : "bg-slate-800 text-slate-100"}`}>
+                      <p className="mb-0.5 text-[11px] font-bold text-slate-400">
+                        {m.fromUs ? "Storage Network" : "Them"}, {m.channel === "comment" ? "comment" : "message"}, {ago(m.at, now)}
+                      </p>
+                      {m.text != null ? (
+                        <p className="whitespace-pre-line">{m.text}</p>
+                      ) : (
+                        <p className="italic text-slate-400">Replied in private messages. You&apos;ll see what they said once they&apos;re ready to be connected with you.</p>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              {!agent && lead.reply_url && (
+                <a href={lead.reply_url} target="_blank" rel="noopener noreferrer" className={`${smallBtn} mt-2 bg-slate-800 text-white hover:bg-slate-700`}>
+                  <ExternalLink className="h-4 w-4" /> See our comment
+                </a>
+              )}
+            </div>
+          )}
+          {lead.replied_at && !(lead.conversation?.length ?? 0) && (
             <div>
               <p className="mb-1 text-xs font-bold text-slate-400">What Storage Network posted</p>
               <p className="whitespace-pre-line rounded-lg bg-slate-950/60 p-3 text-sm text-slate-200">{lead.reply_text || (agent ? lead.draft_social : lead.draft_reply)}</p>
