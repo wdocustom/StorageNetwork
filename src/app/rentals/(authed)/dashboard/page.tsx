@@ -16,7 +16,7 @@ export default async function RentalsDashboardPage() {
   const business = await getMyToteBusiness();
   if (!business) redirect("/rentals/join");
   const user = await getAuthenticatedUser();
-  const [packages, bookings, links, builderArea, cityPages, profile, network] = await Promise.all([
+  const [packages, bookings, links, builderArea, cityPages, profile, network, pack] = await Promise.all([
     listMyPackages(),
     listMyBookings(),
     getStorefrontLinks(business.slug),
@@ -24,6 +24,7 @@ export default async function RentalsDashboardPage() {
     getMyCityPages().catch(() => []),
     user ? getServiceClient().from("profiles").select("slug, service_zip").eq("id", user.id).maybeSingle().then((r) => r.data) : null,
     business.network_id ? getMyNetworkMembership().catch(() => null) : null,
+    getServiceClient().from("tote_lead_packs").select("imported_contacts").eq("business_id", business.id).gt("imported_contacts", 0).limit(1).maybeSingle().then((r) => r.data),
   ]);
-  return <RentalsDashboard initialBusiness={business} initialPackages={packages} initialBookings={bookings} links={links} previewKey={signStorefrontPreview(business.id)} builderArea={builderArea} initialCityPages={cityPages} installer={!!profile && isInstaller(profile)} network={network} />;
+  return <RentalsDashboard initialBusiness={business} initialPackages={packages} initialBookings={bookings} links={links} previewKey={signStorefrontPreview(business.id)} builderArea={builderArea} initialCityPages={cityPages} installer={!!profile && isInstaller(profile)} network={network} leadPack={pack ? { partners: pack.imported_contacts as number } : null} />;
 }

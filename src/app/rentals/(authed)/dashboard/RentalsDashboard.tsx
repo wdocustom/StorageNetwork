@@ -154,6 +154,7 @@ export default function RentalsDashboard({
   initialCityPages,
   installer = false,
   network = null,
+  leadPack = null,
 }: {
   initialBusiness: ToteBusiness;
   initialPackages: ToteBusinessPackage[];
@@ -168,6 +169,8 @@ export default function RentalsDashboard({
   installer?: boolean;
   /** A location in a parent company's network */
   network?: MyNetworkMembership | null;
+  /** They signed up from a lead pack: how many of its partners are in Sales */
+  leadPack?: { partners: number } | null;
 }) {
   const [biz, setBiz] = useState(initialBusiness);
   const [cityPages, setCityPages] = useState(initialCityPages);
@@ -220,9 +223,19 @@ export default function RentalsDashboard({
   const pathUrl = links.path.replace(/\/t\/[^/]+$/, `/t/${biz.slug}`);
   // With the owner's preview key, so it opens whether or not the site is public yet
   const viewUrl = `${pathUrl}?preview=${previewKey}`;
+  // What Copy and the QR code hand out: the public address only once it opens for everyone
+  const isPublic = live && billingAllowsLive(biz);
+  const shareUrl = isPublic ? subdomainUrl : viewUrl;
   const lid = biz.plan === "network" ? NETWORK_BRAND.color : biz.brand_color;
 
   const toggleLive = async () => {
+    // Nothing to pay with yet: the plan comes first
+    if (!live && !billingAllowsLive(biz)) {
+      if (area) go(null);
+      setLiveError("Start your plan to go live.");
+      setTimeout(() => document.getElementById("billing")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+      return;
+    }
     setLiveBusy(true);
     setLiveError("");
     const res = await setToteBusinessLive(!live).catch(() => ({ ok: false as const, error: "Something went wrong." }));
@@ -232,7 +245,7 @@ export default function RentalsDashboard({
   };
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(subdomainUrl);
+      await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -248,6 +261,9 @@ export default function RentalsDashboard({
 
   const paidUp = billingAllowsLive(biz);
   const checklist: { done: boolean; label: string; fix: () => void }[] = [
+    // Only before going live: make it theirs, then see it work
+    ...(!live && biz.plan === "own_brand" && !biz.network_id ? [{ done: !!biz.logo_url, label: "Add your logo", fix: () => go("settings", "profile") }] : []),
+    ...(!live ? [{ done: bookings.length > 0, label: "Place a test booking on your preview", fix: () => void window.open(viewUrl, "_blank", "noopener") }] : []),
     {
       done: paidUp,
       label: biz.network_covers_plan
@@ -277,13 +293,13 @@ export default function RentalsDashboard({
     <>
       <button type="button" onClick={copy} className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700">
         {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
-        {copied ? "Copied" : "Copy"}
+        {copied ? "Copied" : isPublic ? "Copy" : "Copy preview link"}
       </button>
       <a href={viewUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700">
-        <ExternalLink className="h-4 w-4" /> {live ? "View" : "Preview"}
+        <ExternalLink className="h-4 w-4" /> {isPublic ? "View" : "Preview"}
       </a>
       <button type="button" onClick={() => setQrOpen(true)} className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700">
-        <QrCode className="h-4 w-4" /> QR code
+        <QrCode className="h-4 w-4" /> {isPublic ? "QR code" : "Preview QR code"}
       </button>
       <Link href="/rentals/kit" className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700">
         <Printer className="h-4 w-4" /> Branding kit
@@ -377,9 +393,12 @@ export default function RentalsDashboard({
                       <p className="break-all font-mono text-sm">{subdomainUrl.replace("https://", "")}</p>
                     </div>
                   </div>
+                  {!isPublic && (
+                    <p className="mt-2 text-sm text-yellow-200">Anyone with your preview link can see your draft. Your public address works once you go live.</p>
+                  )}
                   <div className="mt-3 flex flex-wrap gap-2">{siteActions}</div>
                   <p className="mt-4 text-sm font-bold">
-                    Finish setup <span className="font-normal text-slate-400">{checklist.filter((c) => c.done).length} of {checklist.length}</span>
+                    {live ? "Finish setup" : "Make it yours"} <span className="font-normal text-slate-400">{checklist.filter((c) => c.done).length} of {checklist.length}</span>
                   </p>
                   <ul className="mt-2 grid gap-1 sm:grid-cols-2">
                     {checklist.map((c) => (
@@ -414,6 +433,18 @@ export default function RentalsDashboard({
             )}
             {liveError && <p className="text-sm text-red-400" role="alert">{liveError}</p>}
             {network && <NetworkCard network={network} />}
+            {leadPack && !live && (
+              <button type="button" onClick={() => go("sales")} className={`${card} flex w-full items-center gap-3 text-left hover:border-yellow-400/60`}>
+                <Handshake className="h-5 w-5 shrink-0 text-yellow-400" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold">Your lead pack is in Sales</span>
+                  <span className="block text-sm text-slate-400">
+                    {leadPack.partners} local {leadPack.partners === 1 ? "partner" : "partners"}, with a few to follow up with each day. We haven&apos;t contacted anyone.
+                  </span>
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
+              </button>
+            )}
 
             {/* Until the first real booking: a 15-minute launch call with us */}
             <LaunchCallCard show={!bookings.some((b) => b.status !== "cancelled")} />
@@ -594,8 +625,10 @@ export default function RentalsDashboard({
         )}
 
         {qrOpen && (
-          <QrLightbox value={subdomainUrl} title="Your booking site QR code" filename={`${biz.slug}-booking-qr`} onClose={() => setQrOpen(false)}>
-            <p className="mt-3 text-center text-sm text-slate-600">Put it on your vehicle, flyers and business cards. It opens your booking site.</p>
+          <QrLightbox value={shareUrl} title={isPublic ? "Your booking site QR code" : "Your preview QR code"} filename={`${biz.slug}-${isPublic ? "booking" : "preview"}-qr`} onClose={() => setQrOpen(false)}>
+            <p className="mt-3 text-center text-sm text-slate-600">
+              {isPublic ? "Put it on your vehicle, flyers and business cards. It opens your booking site." : "It opens your draft, to show someone. Don't print this one: your booking QR code is here once you go live."}
+            </p>
           </QrLightbox>
         )}
 

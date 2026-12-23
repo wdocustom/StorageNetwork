@@ -32,7 +32,7 @@ const STEPS: Step[] = [
   {
     target: "site",
     title: "This is your booking site",
-    body: "Customers book here. Copy the link, show the QR code, or print flyers from the branding kit. Only you can see it until you go live.",
+    body: "Customers book here. Until you go live it's a draft: only people with your preview link can see it. After that, share your link and QR code, and print flyers from the branding kit.",
   },
   {
     target: "golive",

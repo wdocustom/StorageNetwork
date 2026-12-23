@@ -189,6 +189,18 @@ export function normalizeLeadPack(raw: unknown): { ok: true; pack: LeadPack } | 
   };
 }
 
+/** Shown (and carried into signup) when we don't know their own packages */
+const SAMPLE_PACKAGES: LeadPackPackage[] = [
+  { name: "Apartment", totes: 15, price_cents: 9900, period: "1 week" },
+  { name: "Home", totes: 30, price_cents: 14900, period: "1 week" },
+  { name: "Large home", totes: 50, price_cents: 22900, period: "1 week" },
+];
+
+/** The packages on the pack's booking-page preview: theirs, else a sample */
+export function packPackages(p: LeadPack): LeadPackPackage[] {
+  return p.packages.length ? p.packages : SAMPLE_PACKAGES;
+}
+
 /** How many leads in a pack (posts + partners) */
 export function leadPackCount(p: LeadPack): number {
   return p.posts.length + p.groups.reduce((n, g) => n + g.leads.length, 0);

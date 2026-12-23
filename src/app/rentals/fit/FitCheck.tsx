@@ -12,7 +12,6 @@ import { recordFitCheck, sendPartnerInquiry } from "@/app/actions/rentals-fit";
 
 export interface FitPrices {
   offer: boolean;
-  spotsLeft: number;
   introPercent: number;
   introMonths: number;
   own: string;
@@ -282,7 +281,7 @@ function PlanPath({ stage, prices: p }: { stage: Exclude<FitStage, "3-network">;
           </p>
           {p.offer && (
             <p className="mt-4 rounded-lg bg-[#FFF3D1] px-3 py-2 text-base font-bold">
-              {p.introPercent}% off your first {p.introMonths} months: {p.spotsLeft} {p.spotsLeft === 1 ? "spot" : "spots"} left
+              {p.introPercent}% off your first {p.introMonths} months, while the intro offer lasts
             </p>
           )}
           <Link href={go.href} className={`${cta} mt-6 w-full sm:w-auto`}>

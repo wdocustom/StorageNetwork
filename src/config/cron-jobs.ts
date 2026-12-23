@@ -53,6 +53,8 @@ export const CRON_JOBS: CronJob[] = [
   { path: "/api/cron/tote-installer-rate-switch", schedule: "0 16 * * *" },
   // One reminder to tote rental customers who booked but haven't added their move details.
   { path: "/api/cron/tote-move-details-reminders", schedule: "0 16 * * *" },
+  // New tote rental businesses that haven't gone live: up to three setup emails (days 1, 3, 7).
+  { path: "/api/cron/tote-setup-emails", schedule: "0 16 * * *" },
   // One reminder to a builder a homeowner invited to build their shed or coop.
   { path: "/api/cron/build-invite-reminders", schedule: "0 16 * * *" },
   // Installer emails after onboarding (days 0–7): the network tour on days

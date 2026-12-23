@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   // Shared links show this (the card image is /rentals' opengraph-image)
   openGraph: {
     title: "Start your tote rental business | Storage Network",
-    description: "We do the busywork, you deliver totes. Set up your booking site in minutes: packages, dates, payments and bookings in one dashboard.",
+    description: "Your tote rental booking site, built for you, free to set up. Customers book, pay and sign online.",
     url: "/rentals/join",
     type: "website",
     siteName: "Storage Network",
@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Start your tote rental business | Storage Network",
-    description: "We do the busywork, you deliver totes. Set up your booking site in minutes: packages, dates, payments and bookings in one dashboard.",
+    description: "Your tote rental booking site, built for you, free to set up. Customers book, pay and sign online.",
   },
 };
 

@@ -1,7 +1,10 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { getServiceClient } from "@/lib/supabase-server";
-import { normalizeLeadPack, type LeadPack } from "@/lib/lead-pack";
+import zipcodes from "zipcodes";
+import { normalizeLeadPack, shortPackName, suggestPackSlug, type LeadPack } from "@/lib/lead-pack";
+import { stateOf } from "@/lib/lead-research";
+import { packContacts, packPackageRows } from "@/lib/pack-signup";
 
 // Lead packs (src/lib/lead-pack.ts): saved here, shown at /rentals/for/<token>.
 
@@ -118,6 +121,72 @@ export async function listLeadPacks(opts: { since?: string | null; limit?: numbe
     leads: (r.pack?.groups ?? []).reduce((n, g) => n + (g.leads?.length ?? 0), 0),
     ...(opts.withPack ? { pack: r.pack } : {}),
   }));
+}
+
+/** "Mesa, AZ" → the city and state. "Phoenix Valley" → neither: they fill it in. */
+export function packPlace(area: string): { city: string; state: string } {
+  const state = stateOf(area)?.abbr.toUpperCase() ?? "";
+  const m = /^([^,&/]+),\s*([A-Za-z .]+)$/.exec(area.trim());
+  const city = m?.[1].trim() ?? "";
+  return { city: city && state && zipcodes.lookupByName(city, state).length ? city : "", state };
+}
+
+export interface PackSignup {
+  name: string;
+  slug: string;
+  city: string;
+  state: string;
+  partners: number;
+}
+
+/** What signup fills in from a pack, or null (unknown, expired, or already used). Doesn't count a view. */
+export async function packSignup(token: string): Promise<PackSignup | null> {
+  if (!TOKEN.test(token ?? "")) return null;
+  const { data } = await db().from("tote_lead_packs").select("business_id").eq("token", token).maybeSingle();
+  if (!data || data.business_id) return null;
+  const pack = await viewLeadPack(token, false);
+  if (!pack) return null;
+  return {
+    name: shortPackName(pack),
+    slug: pack.business.slug ?? suggestPackSlug(pack.business.name),
+    ...packPlace(pack.business.area),
+    partners: pack.groups.reduce((n, g) => n + g.leads.length, 0),
+  };
+}
+
+/**
+ * A new business signed up from its pack: tie the pack to it (first signup
+ * only), and carry over what the pack showed: color, website, packages, and the
+ * partners as Sales contacts. Nobody is contacted. Returns false when the
+ * pack can't be used, so signup seeds the starter packages instead.
+ */
+export async function claimPackForBusiness(token: string, businessId: string, plan: "network" | "own_brand"): Promise<boolean> {
+  const pack = await viewLeadPack(token, false);
+  if (!pack) return false;
+  const { data: claimed } = await db().from("tote_lead_packs").update({ business_id: businessId }).eq("token", token).is("business_id", null).select("id").maybeSingle();
+  if (!claimed) return false;
+
+  if (plan === "own_brand") {
+    const brand = { ...(pack.business.color ? { brand_color: pack.business.color.toUpperCase() } : {}), ...(pack.business.website ? { website_url: pack.business.website } : {}) };
+    if (Object.keys(brand).length) {
+      const { error } = await db().from("tote_businesses").update(brand).eq("id", businessId);
+      if (error) console.error("[LeadPack] brand carry-over failed:", error.message);
+    }
+  }
+
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(new Date());
+  const contacts = packContacts(pack, today);
+  if (contacts.length) {
+    const { error } = await db().from("tote_business_contacts").insert(contacts.map((c) => ({ ...c, business_id: businessId })));
+    if (error) console.error("[LeadPack] contact import failed:", error.message);
+    else await db().from("tote_lead_packs").update({ imported_contacts: contacts.length }).eq("id", claimed.id as string);
+  }
+
+  const { error } = await db()
+    .from("tote_business_packages")
+    .insert(packPackageRows(pack).map((p, i) => ({ ...p, business_id: businessId, sort_order: i })));
+  if (error) console.error("[LeadPack] package carry-over failed:", error.message);
+  return !error;
 }
 
 /** They signed up: tie the pack to their business (by slug), so Grokbot carries on for them */

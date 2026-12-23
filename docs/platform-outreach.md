@@ -112,10 +112,15 @@ POST /api/outreach/prospects
 - Message as Storage Network, from our account. One business, one
   conversation.
 - The pack link goes only in a DM, and only after they say yes.
-- Don't promise anything the pack page doesn't show. Never offer money,
-  discounts or referral fees.
+- Don't promise anything the pack page doesn't show. You can say it's free
+  to set up the booking site and that they pay only when they go live (the
+  pack page says so). Never offer money, discounts or referral fees.
 - If they ask about plans or prices, point them to
   https://storage-network.app/rentals.
+- The pack's **Make this my booking site, free** button carries their name,
+  colors, packages and the pack's partners into signup, and ties the pack to
+  their business. `pack.signedUp` then shows their address on its own, and
+  they stop showing up in `next`.
 - Once they sign up they're a client: their area appears in MAX Marketing's
   `areas`, and the MAX guide takes over.
 

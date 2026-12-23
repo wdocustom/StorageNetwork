@@ -12,13 +12,19 @@ import { getStorefront } from "@/app/actions/tote-business";
 import { isDemoSlug, storefrontUrl, titleCase } from "@/lib/tote-business";
 import { ldJson, storefrontJsonLd } from "@/lib/schema/tote-rentals";
 import StorefrontView from "./StorefrontView";
+import ClosedView from "./ClosedView";
+import { closedStorefront } from "@/lib/server/storefront-closed";
+import { recordBusinessStep } from "@/lib/server/rentals-funnel";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ preview?: string }> };
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { slug } = await params;
   const s = await getStorefront(slug, (await searchParams).preview);
-  if (!s) return { title: "Not found", robots: { index: false } };
+  if (!s) {
+    const closed = await closedStorefront(slug).catch(() => null);
+    return { title: closed ? `${closed.name} | Moving tote rentals` : "Not found", robots: { index: false } };
+  }
   const where = [s.business.city ? titleCase(s.business.city) : null, s.business.state].filter(Boolean).join(", ");
   const title = `${s.business.name} — Moving tote rentals${where ? ` in ${where}` : ""}`;
   const description = s.business.tagline ?? `Rent reusable moving totes from ${s.business.name}. Delivered to your door and picked up when you're done.`;
@@ -38,8 +44,13 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function StorefrontPage({ params, searchParams }: Props) {
   const { slug } = await params;
   const s = await getStorefront(slug, (await searchParams).preview);
-  if (!s) notFound();
+  if (!s) {
+    const closed = await closedStorefront(slug);
+    if (!closed) notFound();
+    return <ClosedView site={closed} />;
+  }
   const b = s.business;
+  if (s.preview) await recordBusinessStep(s.businessId, "preview_opened");
   const schema = s.preview || isDemoSlug(b.slug)
     ? []
     : storefrontJsonLd({

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, AtSign, Check, Globe, Mail, Phone } from "lucide-react";
 import { legible } from "@/app/fonts/legible";
-import { igHandle, leadPackCount, shortPackName, siteLabel, suggestPackSlug, telHref, type LeadPack, type LeadPackLead, type LeadPackPost } from "@/lib/lead-pack";
+import { igHandle, leadPackCount, packPackages, shortPackName, siteLabel, suggestPackSlug, telHref, type LeadPack, type LeadPackLead, type LeadPackPost } from "@/lib/lead-pack";
 import { brandInk, formatCents } from "@/lib/tote-business";
 import MaxLoop from "@/components/rentals/MaxLoop";
 
@@ -138,8 +138,8 @@ export default function LeadPackView({ pack, token }: { pack: LeadPack; token: s
             these. Take a look at what it could do for {name}.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <a href={go()} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-xl bg-[#0E1A2B] px-7 text-xl font-extrabold text-white hover:bg-[#1B2D48]">
-              See what Storage Network does <ArrowRight className="h-5 w-5" aria-hidden />
+            <a href={go("join")} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-xl bg-[#0E1A2B] px-4 text-lg sm:px-7 sm:text-xl font-extrabold text-white hover:bg-[#1B2D48]">
+              Make this my booking site, free <ArrowRight className="h-5 w-5" aria-hidden />
             </a>
             <a href={go("plans")} className="inline-flex min-h-14 items-center justify-center rounded-xl px-7 text-xl font-bold text-[#0E1A2B] ring-2 ring-[#0E1A2B] hover:bg-[#F2F4F7]">
               See plans and pricing
@@ -235,13 +235,7 @@ function PostRow({ post: p }: { post: LeadPackPost }) {
 function Showcase({ pack, name, color, partners, go }: { pack: LeadPack; name: string; color: string; partners: number; go: (to?: string) => string }) {
   const ink = brandInk(color);
   const slug = pack.business.slug ?? suggestPackSlug(pack.business.name);
-  const pkgs = pack.packages.length
-    ? pack.packages
-    : [
-        { name: "Apartment", totes: 15, price_cents: 9900, period: "1 week" },
-        { name: "Home", totes: 30, price_cents: 14900, period: "1 week" },
-        { name: "Large home", totes: 50, price_cents: 22900, period: "1 week" },
-      ];
+  const pkgs = packPackages(pack);
   const sample = pack.groups.flatMap((g) => g.leads.map((l) => ({ l, kind: g.title }))).slice(0, 3);
   return (
     <aside className="mt-12 overflow-hidden rounded-3xl bg-white ring-1 ring-[#DCE3EC]" aria-labelledby="showcase">
@@ -252,8 +246,8 @@ function Showcase({ pack, name, color, partners, go }: { pack: LeadPack; name: s
             {name}, booking itself.
           </h2>
           <p className="mt-3 text-xl leading-relaxed text-[#3F5068]">
-            Here&apos;s {name} on Storage Network: your booking site with your packages and colors, card payments and dates, and every lead on this page in your Sales list
-            with follow-ups set.
+            Here&apos;s {name} on Storage Network: your booking site with your packages and colors, card payments and dates, and every partner on this page in your Sales
+            list with follow-ups set.
           </p>
           <ul className="mt-5 space-y-2">
             {["Customers book and pay online, any hour", "Drop-offs and pickups on one calendar", "Rental agreements signed at checkout", "Reminders and review requests sent for you"].map((x) => (
@@ -265,8 +259,12 @@ function Showcase({ pack, name, color, partners, go }: { pack: LeadPack; name: s
               </li>
             ))}
           </ul>
-          <a href={go()} className="mt-7 inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#0E1A2B] px-6 text-lg font-extrabold text-white hover:bg-[#1B2D48]">
-            See how it works <ArrowRight className="h-5 w-5" aria-hidden />
+          <a href={go("join")} className="mt-7 flex min-h-14 items-center justify-center gap-2 rounded-xl bg-[#0E1A2B] px-4 text-lg sm:px-7 sm:text-xl font-extrabold text-white hover:bg-[#1B2D48]">
+            Make this my booking site, free <ArrowRight className="h-5 w-5 shrink-0" aria-hidden />
+          </a>
+          <p className="mt-3 text-base text-[#56657B]">Your name, {pack.business.color ? "colors" : "area"} and these packages carry over. Free until you go live.</p>
+          <a href={go("plans")} className="mt-2 inline-block py-1 text-lg font-bold underline underline-offset-4">
+            See plans and pricing
           </a>
         </div>
 

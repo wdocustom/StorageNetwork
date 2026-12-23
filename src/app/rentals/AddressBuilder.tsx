@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { TOTE_BUSINESS_ROOT_DOMAIN, suggestSlug, titleCase } from "@/lib/tote-business";
+import { TOTE_BUSINESS_ROOT_DOMAIN, citySlugSuggestions, splitCity, suggestSlug, titleCase } from "@/lib/tote-business";
 
 /**
  * The hero: type your city, watch your booking site's address appear. The
@@ -10,8 +10,10 @@ import { TOTE_BUSINESS_ROOT_DOMAIN, suggestSlug, titleCase } from "@/lib/tote-bu
  */
 export default function AddressBuilder() {
   const [city, setCity] = useState("");
-  const slug = suggestSlug(city) || "yourcity";
-  const name = city.trim() ? `Storage Network ${titleCase(city)}` : "Storage Network Your City";
+  // "Austin, TX" is Austin: the state only settles which one
+  const place = splitCity(city);
+  const slug = citySlugSuggestions(place.city, place.state)[0] || suggestSlug(place.city) || "yourcity";
+  const name = place.city ? `Storage Network ${titleCase(place.city)}` : "Storage Network Your City";
 
   return (
     <div className="mt-10 max-w-3xl">
@@ -28,10 +30,11 @@ export default function AddressBuilder() {
           className="min-h-14 flex-1 rounded-xl border-2 border-[#2A3D5E] bg-[#15243A] px-4 text-xl font-semibold text-white outline-none placeholder:text-[#7F90AA] focus:border-[#FFC42E]"
         />
         <Link
-          href={city.trim() ? `/rentals/join?city=${encodeURIComponent(city.trim())}` : "/rentals/join"}
+          href={place.city ? `/rentals/join?plan=network&city=${encodeURIComponent(city.trim())}` : "/rentals/join?plan=network"}
+          data-cta="city"
           className="flex min-h-14 items-center justify-center rounded-xl bg-[#FFC42E] px-7 text-xl font-extrabold text-[#0E1A2B] hover:bg-[#FFD35C] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FFC42E]/40"
         >
-          Claim {city.trim() ? slug : "your city"}
+          Claim {place.city ? titleCase(place.city) : "your city"}
         </Link>
       </div>
 

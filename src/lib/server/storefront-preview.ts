@@ -19,13 +19,21 @@ function secret(): string {
   return s;
 }
 
-export function signStorefrontPreview(businessId: string): string {
-  return createHmac("sha256", secret()).update(`storefront-preview:${businessId}`).digest("base64url").slice(0, 24);
-}
+const sign = (purpose: string, businessId: string) => createHmac("sha256", secret()).update(`${purpose}:${businessId}`).digest("base64url").slice(0, 24);
 
-export function isStorefrontPreview(businessId: string, key: unknown): boolean {
+function matches(expectedKey: string, key: unknown): boolean {
   if (typeof key !== "string" || !key) return false;
-  const expected = Buffer.from(signStorefrontPreview(businessId));
+  const expected = Buffer.from(expectedKey);
   const given = Buffer.from(key);
   return expected.length === given.length && timingSafeEqual(expected, given);
 }
+
+export const signStorefrontPreview = (businessId: string): string => sign("storefront-preview", businessId);
+export const isStorefrontPreview = (businessId: string, key: unknown): boolean => matches(signStorefrontPreview(businessId), key);
+
+/** A link anyone can open to see the site, live or not (it stays good after going live). */
+export const storefrontPreviewUrl = (appUrl: string, b: { id: string; slug: string }): string => `${appUrl}/t/${b.slug}?preview=${signStorefrontPreview(b.id)}`;
+
+/** The unsubscribe link in setup emails (/api/unsubscribe-setup) */
+export const signSetupUnsubscribe = (businessId: string): string => sign("setup-emails-off", businessId);
+export const isSetupUnsubscribe = (businessId: string, key: unknown): boolean => matches(signSetupUnsubscribe(businessId), key);

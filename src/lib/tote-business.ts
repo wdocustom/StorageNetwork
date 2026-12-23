@@ -165,6 +165,23 @@ export function citySlugSuggestions(city: string, state: string): string[] {
   return [c, st ? `${c}-${st}` : "", st ? `${c}-${st}-totes` : ""].filter((x, i, a) => x && a.indexOf(x) === i && !slugProblem(x));
 }
 
+/** "Omaha, NE" → { city: "Omaha", state: "NE" } (a city typed on /rentals may carry its state) */
+export function splitCity(raw: string): { city: string; state: string } {
+  const m = /^(.+?),?\s*,\s*([A-Za-z]{2})\.?$/.exec(raw.trim());
+  return m ? { city: m[1].trim(), state: m[2].toUpperCase() } : { city: raw.replace(/[\s,]+$/, "").trim(), state: "" };
+}
+
+/** Signup's "Where are you today?" (tote_businesses.signup_stage) */
+export const SIGNUP_STAGES = [
+  { stage: "starting", title: "I'm starting a tote rental business", detail: "Starter packages and prices, ready to edit" },
+  { stage: "messages", title: "I take bookings by text, DM or phone", detail: "Keep your prices. Add them in a minute" },
+  { stage: "website", title: "I have a website or booking software", detail: "Keep it. Point its Book button at us" },
+] as const;
+export type SignupStage = (typeof SIGNUP_STAGES)[number]["stage"];
+export function readSignupStage(v: unknown): SignupStage | null {
+  return SIGNUP_STAGES.find((s) => s.stage === v)?.stage ?? null;
+}
+
 /** Can this business go live / show its storefront on its subscription? */
 export function subscriptionAllowsLive(status: string): boolean {
   return status === "active" || status === "trialing" || status === "past_due";

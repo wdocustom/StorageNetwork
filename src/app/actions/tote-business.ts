@@ -10,7 +10,9 @@ import { distanceFeeFor, distanceFeeLabel, distanceFeeSummary, readDistanceFees,
 import { claimServiceZips, takenNote } from "@/lib/server/tote-zip-claims";
 import { PAYDOWN_COLUMNS, paydownShareFor, paydownStatus, reversePaydown, type PaydownBiz } from "@/lib/server/tote-paydown";
 import { introSpotTaken, introSpotsLeft } from "@/lib/server/intro-spots";
-import { isStorefrontPreview } from "@/lib/server/storefront-preview";
+import { isStorefrontPreview, storefrontPreviewUrl } from "@/lib/server/storefront-preview";
+import { claimPackForBusiness, packSignup, type PackSignup } from "@/lib/server/lead-packs";
+import { recordBusinessStep } from "@/lib/server/rentals-funnel";
 import { cookies, headers } from "next/headers";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getClientIp } from "@/lib/request-meta";
@@ -56,6 +58,8 @@ import {
   normalizeTiers,
   slugProblem,
   storefrontUrl,
+  isDemoSlug,
+  readSignupStage,
   type BookingStatus,
   type PricingTier,
 } from "@/lib/tote-business";
@@ -221,6 +225,8 @@ async function limit(action: string, n: number, window: "1 h" | "60 s", identify
   }
 }
 
+const appUrl = async () => (await import("@/lib/url-helper")).getAppUrl();
+
 async function slugTaken(slug: string, exceptId?: string): Promise<boolean> {
   const { data } = await db().from("tote_businesses").select("id").eq("slug", slug).maybeSingle();
   return !!data && data.id !== exceptId;
@@ -246,11 +252,6 @@ export async function checkToteBusinessSlug(slug: string): Promise<{ ok: boolean
 // ── Signup ───────────────────────────────────────────────────────────────
 
 /**
- * New tote rental business. Signed out: creates the account (email +
- * password). Signed in (e.g. an installer adding a rental business):
- * attaches the business to the current account.
- */
-/**
  * Signup's page is cached for everyone, so it asks this on load: signed in
  * (skip the account fields) and already running a business (go to the
  * dashboard).
@@ -262,6 +263,17 @@ export async function getJoinState(): Promise<{ signedIn: boolean; hasBusiness: 
   return { signedIn: true, hasBusiness: !!data };
 }
 
+/** What a lead pack fills in at signup (/rentals/join?pack=<token>); null when it can't be used. */
+export async function getPackSignup(token: string): Promise<PackSignup | null> {
+  if (await limit("pack-signup", 60, "1 h", "ip")) return null;
+  return packSignup(String(token ?? "")).catch(() => null);
+}
+
+/**
+ * New tote rental business. Signed out: creates the account (email +
+ * password). Signed in (e.g. an installer adding a rental business):
+ * attaches the business to the current account.
+ */
 export async function onboardToteBusiness(input: {
   plan: ToteBusinessPlan;
   businessName: string;
@@ -271,6 +283,10 @@ export async function onboardToteBusiness(input: {
   password?: string;
   city?: string;
   state?: string;
+  /** "Where are you today?" */
+  stage?: string | null;
+  /** Lead pack they came from: its brand, packages and partners carry over */
+  packToken?: string | null;
 }): Promise<Result<{ redirectUrl: string }>> {
   const limited = await limit("onboard-tote-business", 5, "1 h", "ip");
   if (limited) return { ok: false, error: limited };
@@ -362,13 +378,29 @@ export async function onboardToteBusiness(input: {
   }
   if (introOpen) introSpotTaken();
   if (builderArea) await claimServiceZips(biz.id as string, slug, zipsInRadius(builderArea.homeZip, builderArea.radius)).catch((e) => console.error("[ToteBusiness] zip claim failed:", e));
-  await seedStarterPackages(biz.id as string);
+  // From a lead pack: its packages, colors and partners. Otherwise the starter packages.
+  const fromPack = input.packToken
+    ? await claimPackForBusiness(String(input.packToken), biz.id as string, plan).catch((e) => (console.error("[ToteBusiness] pack carry-over failed:", e), false))
+    : false;
+  if (!fromPack) await seedStarterPackages(biz.id as string);
+  // Setup emails start for this business (days 1, 3 and 7 until it goes live)
+  const { error: setupError } = await supabase.from("tote_businesses").update({ signup_stage: readSignupStage(input.stage), setup_email_step: 0 }).eq("id", biz.id);
+  if (setupError) console.error("[ToteBusiness] setup emails not started:", setupError.message);
+  await recordBusinessStep(biz.id as string, "business_created", { source: input.packToken ? "leads" : "", detail: plan });
   // Bought the Blueprint before starting the business: the dashboard knows.
   const { data: owned } = await supabase.from("tote_blueprints").select("created_at").eq("user_id", userId).maybeSingle();
   if (owned) await supabase.from("tote_businesses").update({ blueprint_claimed_at: owned.created_at }).eq("id", biz.id);
   if (ownerEmail) {
     const ownerFirstName = (input.ownerName ?? "").trim().split(/\s+/)[0] || null;
-    await emailToteBusinessWelcome(ownerEmail, { name, slug, plan, city: city || null, ownerFirstName }).catch((err: unknown) =>
+    await emailToteBusinessWelcome(ownerEmail, {
+      name,
+      slug,
+      plan,
+      city: city || null,
+      ownerFirstName,
+      previewUrl: storefrontPreviewUrl(await appUrl(), { id: biz.id as string, slug }),
+      fromPack,
+    }).catch((err: unknown) =>
       console.error("[ToteBusiness] welcome email failed:", err),
     );
   }
@@ -581,7 +613,10 @@ export async function setToteBusinessLive(live: boolean): Promise<Result<{ statu
   const status = live ? "live" : "draft";
   await db().from("tote_businesses").update({ status, updated_at: new Date().toISOString() }).eq("id", id);
   // New on the city pages and its profile: tell search engines
-  if (live) announceToteBusiness(id);
+  if (live) {
+    announceToteBusiness(id);
+    await recordBusinessStep(id, "went_live");
+  }
   return { ok: true, status };
 }
 
@@ -1087,6 +1122,7 @@ export interface StorefrontReview {
 }
 
 export interface Storefront {
+  businessId: string;
   business: Pick<ToteBusiness, "plan" | "website_url" | "name" | "slug" | "tagline" | "logo_url" | "brand_color" | "contact_email" | "contact_phone" | "city" | "state" | "min_notice_days" | "status"> & {
     servesZips: boolean;
     /** Customers pay by card when they book */
@@ -1114,8 +1150,10 @@ export interface Storefront {
   links: { instagram: string | null; facebook: string | null; google: string | null };
   /** Cities it delivers to (each has a /tote-rentals/<city> page), home city first */
   cities: CityPageLink[];
-  /** The owner is looking at their own draft storefront */
+  /** Not public yet: opened with the preview link, or by its owner */
   preview: boolean;
+  /** A preview opened by someone other than its owner: they can look, not book */
+  previewOnly: boolean;
 }
 
 /** A storefront by slug: live ones for everyone, drafts only for their owner. */
@@ -1184,23 +1222,26 @@ export async function getStorefront(slug: string, previewKey?: string | null): P
   let loaded = signedIn ? await readStorefront(s) : await cachedStorefront(s);
   if (!loaded) return null;
   let preview = false;
+  let previewOnly = false;
   if (loaded.biz.status !== "live" || !billingAllowsLive(loaded.biz as unknown as ToteBusiness)) {
     // Not public yet: the owner's Preview link (a signed key), or the owner
     // signed in on this host, sees it as a preview.
-    if (!isStorefrontPreview(loaded.biz.id as string, previewKey)) {
-      const user = await getAuthenticatedUser().catch(() => null);
-      if (!user || user.id !== loaded.biz.owner_id) return null;
-    }
+    const user = signedIn ? await getAuthenticatedUser().catch(() => null) : null;
+    const owner = !!user && user.id === loaded.biz.owner_id;
+    if (!owner && !isStorefrontPreview(loaded.biz.id as string, previewKey)) return null;
     preview = true;
+    previewOnly = !owner;
     // The owner is setting it up: show their latest edits, not the cache.
     loaded = await readStorefront(s);
     if (!loaded) return null;
   }
   const { biz, pkgs, reviews, count, blocks, agreement } = loaded;
   return {
+    businessId: biz.id as string,
     business: {
       plan: biz.plan,
-      website_url: biz.plan === "own_brand" ? biz.website_url : null,
+      // Our demo businesses have no website of their own to link
+      website_url: biz.plan === "own_brand" && !isDemoSlug(biz.slug) ? biz.website_url : null,
       name: displayName(biz),
       slug: biz.slug,
       tagline: biz.tagline,
@@ -1244,6 +1285,7 @@ export async function getStorefront(slug: string, previewKey?: string | null): P
     links: { instagram: biz.instagram_url ?? null, facebook: biz.facebook_url ?? null, google: biz.google_url ?? null },
     cities: cityPagesForZips((biz.service_zips ?? []) as string[], biz.home_zip as string | null).slice(0, 40),
     preview,
+    previewOnly,
   };
 }
 
@@ -1558,6 +1600,8 @@ export async function requestToteBooking(input: {
     console.error("[ToteBusiness] booking insert failed:", error?.message);
     return { ok: false, error: "We couldn't send your request. Please try again." };
   }
+  // Only the owner can book a site that isn't live yet: their test booking
+  if (biz.status !== "live") await recordBusinessStep(biz.id as string, "test_booking");
 
   // Overbooking protection: the dates go on the booking only if its totes
   // fit on every day (atomic, per business). The customer's form hold is
@@ -2297,6 +2341,7 @@ export async function uploadToteBusinessLogo(formData: FormData): Promise<Result
   }
   const url = storage.from(LOGO_BUCKET).getPublicUrl(path).data.publicUrl;
   await db().from("tote_businesses").update({ logo_url: url, updated_at: new Date().toISOString() }).eq("id", biz.id);
+  await recordBusinessStep(biz.id as string, "logo_added");
   return { ok: true, url };
 }
 

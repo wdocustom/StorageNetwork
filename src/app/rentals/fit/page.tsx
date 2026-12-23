@@ -31,7 +31,6 @@ export default async function RentalsFitPage({ searchParams }: { searchParams: P
   const city = TOTE_BUSINESS_PLANS.network.priceCents;
   const prices: FitPrices = {
     offer,
-    spotsLeft,
     introPercent: INTRO_OFFER.percentOff,
     introMonths: INTRO_OFFER.months,
     own: dollars(own),
@@ -52,7 +51,7 @@ export default async function RentalsFitPage({ searchParams }: { searchParams: P
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/brand-wordmark.png" alt="Storage Network" className="h-11 w-auto sm:h-12" />
             </Link>
-            <Link href="/login" className="text-lg font-semibold text-[#C3CEDD] hover:text-white">
+            <Link href="/login?redirect=/rentals/dashboard" className="text-lg font-semibold text-[#C3CEDD] hover:text-white">
               Sign in
             </Link>
           </nav>
