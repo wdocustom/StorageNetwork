@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkText, PAY_RULE } from "@/lib/max-playbook";
 import { getServiceClient } from "@/lib/supabase-server";
+import { saveConversation } from "@/lib/server/max-conversation";
 import { finderAuthorized } from "@/lib/server/max-leads/auth";
 
 export const dynamic = "force-dynamic";
@@ -55,6 +56,8 @@ export async function POST(req: NextRequest) {
       .from("max_leads")
       .update({ outreach_blocked_at: null, outreach_blocked_reason: null, replied_at: now, reply_url: replyUrl, reply_via: via, reply_text: text, ...(data.status === "new" ? { status: "contacted", status_at: now } : {}) })
       .eq("id", leadId);
+    // The first message starts the conversation the business sees on the card
+    if (text) await saveConversation(leadId, [{ from: "us", channel: "comment", text, at: now }]).catch(() => null);
     // Already posted, so it can't be stopped here: tell Grokbot to take it back
     if (text && checkText(text).includes("pay")) {
       console.warn("[max-leads/replied] payment offer posted", { leadId });

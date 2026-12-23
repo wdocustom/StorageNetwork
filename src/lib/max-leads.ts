@@ -80,6 +80,8 @@ export interface MaxLead {
   reply_via?: "dms" | "business" | null;
   /** What we posted */
   reply_text?: string | null;
+  /** The conversation so far, as the business may see it (computed) */
+  conversation?: import("@/lib/max-conversation").ThreadMessage[];
 }
 
 /** One find, as the finder sends it */
