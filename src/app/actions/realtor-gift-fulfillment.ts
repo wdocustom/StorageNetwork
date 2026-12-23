@@ -2,7 +2,7 @@
 
 import Stripe from "stripe";
 import { stripeConfig } from "@/lib/stripe/http";
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import {

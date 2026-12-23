@@ -7,7 +7,7 @@ import { getServiceClient } from "@/lib/supabase-server";
 import { MAX_CLIENT_PRICE_LABEL, clientBillingState, maxClientFields, maxClientSlug, type ClientBilling } from "@/lib/max-clients";
 import { escapeHtml } from "@/lib/emails/giftTemplates";
 import { clientLink } from "@/lib/server/max-handoffs";
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 
 // Admin: outside MAX Marketing clients (/dashboard/admin/max-clients).
 // A client is a tote_businesses row with max_only on, no owner and status

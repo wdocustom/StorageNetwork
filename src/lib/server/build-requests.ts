@@ -1,6 +1,6 @@
 import "server-only";
 
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 import { getServiceClient } from "@/lib/supabase-server";
 import { postalKey } from "@/lib/geo/postal";
 import { projectHeadline } from "@/lib/structures/projects";

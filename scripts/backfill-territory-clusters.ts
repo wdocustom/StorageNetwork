@@ -17,7 +17,7 @@
  */
 
 import { createClient } from "@supabase/supabase-js";
-import zipcodes from "zipcodes";
+import zipcodes from "../src/lib/zipcodes";
 import "dotenv/config";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;

@@ -6,7 +6,7 @@ import { escapeHtml } from "@/lib/emails/giftTemplates";
 import { businessesForZip, citySlugForZip, coveredCities, coveredZipsAmong, resolveToteRentalCity, type CityRentalBusiness } from "@/lib/server/tote-rental-cities";
 import { bookingLink, HOME_SIZES, milesBetween, pickPackage, type HomeSize } from "@/lib/moving-guides";
 import { formatCents } from "@/lib/tote-business";
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Leads from the moving guides. A reader enters their ZIP (and optionally

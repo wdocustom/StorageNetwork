@@ -1,4 +1,4 @@
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 import { hostOf, stateOf } from "@/lib/lead-research";
 
 // ═══════════════════════════════════════════════════════════════════════════

@@ -3,7 +3,7 @@
 import { diyPlansEmailUrl } from "@/lib/emails/plansTemplates";
 import { getServiceClient } from "@/lib/supabase-server";
 import { getAuthenticatedUser } from "@/lib/auth";
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 import { sendWaitlistAlert, sendWaitlistCustomerConfirmation } from "@/lib/email";
 import { recordWaitlistDemand, activateDemandSignals } from "@/app/actions/demand-signals";
 import {

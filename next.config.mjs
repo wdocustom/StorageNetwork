@@ -12,10 +12,10 @@ const nextConfig = {
   productionBrowserSourceMaps: false,
 
   // Load these from node_modules at runtime instead of compiling them into
-  // every server bundle layer. zipcodes (~4.6 MB of postal data) and Resend
-  // (with its svix dependency) were each being included twice, pushing the
-  // Cloudflare Worker close to its 10 MB compressed size limit.
-  serverExternalPackages: ["zipcodes", "resend", "svix"],
+  // every server bundle layer. Resend (with its svix dependency) was being
+  // included twice, pushing the Cloudflare Worker close to its compressed
+  // size limit.
+  serverExternalPackages: ["resend", "svix"],
 
   experimental: {
     serverActions: {

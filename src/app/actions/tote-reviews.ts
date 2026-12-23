@@ -23,7 +23,7 @@ import { canRequestPickup, canReview, cleanTags } from "@/lib/tote-reviews";
 import { validSignature, type AgreementDoc } from "@/lib/tote-agreement";
 import { getClientIp } from "@/lib/request-meta";
 import { headers } from "next/headers";
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 import { distanceFeeFor, readDistanceFees } from "@/lib/tote-distance-fees";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };

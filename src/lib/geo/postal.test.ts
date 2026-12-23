@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 import {
   countryOfPostal,
   isCompletePostalInput,

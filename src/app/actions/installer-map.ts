@@ -2,7 +2,7 @@
 
 import { getServiceClient } from "@/lib/supabase-server";
 import { unstable_cache } from "next/cache";
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Installer Map — Public data for the interactive network map

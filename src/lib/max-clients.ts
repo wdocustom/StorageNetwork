@@ -1,4 +1,4 @@
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 
 // Outside MAX Marketing clients: a tote rental with its own website that we
 // find and warm up customers for. Added by an admin; no account, no booking

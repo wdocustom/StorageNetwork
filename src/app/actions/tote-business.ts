@@ -32,7 +32,7 @@ import { introCoupon } from "@/lib/server/tote-business-billing";
 import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
 import { announceToteBusiness } from "@/lib/server/indexnow";
 import Stripe from "stripe";
-import zipcodes from "zipcodes";
+import zipcodes from "@/lib/zipcodes";
 import { cityPagesForZips, type CityPageLink } from "@/lib/server/tote-rental-cities";
 import { normalizeWeekdays, type BlockedRange } from "@/lib/tote-schedule";
 import { addDays, checkBookingDates } from "@/lib/tote-move-details";
