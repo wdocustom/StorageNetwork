@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { checkText, PAY_RULE } from "@/lib/max-playbook";
+import { checkMessage, FLAG_REASON, PAY_RULE } from "@/lib/max-playbook";
 import { getServiceClient } from "@/lib/supabase-server";
 import { finderAuthorized } from "@/lib/server/max-leads/auth";
 
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
   const db = getServiceClient();
   const now = new Date().toISOString();
   const results: { leadId: string; result: "marked" | "blocked" | "not_found" | "bad_input"; warning?: string }[] = [];
-  for (const r of raw as { leadId?: unknown; replyUrl?: unknown; via?: unknown; text?: unknown; blocked?: unknown; reason?: unknown }[]) {
+  for (const r of raw as { leadId?: unknown; replyUrl?: unknown; via?: unknown; text?: unknown; blocked?: unknown; reason?: unknown; channel?: unknown }[]) {
     const via = r?.via === "business" ? "business" : "dms";
     const text = typeof r?.text === "string" && r.text.trim() ? r.text.trim().slice(0, 2000) : null;
     const leadId = typeof r?.leadId === "string" ? r.leadId : "";
@@ -55,10 +55,13 @@ export async function POST(req: NextRequest) {
       .from("max_leads")
       .update({ outreach_blocked_at: null, outreach_blocked_reason: null, replied_at: now, reply_url: replyUrl, reply_via: via, reply_text: text, ...(data.status === "new" ? { status: "contacted", status_at: now } : {}) })
       .eq("id", leadId);
-    // Already posted, so it can't be stopped here: tell Grokbot to take it back
-    if (text && checkText(text).includes("pay")) {
-      console.warn("[max-leads/replied] payment offer posted", { leadId });
-      results.push({ leadId, result: "marked", warning: `${PAY_RULE} Edit or delete that post now.` });
+    // Already posted, so it can't be stopped here: tell Grokbot to fix it.
+    // A comment can't have links, prices or run long; nothing can offer payment.
+    const flags = text ? checkMessage(text, r?.channel === "dm" ? "dm" : "comment") : [];
+    if (flags.length) {
+      console.warn("[max-leads/replied] posted against the rules", { leadId, flags });
+      const fix = flags.includes("pay") || flags.includes("link") || flags.includes("price") ? "Delete that post and post a fixed one." : "Shorten it next time.";
+      results.push({ leadId, result: "marked", warning: `${flags.map((f) => (f === "pay" ? PAY_RULE : FLAG_REASON[f])).join(" ")} ${fix}` });
     } else results.push({ leadId, result: "marked" });
   }
   return NextResponse.json({ success: true, results });

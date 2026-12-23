@@ -265,6 +265,7 @@ check everything and tell you what would happen, but save nothing.
 |---|---|---|
 | `leadId` | Yes | From `ingest`. |
 | `replyUrl` | Yes | Link to your comment or message. |
+| `channel` | No | `comment` (default) or `dm`. Comments are checked for links, prices and length; DMs only for payment offers and AI. |
 | `via` | Yes | `business`: you pointed them to the business. `dms`: you brought them to our DMs. |
 | `text` | Yes | Exactly what you posted. The business sees it. |
 
@@ -475,6 +476,27 @@ POST /api/max-leads/playbook
   pitch (they're said in public), or mentioning AI. Sending work both ways
   is fine: "they'd love to send movers your way too".
 - Made a mistake? `{ "undo": "<change id>" }` puts back what was there.
+
+### Check a comment before you post it
+
+Send every public comment or reply here first, and post only when `ok` is
+true:
+
+```json
+POST /api/max-leads/playbook
+{ "check": "Congrats on the listing! Storage Network here: we work with Tote Boss (@calltoteboss)…", "channel": "comment" }
+```
+
+```json
+{ "success": true, "ok": false, "problems": [{ "flag": "link", "fix": "Has a link or web address…" }] }
+```
+
+A comment fails for a link or web address (`calltoteboss.com` counts;
+`@handles` are fine), a price, payment for referrals, mentioning AI, or
+running over 360 characters. With `"channel": "dm"`, links and prices are
+fine; payment and AI still fail. `replied` runs the same check on the `text`
+you send (add `"channel": "dm"` for DMs) and answers with a `warning` when
+something got through: delete it and post a fixed one.
 
 ## Ground rules
 

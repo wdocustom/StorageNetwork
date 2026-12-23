@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { finderAuthorized } from "@/lib/server/max-leads/auth";
 import { inSeason } from "@/lib/max-audiences";
 import { livePlaybook, recentChanges, saveChanges, undoChange } from "@/lib/server/max-playbook";
+import { checkMessage, FLAG_REASON, PAY_RULE } from "@/lib/max-playbook";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,8 @@ export const dynamic = "force-dynamic";
 //      offer anyone payment for referrals, put a link in a comment, or
 //      mention AI: those are blocked and never served.
 //      { undo: "<change id>" } takes a live change back.
+//      { check: "<text>", channel: "comment" | "dm" } checks a comment or DM
+//      before posting it: ok, or what to fix.
 
 export async function GET(req: NextRequest) {
   if (!finderAuthorized(req)) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
@@ -35,13 +38,17 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   if (!finderAuthorized(req)) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
-  let body: { changes?: unknown; undo?: unknown };
+  let body: { changes?: unknown; undo?: unknown; check?: unknown; channel?: unknown };
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ success: false, error: "Send JSON." }, { status: 400 });
   }
   try {
+    if (typeof body.check === "string") {
+      const flags = checkMessage(body.check, body.channel === "dm" ? "dm" : "comment");
+      return NextResponse.json({ success: true, ok: flags.length === 0, problems: flags.map((f) => ({ flag: f, fix: f === "pay" ? PAY_RULE : FLAG_REASON[f] })) });
+    }
     if (typeof body.undo === "string") {
       const ok = await undoChange(body.undo);
       return NextResponse.json({ success: ok, ...(ok ? {} : { error: "No live change with that id." }) }, { status: ok ? 200 : 404 });

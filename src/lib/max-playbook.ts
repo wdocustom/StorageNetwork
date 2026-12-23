@@ -26,12 +26,14 @@ export const PAY_RULE =
 /** Default rules on top of the comment rules */
 export const DEFAULT_RULES = [PAY_RULE];
 
-export type PlaybookFlag = "pay" | "link" | "ai";
+export type PlaybookFlag = "pay" | "link" | "ai" | "price" | "long";
 
 export const FLAG_REASON: Record<PlaybookFlag, string> = {
   pay: "Offers payment for referrals (kickback, referral fee, commission, a cut). No business has opted in to that, so it can't be offered.",
   link: "Has a link or web address in something said in public. Links only go in DMs.",
   ai: "Mentions AI.",
+  price: "Has a price in something said in public. Prices only go in DMs, when they ask.",
+  long: "Too long for a comment. Keep it to two or three short sentences (under 360 characters).",
 };
 
 // Paying someone for customers, however it's worded. "Refer" alone is fine:
@@ -58,6 +60,10 @@ const PAY = [
   /\b(referral|refer|send)[^.]{0,40}\b(gift\s*cards?|cash|\$\s?\d)/i,
 ];
 const LINK = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|app|co|io|us|biz|info)\b)/i;
+/** @handles aren't links, even with dots in them (@deserttote.co) */
+const withoutHandles = (t: string) => t.replace(/@[a-z0-9._]+/gi, "@handle");
+const PRICE = /\$\s?\d|\b\d+\s?(dollars|bucks)\b/i;
+export const COMMENT_MAX = 360;
 const AI = [/\bA\.?I\b/, /\b(artificial intelligence|chat\s?gpt|chatbot|gpt|llm|grok\w*)\b/i];
 
 /**
@@ -67,7 +73,7 @@ const AI = [/\bA\.?I\b/, /\b(artificial intelligence|chat\s?gpt|chatbot|gpt|llm|
 export function checkText(text: string, opts: { publicText?: boolean; saidToPeople?: boolean } = {}): PlaybookFlag[] {
   const flags: PlaybookFlag[] = [];
   if (PAY.some((r) => r.test(text))) flags.push("pay");
-  if (opts.publicText && LINK.test(text)) flags.push("link");
+  if (opts.publicText && LINK.test(withoutHandles(text))) flags.push("link");
   if ((opts.saidToPeople || opts.publicText) && AI.some((r) => r.test(text))) flags.push("ai");
   return flags;
 }
@@ -202,4 +208,17 @@ export function applyChanges(changes: PlaybookChange[], defaults: Audience[] = A
     .map((k) => byKey.get(k)!)
     .filter((a) => ![a.angle, a.hook, a.pitch ?? "", a.who].some((t) => checkText(t).includes("pay")));
   return { audiences, rules: rules.filter((r) => r === PAY_RULE || !checkText(r).includes("pay")) };
+}
+
+/**
+ * What's wrong with a public comment or reply before it's posted (or after,
+ * as a warning): payment offers, links, prices, AI, length. A DM only
+ * can't offer payment or mention AI; links and prices are fine there.
+ */
+export function checkMessage(text: string, channel: "comment" | "dm" = "comment"): PlaybookFlag[] {
+  if (channel === "dm") return checkText(text, { saidToPeople: true });
+  const flags = checkText(text, { publicText: true });
+  if (PRICE.test(text)) flags.push("price");
+  if (text.trim().length > COMMENT_MAX) flags.push("long");
+  return flags;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AUDIENCES } from "@/lib/max-audiences";
-import { applyChanges, checkChange, checkText, PAY_RULE, type PlaybookChange } from "./max-playbook";
+import { applyChanges, checkChange, checkMessage, checkText, PAY_RULE, type PlaybookChange } from "./max-playbook";
 
 const known = (k: string) => AUDIENCES.some((a) => a.key === k);
 
@@ -78,5 +78,26 @@ describe("changes", () => {
     expect(p.audiences.find((a) => a.key === "moving_crews")?.pitch).toBe("Second.");
     expect(p.rules).toContain("Keep comments under 40 words.");
     expect(p.rules).not.toContain("Offer movers a referral fee.");
+  });
+});
+
+describe("checkMessage", () => {
+  const posted =
+    "Congrats on the listing at 5035 Rochester Drive! Storage Network here, we work with Tote Boss (@calltoteboss), a local moving tote rental based in Gilberts. When your sellers start packing, Tote Boss drops off clean totes and picks them up, with packages starting at $49 for 1 week and free delivery and pickup within 30 miles of Gilberts. Want me to share details you could pass along to them? (calltoteboss.com)";
+
+  it("catches the link, the price and the length in a real comment", () => {
+    expect(checkMessage(posted)).toEqual(expect.arrayContaining(["link", "price", "long"]));
+  });
+
+  it("passes a short comment with a dotted handle", () => {
+    expect(
+      checkMessage("Congrats on the listing! Storage Network here: we work with Tote Boss (@calltoteboss), a local moving tote rental in Gilberts. Send us a message and we'll send details to pass along."),
+    ).toEqual([]);
+    expect(checkMessage("They rent totes in Mesa (@deserttote.co).")).toEqual([]);
+  });
+
+  it("allows links and prices in DMs, never payment", () => {
+    expect(checkMessage("Here's their site: calltoteboss.com, from $49 a week.", "dm")).toEqual([]);
+    expect(checkMessage("We pay a referral fee for each mover you send.", "dm")).toContain("pay");
   });
 });
