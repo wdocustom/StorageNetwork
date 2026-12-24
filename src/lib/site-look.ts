@@ -389,3 +389,6 @@ export function dressSample<T extends { slug: string; name: string; tagline: str
   const s = SAMPLE_SITES[0];
   return { ...b, name: s.name, tagline: null, logo_url: null, brand_color: s.color, look: { ...s.look, v: LOOK_VERSION, madeAt: "" } };
 }
+
+/** Which half of the hourly job goes first this hour (UTC) */
+export const packWork = (hour: number): "looks" | "details" => (hour % 2 ? "looks" : "details");
