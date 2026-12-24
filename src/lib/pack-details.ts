@@ -448,8 +448,19 @@ export function missingFromProfile(d: Partial<PackDetails> | null): string[] {
 
 // ── Which plan to point out ───────────────────────────────────────────────
 
+export interface PlanPick {
+  plan: "own_brand" | "max" | "outside";
+  reason: string;
+}
+
 /** A plan to highlight and why, said to the owner; null when we don't know enough */
-export function recommendPlan(d: PackDetails | null, website: string | null): { plan: "own_brand" | "outside"; reason: string } | null {
+export function recommendPlan(
+  d: PackDetails | null,
+  website: string | null,
+  /** What they told us they want: always wins */
+  agreed: PlanPick["plan"] | null = null,
+): PlanPick | null {
+  if (agreed) return { plan: agreed, reason: agreed === "max" ? "The plan we talked about. We build your booking site and bring you customers." : "The plan we talked about." };
   if (!d) return null;
   if (d.booking === "online" && website) return { plan: "outside", reason: "Your site already takes bookings. We'd bring you more customers for it." };
   if (d.booking === "form") return { plan: "own_brand", reason: "Customers send you a request today. Here they pick their dates and book." };

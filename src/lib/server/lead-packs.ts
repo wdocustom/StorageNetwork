@@ -163,7 +163,7 @@ export interface PackSignup {
   radiusMiles: number | null;
   fromCents: number | null;
   /** The plan the pack page pointed out */
-  recommended: "own_brand" | "outside" | null;
+  recommended: "own_brand" | "max" | "outside" | null;
 }
 
 /** What signup fills in from a pack, or null (unknown, expired, or already used). Doesn't count a view. */
@@ -185,7 +185,7 @@ export async function packSignup(token: string): Promise<PackSignup | null> {
     zip: d?.zip ?? null,
     radiusMiles: d?.radiusMiles ?? null,
     fromCents: pack.packages.length ? Math.min(...pack.packages.map((p) => p.price_cents)) : null,
-    recommended: recommendPlan(d, pack.business.website)?.plan ?? null,
+    recommended: recommendPlan(d, pack.business.website, pack.plan)?.plan ?? null,
   };
 }
 
