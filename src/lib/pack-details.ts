@@ -73,9 +73,12 @@ export function pageText(html: string): string {
   return html
     .replace(/<(script|style|noscript|svg|template)\b[\s\S]*?<\/\1>/gi, " ")
     .replace(/<!--[\s\S]*?-->/g, " ")
+    // Cut off partway through: what follows is code, not words
+    .replace(/<(script|style)\b[\s\S]*$/i, " ")
     .replace(/<\/(p|div|li|h[1-6]|tr|section|summary|details)>|<br\s*\/?>/gi, "\n")
     .replace(/<[^>]+>/g, " ")
     .replace(/&#(\d{2,5});/g, (_, n: string) => String.fromCharCode(Number(n)))
+    .replace(/&#x([0-9a-f]{2,4});/gi, (_, n: string) => String.fromCharCode(parseInt(n, 16)))
     .replace(/&([a-z]+);/gi, (m, e: string) => ENTITIES[e.toLowerCase()] ?? m)
     .replace(/[ \t\r\f\u00a0]+/g, " ")
     .replace(/ ?\n[ \n]*/g, "\n")

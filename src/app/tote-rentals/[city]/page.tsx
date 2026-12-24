@@ -166,7 +166,7 @@ export default async function ToteRentalCityPage({ params }: Props) {
                             <span className="font-bold text-[#0E1A2B]">{b.rating.value.toFixed(1)}</span>({b.rating.count})
                           </span>
                         )}
-                        {b.completedJobs > 0 && <span>{b.completedJobs} rentals finished</span>}
+                        {b.completedJobs > 0 && <span>{b.completedJobs === 1 ? "1 rental" : `${b.completedJobs} rentals`} finished</span>}
                       </span>
                     </span>
                     <a href={b.url} className="shrink-0 rounded-lg bg-[#FFC42E] px-4 py-2 font-extrabold hover:bg-[#FFD35C]">

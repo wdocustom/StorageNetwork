@@ -1,6 +1,7 @@
 import "server-only";
 import { getServiceClient } from "@/lib/supabase-server";
 import { parseModelJson } from "@/lib/lead-research";
+import { MAX_TRIES as DETAIL_TRIES, READER } from "@/lib/server/pack-details";
 import { geminiDraw, geminiImages } from "@/lib/server/gemini";
 import { isDemoSlug, type ToteBusinessPlan } from "@/lib/tote-business";
 import {
@@ -143,7 +144,9 @@ export async function backfillLooks(limit: number): Promise<number> {
       .select("id, token, business_name, area, details, pack, look_tries")
       .is("look", null)
       .is("business_id", null)
+      // Read by the current reader, so the sketch has their colors and logo (or it never will be)
       .not("details_at", "is", null)
+      .or(`details->>v.eq.${READER},details_tries.gte.${DETAIL_TRIES}`)
       .lt("look_tries", MAX_TRIES)
       .gt("expires_at", new Date().toISOString())
       .order("created_at", { ascending: false })
