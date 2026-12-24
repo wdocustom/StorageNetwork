@@ -3,7 +3,7 @@
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { RateLimitError, enforceActionRateLimit } from "@/lib/server/action-rate-limit";
-import { checkDomain, domainFor, domainsOn, lookUpDomain, mayUseDomain, startDomain, stopDomain, type DomainLookup } from "@/lib/server/site-domains";
+import { checkDomain, domainFor, domainSignIn, domainsOn, lookUpDomain, mayUseDomain, startDomain, stopDomain, type DomainLookup, type DomainSignIn } from "@/lib/server/site-domains";
 import type { SiteDomain } from "@/lib/site-domain";
 import type { ToteBusinessPlan } from "@/lib/tote-business";
 
@@ -48,6 +48,12 @@ export async function connectMySiteDomain(input: string, use: "main" | "book"): 
   const b = await mine();
   if (!b) return NOT_YOURS;
   return (await tooMany("site-domain-connect", 10)) ?? startDomain(b, String(input ?? "").slice(0, 200), use === "book" ? "book" : "main");
+}
+
+/** The sign-in link (or settings page) at the company that manages their domain */
+export async function getMyDomainSignIn(): Promise<DomainSignIn | null> {
+  const b = await mine();
+  return b && !(await tooMany("site-domain-sign-in", 60)) ? domainSignIn(b.id) : null;
 }
 
 export async function checkMySiteDomain(): Promise<DomainResult> {

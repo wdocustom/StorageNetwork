@@ -1,5 +1,8 @@
 import "server-only";
 
+import { acceptedService, connectSettings, signedConnectUrl } from "@/lib/server/domain-connect";
+import { CONNECT_BACK } from "@/lib/domain-connect";
+import { getAppUrl } from "@/lib/url-helper";
 import { getServiceClient } from "@/lib/supabase-server";
 import { TtlCache } from "@/lib/cache";
 import { hasOwnLook } from "@/lib/site-look";
@@ -9,6 +12,7 @@ import {
   hostnameState,
   hostsFor,
   isPlatformHost,
+  providerById,
   providerFromNs,
   readDomain,
   rootStep,
@@ -92,7 +96,7 @@ async function dropHostname(host: string, exceptBusiness: string): Promise<void>
 // ── Public DNS ───────────────────────────────────────────────────────────
 
 type DnsAnswer = { Status: number; Answer?: { name: string; type: number; data: string }[]; Authority?: { name: string; type: number; data: string }[] };
-const TYPES = { A: 1, NS: 2, CNAME: 5, SOA: 6 } as const;
+const TYPES = { A: 1, NS: 2, CNAME: 5, SOA: 6, TXT: 16 } as const;
 const clean = (n: string) => n.toLowerCase().replace(/\.$/, "");
 
 async function ask(resolver: string, name: string, type: keyof typeof TYPES): Promise<DnsAnswer | null> {
@@ -114,6 +118,12 @@ async function dns(name: string, type: keyof typeof TYPES): Promise<DnsAnswer[] 
 }
 
 const records = (answers: DnsAnswer[], type: keyof typeof TYPES) => [...new Set(answers.flatMap((a) => (a.Answer ?? []).filter((r) => r.type === TYPES[type]).map((r) => clean(r.data))))];
+
+/** What the company managing a domain offers for connecting to it */
+async function companyFor(zone: string) {
+  const text = await dns(`_domainconnect.${zone}`, "TXT");
+  return text ? connectSettings(zone, records(text, "TXT")) : null;
+}
 
 /** Does the public record for this host point at this address? */
 async function pointsHere(host: string, target: string): Promise<{ ok: true } | { ok: false; problem: DomainProblem }> {
@@ -137,6 +147,10 @@ export interface DomainLookup {
   /** They typed an address on their domain (book.acme.com): use exactly that */
   exact: string | null;
   provider: string | null;
+  /** That company's name, when we know it */
+  company: string | null;
+  /** They can connect by signing in there (src/lib/domain-connect.ts) */
+  signIn: boolean;
   /** Something answers at the main address now: a website it would replace */
   hasSite: boolean;
 }
@@ -149,13 +163,18 @@ export async function lookUpDomain(input: string): Promise<{ ok: true; found: Do
   // Whoever answers for the name says which domain it belongs to
   const zone = soa.flatMap((a) => [...(a.Answer ?? []), ...(a.Authority ?? [])]).filter((r) => r.type === TYPES.SOA).map((r) => clean(r.name)).find((z) => z.includes(".") && (host === z || host.endsWith(`.${z}`)));
   if (!zone) return { ok: false, error: `We couldn't find ${host}. Check the spelling, or buy the domain first.` };
-  const [ns, a, w] = await Promise.all([dns(zone, "NS"), dns(zone, "A"), dns(`www.${zone}`, "A")]);
+  const exact = host === zone || host === `www.${zone}` ? null : host;
+  const [ns, a, w, company] = await Promise.all([dns(zone, "NS"), dns(zone, "A"), dns(`www.${zone}`, "A"), companyFor(zone)]);
+  const known = ns ? providerFromNs(records(ns, "NS")) : null;
   return {
     ok: true,
     found: {
       zone,
-      exact: host === zone || host === `www.${zone}` ? null : host,
-      provider: ns ? (providerFromNs(records(ns, "NS"))?.id ?? null) : null,
+      exact,
+      provider: known?.id ?? null,
+      company: known?.name ?? company?.name ?? null,
+      // The plainest template is the one every accepting company has
+      signIn: !!company && !!(await acceptedService(company, { zone, host: exact ?? `www.${zone}` })),
       hasSite: [a, w].some((x) => !!x && records(x, "A").length > 0),
     },
   };
@@ -197,6 +216,26 @@ export async function startDomain(b: { id: string; slug: string }, input: string
   // Known to Cloudflare from the start, so it's ready when the record appears
   await ensureHostname(host, false).catch((e) => console.error("[site-domain] add:", e));
   return { ok: true, domain: (await checkDomain(b.id))! };
+}
+
+export interface DomainSignIn {
+  /** The company's name, when we know it */
+  company: string | null;
+  /** Sign in there and approve; null when it hasn't accepted our template */
+  url: string | null;
+  /** Straight to this domain's settings there, for doing it by hand */
+  panel: string | null;
+}
+
+/** How the owner can finish at the company that manages their domain */
+export async function domainSignIn(businessId: string): Promise<DomainSignIn | null> {
+  const r = await rowFor(businessId);
+  if (!r) return null;
+  const known = providerById(r.provider);
+  const c = await companyFor(r.zone);
+  if (!c) return { company: known?.name ?? null, url: null, panel: null };
+  const service = await acceptedService(c, r);
+  return { company: known?.name ?? c.name, url: service && signedConnectUrl(c, service, r, `${getAppUrl()}${CONNECT_BACK}`), panel: c.panel };
 }
 
 export async function stopDomain(businessId: string): Promise<void> {
