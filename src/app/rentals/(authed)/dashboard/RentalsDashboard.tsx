@@ -255,7 +255,7 @@ export default function RentalsDashboard({
 
   const live = biz.status === "live";
   // Their own domain once it's connected
-  const gear = { dollies: biz.rental_dolly_stock ?? null, extras: biz.extras ?? [] };
+  const gear = { totes: biz.rental_tote_stock ?? null, dollies: biz.rental_dolly_stock ?? null, extras: biz.extras ?? [] };
   const siteUrl = storefrontUrl(biz.slug, biz.custom_domain);
   const pathUrl = links.path.replace(/\/t\/[^/]+$/, `/t/${biz.slug}`);
   // With the owner's preview key, so it opens whether or not the site is public yet
@@ -553,6 +553,9 @@ export default function RentalsDashboard({
             slug={biz.slug}
             packages={packages}
             gear={gear}
+            autoAsk={biz.auto_early_pickup === true}
+            businessName={displayName(biz)}
+            siteUrl={siteUrl}
             timeWindows={biz.time_windows ?? []}
             paysOnline={biz.payments_enabled}
             onSchedule={() => go("settings", "schedule")}

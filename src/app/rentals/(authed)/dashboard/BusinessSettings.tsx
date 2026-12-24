@@ -8,6 +8,7 @@ import { ExternalLink, Loader2, MapPin, Trash2, Upload } from "lucide-react";
 import {
   connectToteBusinessStripe,
   getToteBusinessPaymentStatus,
+  setAutoEarlyPickup,
   setToteBusinessPayments,
   setToteBusinessServiceArea,
   setToteDistanceFees,
@@ -17,6 +18,7 @@ import {
 } from "@/app/actions/tote-business";
 import type { CityPageLink } from "@/lib/server/tote-rental-cities";
 import { TOTE_BUSINESS_ROOT_DOMAIN, displayName } from "@/lib/tote-business";
+import { Switch } from "./ReviewsPanel";
 import { SaveBar, card, input, label, useUnsaved, type OnUnsaved, type SaveNote } from "./settings-ui";
 
 type FormProps = { biz: ToteBusiness; setBiz: (b: ToteBusiness) => void; onUnsaved: OnUnsaved };
@@ -128,6 +130,7 @@ export function StockCard(p: FormProps) {
   const { f, set, save, bar } = useBizForm(p, ["rentalToteStock", "rentalDollyStock", "minNoticeDays"] as const);
   const digits = (v: string, n: number) => v.replace(/\D/g, "").slice(0, n);
   return (
+    <div className="space-y-4">
     <form onSubmit={save} className={`${card} space-y-5`}>
       <label className="block">
         <span className={label}>Totes you own for rent</span>
@@ -149,6 +152,44 @@ export function StockCard(p: FormProps) {
       </label>
       <SaveBar {...bar} />
     </form>
+    <AutoEarlyPickup biz={p.biz} setBiz={p.setBiz} />
+    </div>
+  );
+}
+
+function AutoEarlyPickup({ biz, setBiz }: Pick<FormProps, "biz" | "setBiz">) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const on = biz.auto_early_pickup === true;
+  return (
+    <section className={card}>
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="font-bold">Ask about early pickups for me</h2>
+          <p className="mt-1 text-sm text-slate-400">
+            When a booking is short on totes or gear and another customer&apos;s pickup is close, we email that customer once to ask if they&apos;re ready early. Off, you can still ask from the booking.
+          </p>
+        </div>
+        <Switch
+          on={on}
+          busy={busy}
+          label="Ask about early pickups for me"
+          onClick={async () => {
+            setBusy(true);
+            setError("");
+            const res = await setAutoEarlyPickup(!on).catch(() => ({ ok: false as const, error: "Something went wrong. Try again." }));
+            setBusy(false);
+            if (!res.ok) setError(res.error);
+            else setBiz(res.business);
+          }}
+        />
+      </div>
+      {error && (
+        <p className="mt-2 text-sm font-semibold text-red-400" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }
 
