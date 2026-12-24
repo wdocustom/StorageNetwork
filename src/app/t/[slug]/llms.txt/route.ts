@@ -17,7 +17,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
   const s = await getStorefront(slug).catch(() => null);
   if (!s || s.preview) return new Response("Not found", { status: 404 });
   const b = s.business;
-  const url = storefrontUrl(b.slug);
+  const url = storefrontUrl(b.slug, b.custom_domain);
   const home = [b.city ? titleCase(b.city) : null, b.state].filter(Boolean).join(", ");
   const rated = s.reviews.filter((r) => r.rating >= 1);
   const avg = rated.length ? (rated.reduce((n, r) => n + r.rating, 0) / rated.length).toFixed(1) : null;

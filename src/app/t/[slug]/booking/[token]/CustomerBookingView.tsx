@@ -58,7 +58,7 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
     pickup_window: b.pickup_window,
     delivery_address: b.delivery_address ? [b.delivery_address, b.delivery_zip].filter(Boolean).join(", ") : null,
     pickup_address: b.pickup_address,
-    pageUrl: `${storefrontUrl(biz.slug)}/booking/${token}`,
+    pageUrl: `${storefrontUrl(biz.slug, biz.custom_domain)}/booking/${token}`,
     token,
   };
   const events = b.status === "returned" ? [] : moveEvents(cal);

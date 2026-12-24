@@ -86,7 +86,7 @@ export async function finalizeToteBookingPayment(sessionId: string, stripeAccoun
     }
     const { data: biz } = await db
       .from("tote_businesses")
-      .select("plan, name, city, slug, logo_url, contact_email, contact_phone")
+      .select("plan, name, city, slug, logo_url, custom_domain, contact_email, contact_phone")
       .eq("id", booking.business_id)
       .single();
     if (biz) {
@@ -124,7 +124,7 @@ export async function finalizeToteBookingPayment(sessionId: string, stripeAccoun
   }
   const { data: biz } = await db
     .from("tote_businesses")
-    .select("plan, name, city, slug, logo_url, contact_email, contact_phone")
+    .select("plan, name, city, slug, logo_url, custom_domain, contact_email, contact_phone")
     .eq("id", booking.business_id)
     .single();
   if (biz) {

@@ -47,20 +47,22 @@ export interface MaxBusiness {
   /** Their social profiles: comments tag the handle */
   instagram_url?: string | null;
   facebook_url?: string | null;
+  /** Their own domain on their storefront, once connected */
+  custom_domain?: string | null;
   /** live / draft: a booking site that isn't live yet sends people to their own website */
   status?: string | null;
 }
 
 const BIZ_COLUMNS =
-  "id, name, slug, city, state, home_zip, service_zips, contact_email, contact_phone, realtor_gifts_opt_in, max_leads_auto_send, max_only, external_url, instagram_url, facebook_url, status";
+  "id, name, slug, city, state, home_zip, service_zips, contact_email, contact_phone, realtor_gifts_opt_in, max_leads_auto_send, max_only, external_url, instagram_url, facebook_url, status, custom_domain";
 
 /** How comments on this source name the business */
 const mentionFor = (b: MaxBusiness, source: string) => operatorMention({ name: b.name, instagramUrl: b.instagram_url, facebookUrl: b.facebook_url }, source);
 
 /** Where drafts send people: their storefront here, or their own site for outside clients */
 /** Outside clients, and businesses whose booking site isn't live yet: their own website. Otherwise their storefront. */
-export const bookingLink = (b: Pick<MaxBusiness, "slug" | "max_only" | "external_url" | "status">) =>
-  (b.max_only || (b.status != null && b.status !== "live")) && b.external_url ? b.external_url : storefrontUrl(b.slug);
+export const bookingLink = (b: Pick<MaxBusiness, "slug" | "max_only" | "external_url" | "status" | "custom_domain">) =>
+  (b.max_only || (b.status != null && b.status !== "live")) && b.external_url ? b.external_url : storefrontUrl(b.slug, b.custom_domain);
 
 /** Live businesses (and outside clients) with MAX Marketing on and somewhere to deliver */
 export async function maxBusinesses(): Promise<MaxBusiness[]> {

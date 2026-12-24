@@ -25,7 +25,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
     pickup_window: b.pickup_window,
     delivery_address: b.delivery_address ? [b.delivery_address, b.delivery_zip].filter(Boolean).join(", ") : null,
     pickup_address: b.pickup_address,
-    pageUrl: bookingPageUrl(c.business.slug, token),
+    pageUrl: bookingPageUrl(c.business.slug, token, c.business.custom_domain),
     token,
   }, new Date(), only);
   return new Response(ics, {

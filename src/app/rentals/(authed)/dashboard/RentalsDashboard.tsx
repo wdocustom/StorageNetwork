@@ -56,6 +56,9 @@ import NewBookingSheet, { dayRun, fitFor } from "./NewBookingSheet";
 import MaxMarketing from "./MaxMarketing";
 import PrefilledCard from "./PrefilledCard";
 import SiteLookCard, { useFirstLook } from "./SiteLookCard";
+import SiteDomainCard from "./SiteDomainCard";
+import { getMySiteDomain } from "@/app/actions/site-domain";
+import type { SiteDomain } from "@/lib/site-domain";
 import { hasOwnLook } from "@/lib/site-look";
 import type { Prefilled } from "@/lib/pack-prefilled";
 import { getOrderScanCounts } from "@/app/actions/tote-manager";
@@ -91,6 +94,7 @@ import {
   planPriceCents,
   INSTALLER_TOTE_PRICE_CENTS,
   TOTE_BUSINESS_ROOT_DOMAIN,
+  storefrontUrl,
   displayName,
   formatCents,
   subscriptionAllowsLive,
@@ -185,6 +189,12 @@ export default function RentalsDashboard({
   const [packages, setPackages] = useState(initialPackages);
   const [bookings, setBookings] = useState(initialBookings);
   const [area, setArea] = useState<Area | null>(null);
+  // Their own domain, when it's offered (null: it isn't)
+  const [siteDomain, setSiteDomain] = useState<{ domain: SiteDomain | null } | null>(null);
+  useEffect(() => {
+    if (area !== "settings") return;
+    getMySiteDomain().then(setSiteDomain).catch(() => {});
+  }, [area]);
   const [date, setDate] = useState("");
   // Each tile opens its own screen; the address bar and Back button follow.
   useEffect(() => {
@@ -229,13 +239,14 @@ export default function RentalsDashboard({
 
   const pending = bookings.filter((b) => b.status === "requested").length;
   const live = biz.status === "live";
-  const subdomainUrl = `https://${biz.slug}.${TOTE_BUSINESS_ROOT_DOMAIN}`;
+  // Their own domain once it's connected
+  const siteUrl = storefrontUrl(biz.slug, biz.custom_domain);
   const pathUrl = links.path.replace(/\/t\/[^/]+$/, `/t/${biz.slug}`);
   // With the owner's preview key, so it opens whether or not the site is public yet
   const viewUrl = `${pathUrl}?preview=${previewKey}`;
   // What Copy and the QR code hand out: the public address only once it opens for everyone
   const isPublic = live && billingAllowsLive(biz);
-  const shareUrl = isPublic ? subdomainUrl : viewUrl;
+  const shareUrl = isPublic ? siteUrl : viewUrl;
   const lid = biz.plan === "network" ? NETWORK_BRAND.color : biz.brand_color;
 
   const toggleLive = async () => {
@@ -389,7 +400,7 @@ export default function RentalsDashboard({
               <section className={`${card} flex flex-wrap items-center gap-2 !py-3`} data-tour="site">
                 <span className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-1">
                   <Store className="h-4 w-4 shrink-0 text-yellow-400" />
-                  <span className="truncate font-mono text-sm">{subdomainUrl.replace("https://", "")}</span>
+                  <span className="truncate font-mono text-sm">{siteUrl.replace(/^https:\/\/(www\.)?/, "")}</span>
                 </span>
                 {siteActions}
               </section>
@@ -400,7 +411,7 @@ export default function RentalsDashboard({
                     <Store className="h-5 w-5 shrink-0 text-yellow-400" />
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-slate-300">Your booking site</p>
-                      <p className="break-all font-mono text-sm">{subdomainUrl.replace("https://", "")}</p>
+                      <p className="break-all font-mono text-sm">{siteUrl.replace(/^https:\/\/(www\.)?/, "")}</p>
                     </div>
                   </div>
                   {!isPublic && (
@@ -570,6 +581,7 @@ export default function RentalsDashboard({
                       ["agreement", "Agreement"],
                       ["storefront", "Booking site"],
                       ...(hasOwnLook(biz) ? ([["design", "Site design"]] as const) : []),
+                      ...(siteDomain ? ([["domain", "Your domain"]] as const) : []),
                       ["google", "Google"],
                       ["profile", "Profile"],
                       ["notifications", "Notifications"],
@@ -614,6 +626,11 @@ export default function RentalsDashboard({
                 {hasOwnLook(biz) && (
                   <SettingsSection id="design" title="Site design">
                     <SiteLookCard biz={biz} setBiz={setBiz} packages={packages} making={makingLook} url={shareUrl} />
+                  </SettingsSection>
+                )}
+                {siteDomain && (
+                  <SettingsSection id="domain" title="Your own domain">
+                    <SiteDomainCard biz={biz} setBiz={setBiz} start={siteDomain.domain} />
                   </SettingsSection>
                 )}
                 <SettingsSection id="google" title="Google Business Profile">

@@ -68,6 +68,8 @@ export type BizRow = {
   /** Own-brand businesses' customer emails carry their logo */
   plan?: string | null;
   logo_url?: string | null;
+  /** Their own domain, once connected */
+  custom_domain?: string | null;
 };
 
 /** Customer emails from an own-brand business wear its logo; the rest, ours. */
@@ -93,7 +95,7 @@ function calendarButtons(biz: BizRow, b: BookingRow, appUrl: string): string {
     pickup_window: b.pickup_window ?? null,
     delivery_address: b.delivery_address ? [b.delivery_address, b.delivery_zip].filter(Boolean).join(", ") : null,
     pickup_address: b.pickup_address ? [b.pickup_address, b.pickup_zip].filter(Boolean).join(", ") : null,
-    pageUrl: bookingPageUrl(biz.slug, b.access_token),
+    pageUrl: bookingPageUrl(biz.slug, b.access_token, biz.custom_domain),
     token: b.access_token,
   };
   const events = moveEvents(cal);
@@ -112,11 +114,11 @@ function calendarButtons(biz: BizRow, b: BookingRow, appUrl: string): string {
 }
 
 /** The customer's booking page, on the business's own booking site. */
-export function bookingPageUrl(slug: string, token: string): string {
-  return `${storefrontUrl(slug)}/booking/${token}`;
+export function bookingPageUrl(slug: string, token: string, customDomain?: string | null): string {
+  return `${storefrontUrl(slug, customDomain)}/booking/${token}`;
 }
-export function reviewPageUrl(slug: string, token: string): string {
-  return `${storefrontUrl(slug)}/review/${token}`;
+export function reviewPageUrl(slug: string, token: string, customDomain?: string | null): string {
+  return `${storefrontUrl(slug, customDomain)}/review/${token}`;
 }
 
 const button = (href: string, label: string) =>
@@ -125,7 +127,7 @@ const button = (href: string, label: string) =>
 /** "View your rental" for customer emails, when we know the page. */
 function bookingButton(biz: BizRow, b: BookingRow): string {
   if (!biz.slug || !b.access_token) return "";
-  const page = bookingPageUrl(biz.slug, b.access_token);
+  const page = bookingPageUrl(biz.slug, b.access_token, biz.custom_domain);
   const signed = b.agreement_signed_name
     ? `<p style="text-align:center;margin:4px 0 0;font-size:14px;"><a href="${page}/agreement" style="color:#475569;">Your signed rental agreement</a></p>`
     : "";
@@ -199,7 +201,7 @@ type Shell = (title: string, body: string) => string;
 
 /** To the customer, right after booking: the one thing left to do. */
 function addMoveDetailsEmail(biz: BizRow, b: BookingRow, rows: [string, string][], emailShell: Shell, reminder = false) {
-  const page = bookingPageUrl(biz.slug!, b.access_token!);
+  const page = bookingPageUrl(biz.slug!, b.access_token!, biz.custom_domain);
   const first = escapeHtml(b.customer_name.split(" ")[0]);
   return {
     to: b.customer_email,
@@ -347,7 +349,7 @@ export async function emailPickupRequested(biz: BizRow, b: BookingRow & { access
 /** To the customer: how did we do? One tap to a star rating. */
 export async function emailReviewRequest(biz: BizRow & { slug: string }, b: BookingRow & { access_token: string }) {
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
-  const url = reviewPageUrl(biz.slug, b.access_token);
+  const url = reviewPageUrl(biz.slug, b.access_token, biz.custom_domain);
   const star = (n: number) =>
     `<a href="${url}?rating=${n}" style="display:inline-block;margin:0 3px;font-size:34px;line-height:1;color:#facc15;text-decoration:none;" aria-label="${n} star${n === 1 ? "" : "s"}">&#9733;</a>`;
   await sendTransactionalEmail({
@@ -430,7 +432,7 @@ export async function emailNeedsApproval(biz: BizRow, b: BookingRow, short: { to
             "Tell us where to bring them. You can do that now, from your booking page.",
           ])}
           ${detailsTable(rentalRows(b))}
-          ${button(bookingPageUrl(biz.slug, b.access_token), "View your request")}
+          ${button(bookingPageUrl(biz.slug, b.access_token, biz.custom_domain), "View your request")}
           ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
         ),
       }),
@@ -448,7 +450,7 @@ export async function emailBookingReady(biz: BizRow & { slug: string }, b: Booki
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
   const { getAppUrl } = await import("@/lib/url-helper");
   const first = escapeHtml(b.customer_name.split(" ")[0]);
-  const page = bookingPageUrl(biz.slug, b.access_token);
+  const page = bookingPageUrl(biz.slug, b.access_token, biz.custom_domain);
   const todo = [
     ...(o.mustSign ? ["Review and sign the rental agreement."] : []),
     ...(o.payOnline ? [`Pay ${formatCents(b.price_cents ?? 0)} by card. It's secure and takes a minute.`] : []),
@@ -499,7 +501,7 @@ export async function emailBookingPaid(biz: BizRow & { slug: string }, b: Bookin
         }.${b.delivery_address ? "" : " Last step: tell us where to bring your totes."}</p>
         ${detailsTable(rows)}
         ${b.delivery_address ? calendarButtons(biz, b, getAppUrl()) : ""}
-        ${button(bookingPageUrl(biz.slug, b.access_token), b.delivery_address ? "View your rental" : "Add your move details")}`,
+        ${button(bookingPageUrl(biz.slug, b.access_token, biz.custom_domain), b.delivery_address ? "View your rental" : "Add your move details")}`,
       ),
     }),
   ];
@@ -783,7 +785,7 @@ export async function emailDamageNotice(biz: BizRow, d: DamageEmail & { charge_o
         ["Charged on", escapeHtml(d.charge_on)],
       ])}
       ${damagePhotos(d.photos)}
-      ${biz.slug && d.access_token ? `<p style="text-align:center;margin:16px 0 0;font-size:14px;"><a href="${bookingPageUrl(biz.slug, d.access_token)}/agreement" style="color:#94a3b8;">Your signed rental agreement</a></p>` : ""}
+      ${biz.slug && d.access_token ? `<p style="text-align:center;margin:16px 0 0;font-size:14px;"><a href="${bookingPageUrl(biz.slug, d.access_token, biz.custom_domain)}/agreement" style="color:#94a3b8;">Your signed rental agreement</a></p>` : ""}
       <p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Think this is a mistake? Reply to this email${biz.contact_phone ? ` or call ${escapeHtml(biz.contact_phone)}` : ""} before then and we'll look again.</p>`,
     ),
   });

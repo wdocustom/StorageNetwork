@@ -54,6 +54,8 @@ export interface CustomerBooking {
   business: {
     name: string;
     slug: string;
+    /** Their own domain, once connected */
+    custom_domain: string | null;
     plan: ToteBusinessPlan;
     logo_url: string | null;
     brand_color: string;
@@ -110,7 +112,7 @@ async function bookingFor(slug: string, token: string) {
   if (!booking || booking.payment_status === "pending") return null;
   const { data: biz } = await db()
     .from("tote_businesses")
-    .select("id, plan, name, slug, logo_url, brand_color, city, contact_phone, contact_email, google_url, service_zips, home_zip, distance_fees, min_notice_days, time_windows, closed_weekdays")
+    .select("id, plan, name, slug, custom_domain, logo_url, brand_color, city, contact_phone, contact_email, google_url, service_zips, home_zip, distance_fees, min_notice_days, time_windows, closed_weekdays")
     .eq("id", booking.business_id)
     .single();
   if (!biz || biz.slug !== slug.toLowerCase()) return null;
@@ -137,6 +139,7 @@ export async function getCustomerBooking(slug: string, token: string): Promise<C
       name: displayName({ plan: biz.plan as ToteBusinessPlan, name: biz.name as string, city: biz.city as string | null }),
       slug: biz.slug as string,
       plan: biz.plan as ToteBusinessPlan,
+      custom_domain: (biz.custom_domain as string | null) ?? null,
       logo_url: biz.plan === "own_brand" ? (biz.logo_url as string | null) : null,
       brand_color: biz.brand_color as string,
       city: biz.city as string | null,

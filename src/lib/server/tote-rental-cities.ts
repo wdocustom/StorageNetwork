@@ -83,6 +83,7 @@ export function resolveToteRentalCity(slug: string): ToteRentalCity | null {
 
 type BizRow = {
   id: string;
+  custom_domain?: string | null;
   name: string;
   slug: string;
   plan: ToteBusinessPlan;
@@ -111,7 +112,7 @@ type BizRow = {
 };
 
 const BIZ_SELECT =
-  "id, name, slug, plan, logo_url, brand_color, tagline, city, state, home_zip, contact_phone, subscription_status, billing, payments_enabled, show_reviews, service_zips, time_windows, min_notice_days, website_url, instagram_url, facebook_url, google_url, updated_at, look, max_marketing_status, tote_business_packages ( name, description, tote_count, pricing_tiers, active, sort_order, updated_at )";
+  "id, name, slug, plan, logo_url, brand_color, tagline, city, state, home_zip, contact_phone, subscription_status, billing, payments_enabled, show_reviews, service_zips, time_windows, min_notice_days, website_url, instagram_url, facebook_url, google_url, updated_at, look, custom_domain, max_marketing_status, tote_business_packages ( name, description, tote_count, pricing_tiers, active, sort_order, updated_at )";
 
 /** Live, paid-up, real (not demo) rental businesses; those delivering to any of `zips` if given. */
 async function liveBusinesses(zips?: string[]): Promise<BizRow[]> {
@@ -172,7 +173,7 @@ function toListing(b: BizRow, stats: Stats, city?: ToteRentalCity): CityRentalBu
   return {
     name: displayName({ plan: b.plan, name: b.name, city: b.city }),
     slug: b.slug,
-    url: storefrontUrl(b.slug),
+    url: storefrontUrl(b.slug, b.custom_domain),
     profileUrl: providerPath(b.slug),
     plan: b.plan,
     logoUrl: b.plan === "own_brand" ? b.logo_url : null,

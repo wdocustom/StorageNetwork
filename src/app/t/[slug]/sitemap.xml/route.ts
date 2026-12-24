@@ -9,7 +9,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
   const { slug } = await params;
   const s = await getStorefront(slug).catch(() => null);
   if (!s || s.preview || isDemoSlug(s.business.slug)) return new Response("Not found", { status: 404 });
-  const base = storefrontUrl(s.business.slug);
+  const base = storefrontUrl(s.business.slug, s.business.custom_domain);
   const urls = [
     { loc: base, freq: "weekly", priority: "1.0" },
     { loc: `${base}/agreement`, freq: "monthly", priority: "0.3" },

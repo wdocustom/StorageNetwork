@@ -38,6 +38,8 @@ export const CRON_JOBS: CronJob[] = [
   { path: "/api/cron/tote-damage-charges", schedule: "20 * * * *" },
   { path: "/api/cron/gift-assign", schedule: "20 * * * *" },
   { path: "/api/cron/prospect-packs", schedule: "20 * * * *" },
+  // Rental businesses' own domains: finish ones being set up, notice ones that moved away
+  { path: "/api/cron/site-domains", schedule: "20 * * * *" },
   { path: "/api/cron/plan-review-requests", schedule: "0 16 * * *" },
   // One-time "review your plans, get the jig plans free" email to past buyers
   // (the first run after deploy sends); later runs only retry failed sends.
