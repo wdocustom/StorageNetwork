@@ -144,7 +144,7 @@ export function pagesToRead(html: string, base: string, max: number): string[] {
   return [...score].sort((a, b) => b[1] - a[1]).slice(0, max).map(([u]) => u);
 }
 
-/** Pictures that look like their logo, best first (never an SVG: we keep a copy as an image) */
+/** Pictures that look like their logo, best first. Never an SVG (we keep a copy as an image) or the browser icon (often the site builder's own). */
 export function logoCandidates(html: string, base: string): string[] {
   const out: string[] = [];
   const add = (raw: string | undefined) => {
@@ -162,7 +162,6 @@ export function logoCandidates(html: string, base: string): string[] {
     add(m[0].match(/\bdata-src=["']([^"']+)["']/i)?.[1]);
   }
   add(html.match(/"logo"\s*:\s*"(https:[^"]+)"/i)?.[1]?.replace(/\\\//g, "/"));
-  add(html.match(/<link\b[^>]*rel=["']apple-touch-icon[^>]*>/i)?.[0].match(/href=["']([^"']+)["']/i)?.[1]);
   return out.slice(0, 4);
 }
 

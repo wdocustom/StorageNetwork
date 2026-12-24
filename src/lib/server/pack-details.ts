@@ -31,13 +31,13 @@ const MAX_TRIES = 3;
 const BUCKET = "tote-business-branding";
 const IMAGE_EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
 
-const LOGO_PROMPT = `This picture is from a small business's website. Reply with JSON only: {"isLogo":true,"readsOnWhite":true,"color":""}
-- isLogo: true only if it is a business logo or wordmark, not a photo, banner, icon of something else or another company's badge.
+const logoPrompt = (name: string) => `This picture is from the website of a tote rental business called "${name}". Reply with JSON only: {"isLogo":true,"readsOnWhite":true,"color":""}
+- isLogo: true only if it is this business's own logo: it shows the name, part of the name or its initials. False for a photo, a banner, another company's badge, or a plain icon or abstract shape with no words (website builders put their own there).
 - readsOnWhite: true if it would be clearly visible on a white background (false for a white or very pale logo).
 - color: the logo's main brand color as a hex code ("#E8649A"), "" if it is only black, white or gray.`;
 
 /** Their logo, copied to our storage, and its main color */
-async function findLogo(html: string, base: string, folder: string): Promise<{ url: string | null; color: string | null }> {
+async function findLogo(name: string, html: string, base: string, folder: string): Promise<{ url: string | null; color: string | null }> {
   let color: string | null = null;
   for (const src of logoCandidates(html, base)) {
     try {
@@ -46,7 +46,7 @@ async function findLogo(html: string, base: string, folder: string): Promise<{ u
       if (!r.ok || !IMAGE_EXT[type]) continue;
       const bytes = Buffer.from(await r.arrayBuffer());
       if (bytes.length < 500 || bytes.length > 2 * 1024 * 1024) continue;
-      const seen = parseModelJson<{ isLogo?: boolean; readsOnWhite?: boolean; color?: string }>(await geminiImage(LOGO_PROMPT, type, bytes.toString("base64")), "object");
+      const seen = parseModelJson<{ isLogo?: boolean; readsOnWhite?: boolean; color?: string }>(await geminiImage(logoPrompt(name), type, bytes.toString("base64")), "object");
       if (!seen?.isLogo) continue;
       // The same rule as a site's theme color: nothing near white or black
       color = themeColor(`<meta name="theme-color" content="${/^#[0-9a-f]{6}$/i.test(seen.color ?? "") ? seen.color : ""}">`);
@@ -89,7 +89,7 @@ export async function gatherDetails(b: { name: string; website: string | null; a
   const html = htmls.join("\n");
   const [reply, logo] = await Promise.all([
     text.length > 200 || notes ? gemini(detailsPrompt(b.name, b.area, text, notes), null) : null,
-    findLogo(home.html, home.url, folder),
+    findLogo(b.name, home.html, home.url, folder),
   ]);
   const parsed = reply ? parseModelJson(reply.text, "object") : {};
   if (!parsed) return null;
