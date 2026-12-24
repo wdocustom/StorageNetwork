@@ -23,6 +23,7 @@ import { recordBusinessStep } from "@/lib/server/rentals-funnel";
 import { cookies, headers } from "next/headers";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getClientIp } from "@/lib/request-meta";
+import { gearToBuy } from "@/lib/server/tote-gear";
 import { normalizeExtras, priceBooking, readExtras, type ToteExtra } from "@/lib/tote-extras";
 import { defaultFaqs, normalizeFaqs, readFaqs, socialUrl, storefrontFaqs, type Faq } from "@/lib/tote-storefront-info";
 import { CODE_RE, cleanCode, discountCents, discountLabel, discountProblem, normalizeWindows, type ToteDiscount } from "@/lib/tote-discounts";
@@ -62,7 +63,6 @@ import {
   TOTE_BUSINESS_LIMITS,
   formatCents,
   normalizeTiers,
-  shortText,
   slugProblem,
   storefrontUrl,
   isDemoSlug,
@@ -204,7 +204,7 @@ export interface ToteBusinessBooking {
   agreement_signed_name: string | null;
   agreement_signed_at: string | null;
   /** Extras added at checkout (price_cents already includes them) */
-  extras: { name: string; unit_cents: number; qty: number }[];
+  extras: { id?: string; name: string; unit_cents: number; qty: number }[];
   /** Picked up from somewhere other than the delivery address */
   pickup_address: string | null;
   pickup_zip: string | null;
@@ -217,7 +217,7 @@ export interface ToteBusinessBooking {
   /** When it was picked up / cancelled */
   returned_at?: string | null;
   cancelled_at?: string | null;
-  /** Asked for dates when the business was short on totes or dollies: waits for the owner's OK */
+  /** Asked for dates when the business was short on totes: waits for the owner's OK */
   needs_approval_at?: string | null;
   approved_at?: string | null;
   /** Booked by the owner from the dashboard (a phone call) */
@@ -1317,7 +1317,8 @@ export async function getStorefront(slug: string, previewKey?: string | null): P
     })),
     // The sample site's agreement names the made-up brand too
     agreement: biz.name === loaded.biz.name ? agreement! : JSON.parse(JSON.stringify(agreement).replaceAll(loaded.biz.name as string, biz.name)),
-    extras: readExtras(biz.extras),
+    // How many they own stays theirs
+    extras: readExtras(biz.extras).map(({ stock: _own, ...x }) => x),
     distanceFees: readDistanceFees(biz.distance_fees),
     merch: readMerch(biz.merch),
     timeWindows: (biz.time_windows as string[] | null) ?? [],
@@ -1366,14 +1367,6 @@ const uuidOrNull = (v: string | null | undefined) => (v && UUID_RE.test(v) ? v :
 /** Today in UTC, YYYY-MM-DD (as the move details check uses). */
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
-/** For a rental's dates: the most dollies it would leave the business short, 0 when they fit or aren't tracked. */
-async function dolliesShort(businessId: string, stock: number | null | undefined, need: number, from: string, to: string): Promise<number> {
-  if (typeof stock !== "number" || need <= 0) return 0;
-  const { data } = await db().rpc("dolly_daily_use", { p_business: businessId, p_from: from, p_to: to });
-  const peak = Math.max(0, ...((data ?? []) as { dollies: number }[]).map((d) => Number(d.dollies)));
-  return Math.max(0, peak + need - stock);
-}
-
 /** Days with no room for `totes` more totes, as ranges (empty when stock isn't tracked). */
 async function fullRanges(businessId: string, totes: number, from: string, excludeHold: string | null): Promise<{ tracked: boolean; full: BlockedRange[] }> {
   const supabase = db();
@@ -1399,7 +1392,7 @@ async function fullRanges(businessId: string, totes: number, from: string, exclu
 async function bookableBusiness(slug: string) {
   const { data: biz } = await db()
     .from("tote_businesses")
-    .select("id, name, plan, city, status, subscription_status, billing, intro_ends_at, owner_id, extras, min_notice_days, closed_weekdays, rental_dolly_stock")
+    .select("id, name, plan, city, status, subscription_status, billing, intro_ends_at, owner_id, extras, min_notice_days, closed_weekdays")
     .eq("slug", (slug ?? "").toLowerCase())
     .maybeSingle();
   if (!biz) return null;
@@ -1445,7 +1438,7 @@ export async function holdToteDates(input: {
   deliveryDate: string;
   holdId?: string | null;
   holdToken?: string | null;
-}): Promise<Result<{ hold: ToteDateHold | null; pickupDate: string; totes: number; request?: { free: number; dollies?: boolean } }>> {
+}): Promise<Result<{ hold: ToteDateHold | null; pickupDate: string; totes: number; request?: { free: number } }>> {
   const limited = await limit("tote-date-hold", 120, "1 h", "ip");
   if (limited) return { ok: false, error: limited };
   const biz = await bookableBusiness(input.slug);
@@ -1491,11 +1484,6 @@ export async function holdToteDates(input: {
   // Short on totes those days: no hold, but the booking still goes through,
   // as a request the business approves (it may add totes).
   if (!h.ok) return { ok: true, pickupDate: dates.pickupDate, totes: priced.totes, hold: null, request: { free: h.free ?? 0 } };
-  // Enough totes but not dollies: also a request, so nothing to hold
-  if (await dolliesShort(biz.id as string, biz.rental_dolly_stock as number | null, priced.dollies, input.deliveryDate, dates.pickupDate)) {
-    if (h.hold_id && h.hold_token) await supabase.from("tote_date_holds").delete().eq("id", h.hold_id).eq("token", h.hold_token);
-    return { ok: true, pickupDate: dates.pickupDate, totes: priced.totes, hold: null, request: { free: h.free ?? 0, dollies: true } };
-  }
   return {
     ok: true,
     pickupDate: dates.pickupDate,
@@ -1600,7 +1588,8 @@ export async function requestToteBooking(input: {
     if (!q.ok) return q;
     distanceFee = q.fee;
   }
-  const lines = [...priced.lines, ...(distanceFee ? [{ name: distanceFeeLabel(distanceFee), unit_cents: distanceFee.price_cents, qty: 1 }] : [])];
+  const feeLines = distanceFee ? [{ name: distanceFeeLabel(distanceFee), unit_cents: distanceFee.price_cents, qty: 1 }] : [];
+  const lines = [...priced.lines, ...feeLines];
   const totalCents = priced.totalCents - offCents + (distanceFee?.price_cents ?? 0);
 
   // The rental agreement: agreed with a checkbox, their full name as the
@@ -1621,7 +1610,7 @@ export async function requestToteBooking(input: {
     duration_days: priced.days,
     price_cents: totalCents,
     package_price_cents: tier.price_cents,
-    extras: lines.map(({ name, unit_cents, qty }) => ({ name, unit_cents, qty })),
+    extras: [...priced.lines, ...feeLines].map((l) => ({ ...l })),
     delivery_zip: /^\d{5}$/.test(deliveryZip) ? deliveryZip : null,
     customer_name: name,
     customer_email: email,
@@ -1670,13 +1659,13 @@ export async function requestToteBooking(input: {
   if (biz.status !== "live") await recordBusinessStep(biz.id as string, "test_booking");
 
   // Overbooking protection: the booking goes straight through only if its
-  // totes and dollies fit on every day (atomic, per business). The
+  // totes fit on every day (atomic, per business). Short on dollies or a
+  // counted extra, it still goes through: the owner is told what to buy
+  // (lib/tote-gear). The
   // customer's form hold is released into it; a booking waiting on payment keeps holding the totes
   // a little longer than the payment page stays open.
-  let short: { totes: number; dollies: number } | null = overStock ? { totes: priced.totes - (stockCap ?? 0), dollies: 0 } : null;
-  if (short) {
-    short.dollies = await dolliesShort(biz.id as string, biz.rental_dolly_stock as number | null, priced.dollies, input.deliveryDate, dates.pickupDate);
-  } else {
+  let totesShort = overStock ? priced.totes - (stockCap ?? 0) : 0;
+  if (!totesShort) {
     const { data: claim, error: claimErr } = await supabase
       .rpc("claim_rental_dates", {
         p_booking: inserted.id,
@@ -1687,19 +1676,19 @@ export async function requestToteBooking(input: {
         p_hold_minutes: checkout ? CHECKOUT_HOLD_MINUTES : null,
       })
       .single();
-    const fit = claim as { ok: boolean; totes_short: number; dollies_short: number } | null;
+    const fit = claim as { totes_short: number } | null;
     if (claimErr || !fit) {
       await supabase.from("tote_business_bookings").delete().eq("id", inserted.id);
       console.error("[ToteBusiness] claim dates failed:", claimErr?.message);
       return { ok: false, error: "We couldn't send your request. Please try again." };
     }
-    if (!fit.ok) short = { totes: fit.totes_short, dollies: fit.dollies_short };
+    totesShort = fit.totes_short;
   }
 
-  // Short on totes or dollies for those dates: the booking comes through unpaid, as a
+  // Short on totes for those dates: the booking comes through unpaid, as a
   // request in the owner's "Needs your OK". Approving it emails the customer
   // a link to pay.
-  if (short) {
+  if (totesShort > 0) {
     const { error: flagErr } = await supabase
       .from("tote_business_bookings")
       .update({
@@ -1717,16 +1706,17 @@ export async function requestToteBooking(input: {
       return { ok: false, error: "We couldn't send your request. Please try again." };
     }
     const bizRow = { ...biz, name: displayName(biz) };
+    const gear = await gearToBuy(biz.id as string, inserted.id as string);
     await emailNeedsApproval(bizRow, {
       ...row,
       price_cents: totalCents,
       delivery_date: input.deliveryDate,
       pickup_date: dates.pickupDate,
       access_token: inserted.access_token as string,
-    }, short).catch((err: unknown) => console.error("[ToteBusiness] approval emails failed:", err));
+    }, totesShort, gear?.note).catch((err: unknown) => console.error("[ToteBusiness] approval emails failed:", err));
     await pushToToteOwner(biz.id as string, "booking", {
       title: `Needs your OK: ${row.customer_name}`,
-      body: `${row.package_name}, ${row.tote_count} totes from ${fmtShortDate(input.deliveryDate)}. You're ${shortText(short)} short those days.`,
+      body: `${row.package_name}, ${row.tote_count} totes from ${fmtShortDate(input.deliveryDate)}. You're ${totesShort} ${totesShort === 1 ? "tote" : "totes"} short those days.${gear ? ` ${gear.short}.` : ""}`,
       url: "/rentals/dashboard?tab=bookings",
       tag: `tote-booking-${inserted.id as string}`,
     });
@@ -1795,11 +1785,12 @@ export async function requestToteBooking(input: {
     }
   }
 
-  await emailNewBooking({ ...biz, name: displayName(biz) }, { ...row, delivery_date: input.deliveryDate, pickup_date: dates.pickupDate, access_token: inserted.access_token as string }).catch((err: unknown) =>
+  const gear = await gearToBuy(biz.id as string, inserted.id as string);
+  await emailNewBooking({ ...biz, name: displayName(biz) }, { ...row, delivery_date: input.deliveryDate, pickup_date: dates.pickupDate, access_token: inserted.access_token as string }, gear?.note).catch((err: unknown) =>
     console.error("[ToteBusiness] booking emails failed:", err),
   );
   await pushToToteOwner(biz.id as string, "booking", {
-    ...bookingPush({ name: row.customer_name, packageName: row.package_name, totes: row.tote_count, days: row.duration_days, paidCents: null }),
+    ...bookingPush({ name: row.customer_name, packageName: row.package_name, totes: row.tote_count, days: row.duration_days, paidCents: null, buy: gear?.short }),
     url: "/rentals/dashboard?tab=bookings",
     tag: `tote-booking-${inserted.id as string}`,
   });
@@ -1965,7 +1956,7 @@ export async function createOwnerBooking(input: {
       duration_days: priced.days,
       price_cents: priced.totalCents,
       package_price_cents: tier.price_cents,
-      extras: priced.lines.map(({ name: n, unit_cents, qty }) => ({ name: n, unit_cents, qty })),
+      extras: priced.lines,
       customer_name: name,
       customer_email: email,
       customer_phone: phone,

@@ -9,6 +9,7 @@
 // site shows, and whether it shows any.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { gearToBuy } from "@/lib/server/tote-gear";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
@@ -264,16 +265,15 @@ export async function saveMoveDetails(slug: string, token: string, input: MoveDe
       return { ok: false, error: `Your rental was priced for delivery to ${bookedZip}, and ${newZip} is farther. Contact ${name}${reach ? ` at ${reach}` : ""} to change where it goes.` };
     }
   }
-  // Overbooking protection: does this rental's gear (totes and
-  // dollies) fit on every day of it (atomic, per business).
+  // Overbooking protection: does this rental's totes fit on every day of it (atomic, per business).
   const { data: claim, error: claimErr } = await db()
     .rpc("claim_rental_dates", { p_booking: b.id, p_delivery: checked.row.delivery_date, p_pickup: checked.row.pickup_date })
     .single();
   if (claimErr) return { ok: false, error: "We couldn't save your details. Please try again." };
-  const fit = claim as { ok: boolean };
-  // Short on totes or dollies those days: the dates are saved anyway, and the business
-  // OKs them (it may add totes). Customers aren't turned away.
-  const recheck = !fit.ok && !b.needs_approval_at ? { needs_approval_at: new Date().toISOString(), approved_at: null } : {};
+  const fit = claim as { totes_short: number };
+  // Short on totes those days: the dates are saved anyway, and the business OKs
+  // them (it may add totes). Short on dollies or an extra, it's told what to buy.
+  const recheck = fit.totes_short > 0 && !b.needs_approval_at ? { needs_approval_at: new Date().toISOString(), approved_at: null } : {};
   const updated = !!b.delivery_address;
   const { error } = await db()
     .from("tote_business_bookings")
@@ -281,6 +281,7 @@ export async function saveMoveDetails(slug: string, token: string, input: MoveDe
     .eq("id", b.id)
     .eq("status", "requested");
   if (error) return { ok: false, error: "We couldn't save your details. Please try again." };
+  const gear = await gearToBuy(biz.id as string, b.id as string);
   await emailMoveDetails(
     {
       name,
@@ -292,6 +293,7 @@ export async function saveMoveDetails(slug: string, token: string, input: MoveDe
     },
     { ...(b as unknown as Parameters<typeof emailMoveDetails>[1]), ...checked.row, paid: b.payment_status === "paid" },
     updated,
+    gear?.note,
   ).catch((err: unknown) => console.error("[ToteReviews] move details email failed:", err));
   await pushToToteOwner(biz.id as string, "details", {
     ...detailsPush({
@@ -300,6 +302,7 @@ export async function saveMoveDetails(slug: string, token: string, input: MoveDe
       date: checked.row.delivery_date,
       window: checked.row.delivery_window,
       address: checked.row.delivery_address,
+      buy: gear?.short,
     }),
     url: "/rentals/dashboard?tab=bookings",
     tag: `tote-details-${b.id as string}`,

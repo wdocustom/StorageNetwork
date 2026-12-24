@@ -1,5 +1,5 @@
 import { escapeHtml } from "@/lib/emails/giftTemplates";
-import { formatCents, shortText, storefrontUrl } from "@/lib/tote-business";
+import { formatCents, storefrontUrl } from "@/lib/tote-business";
 import type { EmailBrand } from "@/lib/emails/components/masterEmailLayout";
 import { bookingIcsPath, googleCalendarUrl, outlookCalendarUrl, mapsUrl, moveEvents } from "@/lib/tote-booking-links";
 
@@ -134,7 +134,12 @@ function bookingButton(biz: BizRow, b: BookingRow): string {
   return button(page, "View your rental") + signed;
 }
 
-export async function emailNewBooking(biz: BizRow, b: BookingRow) {
+/** To the owner, on top: what to buy for this booking (lib/tote-gear) */
+const buyNote = (note?: string) =>
+  note ? `<p style="margin:0 0 16px;padding:12px 14px;border-radius:10px;background-color:#facc15;color:#1e293b;font-size:15px;font-weight:700;">${escapeHtml(note)}</p>` : "";
+
+/** `buy`: for the owner only, what they need to buy for it. */
+export async function emailNewBooking(biz: BizRow, b: BookingRow, buy?: string) {
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
   const { getAppUrl } = await import("@/lib/url-helper");
   const rows: [string, string][] = [
@@ -163,6 +168,7 @@ export async function emailNewBooking(biz: BizRow, b: BookingRow) {
                 ? " Their dates are reserved. We've asked them to add their address and phone number, and we'll email you when they do."
                 : " We've asked them to add their move details (dates, addresses, phone). We'll email you when they do."
           }</p>
+          ${buyNote(buy)}
           ${detailsTable([
             ...rows,
             ["Address", addressOf(b)],
@@ -243,7 +249,7 @@ export async function emailMoveDetailsReminder(biz: BizRow & { slug: string }, b
 }
 
 /** The customer added (or changed) their move details: tell the business, and confirm to the customer. */
-export async function emailMoveDetails(biz: BizRow, b: BookingRow, updated: boolean) {
+export async function emailMoveDetails(biz: BizRow, b: BookingRow, updated: boolean, buy?: string) {
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
   const { getAppUrl } = await import("@/lib/url-helper");
   const rows: [string, string][] = [
@@ -263,6 +269,7 @@ export async function emailMoveDetails(biz: BizRow, b: BookingRow, updated: bool
         html: emailShell(
           updated ? "Move details changed" : "Ready to schedule",
           `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> ${updated ? "changed" : "added"} their move details.</p>
+          ${buyNote(buy)}
           ${detailsTable([
             ...rows,
             ["Email", escapeHtml(b.customer_email)],
@@ -392,10 +399,10 @@ const steps = (items: string[]) =>
     .join("")}</table>`;
 
 /**
- * A customer asked for dates when the business was short on totes or dollies. The
+ * A customer asked for dates when the business was short on totes. The
  * request came through anyway: the owner decides (and can add totes).
  */
-export async function emailNeedsApproval(biz: BizRow, b: BookingRow, short: { totes: number; dollies: number }) {
+export async function emailNeedsApproval(biz: BizRow, b: BookingRow, totesShort: number, buy?: string) {
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
   const { getAppUrl } = await import("@/lib/url-helper");
   const first = escapeHtml(b.customer_name.split(" ")[0]);
@@ -408,7 +415,8 @@ export async function emailNeedsApproval(biz: BizRow, b: BookingRow, short: { to
         subject: `Needs your OK: ${b.customer_name}, ${b.tote_count} totes${b.delivery_date ? ` from ${fmtDate(b.delivery_date)}` : ""}`,
         html: emailShell(
           "A booking needs your OK",
-          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> wants to book, but you're <strong>${shortText(short)} short</strong> on some of those days. We didn't turn them away. Approve it if you can make it work, and we'll email them a link to pay.</p>
+          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> wants to book, but you're <strong>${totesShort} ${totesShort === 1 ? "tote" : "totes"} short</strong> on some of those days. We didn't turn them away. Approve it if you can make it work, and we'll email them a link to pay.</p>
+          ${buyNote(buy)}
           ${detailsTable([...rentalRows(b), ["Email", escapeHtml(b.customer_email)]])}
           ${button(`${getAppUrl()}/rentals/dashboard?tab=bookings`, "Approve or decline")}`,
         ),

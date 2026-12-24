@@ -7,7 +7,7 @@
 //                    dropdown (lib/avery-labels; 4" × 2" 5163 by default)
 //   Tote QR labels   same sheets, one per tote with its own code (tote manager on)
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import QRCode from "react-qr-code";
 import { ArrowLeft, Printer } from "lucide-react";
@@ -237,6 +237,16 @@ function chunk<T>(xs: T[], n: number): T[][] {
   return out;
 }
 
+type Batch = { added: string; count: number };
+/** Totes added together, newest first */
+function batchesOf(totes: { added: string }[]): Batch[] {
+  const by = new Map<string, number>();
+  for (const x of totes) by.set(x.added, (by.get(x.added) ?? 0) + 1);
+  return [...by].map(([added, count]) => ({ added, count })).sort((a, b) => Date.parse(b.added) - Date.parse(a.added));
+}
+const batchName = (b: Batch, i: number) =>
+  `${i === 0 ? "Newest: " : ""}${b.count} added ${new Date(b.added).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`;
+
 export default function BrandingKit({
   brand,
   totes,
@@ -245,13 +255,14 @@ export default function BrandingKit({
 }: {
   brand: KitBrand;
   /** The business's totes (tote manager on), else null */
-  totes: { code: string; label: string | null }[] | null;
+  totes: { code: string; label: string | null; /** Totes added together share this exact time */ added: string }[] | null;
   appUrl: string;
   /** Not public yet: their preview link. What's printed always carries the public address, so it stays right after they go live. */
   draftPreviewUrl?: string | null;
 }) {
   const [sheet, setSheet] = useState<Sheet>("flyer");
   const [avery, setAvery] = useState(DEFAULT_AVERY);
+  const [added, setAdded] = useState("");
   const t = averyTemplate(avery);
   useEffect(() => {
     try {
@@ -272,9 +283,14 @@ export default function BrandingKit({
   // ?sheet=totes from the tote manager's "Print labels"
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("sheet");
+    const batch = new URLSearchParams(window.location.search).get("added");
+    if (batch && totes?.some((x) => x.added === batch)) setAdded(batch);
     if (q === "labels" || (q === "totes" && totes)) setSheet(q);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Which totes to print: all of them, or just the ones added together
+  const batches = useMemo(() => batchesOf(totes ?? []), [totes]);
+  const printing = added ? (totes ?? []).filter((x) => x.added === added) : (totes ?? []);
   // Per-tote QR labels come with the tote manager; without it the kit is
   // the flyer and the branded labels.
   const tabs: [Sheet, string][] = [
@@ -304,8 +320,8 @@ export default function BrandingKit({
 
       <div className="kit-chrome sticky top-0 z-10 border-b border-slate-300 bg-white">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3">
-          <Link href="/rentals/dashboard" className="flex items-center gap-1 text-sm font-semibold text-slate-600 hover:text-slate-900">
-            <ArrowLeft className="h-4 w-4" /> Dashboard
+          <Link href={sheet === "totes" ? "/rentals/dashboard?tab=totes" : "/rentals/dashboard"} className="flex items-center gap-1 text-sm font-semibold text-slate-600 hover:text-slate-900">
+            <ArrowLeft className="h-4 w-4" /> {sheet === "totes" ? "Totes" : "Dashboard"}
           </Link>
           <p className="text-lg font-extrabold">Branding kit</p>
           <nav className="flex gap-1 rounded-xl bg-slate-100 p-1" aria-label="Kit sheets">
@@ -346,6 +362,23 @@ export default function BrandingKit({
           <p className="mx-auto max-w-5xl px-4 pb-3 text-sm text-slate-600">A letter-size flyer with your booking QR code.</p>
         ) : (
           <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-2 px-4 pb-3 text-sm text-slate-600">
+            {sheet === "totes" && batches.length > 1 && (
+              <label className="flex min-w-0 items-center gap-2">
+                <span className="shrink-0 font-bold text-slate-900">Which totes</span>
+                <select
+                  value={added}
+                  onChange={(e) => setAdded(e.target.value)}
+                  className="min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-semibold text-slate-900 focus:border-slate-900 focus:outline-none"
+                >
+                  <option value="">All {(totes?.length ?? 0).toLocaleString("en-US")}</option>
+                  {batches.map((b, i) => (
+                    <option key={b.added} value={b.added}>
+                      {batchName(b, i)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="flex min-w-0 items-center gap-2">
               <span className="shrink-0 font-bold text-slate-900">Label sheet</span>
               <select
@@ -392,7 +425,7 @@ export default function BrandingKit({
               <p className="mt-2 text-slate-600">Add totes in the Totes tab, then print their labels here.</p>
             </div>
           ) : (
-            chunk(totes, perSheet(t)).map((page, i) => (
+            chunk(printing, perSheet(t)).map((page, i) => (
               <LabelSheet key={i} t={t}>
                 {page.map((x) => (
                   <ToteLabel key={x.code} brand={brand} code={x.code} label={x.label} appUrl={appUrl} t={t} />

@@ -221,7 +221,7 @@ describe("extras", () => {
     expect(row.price_cents).toBe(12900 + 4900);
     expect(row.package_price_cents).toBe(12900);
     expect(row.duration_days).toBe(14);
-    expect(row.extras).toEqual([{ name: "Extra week", unit_cents: 4900, qty: 1 }]);
+    expect(row.extras).toEqual([{ id: "week", name: "Extra week", unit_cents: 4900, qty: 1 }]);
     expect(row.platform_fee_cents).toBe(1780);
     const items = sessions[0].line_items as Row[];
     expect(items).toHaveLength(2);
@@ -271,19 +271,20 @@ describe("booking with just a name and email", () => {
     expect(sessions).toHaveLength(0);
     expect(updates[0]).toMatchObject({ payment_status: "unpaid", platform_fee_cents: 0, delivery_date: input.deliveryDate, hold_expires_at: null });
     expect(updates[0].needs_approval_at).toEqual(expect.any(String));
-    expect(approvalEmails).toEqual([expect.objectContaining({ customer_name: "Pat Doe", short: { totes: 18, dollies: 0 } })]);
+    expect(approvalEmails).toEqual([expect.objectContaining({ customer_name: "Pat Doe", short: 18 })]);
   });
 
-  it("does the same when the dollies run out, extras included", async () => {
+  it("short on dollies only, it books and pays as usual: the owner is told what to buy", async () => {
     PKG.dolly_count = 1;
     business.extras = [{ id: "dolly", name: "Dolly", price_cents: 1500, max_qty: 4, adds_days: 0, adds_totes: 0, adds_dollies: 1 }];
     claim = { ok: false, totes_short: 0, dollies_short: 1 };
     const res = await requestToteBooking({ ...input, extras: { dolly: 2 } });
     PKG.dolly_count = 0;
-    expect(res).toMatchObject({ ok: true, request: true });
-    expect(inserted[0]).toMatchObject({ tote_count: 30, dolly_count: 3 });
-    expect(sessions).toHaveLength(0);
-    expect(approvalEmails[0]).toMatchObject({ short: { totes: 0, dollies: 1 } });
+    expect(res).toMatchObject({ ok: true });
+    expect(res).not.toHaveProperty("request");
+    expect(inserted[0]).toMatchObject({ tote_count: 30, dolly_count: 3, extras: [{ id: "dolly", name: "Dolly", unit_cents: 1500, qty: 2 }] });
+    expect(sessions).toHaveLength(1);
+    expect(approvalEmails).toHaveLength(0);
   });
 
   it("asks for approval, without a claim, when the package needs more totes than the business owns", async () => {
@@ -292,7 +293,7 @@ describe("booking with just a name and email", () => {
     expect(res).toMatchObject({ ok: true, request: true });
     expect(rpcs.filter((r) => r.name === "claim_rental_dates")).toHaveLength(0);
     expect(inserted[0]).toMatchObject({ payment_status: "unpaid", platform_fee_cents: 0 });
-    expect(approvalEmails[0]).toMatchObject({ short: { totes: 10, dollies: 0 } });
+    expect(approvalEmails[0]).toMatchObject({ short: 10 });
   });
 
   it("needs a valid email", async () => {

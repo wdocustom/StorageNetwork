@@ -29,7 +29,7 @@ export interface Stop {
 }
 
 export const isOpen = (b: Pick<AgendaBooking, "status">) => b.status === "requested" || b.status === "confirmed" || b.status === "delivered";
-/** Asked for dates when totes or dollies were short: waits for the owner's OK */
+/** Asked for dates when totes were short: waits for the owner's OK */
 export const needsOk = (b: Pick<AgendaBooking, "status" | "needs_approval_at" | "approved_at">) => b.status === "requested" && !!b.needs_approval_at && !b.approved_at;
 /** The customer said they're packed */
 export const isPacked = (b: Pick<AgendaBooking, "status" | "pickup_requested_at">) => !!b.pickup_requested_at && (b.status === "confirmed" || b.status === "delivered");

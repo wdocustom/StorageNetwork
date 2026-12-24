@@ -1,3 +1,4 @@
+import { gearToBuy } from "@/lib/server/tote-gear";
 import Stripe from "stripe";
 import { stripeConfig } from "@/lib/stripe/http";
 import { getServiceClient } from "@/lib/supabase-server";
@@ -118,6 +119,8 @@ export async function finalizeToteBookingPayment(sessionId: string, stripeAccoun
     typeof session.payment_intent === "string" ? session.payment_intent : (session.payment_intent?.id ?? null),
   ).catch((err: unknown) => console.error("[ToteBookingPayments] network cut failed:", err));
 
+  const gear = await gearToBuy(booking.business_id as string, booking.id as string);
+
   // The business must be the one this account pays out to.
   if ((await businessStripeAccount(booking.business_id as string)) !== stripeAccount) {
     console.error("[ToteBookingPayments] account mismatch for session", sessionId);
@@ -136,6 +139,7 @@ export async function finalizeToteBookingPayment(sessionId: string, stripeAccoun
         contact_phone: string | null;
       },
       { ...(booking as Parameters<typeof emailNewBooking>[1]), paid: true },
+      gear?.note,
     ).catch((err: unknown) => console.error("[ToteBookingPayments] emails failed:", err));
   }
   await pushToToteOwner(booking.business_id as string, "booking", {
@@ -146,6 +150,7 @@ export async function finalizeToteBookingPayment(sessionId: string, stripeAccoun
       days: booking.duration_days as number,
       // What the customer actually paid (after any discount)
       paidCents: session.amount_total ?? (booking.price_cents as number),
+      buy: gear?.short,
     }),
     url: "/rentals/dashboard?tab=bookings",
     tag: `tote-booking-${booking.access_token as string}`,

@@ -26,7 +26,7 @@ export default async function KitPage() {
         phone: biz.contact_phone,
         bookingUrl: storefrontUrl(biz.slug, biz.custom_domain),
       }}
-      totes={addonActive ? totes.filter((t) => t.status !== "retired").map((t) => ({ code: t.code, label: t.label })) : null}
+      totes={addonActive ? totes.filter((t) => t.status !== "retired").map((t) => ({ code: t.code, label: t.label, added: t.created_at })) : null}
       appUrl={getAppUrl()}
       draftPreviewUrl={biz.status === "live" && billingAllowsLive(biz) ? null : storefrontPreviewUrl(getAppUrl(), biz)}
     />

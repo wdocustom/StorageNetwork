@@ -15,9 +15,11 @@ export interface ToteExtra {
   adds_totes: number;
   /** Each one takes this many of the business's dollies */
   adds_dollies: number;
+  /** How many the business owns, when it keeps count (a hand truck). Never limits a booking: see lib/tote-gear */
+  stock?: number;
 }
 
-export const EXTRA_LIMITS = { maxExtras: 10, maxQty: 20, maxPriceCents: 200_000, maxAddsDays: 30, maxAddsTotes: 100, maxAddsDollies: 20 };
+export const EXTRA_LIMITS = { maxExtras: 10, maxQty: 20, maxPriceCents: 200_000, maxAddsDays: 30, maxAddsTotes: 100, maxAddsDollies: 20, maxStock: 1000 };
 
 /** Ready-made extras a business can add with one tap. */
 export const EXTRA_SUGGESTIONS: Omit<ToteExtra, "id">[] = [
@@ -57,9 +59,12 @@ export function normalizeExtras(raw: unknown): { ok: true; extras: ToteExtra[] }
     const addsTotes = int(x.adds_totes ?? 0, 0, EXTRA_LIMITS.maxAddsTotes);
     const addsDollies = int(x.adds_dollies ?? 0, 0, EXTRA_LIMITS.maxAddsDollies);
     if (addsDays === null || addsTotes === null || addsDollies === null) return { ok: false, error: `${name}: check the days, totes or dollies it adds.` };
+    const counted = x.stock !== undefined && x.stock !== null && x.stock !== "";
+    const stock = counted ? int(x.stock, 0, EXTRA_LIMITS.maxStock) : null;
+    if (counted && stock === null) return { ok: false, error: `${name}: how many you own must be 0–${EXTRA_LIMITS.maxStock.toLocaleString("en-US")}, or blank.` };
     const given = typeof x.id === "string" && /^[a-z0-9-]{1,30}$/.test(x.id) && !ids.has(x.id) ? x.id : extraId(name, ids);
     ids.add(given);
-    out.push({ id: given, name, price_cents: price, max_qty: maxQty, adds_days: addsDays, adds_totes: addsTotes, adds_dollies: addsDollies });
+    out.push({ id: given, name, price_cents: price, max_qty: maxQty, adds_days: addsDays, adds_totes: addsTotes, adds_dollies: addsDollies, ...(stock !== null ? { stock } : {}) });
   }
   return { ok: true, extras: out };
 }
