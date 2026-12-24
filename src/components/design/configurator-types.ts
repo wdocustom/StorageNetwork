@@ -44,6 +44,8 @@ export interface UnitConfig {
   indoorDelivery?: boolean;
   /** The indoor delivery fee charged for this item (in dollars) */
   indoorDeliveryFee?: number;
+  /** Racks fitted together under one sloped ceiling share this id */
+  ceilingGroup?: string;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

@@ -13,6 +13,7 @@ import { ChevronDown, Loader2, Minus, Plus, Ruler, Trash2 } from "lucide-react";
 import { Segmented, Stepper } from "@/components/designer/controls";
 import { OrganizerCustomization } from "@/components/design/OrganizerCustomization";
 import type { UnitConfig } from "@/hooks/configurator/types";
+import { SlopedCeilingPreview, SlopedWallFields } from "@/components/design/SlopedCeiling";
 import type { StudioUnitExtras } from "@/hooks/configurator/useStudio";
 import type { AddonPricing } from "@/types/viewModels";
 import {
@@ -26,6 +27,7 @@ import {
   type StudioRules,
   type ToteUnitOptions,
 } from "@/lib/studio";
+import { EMPTY_SLOPED_WALL, slopedWallFromForm, type CeilingSection, type SlopedWall } from "@/lib/sloped-ceiling";
 import { unitLetter } from "@/lib/tote-plans";
 import { useCurrency } from "@/components/currency/CurrencyContext";
 
@@ -48,7 +50,62 @@ const money = (n: number, sym = "$") => `${sym}${Math.round(n).toLocaleString()}
 /** "+$185" — or no hint when the installer's price for it isn't known (never "+$0") */
 const plus = (n: number, sym = "$") => (n > 0 ? `+${money(n, sym)}` : undefined);
 
-function WallFit({ onFit }: { onFit: (w: number, h: number) => Promise<{ cols: number; rows: number } | null> }) {
+type FitToSlope = (wall: SlopedWall) => Promise<{ sections: CeilingSection[] } | { error: string }>;
+
+function SlopeFit({ onFit }: { onFit: FitToSlope }) {
+  const [form, setForm] = useState(EMPTY_SLOPED_WALL);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [fitted, setFitted] = useState<{ wall: SlopedWall; sections: CeilingSection[] } | null>(null);
+
+  const fit = async () => {
+    setBusy(true);
+    setError("");
+    const wall = slopedWallFromForm(form);
+    const res = await onFit(wall);
+    setBusy(false);
+    if ("error" in res) {
+      setFitted(null);
+      setError(res.error);
+    } else setFitted({ wall, sections: res.sections });
+  };
+
+  return (
+    <div className="space-y-3">
+      <SlopedWallFields
+        form={form}
+        onChange={(f) => {
+          setForm(f);
+          setFitted(null);
+          setError("");
+        }}
+      />
+      <button
+        type="button"
+        onClick={fit}
+        disabled={busy}
+        className="flex w-full items-center justify-center rounded-lg bg-yellow-400 py-2.5 text-sm font-bold text-zinc-900 transition hover:bg-yellow-300 disabled:opacity-50"
+      >
+        {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : "Fit under my ceiling"}
+      </button>
+      {error && <p className="text-xs font-semibold text-red-400">{error}</p>}
+      {fitted && (
+        <>
+          <SlopedCeilingPreview wall={fitted.wall} sections={fitted.sections} />
+          <p className="text-[11px] leading-snug text-zinc-400">
+            {fitted.sections.length === 1
+              ? `One rack fits: ${fitted.sections[0].cols} wide × ${fitted.sections[0].rows} tall.`
+              : `${fitted.sections.length} racks side by side follow your ceiling. Each one is its own unit in your design.`}{" "}
+            If you change the totes, casters or top, fit again.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function WallFit({ onFit, onFitSlope }: { onFit: (w: number, h: number) => Promise<{ cols: number; rows: number } | null>; onFitSlope: FitToSlope }) {
+  const [sloped, setSloped] = useState(false);
   const [open, setOpen] = useState(false);
   const [w, setW] = useState("");
   const [h, setH] = useState("");
@@ -78,36 +135,53 @@ function WallFit({ onFit }: { onFit: (w: number, h: number) => Promise<{ cols: n
 
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3">
-      <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Your wall (inches)</p>
-      <div className="flex gap-2">
-        <input
-          type="number"
-          inputMode="decimal"
-          value={w}
-          onChange={(e) => setW(e.target.value)}
-          placeholder="Width"
-          aria-label="Wall width in inches"
-          className="w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+      <div className="mb-3">
+        <Segmented
+          label="Your ceiling"
+          value={sloped}
+          onChange={setSloped}
+          options={[
+            { value: false, label: "Flat" },
+            { value: true, label: "Sloped or angled" },
+          ]}
         />
-        <input
-          type="number"
-          inputMode="decimal"
-          value={h}
-          onChange={(e) => setH(e.target.value)}
-          placeholder="Height"
-          aria-label="Wall height in inches"
-          className="w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
-        />
-        <button
-          type="button"
-          onClick={fit}
-          disabled={busy}
-          className="shrink-0 rounded-lg bg-yellow-400 px-4 text-sm font-bold text-zinc-900 transition hover:bg-yellow-300 disabled:opacity-50"
-        >
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Fit"}
-        </button>
       </div>
-      {msg && <p className="mt-2 text-[11px] text-zinc-400">{msg}</p>}
+      {sloped ? (
+        <SlopeFit onFit={onFitSlope} />
+      ) : (
+        <>
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Your wall (inches)</p>
+          <div className="flex gap-2">
+            <input
+              type="number"
+              inputMode="decimal"
+              value={w}
+              onChange={(e) => setW(e.target.value)}
+              placeholder="Width"
+              aria-label="Wall width in inches"
+              className="w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+            />
+            <input
+              type="number"
+              inputMode="decimal"
+              value={h}
+              onChange={(e) => setH(e.target.value)}
+              placeholder="Height"
+              aria-label="Wall height in inches"
+              className="w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={fit}
+              disabled={busy}
+              className="shrink-0 rounded-lg bg-yellow-400 px-4 text-sm font-bold text-zinc-900 transition hover:bg-yellow-300 disabled:opacity-50"
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Fit"}
+            </button>
+          </div>
+          {msg && <p className="mt-2 text-[11px] text-zinc-400">{msg}</p>}
+        </>
+      )}
     </div>
   );
 }
@@ -174,6 +248,7 @@ export default function StudioUnitEditor({
   onExtras,
   onIndoorDelivery,
   onFitToWall,
+  onFitToSlope,
   onBestsellerTotes,
   onQuantity,
   onRemove,
@@ -192,6 +267,7 @@ export default function StudioUnitEditor({
   onExtras: (extras: StudioUnitExtras) => void;
   onIndoorDelivery: (on: boolean) => void;
   onFitToWall: (w: number, h: number) => Promise<{ cols: number; rows: number } | null>;
+  onFitToSlope: FitToSlope;
   onBestsellerTotes: (hasTotes: boolean) => void;
   onQuantity: (n: number) => void;
   onRemove: () => void;
@@ -256,7 +332,7 @@ export default function StudioUnitEditor({
       </div>
 
       {kind === "tote" && (
-        <ToteOptions section="main" item={item} rules={rules} prices={prices} onUpdate={onUpdate} onFitToWall={onFitToWall} measureSlot={measureSlot} />
+        <ToteOptions section="main" item={item} rules={rules} prices={prices} onUpdate={onUpdate} onFitToWall={onFitToWall} onFitToSlope={onFitToSlope} measureSlot={measureSlot} />
       )}
 
       {kind === "bestseller" && <BestsellerOptions item={item} rules={rules} onTotes={onBestsellerTotes} />}
@@ -264,7 +340,7 @@ export default function StudioUnitEditor({
       {moreOffered.length > 0 && (
         <MoreOptions key={index} offered={moreOffered} chosen={moreChosen}>
           {kind === "tote" && (
-            <ToteOptions section="more" item={item} rules={rules} prices={prices} onUpdate={onUpdate} onFitToWall={onFitToWall} />
+            <ToteOptions section="more" item={item} rules={rules} prices={prices} onUpdate={onUpdate} onFitToWall={onFitToWall} onFitToSlope={onFitToSlope} />
           )}
           {(kind === "tote" || kind === "bestseller") && indoorFee != null && (
             <Segmented
@@ -308,6 +384,7 @@ function ToteOptions({
   prices,
   onUpdate,
   onFitToWall,
+  onFitToSlope,
   measureSlot,
 }: {
   /** "main" = everyday choices; "more" = unit size and tote direction */
@@ -317,6 +394,7 @@ function ToteOptions({
   prices: StudioPrices;
   onUpdate: (patch: Partial<ToteUnitOptions>) => void;
   onFitToWall: (w: number, h: number) => Promise<{ cols: number; rows: number } | null>;
+  onFitToSlope: FitToSlope;
   measureSlot?: React.ReactNode;
 }) {
   const __sym = useCurrency().symbol;
@@ -366,7 +444,7 @@ function ToteOptions({
           onChange={(rows) => onUpdate({ rows })}
         />
       </div>
-      <WallFit onFit={onFitToWall} />
+      <WallFit onFit={onFitToWall} onFitSlope={onFitToSlope} />
       {measureSlot}
 
       {/* Plywood racks: tote size sets the bay. 2×4-rail racks: upright bays are

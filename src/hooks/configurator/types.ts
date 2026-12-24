@@ -35,6 +35,8 @@ export interface UnitConfig {
   quantity?: number;
   indoorDelivery?: boolean;
   indoorDeliveryFee?: number;
+  /** Racks fitted together under one sloped ceiling share this id */
+  ceilingGroup?: string;
 }
 
 export interface SavedSignalData {

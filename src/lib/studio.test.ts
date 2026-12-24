@@ -4,6 +4,7 @@ import type { UnitConfig } from "@/hooks/configurator/types";
 import { BESTSELLER_PRESETS } from "@/lib/presets";
 import {
   DEFAULT_TOTE_UNIT,
+  applyCeilingSections,
   miniAvailable,
   normalizeToteUnit,
   presetOfItem,
@@ -142,5 +143,44 @@ describe("paint and organizers on a unit", () => {
     expect(pruneAddons(addons, 4, 5)).toEqual(addons);
     expect(pruneAddons(addons, 3, 4)).toEqual([addons[0], addons[1], addons[4]]);
     expect(pruneAddons(undefined, 4, 4)).toEqual([]);
+  });
+});
+
+describe("applyCeilingSections — racks under a sloped ceiling", () => {
+  const sections = [{ cols: 4, rows: 4 }, { cols: 2, rows: 3 }, { cols: 2, rows: 2 }];
+  const sizes = (items: UnitConfig[]) => items.map((i) => `${i.cols}x${i.rows}`);
+  const other = line({ cols: 1, rows: 1 });
+
+  it("puts one rack per section where the unit was, with its options", () => {
+    const res = applyCeilingSections([other, line({ hasWheels: true, quantity: 2 }), other], 1, sections, RULES, "g1");
+    expect(sizes(res.items)).toEqual(["1x1", "4x4", "2x3", "2x2", "1x1"]);
+    expect(res.index).toBe(1);
+    expect(res.items.slice(1, 4).every((i) => i.hasWheels && i.quantity === 1 && i.ceilingGroup === "g1")).toBe(true);
+    expect(res.items[2].desc).toBe("Standard: 2W × 3H");
+  });
+
+  it("replaces the last fit when fitting again from any of its racks", () => {
+    const once = applyCeilingSections([other, line()], 1, sections, RULES, "g1");
+    const twice = applyCeilingSections(once.items, 3, [{ cols: 3, rows: 4 }, { cols: 1, rows: 2 }], RULES, "g2");
+    expect(sizes(twice.items)).toEqual(["1x1", "3x4", "1x2"]);
+    const flat = applyCeilingSections(twice.items, 2, [{ cols: 5, rows: 2 }], RULES, "g3");
+    expect(sizes(flat.items)).toEqual(["1x1", "5x2"]);
+    expect(flat.items[1].ceilingGroup).toBeUndefined();
+  });
+
+  it("charges indoor delivery once and keeps only add-ons that still make sense", () => {
+    const unit = line({
+      indoorDelivery: true,
+      indoorDeliveryFee: 75,
+      addons: [
+        { type: "plywood_door", target: "doors_on" },
+        { type: "shelf", target: 1, row: 1 },
+        { type: "side_panel", target: "left" },
+        { type: "side_panel", target: "right" },
+      ],
+    });
+    const { items } = applyCeilingSections([unit], 0, sections, RULES, "g1");
+    expect(items.map((i) => i.indoorDeliveryFee)).toEqual([75, undefined, undefined]);
+    expect(items.map((i) => i.addons.map((a) => a.target))).toEqual([["doors_on", "left"], ["doors_on"], ["doors_on", "right"]]);
   });
 });

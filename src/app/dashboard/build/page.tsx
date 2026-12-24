@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { getSessionUser, getSupabaseBrowserClient } from "@/lib/supabase-browser";
-import { calculateBuild, calculateCompoundBuild, calculateShelvingUnit, calculateOverheadStorageUnit, type CompoundBuildResult } from "@/app/actions/calculator";
+import { fitSlopedCeiling, calculateBuild, calculateCompoundBuild, calculateShelvingUnit, calculateOverheadStorageUnit, type CompoundBuildResult } from "@/app/actions/calculator";
 import { BESTSELLER_PRESETS } from "@/lib/presets";
 import { SHELVING_CONFIGS } from "@/lib/shelving";
 import { OVERHEAD_GRID_PRESETS } from "@/lib/overhead-storage";
@@ -37,13 +37,14 @@ import { logActivityClient } from "@/lib/activity-client";
 import AICommandBar, { type AiResultUnit } from "@/components/build/AICommandBar";
 import ProductTilesGrid, { type DrawerType } from "@/components/build/ProductTilesGrid";
 import BestsellerDrawer from "@/components/build/BestsellerDrawer";
-import CustomUnitDrawer from "@/components/build/CustomUnitDrawer";
+import CustomUnitDrawer, { type SlopeBuild } from "@/components/build/CustomUnitDrawer";
 import ShelvingDrawer from "@/components/build/ShelvingDrawer";
 import OverheadDrawer from "@/components/build/OverheadDrawer";
 import RaisedBedDrawer from "@/components/build/RaisedBedDrawer";
 import ChairDrawer from "@/components/build/ChairDrawer";
 import CartBar from "@/components/build/CartBar";
 import QuoteSuccessModal from "@/components/build/QuoteSuccessModal";
+import { EMPTY_SLOPED_WALL, slopedWallFromForm, type SlopedWallForm } from "@/lib/sloped-ceiling";
 import type { UnitConfig as BuildUnitConfig, UnitOption } from "@/components/build/types";
 import { isRackUnit, optionPriceDelta, slotsOf } from "@/components/build/unitOptions";
 import BlueprintCanvas from "@/components/visualizer/BlueprintCanvas";
@@ -101,6 +102,11 @@ export default function BuildConfiguratorPage() {
   // Wall fit inputs
   const [wallWidth, setWallWidth] = useState("");
   const [wallHeight, setWallHeight] = useState("");
+
+  // Sloped ceiling: measurements (null = flat) and the racks that fit. The
+  // racks are complete quote units, so they keep the options they were priced with.
+  const [slopedWall, setSlopedWall] = useState<SlopedWallForm | null>(null);
+  const [slopeFit, setSlopeFit] = useState<(SlopeBuild & { units: UnitConfig[] }) | null>(null);
 
   // Custom grid inputs
   const [customCols, setCustomCols] = useState("3");
@@ -781,7 +787,87 @@ export default function BuildConfiguratorPage() {
     setActiveDrawer(null);
   }
 
+  async function calculateSlope(form: SlopedWallForm) {
+    setCalcError("");
+    setCalculating(true);
+    setBuildResult(null);
+    setSlopeFit(null);
+    setManifest(null);
+    setMaterialBreakdown(null);
+    try {
+      const wall = slopedWallFromForm(form);
+      const top = unitType === "mini" ? true : hasTop;
+      const rackOrientation = unitType === "standard" ? orientation : "standard";
+      const fit = await fitSlopedCeiling({
+        wall,
+        toteModel: toteType,
+        unitType,
+        orientation: rackOrientation,
+        hasWheels,
+        hasTop: top,
+        use2x4Rails: installerPricing?.use_2x4_rails === true,
+      });
+      if (!fit.success) {
+        setCalcError(fit.error);
+        return;
+      }
+      const priced = await Promise.all(
+        fit.sections.map((s) =>
+          calculateBuild({
+            cols: s.cols,
+            rows: s.rows,
+            toteModel: toteType,
+            unitType,
+            orientation: rackOrientation,
+            addOns: { totes: hasTotes, wheels: hasWheels, top },
+            mode: "manual",
+            installerPricing,
+          })
+        )
+      );
+      const racks: SlopeBuild["racks"] = [];
+      for (const res of priced) {
+        if (!res.success) {
+          setCalcError(res.error);
+          return;
+        }
+        racks.push({
+          cols: res.cols,
+          rows: res.rows,
+          price: res.price,
+          totalW: res.dimensions.totalW,
+          totalH: res.dimensions.totalH,
+          depth: res.dimensions.depth,
+          slots: res.config.slots,
+          unitType: res.config.unitType,
+          orientation: res.config.orientation,
+        });
+      }
+      const id = Date.now();
+      setSlopeFit({
+        wall,
+        sections: fit.sections,
+        racks,
+        units: racks.map((rack, i) => ({
+          ...rack,
+          id: `unit-${id}-${i}`,
+          toteType,
+          hasTotes,
+          hasWheels,
+          hasTop: top,
+        })),
+      });
+    } catch {
+      setCalcError("Calculation failed. Please try again.");
+    } finally {
+      setCalculating(false);
+    }
+  }
+
   async function handleCalculate() {
+    if (inputMode === "wallFit" && slopedWall) return calculateSlope(slopedWall);
+    setSlopeFit(null);
+
     // Validate inputs based on mode
     if (inputMode === "wallFit") {
       const wW = parseFloat(wallWidth);
@@ -877,6 +963,16 @@ export default function BuildConfiguratorPage() {
 
   // Add current build to units list
   function handleAddUnit() {
+    if (slopeFit) {
+      // One wall, one trip inside: the indoor fee goes on the first rack only
+      const indoor = indoorDelivery && indoorDeliveryConfig?.enabled ? { indoorDelivery: true, indoorDeliveryFee: indoorDeliveryConfig.fee } : {};
+      const racks = slopeFit.units.map((u, i) => (i === 0 ? { ...u, ...indoor } : u));
+      setUnits((prev) => [...prev, ...racks]);
+      setSlopeFit(null);
+      setIndoorDelivery(false);
+      setActiveDrawer(null);
+      return;
+    }
     if (!buildResult) return;
 
     const newUnit: UnitConfig = {
@@ -1618,11 +1714,25 @@ export default function BuildConfiguratorPage() {
         installerPricing={installerPricing}
         indoorDeliveryConfig={indoorDeliveryConfig}
         inputMode={inputMode}
-        onInputModeChange={setInputMode}
+        onInputModeChange={(m) => {
+          setInputMode(m);
+          setSlopeFit(null);
+        }}
         wallWidth={wallWidth}
         onWallWidthChange={setWallWidth}
         wallHeight={wallHeight}
         onWallHeightChange={setWallHeight}
+        slopedWall={slopedWall}
+        onSlopedWallToggle={(on) => {
+          setSlopedWall(on ? slopedWall ?? { ...EMPTY_SLOPED_WALL, width: wallWidth } : null);
+          setSlopeFit(null);
+          setBuildResult(null);
+          setCalcError("");
+        }}
+        onSlopedWallChange={(form) => {
+          setSlopedWall(form);
+          setSlopeFit(null);
+        }}
         customCols={customCols}
         onCustomColsChange={setCustomCols}
         customRows={customRows}
@@ -1644,6 +1754,7 @@ export default function BuildConfiguratorPage() {
         calculating={calculating}
         calcError={calcError}
         buildResult={buildResult}
+        slopeBuild={slopeFit}
         onCalculate={handleCalculate}
         onAddUnit={handleAddUnit}
       />

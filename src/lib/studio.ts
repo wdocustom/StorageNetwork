@@ -13,6 +13,7 @@ import type { CompoundBuildResult, Orientation, UnitType } from "@/app/actions/c
 import type { ToteColor, ToteType, UnitConfig } from "@/hooks/configurator/types";
 import type { SectionAddon } from "@/types/viewModels";
 import { BESTSELLER_PRESETS, type BestsellerPreset } from "@/lib/presets";
+import type { CeilingSection } from "@/lib/sloped-ceiling";
 
 /** What the installer offers — drives which options a tote unit can take. */
 export interface StudioRules {
@@ -222,4 +223,47 @@ export function pruneAddons(addons: SectionAddon[] | undefined, cols: number, ro
   return (addons ?? []).filter(
     (a) => (typeof a.target !== "number" || a.target < cols) && (a.row === undefined || a.row < rows),
   );
+}
+
+/**
+ * Put a sloped-ceiling fit into the order: the unit at `index` becomes one
+ * rack per section, left to right, with that unit's options. Racks from an
+ * earlier fit of the same wall are replaced, so fitting again never piles up.
+ * Returns the order and where the first rack landed.
+ */
+export function applyCeilingSections(
+  items: UnitConfig[],
+  index: number,
+  sections: Pick<CeilingSection, "cols" | "rows">[],
+  rules: StudioRules,
+  groupId: string,
+): { items: UnitConfig[]; index: number } {
+  const source = items[index];
+  if (!source || studioItemKind(source) !== "tote" || sections.length === 0) return { items, index };
+  const oldGroup = source.ceilingGroup;
+  const inFit = (it: UnitConfig, i: number) => i === index || (!!oldGroup && it.ceilingGroup === oldGroup);
+  const first = items.findIndex(inFit);
+  const racks = sections.map((s, i): UnitConfig => {
+    const o = normalizeToteUnit({ ...toteOptionsOf(source), cols: s.cols, rows: s.rows }, rules);
+    const { indoorDelivery, indoorDeliveryFee, ceilingGroup: _g, ...rest } = source;
+    return {
+      ...rest,
+      ...o,
+      quantity: 1,
+      desc: toteUnitDesc(o),
+      // Bays changed, so per-bay add-ons can't carry over; doors go on every
+      // rack and end panels on the two outside ends
+      addons: (source.addons ?? []).filter(
+        (a) =>
+          a.target === "doors_on" ||
+          (a.target === "left" && i === 0) ||
+          (a.target === "right" && i === sections.length - 1),
+      ),
+      // One wall, one trip inside: the fee stays on the first rack only
+      ...(indoorDelivery && i === 0 ? { indoorDelivery, indoorDeliveryFee } : {}),
+      ...(sections.length > 1 ? { ceilingGroup: groupId } : {}),
+    };
+  });
+  const rest = items.filter((it, i) => !inFit(it, i));
+  return { items: [...rest.slice(0, first), ...racks, ...rest.slice(first)], index: first };
 }

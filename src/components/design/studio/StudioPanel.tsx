@@ -181,6 +181,7 @@ export default function StudioPanel({
                 onExtras={(extras) => studio.updateExtras(studio.activeIndex, extras)}
                 onIndoorDelivery={(on) => studio.setIndoorDelivery(studio.activeIndex, on, indoorFee ?? 0)}
                 onFitToWall={(w, h) => studio.fitToWall(studio.activeIndex, w, h)}
+                onFitToSlope={(wall) => studio.fitToSlope(studio.activeIndex, wall)}
                 onBestsellerTotes={(v) => studio.setBestsellerTotes(studio.activeIndex, v)}
                 onQuantity={(n) => studio.setQuantity(studio.activeIndex, n)}
                 onRemove={() => studio.removeItem(studio.activeIndex)}
