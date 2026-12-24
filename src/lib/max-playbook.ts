@@ -23,8 +23,12 @@ import { COMMENT_GUIDE } from "@/lib/max-leads";
 export const PAY_RULE =
   "Never offer or hint at paying anyone for sending customers: no kickbacks, referral fees, commissions, revenue share, a cut, cash or gift cards. No business has agreed to that. Sending work both ways is fine.";
 
+/** Tote rental owners we'd like to bring on are platform outreach's, with its own rules (TALK_RULES) */
+export const OWNERS_RULE =
+  "Don't start or carry on chats with tote rental businesses that aren't on Storage Network. That's platform outreach: report them to /api/outreach/prospects and send only the messages it gives you. Never ask them how their business is doing, where their customers come from or how they take bookings.";
+
 /** Default rules on top of the comment rules */
-export const DEFAULT_RULES = [PAY_RULE];
+export const DEFAULT_RULES = [PAY_RULE, OWNERS_RULE];
 
 export type PlaybookFlag = "pay" | "link" | "ai";
 

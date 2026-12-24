@@ -109,6 +109,19 @@ export function areaZips(area: string, zip: string | null): string[] {
   return [...out];
 }
 
+// ── How Grokbot talks to them ─────────────────────────────────────────────
+// Served with every GET, so a change here reaches Grokbot on its next run.
+// Owners were put off by a string of questions with no reason given.
+
+export const TALK_RULES = [
+  "Your first message is the intro in `next.dm`: who we are and what we're offering. No small talk or warm-up questions before it.",
+  "Don't interview them. Never ask how busy they are, where their customers come from, how they take bookings, or anything else about how they run their business.",
+  "The only question you ask is whether they'd like the free lead pack. Ask it once, then wait for their answer.",
+  "When they ask you something, answer it and stop. Don't add a question of your own.",
+  "Already chatting with one who hasn't heard the offer? Stop asking questions. If they're not in our list, report them first. Once their pack is ready, your next message is the intro.",
+  "If they seem put off (\"lots of questions\", \"who is this?\", short answers), say sorry in a few words, say who we are and what we're offering, then leave it until they reply.",
+] as const;
+
 // ── The DMs Grokbot sends ────────────────────────────────────────────────
 
 const first = (name: string) => name.split(/\s*\|\s*|\s+[–—-]\s+/)[0].trim();
