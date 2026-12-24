@@ -26,6 +26,7 @@ const BUCKET = "tote-business-branding";
 /** Words and ideas need a stronger model than the lead research one */
 const IDEA_MODEL = "gemini-3.5-flash";
 const MAX_TRIES = 3;
+const RETRY_WITHIN_MS = 15_000;
 /** New designs an owner can ask for in a day */
 const DAILY = 5;
 
@@ -44,6 +45,7 @@ async function loadLogo(url: string | null): Promise<{ mime: string; data: strin
 
 /** A look for this business, or null when no usable idea came back */
 export async function makeLook(b: Omit<LookBrief, "hasLogo"> & { logoUrl: string | null }, folder: string): Promise<StoredLook | null> {
+  const started = Date.now();
   const logo = await loadLogo(b.logoUrl);
   const brief: LookBrief = { ...b, hasLogo: !!logo };
   const idea = readIdea(parseModelJson(await geminiImages(lookPrompt(brief), logo ? [logo] : [], { model: IDEA_MODEL, temperature: 1 }), "object"));
@@ -64,6 +66,8 @@ export async function makeLook(b: Omit<LookBrief, "hasLogo"> & { logoUrl: string
     madeAt: new Date().toISOString(),
   };
   for (let i = 0; i < 2 && !look.art; i++) {
+    // No time for another picture: a later run tries again
+    if (i && Date.now() - started > RETRY_WITHIN_MS) break;
     try {
       const art = await geminiDraw(artPrompt(idea, color, !!logo), logo);
       if (!art || !/^image\/(png|jpeg)$/.test(art.mime)) continue;
@@ -155,8 +159,8 @@ export async function backfillLooks(limit: number): Promise<number> {
       .limit(limit - jobs.length);
     jobs.push(...(packs ?? []).map((p) => () => makePackLook(p as unknown as PackRow)));
   }
-  // One at a time: pictures are heavy for the server's memory
-  for (const job of jobs) await job().catch((e) => console.error("[site-look]", e));
+  // Together: the run has to finish within about 30 seconds (see the prospect-packs job)
+  await Promise.all(jobs.map((job) => job().catch((e) => console.error("[site-look]", e))));
   return jobs.length;
 }
 

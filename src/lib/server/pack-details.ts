@@ -163,7 +163,7 @@ export async function ensurePackDetails(token: string, depth: Depth = "quick"): 
 }
 
 /** Packs made before we kept details, or whose site didn't answer (the hourly pack job) */
-export async function backfillPackDetails(limit: number): Promise<number> {
+export async function backfillPackDetails(limit: number, keepGoing: () => boolean = () => true): Promise<number> {
   const { data } = await db()
     .from("tote_lead_packs")
     .select(PACK_COLUMNS)
@@ -174,9 +174,13 @@ export async function backfillPackDetails(limit: number): Promise<number> {
     .order("created_at", { ascending: false })
     .limit(limit);
   const rows = (data ?? []) as unknown as PackRow[];
-  // One at a time, for the server's memory
-  for (const r of rows) await gatherForPack(r, "quick").catch(() => null);
-  return rows.length;
+  let read = 0;
+  for (let i = 0; i < rows.length && keepGoing(); i += 2) {
+    const pair = rows.slice(i, i + 2);
+    await Promise.all(pair.map((r) => gatherForPack(r, "quick").catch(() => null)));
+    read += pair.length;
+  }
+  return read;
 }
 
 /**

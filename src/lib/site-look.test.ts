@@ -88,6 +88,6 @@ describe("pictures and colors", () => {
 
 describe("the hourly job", () => {
   it("takes turns between reading websites and drawing", () => {
-    expect([0, 7, 12, 23].map(packWork)).toEqual(["details", "looks", "details", "looks"]);
+    expect([0, 7, 12, 23].map((h) => packWork(h)[0])).toEqual(["details", "looks", "details", "looks"]);
   });
 });
