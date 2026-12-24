@@ -196,8 +196,8 @@ export async function packSignup(token: string): Promise<PackSignup | null> {
  * pack can't be used, so signup seeds the starter packages instead.
  */
 export async function claimPackForBusiness(token: string, businessId: string): Promise<boolean> {
-  // Not looked up yet (a brand new or older pack): do it now, so they never start on blank settings
-  await Promise.race([ensurePackDetails(token).catch(() => null), new Promise((r) => setTimeout(r, 25_000))]);
+  // The full read of their website, usually done while they filled in the form. If it's slow, the quick one fills in.
+  await Promise.race([ensurePackDetails(token, "full").catch(() => null), new Promise((r) => setTimeout(r, 25_000))]);
   const pack = await viewLeadPack(token, false);
   if (!pack) return false;
   const { data: claimed } = await db().from("tote_lead_packs").update({ business_id: businessId }).eq("token", token).is("business_id", null).select("id").maybeSingle();
