@@ -17,6 +17,8 @@ const RESERVED_SLUGS = new Set([
   "login", "signup", "join", "account", "billing", "pay", "payments", "checkout", "stripe",
   "storage", "storagenetwork", "storage-network", "network", "official", "team", "staff", "security",
   "rentals", "rental", "totes", "tote", "plans", "partners", "partner", "realtors", "installers",
+  // Where Cloudflare sends businesses' own domains (docs/custom-domains.md)
+  "sites", "domains",
 ]);
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38})[a-z0-9]$/;
@@ -65,9 +67,9 @@ export function slugFromHost(host: string | null | undefined): string | null {
   return SLUG_RE.test(sub) ? sub : null;
 }
 
-/** The storefront's public URL. */
-export function storefrontUrl(slug: string): string {
-  return `https://${slug}.${TOTE_BUSINESS_ROOT_DOMAIN}`;
+/** The storefront's public URL: their own domain once it's connected (custom_domain), else the subdomain. Both work. */
+export function storefrontUrl(slug: string, customDomain?: string | null): string {
+  return `https://${customDomain || `${slug}.${TOTE_BUSINESS_ROOT_DOMAIN}`}`;
 }
 
 // ── Plans ─────────────────────────────────────────────────────────────────

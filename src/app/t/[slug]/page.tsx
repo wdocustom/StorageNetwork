@@ -28,12 +28,12 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const where = [s.business.city ? titleCase(s.business.city) : null, s.business.state].filter(Boolean).join(", ");
   const title = `${s.business.name} — Moving tote rentals${where ? ` in ${where}` : ""}`;
   const description = s.business.tagline ?? `Rent reusable moving totes from ${s.business.name}. Delivered to your door and picked up when you're done.`;
-  const url = storefrontUrl(s.business.slug);
+  const url = storefrontUrl(s.business.slug, s.business.custom_domain);
   return {
     title,
     description,
-    // One address for search and AI engines: the business's own subdomain,
-    // not the /t/<slug> fallback.
+    // One address for search and AI engines: their own domain if
+    // they connected one, else the subdomain, not the /t/<slug> fallback.
     alternates: { canonical: url },
     openGraph: { title, description, url, type: "website", siteName: s.business.name },
     // Previews and our demo businesses stay out of search
@@ -54,7 +54,7 @@ export default async function StorefrontPage({ params, searchParams }: Props) {
   const schema = s.preview || isDemoSlug(b.slug)
     ? []
     : storefrontJsonLd({
-        url: storefrontUrl(b.slug),
+        url: storefrontUrl(b.slug, b.custom_domain),
         name: b.name,
         description: b.tagline,
         logoUrl: b.plan === "own_brand" ? b.logo_url : null,

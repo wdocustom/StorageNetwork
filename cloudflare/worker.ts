@@ -1,7 +1,9 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // Cloudflare Worker entry.
 //
-// fetch     → per-visitor rate limit (Cloudflare rate limiting bindings),
+// fetch     → a rental business's own domain becomes a request to its
+//             storage-network.app address (src/lib/site-domain.ts), then the
+//             per-visitor rate limit (Cloudflare rate limiting bindings),
 //             then the edge page cache for public tote rental pages, then
 //             the Next.js app, as built by `opennextjs-cloudflare build`.
 //             Rules: src/lib/edge-policy.ts.
@@ -17,6 +19,7 @@
 import { default as handler } from "../.open-next/worker.js";
 import { jobsForSchedule } from "../src/config/cron-jobs";
 import { edgeCachePlan, isCacheableResponse, rateLimitTier, type LimitTier } from "../src/lib/edge-policy";
+import { SITE_HOST_HEADER, fromBookingSite, isPlatformHost, toBookingSite } from "../src/lib/site-domain";
 
 interface RateLimiter {
   limit(options: { key: string }): Promise<{ success: boolean }>;
@@ -28,6 +31,7 @@ interface Env {
   NEXT_PUBLIC_APP_URL?: string;
   PAGE_LIMITER?: RateLimiter;
   API_LIMITER?: RateLimiter;
+  CACHE_KV?: { get(key: string, type: "json"): Promise<unknown> };
   [key: string]: unknown;
 }
 
@@ -81,6 +85,48 @@ async function appWithEdgeCache(request: Request, env: Env, ctx: ExecutionContex
   return out;
 }
 
+// ── Businesses' own domains ──────────────────────────────────────────────
+
+/** Remembered here: a known site for a minute, "not connected" for a few seconds */
+const sites = new Map<string, { slug: string | null; until: number }>();
+
+/** Whose booking site a host opens. Throws when it can't be looked up. */
+async function siteFor(host: string, env: Env, ctx: ExecutionContext): Promise<string | null> {
+  const known = sites.get(host);
+  if (known && known.until > Date.now()) return known.slug;
+  // Written by src/lib/server/site-domains.ts
+  let slug = ((await env.CACHE_KV?.get(`site-domain:${host}`, "json").catch(() => null)) as string | null | undefined) ?? null;
+  if (!slug) {
+    const url = new URL("/api/site-domain", env.NEXT_PUBLIC_APP_URL || "https://storage-network.app");
+    url.searchParams.set("host", host);
+    const res: Response = await handler.fetch(new Request(url, { headers: { authorization: `Bearer ${env.CRON_SECRET ?? ""}` } }), env, ctx);
+    if (!res.ok) throw new Error(`site lookup ${res.status}`);
+    slug = ((await res.json()) as { slug: string | null }).slug;
+  }
+  if (sites.size > 2000) sites.clear();
+  sites.set(host, { slug, until: Date.now() + (slug ? 60_000 : 10_000) });
+  return slug;
+}
+
+const notice = (status: number, title: string, text: string) =>
+  new Response(
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="30"><title>${title}</title></head><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#f8fafc;color:#0f172a;font:18px/1.5 system-ui,sans-serif"><main style="max-width:26rem;padding:2rem"><h1 style="font-size:1.6rem;margin:0 0 .5rem">${title}</h1><p style="margin:0">${text}</p></main></body></html>`,
+    { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "30" } },
+  );
+
+/** A visit to an address that isn't ours: the business's booking site, or a plain notice. Never the platform's own pages. */
+async function ownDomain(request: Request, host: string, env: Env, ctx: ExecutionContext): Promise<Response> {
+  let slug: string | null;
+  try {
+    slug = await siteFor(host, env, ctx);
+  } catch (err) {
+    console.error(`[site-domain] ${host}:`, err);
+    return notice(503, "Back in a moment", "This page is having trouble loading. It will try again by itself.");
+  }
+  if (!slug) return notice(404, "This site is almost ready", "The address was just set up and is still being connected. This page checks again by itself.");
+  return fromBookingSite(await appWithEdgeCache(toBookingSite(request, slug), env, ctx), slug, new URL(request.url).host);
+}
+
 async function runJob(path: string, env: Env, ctx: ExecutionContext): Promise<void> {
   const base = env.NEXT_PUBLIC_APP_URL || "https://localhost";
   const headers = new Headers({ "user-agent": "cloudflare-cron" });
@@ -100,6 +146,18 @@ async function runJob(path: string, env: Env, ctx: ExecutionContext): Promise<vo
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (await overLimit(request, env)) return tooMany();
+    const url = new URL(request.url);
+    if (!isPlatformHost(url.hostname)) {
+      // Cloudflare turns http into https for our own addresses; not for theirs
+      if (url.protocol === "http:" && request.method === "GET" && !url.pathname.startsWith("/.well-known/")) return Response.redirect(`https://${url.host}${url.pathname}${url.search}`, 301);
+      return ownDomain(request, url.hostname.toLowerCase(), env, ctx);
+    }
+    // Only ever set above
+    if (request.headers.has(SITE_HOST_HEADER)) {
+      const headers = new Headers(request.headers);
+      headers.delete(SITE_HOST_HEADER);
+      request = new Request(request, { headers });
+    }
     return appWithEdgeCache(request, env, ctx);
   },
 

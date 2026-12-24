@@ -13,6 +13,8 @@ import { ensurePackDetails } from "@/lib/server/pack-details";
 import { claimServiceZips, clampRadius, takenNote, zipsInRadius } from "@/lib/server/tote-zip-claims";
 import { PAYDOWN_COLUMNS, paydownShareFor, paydownStatus, reversePaydown, type PaydownBiz } from "@/lib/server/tote-paydown";
 import { introSpotTaken, introSpotsLeft } from "@/lib/server/intro-spots";
+import { SITE_HOST_HEADER, hostsFor, withoutWww } from "@/lib/site-domain";
+import { forgetSiteDomain } from "@/lib/server/site-domains";
 import { isStorefrontPreview, storefrontPreviewUrl } from "@/lib/server/storefront-preview";
 import { claimPackForBusiness, packSignup, type PackSignup } from "@/lib/server/lead-packs";
 import { recordBusinessStep } from "@/lib/server/rentals-funnel";
@@ -152,6 +154,8 @@ export interface ToteBusiness {
   max_only: boolean | null;
   /** Their site's look (read with readLook/lookFor, src/lib/site-look.ts) */
   look?: unknown;
+  /** Their own domain, once it's connected (src/lib/site-domain.ts) */
+  custom_domain?: string | null;
 }
 
 export interface ToteBusinessPackage {
@@ -223,7 +227,7 @@ export interface ToteBusinessBooking {
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const BUSINESS_COLUMNS =
-  "merch, distance_fees, paydown_percent, id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, rental_tote_stock, rental_dolly_stock, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan, max_marketing_status, max_only, look";
+  "merch, distance_fees, paydown_percent, id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, rental_tote_stock, rental_dolly_stock, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan, max_marketing_status, max_only, look, custom_domain";
 const PACKAGE_COLUMNS = "id, name, description, tote_count, dolly_count, pricing_tiers, active, features, featured";
 
 async function limit(action: string, n: number, window: "1 h" | "60 s", identify: "ip" | "user-or-ip"): Promise<string | null> {
@@ -606,6 +610,8 @@ export async function updateToteBusiness(input: {
     return { ok: false, error: error?.code === "23505" ? "That subdomain is taken." : "Couldn't save. Please try again." };
   }
   announceToteBusiness(id);
+  // Their domain opens the site by its subdomain: look the new one up
+  await forgetSiteDomain((data as unknown as ToteBusiness).custom_domain);
   return { ok: true, business: data as ToteBusiness };
 }
 
@@ -948,7 +954,9 @@ export async function checkToteDiscount(
 /** The channel a booking came from, for the network dashboard's traffic sources. */
 async function bookingSource(touch: SourceTouch | null | undefined, networkId: string | null, slug: string): Promise<{ source: BookingSource; source_detail: string | null }> {
   const { data: net } = networkId ? await db().from("tote_networks").select("website_url").eq("id", networkId).maybeSingle() : { data: null };
-  const own = [new URL(storefrontUrl(slug)).hostname];
+  const { data: biz } = await db().from("tote_businesses").select("custom_domain").eq("slug", slug).maybeSingle();
+  const domain = (biz?.custom_domain as string | null) ?? null;
+  const own = [new URL(storefrontUrl(slug)).hostname, ...(domain ? [domain, withoutWww(domain)] : [])];
   const { source, detail } = classifySource(touch && typeof touch === "object" ? touch : null, { networkSite: (net?.website_url as string | null) ?? null, ownHosts: own });
   return { source, source_detail: detail };
 }
@@ -1135,7 +1143,7 @@ export async function setBookingStatus(
   if (next === "returned") await sendReviewRequestOnce(bookingId).catch((err: unknown) => console.error("[ToteBusiness] review request failed:", err));
 
   if (next === "confirmed" || next === "cancelled") {
-    const { data: biz } = await supabase.from("tote_businesses").select("plan, name, city, slug, logo_url, contact_email, contact_phone").eq("id", id).single();
+    const { data: biz } = await supabase.from("tote_businesses").select("plan, name, city, slug, logo_url, custom_domain, contact_email, contact_phone").eq("id", id).single();
     if (biz) {
       await emailCustomerStatus({ ...biz, name: displayName(biz) }, b, next).catch((err: unknown) => console.error("[ToteBusiness] status email failed:", err));
     }
@@ -1156,7 +1164,7 @@ export interface StorefrontReview {
 
 export interface Storefront {
   businessId: string;
-  business: Pick<ToteBusiness, "plan" | "website_url" | "name" | "slug" | "tagline" | "logo_url" | "brand_color" | "contact_email" | "contact_phone" | "city" | "state" | "min_notice_days" | "status"> & {
+  business: Pick<ToteBusiness, "plan" | "website_url" | "name" | "slug" | "custom_domain" | "tagline" | "logo_url" | "brand_color" | "contact_email" | "contact_phone" | "city" | "state" | "min_notice_days" | "status"> & {
     servesZips: boolean;
     /** Customers pay by card when they book */
     paysOnline: boolean;
@@ -1282,6 +1290,7 @@ export async function getStorefront(slug: string, previewKey?: string | null): P
       website_url: biz.plan === "own_brand" && !isDemoSlug(biz.slug) ? biz.website_url : null,
       name: displayName(biz),
       slug: biz.slug,
+      custom_domain: biz.custom_domain ?? null,
       tagline: biz.tagline,
       logo_url: biz.logo_url,
       brand_color: biz.brand_color,
@@ -1528,7 +1537,7 @@ export async function requestToteBooking(input: {
   const supabase = db();
   const { data: biz } = await supabase
     .from("tote_businesses")
-    .select("id, plan, name, city, slug, logo_url, status, subscription_status, billing, service_zips, home_zip, distance_fees, min_notice_days, rental_tote_stock, rental_dolly_stock, contact_email, contact_phone, owner_id, payments_enabled, extras, time_windows, intro_ends_at, closed_weekdays, network_id, network_cut_type, network_cut_value, paydown_percent, stripe_customer_id, stripe_subscription_id, network_covers_plan, max_marketing_status, max_marketing_subscription_id, max_only, max_comped")
+    .select("id, plan, name, city, slug, logo_url, custom_domain, status, subscription_status, billing, service_zips, home_zip, distance_fees, min_notice_days, rental_tote_stock, rental_dolly_stock, contact_email, contact_phone, owner_id, payments_enabled, extras, time_windows, intro_ends_at, closed_weekdays, network_id, network_cut_type, network_cut_value, paydown_percent, stripe_customer_id, stripe_subscription_id, network_covers_plan, max_marketing_status, max_marketing_subscription_id, max_only, max_comped")
     .eq("slug", (input.slug ?? "").toLowerCase())
     .maybeSingle();
   if (!biz) return { ok: false, error: "This business isn't taking bookings right now." };
@@ -1863,7 +1872,7 @@ export async function getMyToteDailyUse(): Promise<ToteDailyUse> {
 }
 
 const OWNER_BIZ_COLUMNS =
-  "id, plan, name, city, slug, logo_url, contact_email, contact_phone, billing, subscription_status, intro_ends_at, payments_enabled, extras, time_windows, network_id, network_cut_type, network_cut_value";
+  "id, plan, name, city, slug, logo_url, custom_domain, contact_email, contact_phone, billing, subscription_status, intro_ends_at, payments_enabled, extras, time_windows, network_id, network_cut_type, network_cut_value";
 
 /** Can this business take the customer's card from an emailed link? */
 async function payLinkAvailable(biz: Record<string, unknown>, totalCents: number): Promise<{ payOnline: boolean }> {
@@ -2213,7 +2222,14 @@ function fmtShortDate(date: string): string {
 /** Where Stripe sends the customer back: the storefront they booked on. */
 async function storefrontReturnBase(slug: string): Promise<string> {
   const { headers } = await import("next/headers");
-  const host = (await headers()).get("host")?.toLowerCase() ?? "";
+  const h = await headers();
+  // On their own domain (the worker entry sets this header, and drops any a visitor sends)
+  const own = h.get(SITE_HOST_HEADER);
+  if (own) {
+    const { data } = await db().from("tote_businesses").select("custom_domain").eq("slug", slug).maybeSingle();
+    if (data?.custom_domain && hostsFor(own).includes(data.custom_domain as string)) return `https://${own}`;
+  }
+  const host = h.get("host")?.toLowerCase() ?? "";
   if (host === `${slug}.${TOTE_BUSINESS_ROOT_DOMAIN}`) return `https://${host}`;
   const { getAppUrl } = await import("@/lib/url-helper");
   return `${getAppUrl()}/t/${slug}`;

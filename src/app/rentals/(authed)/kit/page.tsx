@@ -24,7 +24,7 @@ export default async function KitPage() {
         logoUrl: biz.plan === "own_brand" ? biz.logo_url : null,
         color: biz.brand_color,
         phone: biz.contact_phone,
-        bookingUrl: storefrontUrl(biz.slug),
+        bookingUrl: storefrontUrl(biz.slug, biz.custom_domain),
       }}
       totes={addonActive ? totes.filter((t) => t.status !== "retired").map((t) => ({ code: t.code, label: t.label })) : null}
       appUrl={getAppUrl()}

@@ -126,11 +126,11 @@ function brandOf(b: Record<string, unknown>): ScanBrand {
     logoUrl: plan === "own_brand" ? ((b.logo_url as string | null) ?? null) : null,
     color: b.brand_color as string,
     phone: (b.contact_phone as string | null) ?? null,
-    bookingUrl: storefrontUrl(b.slug as string),
+    bookingUrl: storefrontUrl(b.slug as string, b.custom_domain as string | null | undefined),
   };
 }
 
-const BIZ_COLS = "plan, name, city, slug, logo_url, brand_color, contact_phone, totes_addon_status, network_id";
+const BIZ_COLS = "plan, name, city, slug, logo_url, custom_domain, brand_color, contact_phone, totes_addon_status, network_id";
 const offersInventory = (b: Record<string, unknown>) => toteManagerOn(b as { totes_addon_status?: string | null; network_id?: string | null });
 
 /** What scanning a tote shows this visitor. Contents only to the move that holds it. */

@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
       .select("id")
       .maybeSingle();
     if (!claimed) continue;
-    const { data: biz } = await db.from("tote_businesses").select("plan, name, city, slug, logo_url, contact_email, contact_phone").eq("id", b.business_id).single();
+    const { data: biz } = await db.from("tote_businesses").select("plan, name, city, slug, logo_url, custom_domain, contact_email, contact_phone").eq("id", b.business_id).single();
     if (!biz) continue;
     try {
       await emailMoveDetailsReminder(

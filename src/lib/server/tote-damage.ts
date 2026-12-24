@@ -64,7 +64,7 @@ export async function damageCandidate(businessId: string, toteId: string): Promi
 
 type BizEmailRow = { plan: ToteBusinessPlan; name: string; city: string | null; slug: string; logo_url: string | null; contact_email: string | null; contact_phone: string | null };
 async function bizForEmail(businessId: string) {
-  const { data } = await db().from("tote_businesses").select("plan, name, city, slug, logo_url, contact_email, contact_phone").eq("id", businessId).maybeSingle();
+  const { data } = await db().from("tote_businesses").select("plan, name, city, slug, logo_url, custom_domain, contact_email, contact_phone").eq("id", businessId).maybeSingle();
   if (!data) return null;
   const b = data as BizEmailRow;
   return { ...b, name: displayName(b) };

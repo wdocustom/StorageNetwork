@@ -38,7 +38,7 @@ function CopyField({ value, label }: { value: string; label: string }) {
 
 export default function GoogleProfileCard({ biz, cities, onAddLink }: { biz: ToteBusiness; cities: CityPageLink[]; onAddLink: () => void }) {
   const name = displayName({ plan: biz.plan, name: biz.name, city: biz.city });
-  const site = storefrontUrl(biz.slug);
+  const site = storefrontUrl(biz.slug, biz.custom_domain);
   const areas = cities.slice(0, MAX_AREAS).map((c) => `${c.city}, ${c.stateCode}`);
   const linked = !!biz.google_url;
   const steps: { title: string; body: React.ReactNode }[] = [
