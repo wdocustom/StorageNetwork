@@ -62,6 +62,9 @@ These also come back as `rules` every time you call
 - If they seem put off ("lots of questions", "who is this?", short answers),
   say sorry in a few words, say who we are and what we're offering, then
   leave it until they reply.
+- Read the whole chat before you send anything. If it has messages from us
+  that you didn't send, someone on our team has taken over: don't write in
+  that chat again, even if they reply.
 
 ## 1. Report businesses
 
