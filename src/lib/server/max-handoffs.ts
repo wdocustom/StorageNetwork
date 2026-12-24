@@ -1,5 +1,7 @@
 import "server-only";
 import zipcodes from "@/lib/zipcodes";
+import type { PlanBill } from "@/lib/plan-bill";
+import { BILL_COLUMNS, planBill, type BillRow } from "@/lib/server/plan-bill";
 import { getServiceClient } from "@/lib/supabase-server";
 import { pushToToteOwner } from "@/lib/server/push";
 import { escapeHtml } from "@/lib/emails/giftTemplates";
@@ -330,6 +332,12 @@ export async function clientPage(token: string, now: Date = new Date()): Promise
     week: { found: found.count ?? 0, reached: reached.count ?? 0, handedOff: handoffs.filter((h) => h.createdAt >= weekAgo).length },
     handoffs,
   };
+}
+
+/** What a client pays, for their page */
+export async function clientBill(token: string): Promise<PlanBill | null> {
+  const { data } = await db().from("tote_businesses").select(BILL_COLUMNS).eq("max_link_token", token).eq("max_only", true).maybeSingle();
+  return data ? planBill(data as unknown as BillRow) : null;
 }
 
 /** Exposed for the areas feed: what the finder may tell people about each business. */

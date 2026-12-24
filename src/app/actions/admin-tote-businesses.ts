@@ -5,6 +5,9 @@ import { getServiceClient } from "@/lib/supabase-server";
 import { mergeDetails, reportedDetails } from "@/lib/pack-details";
 import { blank, FILLED_FIELDS, readPrefilled } from "@/lib/pack-prefilled";
 import { fillBusiness, gatherDetails } from "@/lib/server/pack-details";
+import type { PlanBill } from "@/lib/plan-bill";
+import { BILL_COLUMNS, mainPlan, planBill, type BillRow } from "@/lib/server/plan-bill";
+import { MAX_FIRST_MONTH_PERCENT_OFF } from "@/lib/tote-business";
 import { bookingStripe } from "@/lib/server/tote-booking-payments";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -33,6 +36,10 @@ export interface AdminToteBusiness {
   billing: string | null;
   installerRate: boolean;
   subscriptionStatus: string;
+  /** What they pay us, from Stripe */
+  bill: PlanBill;
+  /** Where half-off months go: their subscription, or saved for MAX with Marketing */
+  halfOff: "now" | "later" | null;
   totesAddonStatus: string | null;
   city: string | null;
   state: string | null;
@@ -87,6 +94,14 @@ async function stripeStates(accounts: string[]): Promise<Map<string, StripeState
   return out;
 }
 
+/** Paying a plan of ours now, or could start MAX with Marketing later. Free and network-paid: neither. */
+const halfOffWhere = (b: BillRow): AdminToteBusiness["halfOff"] => {
+  const p = mainPlan(b);
+  if (b.max_comped || (b.network_covers_plan && !p.max)) return null;
+  if (!b.max_only && p.status === "active") return p.subId ? "now" : null;
+  return p.status === "past_due" ? null : "later";
+};
+
 const countBy = (rows: { business_id: string }[] | null) => {
   const m = new Map<string, number>();
   for (const r of rows ?? []) m.set(r.business_id, (m.get(r.business_id) ?? 0) + 1);
@@ -101,7 +116,7 @@ export async function getAdminToteBusinesses(): Promise<{ ok: true; businesses: 
   const { data: bizRows, error } = await d
     .from("tote_businesses")
     .select(
-      "id, owner_id, name, slug, plan, status, billing, installer_rate, subscription_status, totes_addon_status, city, state, home_zip, service_radius_miles, service_zips, contact_email, contact_phone, website_url, legal_name, logo_url, tagline, instagram_url, facebook_url, google_url, prefilled, agreement_updated_at, payments_enabled, realtor_gifts_opt_in, created_at, updated_at",
+      "id, owner_id, name, slug, plan, status, billing, installer_rate, subscription_status, stripe_subscription_id, network_covers_plan, max_only, max_comped, max_marketing_status, max_marketing_subscription_id, max_intro_months, intro_ends_at, totes_addon_status, city, state, home_zip, service_radius_miles, service_zips, contact_email, contact_phone, website_url, legal_name, logo_url, tagline, instagram_url, facebook_url, google_url, prefilled, agreement_updated_at, payments_enabled, realtor_gifts_opt_in, created_at, updated_at",
     )
     .order("created_at", { ascending: false });
   if (error || !bizRows) return { ok: false, error: error?.message ?? "Couldn't load businesses." };
@@ -122,7 +137,7 @@ export async function getAdminToteBusinesses(): Promise<{ ok: true; businesses: 
 
   const ownerById = new Map((owners.data ?? []).map((o) => [o.id as string, o]));
   const accounts = [...new Set((owners.data ?? []).map((o) => o.stripe_account_id as string | null).filter((a): a is string => !!a))];
-  const stripe = await stripeStates(accounts);
+  const [stripe, bills] = await Promise.all([stripeStates(accounts), Promise.all(bizRows.map((b) => planBill(b as unknown as BillRow)))]);
   const pkgCount = countBy(packages.data as { business_id: string }[]);
   const toteCount = countBy(totes.data as { business_id: string }[]);
   const msgCount = countBy(messages.data as { business_id: string }[]);
@@ -130,7 +145,7 @@ export async function getAdminToteBusinesses(): Promise<{ ok: true; businesses: 
   const now = Date.now();
   const today = new Date().toISOString().slice(0, 10);
 
-  const businesses: AdminToteBusiness[] = bizRows.map((b) => {
+  const businesses: AdminToteBusiness[] = bizRows.map((b, i) => {
     const id = b.id as string;
     const o = ownerById.get(b.owner_id as string);
     const acct = (o?.stripe_account_id as string | null) ?? null;
@@ -150,6 +165,8 @@ export async function getAdminToteBusinesses(): Promise<{ ok: true; businesses: 
       billing: (b.billing as string | null) ?? null,
       installerRate: b.installer_rate === true,
       subscriptionStatus: (b.subscription_status as string) ?? "none",
+      bill: bills[i],
+      halfOff: halfOffWhere(b as unknown as BillRow),
       totesAddonStatus: (b.totes_addon_status as string | null) ?? null,
       city: (b.city as string | null) ?? null,
       state: (b.state as string | null) ?? null,
@@ -176,7 +193,7 @@ export async function getAdminToteBusinesses(): Promise<{ ok: true; businesses: 
         { label: "Packages", done: (pkgCount.get(id) ?? 0) > 0 },
         { label: "Rental agreement", done: !!(b.legal_name && b.agreement_updated_at) },
         { label: "Stripe connected", done: stripeState === "ready" },
-        { label: "Subscription", done: ["active", "trialing", "past_due"].includes((b.subscription_status as string) ?? "") },
+        { label: "Subscription", done: ["free", "network", "promo", "full", "past_due", "ending"].includes(bills[i].kind) },
         { label: "Live", done: b.status === "live" },
       ],
       filledIn: readPrefilled(b.prefilled)?.fields.map((k) => FILLED_FIELDS[k].label) ?? null,
@@ -240,7 +257,7 @@ export async function getToteBusinessActivity(rangeDays: number): Promise<{ ok: 
         businesses: res.businesses.length,
         newInRange: res.businesses.filter((b) => b.createdAt >= since).length,
         live: res.businesses.filter((b) => b.status === "live").length,
-        paying: res.businesses.filter((b) => ["active", "trialing", "past_due"].includes(b.subscriptionStatus)).length,
+        paying: res.businesses.filter((b) => ["promo", "full", "past_due", "ending"].includes(b.bill.kind)).length,
         stripeReady: res.businesses.filter((b) => b.stripe === "ready").length,
         launchCalls: (calls.data ?? []).length,
         bookingsInRange: inRange.length,
@@ -249,6 +266,45 @@ export async function getToteBusinessActivity(rangeDays: number): Promise<{ ok: 
       feed: feed.slice(0, 60),
     },
   };
+}
+
+// ── Half off ──────────────────────────────────────────────────────────────
+
+/**
+ * Give a business half off. Paying already: its next `months` bills (this
+ * replaces any discount it has). Not on the platform's plans yet, or on Leads
+ * Only: saved for when it starts MAX with Marketing; 0 takes that back.
+ */
+export async function adminSetHalfOff(businessId: string, months: number): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await isAdmin())) return { ok: false, error: "Admin only." };
+  if (!Number.isInteger(months) || months < 0 || months > 12) return { ok: false, error: "Pick 1 to 12 months." };
+  const { data } = await db().from("tote_businesses").select(BILL_COLUMNS).eq("id", businessId).maybeSingle();
+  if (!data) return { ok: false, error: "Not found." };
+  const b = data as unknown as BillRow;
+  const where = halfOffWhere(b);
+  if (!where) return { ok: false, error: "There's nothing to discount on this plan." };
+  if (where === "later") {
+    const { error } = await db().from("tote_businesses").update({ max_intro_months: months || null, updated_at: new Date().toISOString() }).eq("id", businessId);
+    return error ? { ok: false, error: "Couldn't save." } : { ok: true };
+  }
+  if (!months) return { ok: false, error: "Pick 1 to 12 months." };
+  const stripe = bookingStripe();
+  if (!stripe) return { ok: false, error: "Billing isn't set up." };
+  try {
+    const sub = await stripe.subscriptions.retrieve(mainPlan(b).subId!);
+    const item = sub.items.data[0];
+    if (sub.status !== "active" || !item || sub.cancel_at_period_end) return { ok: false, error: "Their plan isn't active, or it's set to cancel." };
+    if (item.price.recurring?.interval !== "month") return { ok: false, error: "They pay by the year. Change that in Stripe." };
+    const coupon = await stripe.coupons.create(
+      { percent_off: MAX_FIRST_MONTH_PERCENT_OFF, duration: "repeating", duration_in_months: months, max_redemptions: 1, name: `${MAX_FIRST_MONTH_PERCENT_OFF}% off ${months} ${months === 1 ? "month" : "months"}` },
+    );
+    // Only the discount changes: nothing is charged now
+    await stripe.subscriptions.update(sub.id, { discounts: [{ coupon: coupon.id }], proration_behavior: "none" });
+    return { ok: true };
+  } catch (e) {
+    console.error("[admin-tote-businesses] half off failed:", businessId, (e as Error)?.message ?? e);
+    return { ok: false, error: "Stripe didn't take that. Nothing changed." };
+  }
 }
 
 // ── Helping them set up ───────────────────────────────────────────────────

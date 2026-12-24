@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { switchToFullMax } from "@/app/actions/max-client-billing";
-import type { MoveUpPrice } from "@/lib/max-move-up";
+import { ChargeList } from "@/components/rentals/PlanBillView";
+import { moveUpCharges, type MoveUpPrice } from "@/lib/max-move-up";
 import { MAX_FIRST_MONTH_PERCENT_OFF, MAX_MARKETING_MONTHLY_CENTS } from "@/lib/tote-business";
 
 // On Leads Only: switch to MAX with Marketing, which adds the booking
@@ -12,7 +13,7 @@ import { MAX_FIRST_MONTH_PERCENT_OFF, MAX_MARKETING_MONTHLY_CENTS } from "@/lib/
 const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 const FULL = usd(MAX_MARKETING_MONTHLY_CENTS).replace(".00", "");
 
-export default function MoveUp({ token, price, name }: { token: string; price: MoveUpPrice; name: string }) {
+export default function MoveUp({ token, price, name, now }: { token: string; price: MoveUpPrice; name: string; now: number }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   return (
@@ -29,7 +30,7 @@ export default function MoveUp({ token, price, name }: { token: string; price: M
       <dl className="mt-5 space-y-2 border-t border-slate-800 pt-4 tabular-nums">
         <div className="flex justify-between gap-4 text-slate-300">
           <dt>First month, {MAX_FIRST_MONTH_PERCENT_OFF}% off {FULL}</dt>
-          <dd>{usd(price.dueCents + price.creditCents)}</dd>
+          <dd>{usd(price.halfCents)}</dd>
         </div>
         {price.creditCents > 0 && (
           <div className="flex justify-between gap-4 text-slate-300">
@@ -42,9 +43,9 @@ export default function MoveUp({ token, price, name }: { token: string; price: M
           <dd>{usd(price.dueCents)}</dd>
         </div>
       </dl>
-      <p className="mt-3 text-sm text-slate-400">
-        Charged to the card you used before. Then {FULL} a month starting a month from today, instead of Leads Only. Cancel anytime.
-      </p>
+      <h3 className="mt-6 font-extrabold">{price.months > 1 ? `Half off for ${price.months} months` : "What you'll pay"}</h3>
+      <ChargeList rows={moveUpCharges(price, now)} fullCents={MAX_MARKETING_MONTHLY_CENTS} per="month" />
+      <p className="mt-3 text-sm text-slate-400">Charged to the card you used before, instead of Leads Only. Cancel anytime.</p>
       <button
         type="button"
         disabled={busy}

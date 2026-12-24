@@ -19,7 +19,10 @@ import { storefrontUrl } from "@/lib/tote-business";
 import { SERVER_FUNNEL_EVENTS } from "@/lib/rentals-funnel";
 import { funnelSteps } from "@/lib/server/rentals-funnel";
 import OpenFromHash from "./OpenFromHash";
+import PlanBillView, { BillBadge } from "@/components/rentals/PlanBillView";
+import { billWords } from "@/lib/plan-bill";
 import FillBlanks from "./FillBlanks";
+import HalfOff from "./HalfOff";
 import OwnerLinkButton from "./OwnerLinkButton";
 
 const SERVER_STEPS = new Set<string>(SERVER_FUNNEL_EVENTS);
@@ -43,14 +46,6 @@ const STRIPE: Record<StripeState, { label: string; cls: string }> = {
   unknown: { label: "Stripe: couldn't check", cls: "bg-slate-800 text-slate-400" },
 };
 
-function subLabel(b: AdminToteBusiness): { label: string; cls: string } {
-  const s = b.subscriptionStatus;
-  if (s === "active" || s === "trialing") return { label: `Paying${b.installerRate ? " (installer rate)" : ""}`, cls: "bg-emerald-400/15 text-emerald-300" };
-  if (s === "past_due") return { label: "Past due", cls: "bg-red-400/15 text-red-300" };
-  if (s === "canceled") return { label: "Canceled", cls: "bg-slate-800 text-slate-400" };
-  return { label: "Not subscribed", cls: "bg-slate-800 text-slate-400" };
-}
-
 function Pill({ children, cls }: { children: React.ReactNode; cls: string }) {
   return <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${cls}`}>{children}</span>;
 }
@@ -66,7 +61,6 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
 
 function BusinessCard({ b }: { b: AdminToteBusiness }) {
   const done = b.setup.filter((s) => s.done).length;
-  const sub = subLabel(b);
   const stripe = STRIPE[b.stripe];
   const site = storefrontUrl(b.slug);
   return (
@@ -79,10 +73,12 @@ function BusinessCard({ b }: { b: AdminToteBusiness }) {
             {b.city ? ` · ${b.city}${b.state ? `, ${b.state}` : ""}` : ""}
             {b.owner.isInstaller ? " · Installer" : ""}
           </p>
+          <p className="text-sm text-slate-300">{billWords(b.bill).line}</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Pill cls={b.status === "live" ? "bg-emerald-400/15 text-emerald-300" : "bg-slate-800 text-slate-300"}>{b.status === "live" ? "Live" : "Draft"}</Pill>
-          <Pill cls={sub.cls}>{sub.label}</Pill>
+          <Pill cls="bg-slate-800 text-slate-300">{b.bill.plan}</Pill>
+          <BillBadge bill={b.bill} />
           <Pill cls={stripe.cls}>{stripe.label}</Pill>
         </div>
         <div className="flex items-center gap-5 text-right">
@@ -121,6 +117,10 @@ function BusinessCard({ b }: { b: AdminToteBusiness }) {
 
         <section>
           <h3 className="mb-1 text-sm font-bold text-yellow-400">Setup and billing</h3>
+          <div className="mb-4 rounded-lg bg-slate-950/50 p-3">
+            <PlanBillView bill={b.bill} />
+            {b.halfOff && <HalfOff businessId={b.id} when={b.halfOff} saved={!!b.bill.offer?.includes("is saved")} nextAt={b.bill.upcoming[0]?.at ?? null} />}
+          </div>
           <ul className="mb-3 grid grid-cols-2 gap-x-3 gap-y-1">
             {b.setup.map((s) => (
               <li key={s.label} className={`flex items-center gap-1.5 text-sm ${s.done ? "text-emerald-300" : "text-slate-500"}`}>
@@ -130,9 +130,6 @@ function BusinessCard({ b }: { b: AdminToteBusiness }) {
             ))}
           </ul>
           <dl>
-            <Row k="Plan" v={b.plan === "own_brand" ? "Own brand" : "Network"} />
-            <Row k="Billing" v={b.billing ?? "—"} />
-            <Row k="Subscription" v={b.subscriptionStatus} />
             <Row k="Tote manager add-on" v={b.totesAddonStatus ?? "none"} />
             <Row k="Card payments at booking" v={b.cardPaymentsOn ? "On" : "Off"} />
             <Row k="Realtor gift jobs" v={b.realtorGifts ? "Opted in" : "Off"} />
@@ -174,7 +171,9 @@ export default async function ToteBusinessesAdminPage() {
   const stats = [
     { k: "Businesses", v: list.length },
     { k: "Live", v: list.filter((b) => b.status === "live").length },
-    { k: "Paying", v: list.filter((b) => ["active", "trialing", "past_due"].includes(b.subscriptionStatus)).length },
+    { k: "Paying", v: list.filter((b) => ["promo", "full", "past_due", "ending"].includes(b.bill.kind)).length },
+    { k: "On a discount", v: list.filter((b) => b.bill.kind === "promo").length },
+    { k: "Free", v: list.filter((b) => b.bill.kind === "free").length },
     { k: "Stripe ready", v: list.filter((b) => b.stripe === "ready").length },
     { k: "Bookings, 30 days", v: list.reduce((s, b) => s + b.bookings.last30, 0) },
   ];
@@ -222,7 +221,7 @@ export default async function ToteBusinessesAdminPage() {
           </details>
         )}
 
-        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
           {stats.map((s) => (
             <div key={s.k} className="rounded-xl border border-slate-800 bg-slate-900 p-4">
               <p className="text-2xl font-black">{s.v}</p>

@@ -20,6 +20,7 @@ const MONTHLY = 249;
 const ANNUAL = MONTHLY * 10;
 const SAVINGS = MONTHLY * 12 - ANNUAL;
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2 })}`;
+import { MyBillLine } from "./MyPlanBill";
 import { MAX_FIRST_MONTH_PERCENT_OFF, maxFirstMonthEligible } from "@/lib/tote-business";
 const FIRST_MONTH = (MONTHLY * (100 - MAX_FIRST_MONTH_PERCENT_OFF)) / 100;
 import { getMaxMarketingState, openToteBusinessBillingPortal, startMaxMarketing, type MaxMarketingState } from "@/app/actions/tote-business";
@@ -65,7 +66,8 @@ export default function MaxMarketing({ name, initialStatus }: { name: string; in
   const [justPaid, setJustPaid] = useState(false);
   const on = st.status === "active" || st.status === "trialing";
   // Never had it: the first month half off (monthly)
-  const halfOff = maxFirstMonthEligible(st.status);
+  const agreed = st.introMonths ?? 0;
+  const halfOff = agreed > 0 || maxFirstMonthEligible(st.status);
   const firstHalf = halfOff && plan === "monthly";
 
   useEffect(() => {
@@ -233,9 +235,10 @@ export default function MaxMarketing({ name, initialStatus }: { name: string; in
                 <div className="mt-3 rounded-xl bg-emerald-400/10 px-4 py-3 text-center ring-1 ring-emerald-400/25" role="status">
                   <p className="flex items-center justify-center gap-2 font-bold text-emerald-300">
                     {on ? <Check className="h-5 w-5" /> : <Loader2 className="h-5 w-5 animate-spin" />}
-                    {on ? `MAX with Marketing is on${st.plan ? ` · ${priceLabel(st.plan)}` : ""}` : "Payment received. Turning it on…"}
+                    {on ? "MAX with Marketing is on" : "Payment received. Turning it on…"}
                   </p>
                   <p className="mt-1 text-sm text-emerald-200/80">Our team will reach out to kick off your campaigns.</p>
+                  {on && <MyBillLine />}
                   {on && (
                     <button type="button" onClick={() => go(openToteBusinessBillingPortal)} disabled={busy} className="mt-2 text-sm font-semibold text-slate-300 underline underline-offset-4 hover:text-white">
                       Manage billing
@@ -257,12 +260,12 @@ export default function MaxMarketing({ name, initialStatus }: { name: string; in
                     {st.networkCovered
                       ? "Your network keeps paying your plan. This adds MAX with Marketing."
                       : "Includes your Storage Network plan. Your current monthly plan stops (unused days credited)."}
-                    {halfOff ? ` First month half off on monthly: ${usd(FIRST_MONTH)}.` : ""}
+                    {halfOff ? (agreed > 1 ? ` Half off your first ${agreed} months on monthly: ${usd(FIRST_MONTH)}/month.` : ` First month half off on monthly: ${usd(FIRST_MONTH)}.`) : ""}
                   </p>
                   <div className="mt-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Billing">
                     {(
                       [
-                        ["monthly", "Monthly", usd(MONTHLY), "/ month", halfOff ? "1st month ½ off" : null, halfOff ? `${usd(FIRST_MONTH)} your first month` : "Cancel any time"],
+                        ["monthly", "Monthly", usd(MONTHLY), "/ month", halfOff ? (agreed > 1 ? `${agreed} months ½ off` : "1st month ½ off") : null, halfOff ? `${usd(FIRST_MONTH)} your first ${agreed > 1 ? `${agreed} months` : "month"}` : "Cancel any time"],
                         ["annual", "Annual", usd(ANNUAL), "/ year", `Save ${usd(SAVINGS)}`, "Pay for 10 months, get 12"],
                       ] as const
                     ).map(([v, label, price, per, save, sub]) => (
@@ -296,7 +299,7 @@ export default function MaxMarketing({ name, initialStatus }: { name: string; in
                     className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 px-4 text-base font-black text-slate-950 shadow-lg shadow-yellow-400/20 hover:bg-yellow-300 disabled:opacity-60"
                   >
                     {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Unlock className="h-5 w-5" />}
-                    {firstHalf ? `Start · ${usd(FIRST_MONTH)} first month` : `Unlock · ${priceLabel(plan)}`}
+                    {firstHalf ? `Start · ${usd(FIRST_MONTH)} ${agreed > 1 ? "a month" : "first month"}` : `Unlock · ${priceLabel(plan)}`}
                   </button>
                   <p className="mt-2 text-center text-xs text-slate-500">
                     {firstHalf ? `Then ${priceLabel(plan)}. ` : ""}Secure checkout by Stripe. Cancel any time from Manage billing.

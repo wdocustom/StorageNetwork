@@ -4,6 +4,8 @@ import { clientPage } from "@/lib/server/max-handoffs";
 import ClientHandoffs from "./ClientHandoffs";
 import { ManageBillingButton, StartButton } from "./ClientBilling";
 import MoveUp from "./MoveUp";
+import PlanBillView from "@/components/rentals/PlanBillView";
+import { clientBill } from "@/lib/server/max-handoffs";
 import { movedUpUrl, moveUpQuote } from "@/lib/server/max-move-up";
 import { MAX_CLIENT_INTRO_LABEL, MAX_CLIENT_PRICE_LABEL, clientBillingState, maxClientIntroEligible } from "@/lib/max-clients";
 
@@ -24,7 +26,7 @@ export default async function MaxClientPage({ params, searchParams }: { params: 
     if (next) redirect(next);
     notFound();
   }
-  const price = await moveUpQuote(token);
+  const [price, bill] = await Promise.all([moveUpQuote(token), clientBill(token)]);
   const open = page.handoffs.filter((h) => h.status === "new" || h.status === "contacted").length;
   const billing = clientBillingState(page.status, page.comped);
   const justStarted = started === "1" && !billing.on;
@@ -85,13 +87,20 @@ export default async function MaxClientPage({ params, searchParams }: { params: 
           ))}
         </dl>
 
-        {price && <MoveUp token={token} price={price} name={page.name} />}
+        {price && <MoveUp token={token} price={price} name={page.name} now={Math.floor(Date.now() / 1000)} />}
 
         <h2 className="mt-10 text-xl font-extrabold">
           Ready to book <span className="text-yellow-400">{open}</span>
         </h2>
         <p className="mt-1 text-sm text-slate-400">People we talked with who want totes. Reach out the way they asked, then mark what happened so we know what's working.</p>
         <ClientHandoffs token={token} handoffs={page.handoffs} />
+
+        {billing.on && bill && (
+          <section className="mt-10 rounded-2xl border border-slate-800 bg-slate-900/60 p-4" aria-labelledby="bill-h">
+            <h2 id="bill-h" className="mb-2 text-xl font-extrabold">Your billing</h2>
+            <PlanBillView bill={bill} offer={false} />
+          </section>
+        )}
 
         <p className="mt-10 text-sm text-slate-500">
           Keep this link private: anyone with it can see these leads. Questions? Reply to any lead email.
