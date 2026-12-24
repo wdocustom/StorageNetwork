@@ -125,25 +125,25 @@ export default function MaxMarketing({ name, initialStatus }: { name: string; in
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`group relative mt-1 flex w-full items-center gap-4 overflow-hidden rounded-2xl border p-4 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400 ${
-          on ? "border-yellow-400/40 bg-slate-900 hover:border-yellow-400/70" : "border-dashed border-slate-700 bg-slate-900/40 hover:border-yellow-400/50 hover:bg-slate-900/70"
+        className={`group relative mt-1 flex w-full items-center overflow-hidden rounded-2xl border text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400 ${
+          on ? "gap-3 border-slate-800 bg-slate-900/60 px-3.5 py-3 hover:border-yellow-400/60" : "gap-4 border-dashed p-4 border-slate-700 bg-slate-900/40 hover:border-yellow-400/50 hover:bg-slate-900/70"
         }`}
         aria-label={on ? "MAX with Marketing is on. See details." : "MAX with Marketing, locked. See what it does."}
       >
-        <span
+        {!on && <span
           className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-yellow-300/[0.07] to-transparent motion-safe:animate-[maxshine_4.5s_ease-in-out_infinite]"
           aria-hidden
-        />
-        <span className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-yellow-400/25 to-cyan-400/10 text-yellow-300/80 ring-1 ring-yellow-400/20">
-          <Megaphone className="h-6 w-6" />
+        />}
+        <span className={`relative flex shrink-0 items-center justify-center ${on ? "text-yellow-400" : "h-12 w-12 rounded-xl bg-gradient-to-br from-yellow-400/25 to-cyan-400/10 text-yellow-300/80 ring-1 ring-yellow-400/20"}`}>
+          <Megaphone className={on ? "h-5 w-5" : "h-6 w-6"} />
         </span>
         <span className="relative min-w-0 flex-1">
           <span className="flex items-center gap-2">
-            <span className={`text-lg font-black tracking-tight ${on ? "text-white" : "text-slate-200"}`}>
-              MAX with <span className={on ? "text-yellow-400" : "text-yellow-300/80"}>Marketing</span>
+            <span className={`tracking-tight ${on ? "font-bold text-white" : "text-lg font-black"} ${on ? "" : "text-slate-200"}`}>
+              MAX with <span className={on ? "" : "text-yellow-300/80"}>Marketing</span>
             </span>
             {on ? (
-              <span className="flex items-center gap-1 rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-300">
+              <span className="flex items-center gap-1 rounded-full bg-emerald-400/15 px-2 py-0.5 text-xs font-bold text-emerald-300">
                 <Check className="h-3 w-3" /> Active
               </span>
             ) : st.status === "past_due" ? (

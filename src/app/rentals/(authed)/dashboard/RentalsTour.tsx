@@ -42,7 +42,7 @@ const STEPS: Step[] = [
   {
     target: "tiles",
     title: "Run everything from here",
-    body: "New requests land in Bookings. Set packages and prices in Pricing, and track every tote in Totes. Tap a tile to open it; Home brings you back.",
+    body: "Bookings and Sales show what's waiting on you: requests, stops and people to call. Totes and Pricing sit just below. Tap a tile to open it; Home brings you back.",
   },
   {
     target: "settings",

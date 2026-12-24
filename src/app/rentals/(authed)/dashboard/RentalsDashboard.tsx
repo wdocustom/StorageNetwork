@@ -16,6 +16,7 @@ import {
   Handshake,
   Loader2,
   LogOut,
+  MoreHorizontal,
   Plus,
   Printer,
   QrCode,
@@ -34,7 +35,9 @@ import ExtrasCard from "./ExtrasCard";
 import BlueprintPanel from "./BlueprintPanel";
 import LaunchCallCard from "./LaunchCallCard";
 import BookingsPanel from "./BookingsPanel";
-import { AreaBar } from "./area-ui";
+import { AreaBar, localToday, weekDay } from "./area-ui";
+import { bookingsTile, type TileLine } from "@/lib/tote-agenda";
+import { followUps, type SalesGlance } from "@/lib/tote-sales";
 import { PushPrompt } from "@/components/dashboard/PushNotifications";
 import PricingPanel from "./PricingPanel";
 import SalesPanel from "./SalesPanel";
@@ -146,6 +149,7 @@ export default function RentalsDashboard({
   network = null,
   leadPack = null,
   prefilled = null,
+  initialSales,
 }: {
   initialBusiness: ToteBusiness;
   initialPackages: ToteBusinessPackage[];
@@ -164,14 +168,19 @@ export default function RentalsDashboard({
   leadPack?: { partners: number } | null;
   /** Settings we filled in for them, to check */
   prefilled?: Prefilled | null;
+  initialSales: SalesGlance;
 }) {
   const [biz, setBiz] = useState(initialBusiness);
   const makingLook = useFirstLook(biz, setBiz);
   const [cityPages, setCityPages] = useState(initialCityPages);
   const [packages, setPackages] = useState(initialPackages);
   const [bookings, setBookings] = useState(initialBookings);
+  const [sales, setSales] = useState(initialSales);
+  const [moreSite, setMoreSite] = useState(false);
   const [area, setArea] = useState<Area | null>(null);
   const [date, setDate] = useState("");
+  // Their own today, once we're in their browser
+  const [t, setT] = useState(today);
   // The settings page that's open (null: the menu), and pages with changes not saved yet
   const [section, setSection] = useState<SettingsId | null>(null);
   // The same for Bookings and Sales: the booking, contact or list that's open, and the page it was opened from
@@ -200,6 +209,7 @@ export default function RentalsDashboard({
     };
     read();
     setDate(headerDate(new Date()));
+    setT(localToday());
     window.addEventListener("popstate", read);
     return () => window.removeEventListener("popstate", read);
   }, []);
@@ -257,7 +267,6 @@ export default function RentalsDashboard({
     setTouring(true);
   };
 
-  const pending = bookings.filter((b) => b.status === "requested").length;
   const live = biz.status === "live";
   // Their own domain once it's connected
   const siteUrl = storefrontUrl(biz.slug, biz.custom_domain);
@@ -277,6 +286,7 @@ export default function RentalsDashboard({
       setTimeout(() => document.getElementById("billing")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
       return;
     }
+    if (live && !window.confirm("Take your booking site offline? Customers can't book until you go live again.")) return;
     setLiveBusy(true);
     setLiveError("");
     const res = await setToteBusinessLive(!live).catch(() => ({ ok: false as const, error: "Something went wrong." }));
@@ -322,29 +332,27 @@ export default function RentalsDashboard({
   const setupDone = checklist.every((c) => c.done);
 
   // What each tile shows at a glance
-  const t = today();
-  const upcoming = bookings
-    .filter((b): b is ToteBusinessBooking & { delivery_date: string } => b.status === "confirmed" && !!b.delivery_date && b.delivery_date >= t)
-    .sort((a, b) => a.delivery_date.localeCompare(b.delivery_date));
+  const { due } = followUps(sales.contacts, t);
+  const salesLines: TileLine[] = [
+    ...(sales.ready ? [{ n: sales.ready, text: "ready to book", urgent: true }] : []),
+    ...(due.length ? [{ n: due.length, text: "to follow up" }] : []),
+  ];
+  if (!salesLines.length) salesLines.push({ text: sales.contacts.length ? "No one to call today" : "Add who sends you moves" });
   const activePkgs = packages.filter((p) => p.active);
   const fromCents = activePkgs.length ? Math.min(...activePkgs.flatMap((p) => p.pricing_tiers.map((x) => x.price_cents))) : 0;
   const blueprintFree = blueprintFreeForBusinesses();
 
-  const siteActions = (
+  const siteExtras = (
     <>
-      <button type="button" onClick={copy} className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700">
-        {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
-        {copied ? "Copied" : isPublic ? "Copy" : "Copy preview link"}
-      </button>
-      <a href={viewUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700">
-        <ExternalLink className="h-4 w-4" /> {isPublic ? "View" : "Preview"}
-      </a>
       <button type="button" onClick={() => setQrOpen(true)} className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700">
         <QrCode className="h-4 w-4" /> {isPublic ? "QR code" : "Preview QR code"}
       </button>
       <Link href="/rentals/kit" className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700">
         <Printer className="h-4 w-4" /> Branding kit
       </Link>
+    </>
+  );
+  const goLive = (
       <button
         type="button"
         data-tour="golive"
@@ -357,6 +365,18 @@ export default function RentalsDashboard({
         {liveBusy && <Loader2 className="h-4 w-4 animate-spin" />}
         {live ? "Take offline" : "Go live"}
       </button>
+  );
+  const siteActions = (
+    <>
+      <button type="button" onClick={copy} className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700">
+        {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+        {copied ? "Copied" : isPublic ? "Copy" : "Copy preview link"}
+      </button>
+      <a href={viewUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700">
+        <ExternalLink className="h-4 w-4" /> {isPublic ? "View" : "Preview"}
+      </a>
+      {siteExtras}
+      {goLive}
     </>
   );
 
@@ -415,16 +435,8 @@ export default function RentalsDashboard({
       <main className="mx-auto max-w-5xl px-4 py-5">
         {area === null ? (
           <div className="space-y-4">
-            {/* Booking site: the setup checklist until it's done, then one slim bar */}
-            {setupDone ? (
-              <section className={`${card} flex flex-wrap items-center gap-2 !py-3`} data-tour="site">
-                <span className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-1">
-                  <Store className="h-4 w-4 shrink-0 text-yellow-400" />
-                  <span className="truncate font-mono text-sm">{siteUrl.replace(/^https:\/\/(www\.)?/, "")}</span>
-                </span>
-                {siteActions}
-              </section>
-            ) : (
+            {/* Setting up: the booking site and its checklist come first. After that it's a slim bar under the tiles. */}
+            {!setupDone && (
               <>
                 <section className={card} data-tour="site">
                   <div className="flex items-center gap-3">
@@ -494,43 +506,19 @@ export default function RentalsDashboard({
             <LaunchCallCard show={!bookings.some((b) => b.status !== "cancelled")} />
             <PushPrompt app="rentals" />
 
-            {/* The four you use most: two big on the left, Totes and Settings on the right */}
-            <div data-tour="tiles" className="grid grid-cols-[1.55fr_1fr] grid-rows-[repeat(6,minmax(2.6rem,auto))] gap-3 sm:grid-cols-[7fr_3fr] sm:grid-rows-[repeat(6,3.4rem)]">
-              <Tile onClick={() => go("bookings")} className="row-span-3" icon={<CalendarDays className="h-5 w-5" />} title="Bookings" big>
-                {pending > 0 ? (
-                  <span className="text-yellow-400">
-                    <b className="text-2xl font-black">{pending}</b> new {pending === 1 ? "request" : "requests"}
-                  </span>
-                ) : upcoming[0] ? (
-                  <>Next drop-off {nice(upcoming[0].delivery_date)}</>
-                ) : (
-                  <>No upcoming moves</>
-                )}
+            {/* Sized by how often you need them: every day, every week, now and then */}
+            <div data-tour="tiles" className="grid grid-cols-2 gap-3">
+              <BigTile onClick={() => go("bookings")} icon={<CalendarDays className="h-5 w-5" />} title="Bookings" lines={bookingsTile(bookings, t, weekDay)} />
+              <BigTile onClick={() => go("sales")} icon={<Handshake className="h-5 w-5" />} title="Sales" lines={salesLines} />
+              <Tile onClick={() => go("totes")} title="Totes" tour="totes" icon={<ToteStacks lid={lid} className="h-9" />} light>
+                {biz.rental_tote_stock ? `${biz.rental_tote_stock.toLocaleString("en-US")} to rent` : "Count and track"}
               </Tile>
-              <Tile onClick={() => go("totes")} className="row-span-4" icon={
-                  <span className="flex h-24 w-full items-end justify-center rounded-xl bg-gradient-to-b from-[#EEF2F7] to-[#C9D3DF] pb-2 pt-3 sm:h-32">
-                    <ToteStacks lid={lid} className="h-full" />
-                  </span>
-                }
-                title="Totes"
-                plainIcon
-                tour="totes"
-              />
-              <Tile onClick={() => go("pricing")} className="row-span-3" icon={<BadgeDollarSign className="h-5 w-5" />} title="Pricing" big>
-                {activePkgs.length ? (
-                  <>
-                    {activePkgs.length} {activePkgs.length === 1 ? "package" : "packages"}, from {formatCents(fromCents)}
-                  </>
-                ) : (
-                  <span className="text-yellow-400">Add your first package</span>
-                )}
+              <Tile onClick={() => go("pricing")} title="Pricing" icon={<BadgeDollarSign className="h-5 w-5" />}>
+                {activePkgs.length ? `From ${formatCents(fromCents)}` : <span className="text-yellow-400">Add a package</span>}
               </Tile>
-              <Tile onClick={() => go("settings")} className="row-span-2" icon={<Settings className="h-5 w-5" />} title="Settings" compact tour="settings" />
             </div>
-
-            {/* Everything else, side by side */}
-            <div data-tour="more" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <SmallTile onClick={() => go("sales")} icon={<Handshake className="h-5 w-5" />} title="Sales" />
+            <div data-tour="more" className="grid grid-cols-4 gap-2 sm:gap-3">
+              <SmallTile onClick={() => go("settings")} icon={<Settings className="h-5 w-5" />} title="Settings" tour="settings" />
               <SmallTile onClick={() => go("reviews")} icon={<Star className="h-5 w-5" />} title="Reviews" />
               <SmallTile onClick={() => go("gifts")} icon={<Gift className="h-5 w-5" />} title="Gifts" />
               <SmallTile
@@ -538,9 +526,35 @@ export default function RentalsDashboard({
                 icon={<Trophy className="h-5 w-5" />}
                 title="Blueprint"
                 tour="blueprint"
-                badge={!biz.blueprint_claimed_at ? (blueprintFree ? "FREE" : formatCents(BLUEPRINT_PRICE_CENTS)) : undefined}
+                badge={!biz.blueprint_claimed_at ? (blueprintFree ? "Free" : formatCents(BLUEPRINT_PRICE_CENTS)) : undefined}
               />
             </div>
+
+            {setupDone && (
+              <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3.5" data-tour="site" aria-label="Your booking site">
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold">Your booking site</p>
+                    <p className="truncate text-sm text-slate-400">{siteUrl.replace(/^https:\/\/(www\.)?/, "")}</p>
+                  </div>
+                  <button type="button" onClick={copy} aria-label={copied ? "Copied" : "Copy link"} title="Copy link" className={siteIcon}>
+                    {copied ? <Check className="h-5 w-5 text-emerald-400" /> : <Copy className="h-5 w-5" />}
+                  </button>
+                  <a href={viewUrl} target="_blank" rel="noopener noreferrer" aria-label={isPublic ? "View your site" : "Preview your site"} title={isPublic ? "View" : "Preview"} className={siteIcon}>
+                    <ExternalLink className="h-5 w-5" />
+                  </a>
+                  <button type="button" onClick={() => setMoreSite((x) => !x)} aria-expanded={moreSite || touring} aria-label="More for your site" title="More" className={siteIcon}>
+                    <MoreHorizontal className="h-5 w-5" />
+                  </button>
+                </div>
+                {(moreSite || touring || !live) && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {(moreSite || touring) && siteExtras}
+                    {goLive}
+                  </div>
+                )}
+              </section>
+            )}
 
             <MaxMarketing name={displayName(biz)} initialStatus={biz.max_marketing_status} />
           </div>
@@ -560,7 +574,7 @@ export default function RentalsDashboard({
             onHome={goHome}
           />
         ) : area === "sales" ? (
-          <SalesPanel bookings={bookings} page={page.id} from={page.from} onPage={openPage} onBack={closePage} onHome={goHome} />
+          <SalesPanel bookings={bookings} page={page.id} from={page.from} onPage={openPage} onBack={closePage} onHome={goHome} onGlance={(g) => setSales((x) => ({ ...x, ...g }))} />
         ) : (
           <div>
             <AreaBar back="Home" onBack={goHome} />
@@ -642,63 +656,48 @@ export default function RentalsDashboard({
 
 // ── Home tiles ───────────────────────────────────────────────────────────
 
-function Tile({
-  onClick,
-  className = "",
-  icon,
-  title,
-  children,
-  big,
-  compact,
-  plainIcon,
-  tour,
-}: {
-  onClick: () => void;
-  className?: string;
-  icon: React.ReactNode;
-  title: string;
-  children?: React.ReactNode;
-  big?: boolean;
-  compact?: boolean;
-  plainIcon?: boolean;
-  tour?: string;
-}) {
+const tileBase =
+  "group relative min-w-0 rounded-2xl border border-slate-800 text-left transition-colors hover:border-yellow-400/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400";
+const siteIcon = "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-800 text-slate-200 hover:bg-slate-700";
+
+/** Every day: says what's waiting before it's opened */
+function BigTile({ onClick, icon, title, lines }: { onClick: () => void; icon: React.ReactNode; title: string; lines: TileLine[] }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      data-tour={tour}
-      className={`group relative flex min-w-0 rounded-2xl border border-slate-800 bg-[#0E1A2B] text-left transition-colors hover:border-yellow-400/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400 ${
-        compact ? "flex-row items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4" : "flex-col justify-between p-3.5 sm:p-5"
-      } ${className}`}
-    >
-      <span
-        className={`flex shrink-0 items-center justify-center ${
-          plainIcon ? "w-full" : `rounded-xl bg-yellow-400 text-slate-950 ${compact ? "h-8 w-8" : "h-10 w-10"}`
-        }`}
-      >
-        {icon}
+    <button type="button" onClick={onClick} className={`${tileBase} flex min-h-[12.5rem] flex-col bg-[#0E1A2B] p-3.5 sm:p-5`}>
+      <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-yellow-400 text-slate-950">{icon}</span>
+      <ChevronRight className="absolute right-3 top-3.5 h-4 w-4 text-slate-600 group-hover:text-yellow-400 sm:right-4 sm:top-5" aria-hidden />
+      <span className="mt-3 block text-xl font-black leading-tight sm:text-2xl">{title}</span>
+      <span className="mt-1.5 block space-y-0.5">
+        {lines.map((l) => (
+          <span key={l.text} className={`block text-sm leading-snug ${l.urgent ? "font-semibold text-amber-300" : l.n ? "text-white" : "text-slate-400"}`}>
+            {l.n !== undefined && <b className="text-lg font-black tabular-nums">{l.n}</b>} {l.text}
+          </span>
+        ))}
       </span>
-      <span className="min-w-0">
-        <span className={`block font-black leading-tight ${big ? "text-xl sm:text-2xl" : compact ? "text-sm sm:text-base" : "text-lg sm:text-xl"}`}>{title}</span>
-        {children && <span className="mt-1 block text-sm text-slate-400">{children}</span>}
-      </span>
-      {!compact && !plainIcon && <ChevronRight className="absolute right-3 top-3.5 h-4 w-4 text-slate-600 transition-colors group-hover:text-yellow-400 sm:right-4 sm:top-5" aria-hidden />}
     </button>
   );
 }
 
+/** Most weeks: one line on where it stands */
+function Tile({ onClick, icon, title, children, light, tour }: { onClick: () => void; icon: React.ReactNode; title: string; children: React.ReactNode; light?: boolean; tour?: string }) {
+  return (
+    <button type="button" onClick={onClick} data-tour={tour} className={`${tileBase} flex min-h-[5rem] items-center gap-3 bg-[#0E1A2B] p-3 sm:px-5`}>
+      <span className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl ${light ? "bg-gradient-to-b from-[#EEF2F7] to-[#C9D3DF]" : "bg-slate-800 text-yellow-400"}`}>{icon}</span>
+      <span className="min-w-0">
+        <span className="block font-extrabold leading-tight sm:text-lg">{title}</span>
+        <span className="mt-0.5 block truncate text-sm text-slate-400">{children}</span>
+      </span>
+    </button>
+  );
+}
+
+/** Now and then */
 function SmallTile({ onClick, icon, title, badge, tour }: { onClick: () => void; icon: React.ReactNode; title: string; badge?: string; tour?: string }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      data-tour={tour}
-      className="relative flex items-center gap-2.5 rounded-2xl border border-slate-800 bg-slate-900/60 px-3.5 py-3.5 text-left transition-colors hover:border-yellow-400/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400"
-    >
-      <span className="text-yellow-400">{icon}</span>
-      <span className="min-w-0 flex-1 truncate font-bold">{title}</span>
-      {badge && <span className="absolute -top-2 right-2 rounded-full bg-yellow-400 px-2 py-0.5 text-[11px] font-black text-slate-950 shadow">{badge}</span>}
+    <button type="button" onClick={onClick} data-tour={tour} className={`${tileBase} flex min-h-[4.5rem] flex-col items-center justify-center gap-1.5 bg-slate-900/60 px-1 py-3`}>
+      <span className="text-slate-300 group-hover:text-yellow-400">{icon}</span>
+      <span className="max-w-full truncate text-[13px] font-semibold sm:text-sm">{title}</span>
+      {badge && <span className="absolute -top-2 right-1 rounded-full bg-yellow-400 px-2 py-0.5 text-[11px] font-bold text-slate-950">{badge}</span>}
     </button>
   );
 }

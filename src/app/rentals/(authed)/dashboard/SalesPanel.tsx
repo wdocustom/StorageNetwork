@@ -12,7 +12,7 @@ import { listMyDiscounts, type ToteBusinessBooking } from "@/app/actions/tote-bu
 import { getMyMaxLeads, type MyMaxLeads } from "@/app/actions/max-leads";
 import { formatCents } from "@/lib/tote-business";
 import type { ToteDiscount } from "@/lib/tote-discounts";
-import { CONTACT_KIND_LABEL, CONTACT_STAGE_LABEL, customersFromBookings, followUps, type ContactInput, type ContactStage, type CustomerSummary, type SalesContact } from "@/lib/tote-sales";
+import { CONTACT_KIND_LABEL, CONTACT_STAGE_LABEL, customersFromBookings, followUps, type ContactInput, type ContactStage, type CustomerSummary, type SalesContact, type SalesGlance } from "@/lib/tote-sales";
 import { AreaBar, barAction, groupTitle, list, localToday, moreBtn, reachBtn, row, search, shortDay, smsHref, telHref, usePlace } from "./area-ui";
 import ContactPage from "./ContactPage";
 import MaxLeadsPanel, { yourTurn } from "./MaxLeadsPanel";
@@ -37,6 +37,7 @@ export default function SalesPanel({
   onPage,
   onBack,
   onHome,
+  onGlance,
 }: {
   bookings: ToteBusinessBooking[];
   page: string | null;
@@ -45,6 +46,8 @@ export default function SalesPanel({
   onPage: (id: string) => void;
   onBack: () => void;
   onHome: () => void;
+  /** Keeps the home tile in step */
+  onGlance: (g: Partial<SalesGlance>) => void;
 }) {
   const [max, setMax] = useState<MyMaxLeads | null>(null);
   const [contacts, setContacts] = useState<SalesContact[] | null>(null);
@@ -67,6 +70,14 @@ export default function SalesPanel({
       .then(setMax)
       .catch(() => {});
   }, []);
+  useEffect(() => {
+    if (contacts) onGlance({ contacts });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contacts]);
+  useEffect(() => {
+    if (max) onGlance({ ready: max.handoffs.filter((h) => h.status === "new").length });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [max]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(""), 5000);
