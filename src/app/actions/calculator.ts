@@ -242,6 +242,8 @@ const MINI_MAX_WIDTH = 96;       // Max 96" (8 ft) total width
 
 // ── Wheel Height ─────────────────────────────────────────────────────────
 const WHEEL_HEIGHT = 2.75;       // Industrial caster height for calculations
+const PLYWOOD_TOP_HEIGHT = 0.75; // Optional top on standard units sits above the frame
+const WALL_FIT_MAX_ROWS = 20;    // Same cap as sizing a unit by hand
 
 // ── Proprietary constants (legacy, kept for reference) ───────────────────
 const OPENING_HDX = 19.75;
@@ -283,6 +285,18 @@ function unitFrameHeight(config: UnitDimensionConfig, unitType: UnitType, use2x4
   return rows * config.verticalSpacing + config.plateHeight * 2 + config.topGap;
 }
 
+/** What stands on or under the frame: wheels, and a standard unit's optional plywood top. */
+function aboveFrameHeight(unitType: UnitType, use2x4Rails: boolean, wheels: boolean, top: boolean): number {
+  // A mini's top is already in its frame height
+  const separateTop = top && (unitType !== "mini" || use2x4Rails);
+  return (wheels ? WHEEL_HEIGHT : 0) + (separateTop ? PLYWOOD_TOP_HEIGHT : 0);
+}
+
+function maxRowsFor(unitType: UnitType, use2x4Rails: boolean, standardMax: number): number {
+  if (use2x4Rails) return RAILS_2X4_MAX_ROWS;
+  return unitType === "mini" ? MINI_MAX_TIERS : standardMax;
+}
+
 export async function calculateBuild(
   input: CalculateBuildInput
 ): Promise<BuildResult | BuildError> {
@@ -313,43 +327,17 @@ export async function calculateBuild(
       ? Math.min(wallWidth, MINI_MAX_WIDTH)
       : wallWidth;
 
-    // If wheels are enabled, subtract wheel height from available wall height
-    const effectiveWallHeight = effectiveAddOns.wheels ? wallHeight - WHEEL_HEIGHT : wallHeight;
-
     // Wall fit calculation using config values
     cols = Math.floor((effectiveWallWidth - config.postWidth) / (opening + config.postWidth));
 
-    if (use2x4Rails) {
-      // 2x4 rails: count how many fixed rail positions fit in the wall height.
-      // Rail positions are from bottom of posts. Posts sit on plates.
-      // Total height = bottom plate + post height (railPos + topGap) + top plate
-      rows = 0;
-      for (let r = 1; r <= RAILS_2X4_MAX_ROWS; r++) {
-        const totalH2x4 = config.plateHeight * 2 + upright2x4Length(r);
-        if (totalH2x4 <= effectiveWallHeight) {
-          rows++;
-        } else {
-          break;
-        }
-      }
-    } else if (unitType === "mini") {
-      // Mini: as many rows as fit with both 2×3 plates and the plywood top
-      rows = 0;
-      while (miniFrameHeight(rows + 1) + 0.75 <= effectiveWallHeight && rows < MINI_MAX_TIERS) rows++;
-    } else {
-      const usableHeight = effectiveWallHeight - config.plateHeight - (config.hasTopPlate ? config.plateHeight : 0) - config.firstRailHeight;
-      rows = Math.floor(usableHeight / config.verticalSpacing) + 1;
-    }
+    // As many rows as stand under the wall height at the size the rack is
+    // actually built: frame, wheels and plywood top included
+    const extraH = aboveFrameHeight(unitType, use2x4Rails, effectiveAddOns.wheels, effectiveAddOns.top);
+    const maxRows = maxRowsFor(unitType, use2x4Rails, WALL_FIT_MAX_ROWS);
+    rows = 0;
+    while (rows < maxRows && unitFrameHeight(config, unitType, use2x4Rails, rows + 1) + extraH <= wallHeight) rows++;
 
-    if (cols < 1) cols = 1;
-    if (rows < 1) rows = 1;
-
-    // Apply max tier constraints
-    if (use2x4Rails && rows > RAILS_2X4_MAX_ROWS) {
-      rows = RAILS_2X4_MAX_ROWS;
-    } else if (unitType === "mini" && !use2x4Rails && rows > MINI_MAX_TIERS) {
-      rows = MINI_MAX_TIERS;
-    }
+    if (cols < 1 || rows < 1) return { success: false, error: "That wall is too small for even one tote." };
   } else {
     cols = input.cols ?? 1;
     rows = input.rows ?? 1;
@@ -493,7 +481,6 @@ export async function calculateBuild(
 
 const SLOPED_MAX_COLS = 12;      // Per rack, same as the design studio
 const SLOPED_MAX_ROWS = 10;
-const PLYWOOD_TOP_HEIGHT = 0.75; // Optional top on standard units sits above the frame
 
 /**
  * Racks that fit under a sloped ceiling, left to right as you face the wall.
@@ -517,12 +504,11 @@ export async function fitSlopedCeiling(input: {
   const config = getUnitConfig(unitType, orientation, use2x4Rails, input.toteModel);
   const opening = getOpening(input.toteModel, unitType, orientation, use2x4Rails);
   const mini = unitType === "mini" && !use2x4Rails;
-  // A mini's top is already in its frame height
-  const extraH = (input.hasWheels ? WHEEL_HEIGHT : 0) + (input.hasTop && !mini ? PLYWOOD_TOP_HEIGHT : 0);
+  const extraH = aboveFrameHeight(unitType, use2x4Rails, input.hasWheels, input.hasTop);
 
   const sections = fitUnderCeiling(profile.points, {
     maxCols: mini ? Math.floor((MINI_MAX_WIDTH - config.postWidth) / (opening + config.postWidth)) : SLOPED_MAX_COLS,
-    maxRows: use2x4Rails ? RAILS_2X4_MAX_ROWS : mini ? MINI_MAX_TIERS : SLOPED_MAX_ROWS,
+    maxRows: maxRowsFor(unitType, use2x4Rails, SLOPED_MAX_ROWS),
     widthOf: (cols) => unitWidth(config, opening, cols),
     heightOf: (rows) => unitFrameHeight(config, unitType, use2x4Rails, rows) + extraH,
   });

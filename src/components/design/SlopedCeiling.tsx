@@ -2,7 +2,8 @@
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Sloped ceiling measurements and the to-scale picture of the racks that fit.
-// Shared by the design studio (/design) and the installer build page.
+// Shared by the design studio (/design), the installer build page and the
+// DIY plans designer.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import {
@@ -22,10 +23,23 @@ const SHAPES: { value: CeilingShape; label: string; path: string }[] = [
 const inputClass =
   "w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-400 focus:outline-none";
 
-export function SlopedWallFields({ form, onChange }: { form: SlopedWallForm; onChange: (form: SlopedWallForm) => void }) {
+/** The plans designer's inputs: bigger type and touch targets on navy */
+const inputClassLarge =
+  "min-h-14 w-full min-w-0 rounded-xl border-2 border-[#2A3D5E] bg-[#0E1A2B] px-4 text-lg text-white outline-none placeholder:text-[#8A9AB3] focus:border-[#FFC42E]";
+
+export function SlopedWallFields({
+  form,
+  onChange,
+  large = false,
+}: {
+  form: SlopedWallForm;
+  onChange: (form: SlopedWallForm) => void;
+  /** Sized and colored for the plans designer */
+  large?: boolean;
+}) {
   const field = (key: Exclude<keyof SlopedWallForm, "shape">, label: string, placeholder = "inches") => (
     <label className="block min-w-0">
-      <span className="mb-1 block text-[11px] font-semibold text-zinc-400">{label}</span>
+      <span className={large ? "mb-1 block text-base font-semibold text-[#C3CEDD]" : "mb-1 block text-[11px] font-semibold text-zinc-400"}>{label}</span>
       <input
         type="number"
         inputMode="decimal"
@@ -33,7 +47,7 @@ export function SlopedWallFields({ form, onChange }: { form: SlopedWallForm; onC
         value={form[key]}
         onChange={(e) => onChange({ ...form, [key]: e.target.value })}
         placeholder={placeholder}
-        className={inputClass}
+        className={large ? inputClassLarge : inputClass}
       />
     </label>
   );
@@ -47,10 +61,14 @@ export function SlopedWallFields({ form, onChange }: { form: SlopedWallForm; onC
             type="button"
             aria-pressed={form.shape === s.value}
             onClick={() => onChange({ ...form, shape: s.value })}
-            className={`flex flex-col items-center gap-1 rounded-lg border px-1 py-2 text-center text-[11px] font-semibold leading-tight transition ${
+            className={`flex flex-col items-center gap-1 px-1 py-2 text-center font-semibold leading-tight transition ${
+              large ? "rounded-xl border-2 text-base" : "rounded-lg border text-[11px]"
+            } ${
               form.shape === s.value
                 ? "border-yellow-400 bg-yellow-400/10 text-yellow-300"
-                : "border-zinc-700 text-zinc-400 hover:border-zinc-500"
+                : large
+                  ? "border-[#2A3D5E] text-[#C3CEDD] hover:border-[#8A9AB3]"
+                  : "border-zinc-700 text-zinc-400 hover:border-zinc-500"
             }`}
           >
             <svg viewBox="0 0 32 24" className="h-6 w-8" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinejoin="round" aria-hidden>
@@ -61,7 +79,7 @@ export function SlopedWallFields({ form, onChange }: { form: SlopedWallForm; onC
         ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 items-end gap-2">
         {form.shape === "front-back" ? (
           <>
             {field("width", "Wall width")}
@@ -77,7 +95,7 @@ export function SlopedWallFields({ form, onChange }: { form: SlopedWallForm; onC
           </>
         )}
       </div>
-      <p className="text-[11px] leading-snug text-zinc-500">
+      <p className={large ? "text-base leading-snug text-[#C3CEDD]" : "text-[11px] leading-snug text-zinc-500"}>
         {form.shape === "front-back"
           ? "Measure the height at the lowest point the racks will stand under."
           : form.shape === "peak"

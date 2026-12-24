@@ -9,7 +9,9 @@ import {
   designLayout,
   designModules,
   encodeTotePlanDesign,
+  fitTotePlanToSlope,
   fitTotePlanToWall,
+  replacePlanUnits,
   formatModuleNames,
   formatPlanPrice,
   isTotePlanTier,
@@ -20,6 +22,7 @@ import {
   totePlanName,
   unitOuterSize,
 } from "./tote-plans";
+import { ceilingAt, ceilingProfile, type SlopedWall } from "./sloped-ceiling";
 
 const unit = { cols: 4, rows: 4, toteType: "HDX", hasWheels: true, hasTop: true } as const;
 
@@ -422,5 +425,55 @@ describe("the final offer (after the $3-off offer is turned down)", () => {
     // The old last-chance code still works for anyone holding it
     expect(t.isRetentionOffer("save3inv")).toBe(true);
     expect(t.totePlanOfferPrice("save3inv")).toBe(1600);
+  });
+});
+
+describe("racks under a sloped ceiling", () => {
+  const walls: SlopedWall[] = [
+    { shape: "one-side", widthIn: 192, leftIn: 96, rightIn: 40 },
+    { shape: "one-side", widthIn: 500, leftIn: 20, rightIn: 180, flatIn: 60 },
+    { shape: "peak", widthIn: 300, leftIn: 30, rightIn: 50, peakIn: 140 },
+    { shape: "front-back", widthIn: 120, leftIn: 70 },
+  ];
+  const racks = [
+    { toteType: "HDX", hasWheels: true, hasTop: true },
+    { toteType: "GM", hasWheels: false, hasTop: false, sideways: true },
+    { toteType: "MINI", hasWheels: false, hasTop: true },
+  ] as const;
+
+  it("keeps every rack under the ceiling, within the plan's rack limit", () => {
+    for (const wall of walls) {
+      const profile = ceilingProfile(wall);
+      if ("error" in profile) throw new Error(profile.error);
+      for (const options of racks) {
+        for (const maxUnits of [1, 2, 8]) {
+          const res = fitTotePlanToSlope(wall, options, maxUnits);
+          if ("error" in res) throw new Error(res.error);
+          expect(res.sections.length).toBeLessThanOrEqual(maxUnits);
+          for (const s of res.sections) {
+            const built = unitOuterSize({ ...options, cols: s.cols, rows: s.rows });
+            const headroom = Math.min(ceilingAt(profile.points, s.x), ceilingAt(profile.points, s.x + built.widthIn));
+            expect(s.x).toBeGreaterThanOrEqual(0);
+            expect(s.x + built.widthIn).toBeLessThanOrEqual(wall.widthIn);
+            expect(built.heightIn + (options.hasTop ? 0.75 : 0)).toBeLessThanOrEqual(headroom + 1e-6);
+          }
+          // The design still encodes and opens as a plan
+          const units = replacePlanUnits([{ ...options, cols: 1, rows: 1 }], 0, 1, res.sections);
+          expect(decodeTotePlanDesign(encodeTotePlanDesign({ units }))).toEqual({ units });
+        }
+      }
+    }
+  });
+
+  it("swaps a row in place and leaves the other racks alone", () => {
+    const other = { cols: 1, rows: 1, toteType: "HDX", hasWheels: false, hasTop: false } as const;
+    const units = replacePlanUnits([other, unit, unit, other], 1, 2, [{ cols: 3, rows: 3 }]);
+    expect(units).toEqual([other, { ...unit, cols: 3, rows: 3 }, other]);
+  });
+
+  it("counts the worktop when fitting a flat wall", () => {
+    const options = { toteType: "HDX", hasWheels: true } as const;
+    expect(fitTotePlanToWall(91.5, 69.25, options)?.rows).toBe(4);
+    expect(fitTotePlanToWall(91.5, 69.25, { ...options, hasTop: true })?.rows).toBe(3);
   });
 });

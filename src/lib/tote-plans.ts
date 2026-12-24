@@ -28,6 +28,7 @@
 // Client-safe: no server imports.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { ceilingProfile, fitUnderCeiling, type CeilingSection, type SlopedWall } from "@/lib/sloped-ceiling";
 import { BESTSELLER_PRESETS } from "@/lib/presets";
 import {
   RAIL_2X4_BAY,
@@ -810,25 +811,70 @@ export function designOuterSize(design: TotePlanDesign): { widthIn: number; heig
   };
 }
 
+/** Plywood worktop, on top of the frame */
+const WORKTOP_IN = 0.75;
+
+type FitOptions = Pick<TotePlanUnit, "toteType" | "hasWheels" | "sideways"> & Partial<Pick<TotePlanUnit, "hasTop">>;
+
+/** Overall size of a unit as it has to fit in a space: worktop included. */
+function fitSize(options: FitOptions, cols: number, rows: number): { widthIn: number; heightIn: number } {
+  const { widthIn, heightIn } = unitOuterSize({ ...options, hasTop: false, cols, rows });
+  return { widthIn, heightIn: heightIn + (options.hasTop ? WORKTOP_IN : 0) };
+}
+
+const maxPlanRows = (toteType: TotePlanToteType) =>
+  toteType === MINI_TOTE_TYPE ? TOTE_PLAN_LIMITS.maxRowsMini : TOTE_PLAN_LIMITS.maxRows;
+
 /**
  * Largest single unit (within plan limits) that fits a wall opening.
- * Accounts for the extra upright at every module seam and the plates of
- * every stacked tier. Returns null when not even a 1×1 fits.
+ * Accounts for the extra upright at every module seam, the plates of every
+ * stacked tier and the worktop. Returns null when not even a 1×1 fits.
  */
 export function fitTotePlanToWall(
   wallWidthIn: number,
   wallHeightIn: number,
-  options: Pick<TotePlanUnit, "toteType" | "hasWheels" | "sideways">,
+  options: FitOptions,
 ): { cols: number; rows: number } | null {
   if (!(wallWidthIn > 0) || !(wallHeightIn > 0)) return null;
-  const base = { ...options, hasTop: false };
   let cols = 0;
-  while (cols < TOTE_PLAN_LIMITS.maxCols && unitOuterSize({ ...base, cols: cols + 1, rows: 1 }).widthIn <= wallWidthIn) cols++;
+  while (cols < TOTE_PLAN_LIMITS.maxCols && fitSize(options, cols + 1, 1).widthIn <= wallWidthIn) cols++;
   let rows = 0;
-  const maxRows = options.toteType === MINI_TOTE_TYPE ? TOTE_PLAN_LIMITS.maxRowsMini : TOTE_PLAN_LIMITS.maxRows;
-  while (rows < maxRows && unitOuterSize({ ...base, cols: 1, rows: rows + 1 }).heightIn <= wallHeightIn) rows++;
+  while (rows < maxPlanRows(options.toteType) && fitSize(options, 1, rows + 1).heightIn <= wallHeightIn) rows++;
   if (cols < 1 || rows < 1) return null;
   return { cols, rows };
+}
+
+/** Racks that step down with a sloped ceiling, left to right, at most `maxUnits` of them. */
+export function fitTotePlanToSlope(
+  wall: SlopedWall,
+  options: FitOptions,
+  maxUnits: number,
+): { sections: CeilingSection[] } | { error: string } {
+  const profile = ceilingProfile(wall);
+  if ("error" in profile) return profile;
+  const sections = fitUnderCeiling(profile.points, {
+    maxCols: TOTE_PLAN_LIMITS.maxCols,
+    maxRows: maxPlanRows(options.toteType),
+    widthOf: (cols) => fitSize(options, cols, 1).widthIn,
+    heightOf: (rows) => fitSize(options, 1, rows).heightIn,
+    maxSections: maxUnits,
+  });
+  return sections.length > 0 ? { sections } : { error: "That space is too small for even one tote." };
+}
+
+/** The design's units with `count` of them, from `start`, replaced by racks of these sizes. */
+export function replacePlanUnits(
+  units: TotePlanUnit[],
+  start: number,
+  count: number,
+  sizes: { cols: number; rows: number }[],
+): TotePlanUnit[] {
+  const { bestseller: _own, ...options } = units[start];
+  return normalizeBestsellers([
+    ...units.slice(0, start),
+    ...sizes.map(({ cols, rows }) => ({ ...options, cols, rows })),
+    ...units.slice(start + count),
+  ]);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

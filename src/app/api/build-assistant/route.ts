@@ -185,6 +185,8 @@ async function runCalculations(
               shopping_list: manifest.shopping_list,
               financials: manifest.financials,
             });
+          } else {
+            results.push({ type: "manifest", error: br.error });
           }
           break;
         }
@@ -202,7 +204,12 @@ async function runCalculations(
               addOns: { totes: a.hasTotes ?? true, wheels: a.hasWheels ?? false, top: a.hasTop ?? true },
               mode: "wallFit", installerPricing: ctx.installerPricing,
             });
-            if (fitResult.success) { matCols = fitResult.cols; matRows = fitResult.rows; }
+            if (!fitResult.success) {
+              results.push({ type: "materials", error: fitResult.error });
+              break;
+            }
+            matCols = fitResult.cols;
+            matRows = fitResult.rows;
           }
           const r = await calculateMaterialCostServer(
             [
