@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { artPrompt, contrast, dressSample, heroLine, lookFor, lookPrompt, lookVars, networkLook, pageLook, readArtCheck, readIdea, readLook, SAMPLE_SITES, voiceLine } from "./site-look";
+import { artPrompt, contrast, dressSample, heroLine, lookFor, lookPrompt, lookVars, networkLook, packWork, pageLook, readArtCheck, readIdea, readLook, SAMPLE_SITES, voiceLine } from "./site-look";
 import { existsSync } from "fs";
 
 const idea = {
@@ -83,5 +83,11 @@ describe("pictures and colors", () => {
   it("has every built-in picture", () => {
     const arts = [...SAMPLE_SITES.map((s) => s.look), networkLook("a", null), networkLook("b", null), networkLook("c", null), ...(["pillar", "how-many", "vs-boxes", "season", "checklist", "route"] as const).map(pageLook)].map((l) => l.art!);
     for (const a of arts) expect(existsSync(`public${a}`), a).toBe(true);
+  });
+});
+
+describe("the hourly job", () => {
+  it("takes turns between reading websites and drawing", () => {
+    expect([0, 7, 12, 23].map(packWork)).toEqual(["details", "looks", "details", "looks"]);
   });
 });

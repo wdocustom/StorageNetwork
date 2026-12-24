@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { backfillPackDetails } from "@/lib/server/pack-details";
 import { backfillLooks } from "@/lib/server/site-look";
+import { packWork } from "@/lib/site-look";
 import { buildQueuedPacks } from "@/lib/server/tote-prospects";
 
 export const dynamic = "force-dynamic";
@@ -15,10 +16,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   }
   const built = await buildQueuedPacks(4);
-  // Then what signup fills in, for packs that don't have it yet
-  const details = await backfillPackDetails(6).catch((e) => (console.error("[Cron] pack details:", e), 0));
-  // Then their sites' looks: own-brand businesses first, then packs
-  const looks = await backfillLooks(8).catch((e) => (console.error("[Cron] site looks:", e), 0));
+  // Then one more kind of work, never two: reading websites and drawing in the
+  // same run went over the server's memory (128 MB, half of it the app).
+  // Even hours read what signup fills in, odd hours draw site looks; when one
+  // has nothing to do, the other gets the hour.
+  const read = () => backfillPackDetails(6).catch((e) => (console.error("[Cron] pack details:", e), 0));
+  const draw = () => backfillLooks(5).catch((e) => (console.error("[Cron] site looks:", e), 0));
+  let details = 0;
+  let looks = 0;
+  if (packWork(new Date().getUTCHours()) === "looks") {
+    looks = await draw();
+    if (!looks) details = await read();
+  } else {
+    details = await read();
+    if (!details) looks = await draw();
+  }
   const result = { ...built, details, looks };
   console.log("[Cron] Prospect packs:", result);
   return NextResponse.json({ success: true, ...result });

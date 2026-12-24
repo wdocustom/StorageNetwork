@@ -149,11 +149,14 @@ export async function backfillLooks(limit: number): Promise<number> {
       .or(`details->>v.eq.${READER},details_tries.gte.${DETAIL_TRIES}`)
       .lt("look_tries", MAX_TRIES)
       .gt("expires_at", new Date().toISOString())
+      // Whoever opened theirs last is the likeliest to open it again
+      .order("last_viewed_at", { ascending: false, nullsFirst: false })
       .order("created_at", { ascending: false })
       .limit(limit - jobs.length);
     jobs.push(...(packs ?? []).map((p) => () => makePackLook(p as unknown as PackRow)));
   }
-  for (let i = 0; i < jobs.length; i += 3) await Promise.all(jobs.slice(i, i + 3).map((j) => j().catch((e) => console.error("[site-look]", e))));
+  // One at a time: pictures are heavy for the server's memory
+  for (const job of jobs) await job().catch((e) => console.error("[site-look]", e));
   return jobs.length;
 }
 

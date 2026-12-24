@@ -153,7 +153,8 @@ export async function backfillPackDetails(limit: number): Promise<number> {
     .order("created_at", { ascending: false })
     .limit(limit);
   const rows = (data ?? []) as unknown as PackRow[];
-  for (let i = 0; i < rows.length; i += 2) await Promise.all(rows.slice(i, i + 2).map((r) => gatherForPack(r).catch(() => null)));
+  // One at a time: some sites send 2 MB a page
+  for (const r of rows) await gatherForPack(r).catch(() => null);
   return rows.length;
 }
 
