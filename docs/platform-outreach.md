@@ -141,10 +141,11 @@ POST /api/outreach/prospects
   pack page says so). Never offer money, discounts or referral fees.
 - If they ask about plans or prices, point them to
   https://storage-network.app/rentals.
-- The pack's **Make this my booking site, free** button carries their name,
-  colors, packages and the pack's partners into signup, and ties the pack to
-  their business. `pack.signedUp` then shows their address on its own, and
-  they stop showing up in `next`.
+- The pack page has one place to pick a plan (Your own brand, MAX with
+  Marketing or a City site). Each plan's button carries their name, colors,
+  packages and the pack's partners into signup, and ties the pack to their
+  business. `pack.signedUp` then shows their address on its own, and they
+  stop showing up in `next`.
 - Once they sign up they're a client: their area appears in MAX Marketing's
   `areas`, and the MAX guide takes over.
 

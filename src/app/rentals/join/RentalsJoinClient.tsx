@@ -12,7 +12,8 @@
 //
 // From a lead pack (?pack=<token>) the business name and area come filled in
 // and the plan step is skipped (it can still be changed); the rest of the
-// pack carries over when the business is created. No plan is picked for
+// pack carries over when the business is created. MAX with Marketing is the
+// own-brand site plus MAX: after signup its checkout opens on the dashboard. No plan is picked for
 // anyone else unless the link they tapped named one.
 //
 // The page is cached for everyone, so whether the visitor is signed in (and
@@ -24,6 +25,8 @@ import { ArrowLeft, Check, ExternalLink, Loader2, X } from "lucide-react";
 import { checkToteBusinessSlug, getJoinState, getPackSignup, onboardToteBusiness } from "@/app/actions/tote-business";
 import {
   INTRO_OFFER,
+  MAX_FIRST_MONTH_PERCENT_OFF,
+  MAX_MARKETING_MONTHLY_CENTS,
   PLAN_INCLUDES,
   SIGNUP_STAGES,
   TOTE_RACK_ADDON,
@@ -55,6 +58,8 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
   const [signedIn, setSignedIn] = useState(false);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [plan, setPlan] = useState<ToteBusinessPlan | null>(null);
+  // MAX with Marketing: an own-brand site, then MAX's checkout on the dashboard
+  const [max, setMax] = useState(false);
   const [stage, setStage] = useState<SignupStage | null>(null);
   const [pack, setPack] = useState<{ token: string; name: string; slug: string; partners: number } | null>(null);
   const [f, setF] = useState({ business: "", slug: "", name: "", email: "", password: "", city: "", state: "" });
@@ -69,6 +74,10 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
     const q = new URLSearchParams(window.location.search);
     const p = q.get("plan");
     if (p === "network" || p === "own_brand") setPlan(p);
+    if (p === "max") {
+      setPlan("own_brand");
+      setMax(true);
+    }
     const c = q.get("city")?.slice(0, 60);
     if (c) setF((x) => ({ ...x, ...splitCity(c) }));
     setStage(readSignupStage(q.get("stage")));
@@ -78,7 +87,7 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
         .then((k) => {
           if (!k) return;
           setPack({ token, name: k.name, slug: k.slug, partners: k.partners });
-          setPlan("own_brand");
+          setPlan((x) => x ?? "own_brand");
           // Anything typed while this loaded stays
           setF((x) => ({ ...x, business: x.business || k.name, city: x.city || k.city, state: x.state || k.state }));
         })
@@ -87,7 +96,7 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
     } else setReady(true);
     getJoinState()
       .then((s) => {
-        if (s.hasBusiness) window.location.replace("/rentals/dashboard");
+        if (s.hasBusiness) window.location.replace(p === "max" ? "/rentals/dashboard?max=monthly" : "/rentals/dashboard");
         else setSignedIn(s.signedIn);
       })
       .catch(() => {});
@@ -170,7 +179,7 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
       const { getSupabaseBrowserClient } = await import("@/lib/supabase-browser");
       await getSupabaseBrowserClient().auth.signInWithPassword({ email: f.email.trim().toLowerCase(), password: f.password });
     }
-    window.location.href = res.redirectUrl;
+    window.location.href = max ? `${res.redirectUrl}?max=monthly` : res.redirectUrl;
   };
 
   const errorLine = error && (
@@ -193,10 +202,10 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
         </h1>
         <p className="mt-3 text-lg text-slate-300">
           {pack
-            ? `Your name, area, packages${pack.partners > 0 ? ` and the ${pack.partners} ${pack.partners === 1 ? "partner" : "partners"} we found` : ""} carry over. No card needed until you go live.`
-            : "Set it up free. No card needed until you go live."}
+            ? `Your name, area, packages${pack.partners > 0 ? ` and the ${pack.partners} ${pack.partners === 1 ? "partner" : "partners"} we found` : ""} carry over. No card needed until you ${max ? "turn MAX on" : "go live"}.`
+            : `Set it up free. No card needed until you ${max ? "turn MAX on" : "go live"}.`}
         </p>
-        {introOpen && (
+        {introOpen && !max && (
           <p className="mt-3 inline-flex rounded-full bg-yellow-400 px-3 py-1 text-sm font-extrabold text-slate-950">
             {INTRO_OFFER.percentOff}% off your first {INTRO_OFFER.months} months, applied for you
           </p>
@@ -279,13 +288,14 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
               <div className="grid gap-3 sm:grid-cols-2">
                 {(Object.keys(TOTE_BUSINESS_PLANS) as ToteBusinessPlan[]).map((id) => {
                   const p = TOTE_BUSINESS_PLANS[id];
-                  const on = plan === id;
+                  const on = plan === id && !max;
                   return (
                     <button
                       key={id}
                       type="button"
                       onClick={() => {
                         setPlan(id);
+                        setMax(false);
                         setSlugEdited(false);
                       }}
                       aria-pressed={on}
@@ -317,6 +327,28 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
                   );
                 })}
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPlan("own_brand");
+                  setMax(true);
+                  setSlugEdited(false);
+                }}
+                aria-pressed={max}
+                className={`mt-3 w-full rounded-2xl border-2 p-4 text-left transition ${max ? "border-yellow-400 bg-yellow-400/5" : "border-slate-700 bg-slate-900 hover:border-slate-500"}`}
+              >
+                <span className="flex items-start justify-between gap-2">
+                  <span className="text-lg font-extrabold">MAX with Marketing</span>
+                  <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${max ? "bg-yellow-400 text-slate-950" : "border-2 border-slate-600"}`}>{max && <Check className="h-4 w-4" />}</span>
+                </span>
+                <span className="mt-1 flex flex-wrap items-baseline gap-x-2">
+                  <span className="text-2xl font-black">{formatCents(MAX_MARKETING_MONTHLY_CENTS)}</span>
+                  <span className="text-base font-semibold text-slate-400">/month, first month {MAX_FIRST_MONTH_PERCENT_OFF}% off</span>
+                </span>
+                <span className="mt-2 block text-sm text-slate-300">
+                  Everything in Your own brand, and we find people about to move, talk with them and sell the tote rental for you.
+                </span>
+              </button>
             </fieldset>
             <p className="mt-4 text-sm text-slate-300">{TOTE_RACK_ADDON}.</p>
             {blueprintOffer && <p className="mt-2 text-sm font-bold text-yellow-400">{blueprintOffer}</p>}
@@ -329,10 +361,15 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
         {step === 3 && (
           <form method="post" onSubmit={create} className="mt-6 space-y-4">
             {back(pack ? 1 : 2)}
-            {pack && plan && (
+            {(pack || max) && plan && (
               <p className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl bg-slate-900 px-4 py-3 text-sm text-slate-300">
                 <span>
-                  <strong className="text-white">{TOTE_BUSINESS_PLANS[plan].name}</strong>, {formatCents(TOTE_BUSINESS_PLANS[plan].priceCents)}/month when you go live
+                  <strong className="text-white">{max ? "MAX with Marketing" : TOTE_BUSINESS_PLANS[plan].name}</strong>
+                  {max
+                    ? `, ${formatCents(MAX_MARKETING_MONTHLY_CENTS)}/month, first month ${MAX_FIRST_MONTH_PERCENT_OFF}% off. You turn it on next, from your dashboard.`
+                    : introOpen
+                      ? `, ${formatCents(introCents(TOTE_BUSINESS_PLANS[plan].priceCents))}/month when you go live, then ${formatCents(TOTE_BUSINESS_PLANS[plan].priceCents)} after ${INTRO_OFFER.months} months`
+                      : `, ${formatCents(TOTE_BUSINESS_PLANS[plan].priceCents)}/month when you go live`}
                 </span>
                 <button type="button" onClick={() => go(2)} className="py-1 font-semibold text-yellow-400 underline">
                   Change plan
@@ -400,7 +437,7 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
             {errorLine}
             <button type="submit" disabled={!ready || busy || slugCheck?.ok === false} className={primary}>
               {busy && <Loader2 className="h-5 w-5 animate-spin" />}
-              Create my site, free until you go live
+              {max ? "Create my site, then turn on MAX" : "Create my site, free until you go live"}
             </button>
           </form>
         )}

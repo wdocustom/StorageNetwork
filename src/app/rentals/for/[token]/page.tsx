@@ -4,13 +4,14 @@ import { headers } from "next/headers";
 import { legible } from "@/app/fonts/legible";
 import { viewLeadPack } from "@/lib/server/lead-packs";
 import { leadPackCount, shortPackName } from "@/lib/lead-pack";
+import { introSpotsLeftCached } from "@/lib/server/intro-spots";
 import LeadPackView from "./LeadPackView";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // /rentals/for/<token>: a free sample of local leads we found for a tote
 // rental business (from Grokbot, src/lib/lead-pack.ts), laid out so they can
 // use it today, with a mockup of their booking site on Storage Network and
-// gentle links to /rentals (through ./go, which counts the tap).
+// their plans (./PackPlans). A plan goes to signup through ./go, which counts it.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export const dynamic = "force-dynamic";
@@ -41,7 +42,8 @@ export default async function LeadPackPage({ params }: Props) {
   const ua = (await headers()).get("user-agent") ?? "";
   const pack = await viewLeadPack(token, !BOT.test(ua)).catch(() => null);
   if (!pack) return <Expired />;
-  return <LeadPackView pack={pack} token={token} />;
+  const introOpen = (await introSpotsLeftCached()) > 0;
+  return <LeadPackView pack={pack} token={token} introOpen={introOpen} />;
 }
 
 function Expired() {

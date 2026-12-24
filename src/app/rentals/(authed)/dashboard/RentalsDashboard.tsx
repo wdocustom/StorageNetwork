@@ -209,9 +209,11 @@ export default function RentalsDashboard({
   const [qrOpen, setQrOpen] = useState(false);
   // First visit: walk them through the dashboard
   const [touring, setTouring] = useState(false);
+  // Here for MAX (from signup or its checkout): that opens instead of the tour, which waits for the next visit
+  const [forMax] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("max"));
   useEffect(() => {
-    if (!tourSeen() && !readArea()) setTouring(true);
-  }, []);
+    if (!forMax && !tourSeen() && !readArea()) setTouring(true);
+  }, [forMax]);
   const startTour = () => {
     if (area) go(null);
     setTouring(true);

@@ -74,6 +74,8 @@ export default function MaxMarketing({ name, initialStatus }: { name: string; in
     if (back) {
       setOpen(true);
       if (back === "success") setJustPaid(true);
+      // Picked MAX at signup, where the price shown was monthly
+      if (back === "monthly") setPlan("monthly");
       q.delete("max");
       const rest = q.toString();
       window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : ""));

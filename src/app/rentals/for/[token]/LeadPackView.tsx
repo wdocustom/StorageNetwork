@@ -1,20 +1,20 @@
-import Link from "next/link";
-import { ArrowRight, AtSign, Check, Globe, Mail, Phone } from "lucide-react";
+import { ArrowDown, AtSign, Check, Globe, Mail, Phone } from "lucide-react";
 import { legible } from "@/app/fonts/legible";
 import { igHandle, leadPackCount, packPackages, shortPackName, siteLabel, suggestPackSlug, telHref, type LeadPack, type LeadPackLead, type LeadPackPost } from "@/lib/lead-pack";
 import { brandInk, formatCents } from "@/lib/tote-business";
 import MaxLoop from "@/components/rentals/MaxLoop";
+import PackPlans, { type PackPlan } from "./PackPlans";
 
 // The lead pack page's layout (./page.tsx loads the pack).
 
-export default function LeadPackView({ pack, token }: { pack: LeadPack; token: string }) {
+export default function LeadPackView({ pack, token, introOpen }: { pack: LeadPack; token: string; introOpen: boolean }) {
   const name = shortPackName(pack);
   const color = pack.business.color ?? "#0E1A2B";
   const partners = pack.groups.reduce((n, g) => n + g.leads.length, 0);
   const confirmed = pack.posts.filter((p) => p.confirmed);
   const reachable = pack.groups.reduce((n, g) => n + g.leads.filter((l) => l.phone || l.email).length, 0);
   const maybe = pack.posts.filter((p) => !p.confirmed);
-  const go = (to?: string) => `/rentals/for/${token}/go${to ? `?to=${to}` : ""}`;
+  const go = (plan: PackPlan) => `/rentals/for/${token}/go?to=${plan === "outside" ? "outside" : `join&plan=${plan}`}`;
 
   return (
     <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`}>
@@ -24,7 +24,9 @@ export default function LeadPackView({ pack, token }: { pack: LeadPack; token: s
           <nav className="flex items-center justify-between gap-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand-wordmark.png" alt="Storage Network" className="h-10 w-auto sm:h-11" />
-            <span className="rounded-full bg-white/10 px-3 py-1 text-sm font-semibold text-[#C3CEDD]">Made for {name}</span>
+            <a href="#plans" className="inline-flex min-h-11 items-center text-lg font-semibold text-[#C3CEDD] underline-offset-4 hover:text-white hover:underline">
+              Plans
+            </a>
           </nav>
 
           <p className="mt-12 text-lg font-bold text-[#FFC42E]">A free lead pack, on us</p>
@@ -107,7 +109,7 @@ export default function LeadPackView({ pack, token }: { pack: LeadPack; token: s
               ))}
             </ul>
             {/* Halfway down: what this looks like on Storage Network */}
-            {i === Math.min(1, pack.groups.length - 1) && <Showcase pack={pack} name={name} color={color} partners={partners} go={go} />}
+            {i === Math.min(1, pack.groups.length - 1) && <Showcase pack={pack} name={name} color={color} partners={partners} />}
           </section>
         ))}
 
@@ -121,39 +123,16 @@ export default function LeadPackView({ pack, token }: { pack: LeadPack; token: s
             With MAX, Storage Network warms up the comment sections where your customers are, talks with them in DMs, and sells the tote rental for {name}.
           </p>
           <div className="mt-8">
-            <MaxLoop business={name} outsideHref={go("outside")} />
+            <MaxLoop business={name} outsideHref={null} />
           </div>
-          <a href={go("max")} className="mt-8 inline-flex min-h-14 items-center justify-center gap-2 rounded-xl bg-[#FFC42E] px-7 text-xl font-extrabold text-[#0E1A2B] hover:bg-[#FFD35C]">
-            See how MAX works <ArrowRight className="h-5 w-5" aria-hidden />
-          </a>
         </section>
 
-        {/* ── The close: gentle ── */}
-        <section className="my-16 overflow-hidden rounded-3xl bg-white p-7 ring-1 ring-[#DCE3EC] sm:my-20 sm:p-12" aria-labelledby="more">
-          <h2 id="more" className="max-w-2xl text-[32px] font-extrabold leading-[1.08] tracking-tight sm:text-[44px]">
-            This was one search. We run them several times a day.
-          </h2>
-          <p className="mt-4 max-w-2xl text-xl leading-relaxed text-[#3F5068]">
-            Storage Network runs the booking site, payments, scheduling and follow-ups for tote rental businesses, and keeps finding, warming up and talking with leads like
-            these. Take a look at what it could do for {name}.
-          </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <a href={go("join")} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-xl bg-[#0E1A2B] px-4 text-lg sm:px-7 sm:text-xl font-extrabold text-white hover:bg-[#1B2D48]">
-              Make this my booking site, free <ArrowRight className="h-5 w-5" aria-hidden />
-            </a>
-            <a href={go("plans")} className="inline-flex min-h-14 items-center justify-center rounded-xl px-7 text-xl font-bold text-[#0E1A2B] ring-2 ring-[#0E1A2B] hover:bg-[#F2F4F7]">
-              See plans and pricing
-            </a>
-          </div>
-        </section>
+        {/* ── The plans: the one place to pick, every other button comes here ── */}
+        <PackPlans name={name} color={!!pack.business.color} partners={partners} introOpen={introOpen} go={go} />
       </main>
 
       <footer className="border-t border-[#DCE3EC] py-8 text-center text-sm text-[#56657B]">
-        A one-time sample from{" "}
-        <Link href="/rentals" className="font-semibold underline underline-offset-2">
-          Storage Network
-        </Link>
-        . Contacts are from public business pages and posts.
+        A one-time sample from Storage Network. Contacts are from public business pages and posts.
       </footer>
     </div>
   );
@@ -232,7 +211,7 @@ function PostRow({ post: p }: { post: LeadPackPost }) {
 }
 
 /** Their booking site and Sales list, as they'd look on Storage Network. */
-function Showcase({ pack, name, color, partners, go }: { pack: LeadPack; name: string; color: string; partners: number; go: (to?: string) => string }) {
+function Showcase({ pack, name, color, partners }: { pack: LeadPack; name: string; color: string; partners: number }) {
   const ink = brandInk(color);
   const slug = pack.business.slug ?? suggestPackSlug(pack.business.name);
   const pkgs = packPackages(pack);
@@ -259,13 +238,10 @@ function Showcase({ pack, name, color, partners, go }: { pack: LeadPack; name: s
               </li>
             ))}
           </ul>
-          <a href={go("join")} className="mt-7 flex min-h-14 items-center justify-center gap-2 rounded-xl bg-[#0E1A2B] px-4 text-lg sm:px-7 sm:text-xl font-extrabold text-white hover:bg-[#1B2D48]">
-            Make this my booking site, free <ArrowRight className="h-5 w-5 shrink-0" aria-hidden />
+          <a href="#plans" className="mt-7 flex min-h-14 items-center justify-center gap-2 rounded-xl bg-[#0E1A2B] px-4 text-lg font-extrabold text-white hover:bg-[#1B2D48] sm:px-7 sm:text-xl">
+            Pick your plan <ArrowDown className="h-5 w-5 shrink-0" aria-hidden />
           </a>
-          <p className="mt-3 text-base text-[#56657B]">Your name, {pack.business.color ? "colors" : "area"} and these packages carry over. Free until you go live.</p>
-          <a href={go("plans")} className="mt-2 inline-block py-1 text-lg font-bold underline underline-offset-4">
-            See plans and pricing
-          </a>
+          <p className="mt-3 text-base text-[#56657B]">Free to set up. You pay when you go live.</p>
         </div>
 
         <div className="relative mx-auto flex w-full max-w-[460px] items-end justify-center gap-4" aria-hidden>
