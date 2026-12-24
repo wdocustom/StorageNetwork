@@ -47,7 +47,7 @@ export async function startClientMaxMarketing(token: string): Promise<Result<{ u
   }
   const c = await client(token);
   if (!c) return { ok: false, error: "This link isn't valid." };
-  if (!clientBillingState(c.max_marketing_status as string, c.max_comped as boolean).needsPayment) return { ok: false, error: "MAX Marketing is already on." };
+  if (!clientBillingState(c.max_marketing_status as string, c.max_comped as boolean).needsPayment) return { ok: false, error: "Leads Only is already on." };
   if (c.max_marketing_status === "past_due") return { ok: false, error: "Your last payment didn't go through. Use Manage billing to update your card." };
   const url = await maxClientCheckoutUrl({
     id: c.id as string,

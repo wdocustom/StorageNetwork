@@ -116,13 +116,11 @@ describe("putting it together", () => {
     expect(reportedDetails({ booking: "carrier pigeon", phone: "123" })).toEqual({});
   });
   it("points out a plan only with a reason", () => {
-    expect(recommendPlan({ ...EMPTY_DETAILS, booking: "online" }, "https://x.example")?.plan).toBe("outside");
-    expect(recommendPlan({ ...EMPTY_DETAILS, booking: "form" }, "https://x.example")?.plan).toBe("own_brand");
-    expect(recommendPlan(EMPTY_DETAILS, null)?.plan).toBe("own_brand");
-    expect(recommendPlan(EMPTY_DETAILS, "https://x.example")).toBeNull();
-    expect(recommendPlan(null, null)).toBeNull();
-    // What they agreed to beats what their site suggests
-    expect(recommendPlan({ ...EMPTY_DETAILS, booking: "online" }, "https://x.example", "max")?.plan).toBe("max");
+    // MAX with Marketing leads, whatever they use today
+    for (const booking of ["online", "form", null] as const) expect(recommendPlan({ ...EMPTY_DETAILS, booking }, "https://x.example").plan).toBe("max");
+    expect(recommendPlan(null, null)).toEqual({ plan: "max", reason: "We build your booking site and bring you the customers." });
+    // Unless they told us another
+    expect(recommendPlan({ ...EMPTY_DETAILS, booking: "online" }, "https://x.example", "outside").plan).toBe("outside");
   });
   it("fills blanks and never what the owner set", () => {
     const b = { plan: "own_brand", contact_phone: "owner's", contact_email: "me@x.example", extras: [], faqs: [], closed_weekdays: [], agreement_terms: {}, min_notice_days: 2, brand_color: "#FACC15" };

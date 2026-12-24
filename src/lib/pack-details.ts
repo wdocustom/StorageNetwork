@@ -453,22 +453,23 @@ export interface PlanPick {
   reason: string;
 }
 
-/** A plan to highlight and why, said to the owner; null when we don't know enough */
+/** The plan to point out and why, said to the owner: MAX with Marketing unless they told us another */
 export function recommendPlan(
   d: PackDetails | null,
   website: string | null,
   /** What they told us they want: always wins */
   agreed: PlanPick["plan"] | null = null,
-): PlanPick | null {
+): PlanPick {
   if (agreed) return { plan: agreed, reason: agreed === "max" ? "The plan we talked about. We build your booking site and bring you customers." : "The plan we talked about." };
-  if (!d) return null;
-  if (d.booking === "online" && website) return { plan: "outside", reason: "Your site already takes bookings. We'd bring you more customers for it." };
-  if (d.booking === "form") return { plan: "own_brand", reason: "Customers send you a request today. Here they pick their dates and book." };
-  if (d.booking === "phone") return { plan: "own_brand", reason: "Customers call or text to book today. Here they book on their own, any time." };
-  if (d.booking === "email") return { plan: "own_brand", reason: "Customers email you to book today. Here they book on their own, any time." };
-  if (d.booking === "dm") return { plan: "own_brand", reason: "Customers message you to book today. Here they book on their own, any time." };
-  if (!website) return { plan: "own_brand", reason: "We couldn't find a website for you. This gives you one that takes bookings." };
-  return null;
+  if (d?.booking === "online" && website) return { plan: "max", reason: "You take bookings online already. This puts them on one dashboard with your totes and schedule, and we bring you the customers." };
+  const today =
+    d?.booking === "form" ? "Customers send you a request today."
+    : d?.booking === "phone" ? "Customers call or text to book today."
+    : d?.booking === "email" ? "Customers email you to book today."
+    : d?.booking === "dm" ? "Customers message you to book today."
+    : d && !website ? "We couldn't find a website for you."
+    : "";
+  return { plan: "max", reason: `${today} We build your booking site and bring you the customers.`.trim() };
 }
 
 // ── Filling in a business ─────────────────────────────────────────────────

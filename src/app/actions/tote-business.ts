@@ -5,6 +5,8 @@
 // storefront (see src/lib/tote-business.ts and migration 171).
 // ═══════════════════════════════════════════════════════════════════════════
 
+import type { PlanBill } from "@/lib/plan-bill";
+import { BILL_COLUMNS, planBill, type BillRow } from "@/lib/server/plan-bill";
 import { dressSample, lookFor, type SiteLook } from "@/lib/site-look";
 import { readMerch, type ToteMerch } from "@/lib/tote-merch";
 import { distanceFeeFor, distanceFeeLabel, distanceFeeSummary, readDistanceFees, normalizeDistanceFees, type ToteDistanceFee } from "@/lib/tote-distance-fees";
@@ -2144,16 +2146,27 @@ export interface MaxMarketingState {
   plan: "monthly" | "annual" | null;
   /** A network location: its network pays the plan, so MAX is marketing only */
   networkCovered?: boolean;
+  /** Months at half off agreed with this business */
+  introMonths?: number | null;
+}
+
+/** What this business pays, from Stripe */
+export async function getMyPlanBill(): Promise<PlanBill | null> {
+  const id = await myBusinessId();
+  if (!id) return null;
+  const { data } = await db().from("tote_businesses").select(BILL_COLUMNS).eq("id", id).maybeSingle();
+  return data ? planBill(data as unknown as BillRow) : null;
 }
 
 export async function getMaxMarketingState(): Promise<MaxMarketingState> {
   const id = await myBusinessId();
   if (!id) return { status: "none", plan: null };
-  const { data } = await db().from("tote_businesses").select("max_marketing_status, max_marketing_plan, network_covers_plan").eq("id", id).maybeSingle();
+  const { data } = await db().from("tote_businesses").select("max_marketing_status, max_marketing_plan, network_covers_plan, max_intro_months").eq("id", id).maybeSingle();
   return {
     status: (data?.max_marketing_status as MaxMarketingState["status"]) ?? "none",
     plan: (data?.max_marketing_plan as MaxMarketingState["plan"]) ?? null,
     networkCovered: data?.network_covers_plan === true,
+    introMonths: (data?.max_intro_months as number | null) ?? null,
   };
 }
 
@@ -2164,12 +2177,12 @@ export async function startMaxMarketing(plan: "monthly" | "annual"): Promise<Res
   if (!user) return { ok: false, error: "Sign in to your rental business account." };
   const { data: biz } = await db()
     .from("tote_businesses")
-    .select("id, contact_email, stripe_customer_id, max_marketing_status, network_covers_plan")
+    .select("id, contact_email, stripe_customer_id, max_marketing_status, network_covers_plan, max_intro_months")
     .eq("owner_id", user.id)
     .maybeSingle();
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
   if (biz.max_marketing_status === "active" || biz.max_marketing_status === "trialing") {
-    return { ok: false, error: "MAX Marketing is already on." };
+    return { ok: false, error: "MAX with Marketing is already on." };
   }
   const stripe = getStripe();
   if (!stripe) return { ok: false, error: "Billing isn't set up yet. Please contact support." };
@@ -2177,9 +2190,16 @@ export async function startMaxMarketing(plan: "monthly" | "annual"): Promise<Res
   const base = getAppUrl();
   const { MAX_MARKETING_MONTHLY_CENTS, MAX_MARKETING_ANNUAL_CENTS, MAX_FIRST_MONTH_PERCENT_OFF, maxFirstMonthEligible } = await import("@/lib/tote-business");
   // Never had it, monthly: the first month half off (once; annual is already 2 months free)
-  const halfOff = plan === "monthly" && maxFirstMonthEligible(biz.max_marketing_status as string | null);
+  // or for the months agreed with them
+  const agreed = biz.max_intro_months as number | null;
+  const halfOff = plan === "monthly" && (!!agreed || maxFirstMonthEligible(biz.max_marketing_status as string | null));
   const coupon = halfOff
-    ? await stripe.coupons.create({ percent_off: MAX_FIRST_MONTH_PERCENT_OFF, duration: "once", max_redemptions: 1, name: `MAX: first month ${MAX_FIRST_MONTH_PERCENT_OFF}% off` })
+    ? await stripe.coupons.create({ 
+        percent_off: MAX_FIRST_MONTH_PERCENT_OFF,
+        ...(agreed && agreed > 1 ? { duration: "repeating" as const, duration_in_months: agreed } : { duration: "once" as const }),
+        max_redemptions: 1,
+        name: agreed && agreed > 1 ? `MAX: ${MAX_FIRST_MONTH_PERCENT_OFF}% off ${agreed} months` : `MAX: first month ${MAX_FIRST_MONTH_PERCENT_OFF}% off`,
+      })
     : null;
   await db()
     .from("tote_businesses")
@@ -2199,7 +2219,7 @@ export async function startMaxMarketing(plan: "monthly" | "annual"): Promise<Res
             name: "Storage Network — MAX with Marketing",
             description: biz.network_covers_plan
               ? "Social outreach, automated follow-up emails and local pages that bring customers to your booking site"
-              : "Your Storage Network plan plus MAX Marketing: we find customers and send them to your booking site. Replaces your monthly plan.",
+              : "Your Storage Network plan plus marketing: we find customers and send them to your booking site. Replaces your monthly plan.",
           },
         },
       },

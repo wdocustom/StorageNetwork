@@ -60,14 +60,14 @@ export default function MaxLoop({ dark = true, business, outsideHref = "/max" }:
       </p>
       {outsideHref && <div className={`mt-4 flex flex-col gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:justify-between ${card}`}>
         <p className={`text-lg leading-snug ${muted}`}>
-          <strong className={dark ? "text-white" : "text-[#0E1A2B]"}>Keeping your own website and booking?</strong> That&apos;s fine too. Our outside marketing plan does all of
+          <strong className={dark ? "text-white" : "text-[#0E1A2B]"}>Keeping your own website and booking?</strong> That&apos;s fine too. Our Leads Only plan does all of
           the above and brings each lead to you, ready to talk, and you take it from there. ({MAX_CLIENT_PRICE_LABEL}, {MAX_CLIENT_INTRO_LABEL}.)
         </p>
         <Link
           href={outsideHref}
           className={`inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl px-5 text-lg font-extrabold ${dark ? "bg-white text-[#0E1A2B] hover:bg-[#F2F4F7]" : "bg-[#0E1A2B] text-white hover:bg-[#1B2D48]"}`}
         >
-          See the outside plan <ArrowRight className="h-5 w-5" aria-hidden />
+          See Leads Only <ArrowRight className="h-5 w-5" aria-hidden />
         </Link>
       </div>}
     </div>

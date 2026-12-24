@@ -30,7 +30,7 @@ export async function maxClientCheckoutUrl(
         duration: "repeating",
         duration_in_months: MAX_CLIENT_INTRO.months,
         max_redemptions: 1,
-        name: `MAX Marketing: ${MAX_CLIENT_INTRO.percentOff}% off ${MAX_CLIENT_INTRO.months} months`,
+        name: `Leads Only: ${MAX_CLIENT_INTRO.percentOff}% off ${MAX_CLIENT_INTRO.months} months`,
       })
     : null;
   const session = await stripe.checkout.sessions.create({
@@ -44,8 +44,8 @@ export async function maxClientCheckoutUrl(
           unit_amount: MAX_CLIENT_MONTHLY_CENTS,
           recurring: { interval: "month" },
           product_data: {
-            name: "Storage Network MAX Marketing",
-            description: "We find people near you who need moving totes, talk with them, and send you the ones ready to book",
+            name: "Storage Network Leads Only",
+            description: "We find people near you who need moving totes, talk with them, and send you the ones ready to book. No booking site or dashboard.",
           },
         },
       },

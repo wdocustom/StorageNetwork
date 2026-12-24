@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { moveUpPrice } from "@/lib/max-move-up";
+import { moveUpCharges, moveUpPrice } from "@/lib/max-move-up";
 
 const s = vi.hoisted(() => ({
   updates: [] as { p: Record<string, unknown>; o: unknown }[],
   coupons: [] as Record<string, unknown>[],
   previewTotal: null as number | null,
+  reverse: false,
   fail: null as Error | null,
   meta: {} as Record<string, string>,
   writes: [] as Record<string, unknown>[],
@@ -23,8 +24,15 @@ vi.mock("@/lib/server/max-client-checkout", () => ({
       },
     },
     products: { retrieve: async () => ({ id: "sn-max-with-marketing" }) },
-    coupons: { create: async (c: Record<string, unknown>) => (s.coupons.push(c), { id: "co_1" }) },
-    invoices: { createPreview: async () => ({ total: s.previewTotal ?? 24900 - (s.coupons[0].amount_off as number) }) },
+    coupons: { create: async (c: Record<string, unknown>) => (s.coupons.push(c), { id: `co_${s.coupons.length - 1}` }) },
+    // Takes discounts in the order given, or the reverse (whichever Stripe does)
+    invoices: {
+      createPreview: async (p: { discounts: { coupon: string }[] }) => {
+        const list = p.discounts.map((d) => s.coupons[Number(d.coupon.slice(3))]);
+        const total = (s.reverse ? [...list].reverse() : list).reduce((t, c) => (c.percent_off ? t / 2 : t - (c.amount_off as number)), 24900);
+        return { total: s.previewTotal ?? total };
+      },
+    },
   }),
 }));
 vi.mock("@/lib/server/lead-packs", () => ({ claimPackForBusiness: vi.fn(async () => true) }));
@@ -60,6 +68,7 @@ const TOKEN = "11111111-1111-4111-8111-111111111111";
 beforeEach(() => {
   s.updates.length = s.coupons.length = s.writes.length = 0;
   s.previewTotal = null;
+  s.reverse = false;
   s.fail = null;
   s.meta = {};
   s.row = { id: "b1", max_only: true, name: "Sample Bin Co", contact_email: "a@example.test", external_url: "https://sample.example", max_marketing_status: "active", max_marketing_subscription_id: "sub_1", max_comped: false, max_radius_miles: 60, prefilled: { packToken: "x" } };
@@ -67,7 +76,7 @@ beforeEach(() => {
 
 describe("what switching costs", () => {
   it("is the first month at half off, less what's unused", () => {
-    expect(moveUpPrice(8950, 0, 30, 0)).toEqual({ creditCents: 8950, dueCents: 3500, offCents: 21400 });
+    expect(moveUpPrice(8950, 0, 30, 0)).toEqual({ creditCents: 8950, dueCents: 3500, halfCents: 12450, months: 1 });
     expect(moveUpPrice(8950, 0, 30, 15)).toMatchObject({ creditCents: 4475, dueCents: 7975 });
     expect(moveUpPrice(8950, 0, 30, 40)).toMatchObject({ creditCents: 0, dueCents: 12450 });
     // Never owed money back, never more credit than the first month
@@ -81,10 +90,30 @@ describe("switching", () => {
     const r = await moveUp(TOKEN, due);
     expect(r).toMatchObject({ ok: true });
     expect((r as { url: string }).url).toMatch(/^\/rentals\/claim\//);
-    expect(s.coupons[0]).toMatchObject({ amount_off: 24900 - due, duration: "once", max_redemptions: 1 });
+    expect(s.coupons).toMatchObject([{ percent_off: 50, duration: "once" }, { amount_off: 12450 - due, duration: "once" }]);
     expect(s.updates).toHaveLength(1);
     expect(s.updates[0].p).toMatchObject({ billing_cycle_anchor: "now", proration_behavior: "none", payment_behavior: "error_if_incomplete", metadata: { toteBusinessId: "b1", maxOnly: "", movedUp: "true" } });
     expect(s.writes[0]).toMatchObject({ max_only: false, slug: "sample-bin-co", subscription_status: "active", website_url: "https://sample.example" });
+  });
+  it("gives the half-off months agreed with them, whichever order Stripe takes discounts", async () => {
+    for (const reverse of [false, true]) {
+      s.reverse = reverse;
+      s.coupons.length = s.updates.length = 0;
+      Object.assign(s.row!, { max_only: true, max_intro_months: 3 });
+      const q = (await moveUpQuote(TOKEN))!;
+      expect(q.months).toBe(3);
+      expect(await moveUp(TOKEN, q.dueCents)).toMatchObject({ ok: true });
+      expect(s.coupons[0]).toMatchObject({ percent_off: 50, duration: "repeating", duration_in_months: 3 });
+      expect(s.updates[0].p.discounts).toEqual(reverse ? [{ coupon: "co_1" }, { coupon: "co_0" }] : [{ coupon: "co_0" }, { coupon: "co_1" }]);
+      expect(s.row!.max_intro_months).toBeNull();
+    }
+  });
+  it("lists every charge up to the regular price", () => {
+    const at = Date.UTC(2026, 11, 24, 18) / 1000;
+    expect(moveUpCharges(moveUpPrice(8950, 0, 30, 0, 3), at)).toEqual([
+      { label: "Today", cents: 3500 }, { label: "Jan 24, 2027", cents: 12450 }, { label: "Feb 24, 2027", cents: 12450 }, { label: "Mar 24, 2027", cents: 24900 },
+    ]);
+    expect(moveUpCharges(moveUpPrice(8950, 0, 30, 0), at)).toEqual([{ label: "Today", cents: 3500 }, { label: "Jan 24, 2027", cents: 24900 }]);
   });
   it("won't charge an amount Stripe doesn't agree with, or one they didn't see", async () => {
     s.previewTotal = 24900;

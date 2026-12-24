@@ -3,17 +3,18 @@ import Link from "next/link";
 import { legible } from "@/app/fonts/legible";
 import { AUDIENCES, GROUP_LABEL, type AudienceGroup } from "@/lib/max-audiences";
 import { MAX_CLIENT_INTRO, MAX_CLIENT_INTRO_LABEL, MAX_CLIENT_MONTHLY_CENTS, MAX_CLIENT_PRICE_LABEL } from "@/lib/max-clients";
+import { MAX_MARKETING_MONTHLY_CENTS } from "@/lib/tote-business";
 import MaxSignup from "./MaxSignup";
 import LeadsPagePreview from "./LeadsPagePreview";
 
-// /max — MAX Marketing on its own, for tote rental businesses with their
+// /max — Leads Only: we find the customers, for tote rental businesses with their
 // own website ($179/month). Sign-up and checkout in ./MaxSignup; each
 // client's private leads page is /max/<token>. Pre-built: reading the address
 // here would make every visit wait on the server (./MaxSignup reads it).
 
 export const revalidate = 3600;
 
-const TITLE = "MAX Marketing for tote rental businesses | Storage Network";
+const TITLE = "Leads Only for tote rental businesses | Storage Network";
 const DESCRIPTION = `We find people near you who are about to move, talk with them, and send you the ones ready to book. For tote rental businesses with their own website. ${MAX_CLIENT_PRICE_LABEL}, ${MAX_CLIENT_INTRO_LABEL}. Cancel anytime.`;
 
 export const metadata: Metadata = {
@@ -24,6 +25,8 @@ export const metadata: Metadata = {
 };
 
 const h2 = "text-[32px] font-extrabold leading-[1.08] tracking-tight sm:text-[44px]";
+
+const MAX_FULL = `$${MAX_MARKETING_MONTHLY_CENTS / 100}`;
 
 const STEPS = [
   {
@@ -52,6 +55,10 @@ const FAQ: [string, string][] = [
   [
     "Who reaches out, and how?",
     "We do, from Storage Network's own account, on public posts and in local groups. We never post as you, never text anyone, and don't email realtors on your behalf.",
+  ],
+  [
+    "What's the difference from MAX with Marketing?",
+    `We find customers with both. Leads Only sends them to your own website and has no booking site or dashboard. MAX with Marketing is ${MAX_FULL}/month and includes both, so customers pick dates, sign and pay online.`,
   ],
   ["How do I cancel?", "Open your leads page and use Manage billing at the bottom. It stops at the end of the month you've paid for."],
 ];
@@ -103,7 +110,7 @@ const PLATFORM: { title: string; items: string[] }[] = [
       "A branding kit: flyers and tote labels with your booking QR code",
       "Several locations under one brand, each with its own site",
       "The Business Blueprint, a step-by-step playbook",
-      "MAX with Marketing, our third plan, and a tote rack business if you want one",
+      "MAX with Marketing: the platform, plus we find your customers", "A tote rack business if you want one",
     ],
   },
 ];
@@ -132,7 +139,7 @@ export default function MaxPage() {
             <div>
               <h1 className="text-[42px] font-extrabold leading-[1.03] tracking-tight sm:text-[62px]">Customers ready to book, sent to you.</h1>
               <p className="mt-5 max-w-xl text-xl leading-relaxed text-[#C3CEDD]">
-                MAX Marketing for tote rental businesses with their own website. We find people near you who are about to move, talk with them, and hand you the ones ready to book.
+                Leads Only is for tote rental businesses keeping their own website and booking. We find people near you who are about to move, talk with them, and hand you the ones ready to book.
               </p>
               <p className="mt-5 text-lg font-bold">
                 {MAX_CLIENT_PRICE_LABEL}, <span className="text-[#FFC42E]">{MAX_CLIENT_INTRO_LABEL}</span>. Cancel anytime.
@@ -141,7 +148,7 @@ export default function MaxPage() {
                 href="#start"
                 className="mt-6 inline-flex min-h-14 items-center justify-center rounded-xl bg-[#FFC42E] px-7 text-xl font-extrabold text-[#0E1A2B] hover:bg-[#FFD35C] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FFC42E]/40"
               >
-                Start MAX Marketing
+                Start Leads Only
               </a>
             </div>
             <SampleHandoff />
@@ -223,7 +230,7 @@ export default function MaxPage() {
           <div className="mx-auto grid max-w-6xl gap-12 px-4 py-16 sm:py-24 lg:grid-cols-[1fr_1.1fr]">
             <div>
               <h2 id="start-h" className={h2}>
-                Start MAX Marketing
+                Start Leads Only
               </h2>
               <p className="mt-4 flex items-baseline gap-2">
                 <span className="text-2xl font-bold text-[#C3CEDD] line-through">${MAX_CLIENT_MONTHLY_CENTS / 100}</span>

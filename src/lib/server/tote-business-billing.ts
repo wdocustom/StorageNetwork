@@ -67,6 +67,8 @@ export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Pr
       .update({
         max_marketing_status: status,
         max_marketing_subscription_id: sub.id,
+        // Half-off months agreed with them are on the subscription now
+        ...(subscriptionAllowsLive(status) && cur && !cur.max_only ? { max_intro_months: null } : {}),
         ...(interval ? { max_marketing_plan: interval === "year" ? "annual" : "monthly" } : {}),
         ...(!cur?.stripe_customer_id && customer ? { stripe_customer_id: customer } : {}),
         updated_at: new Date().toISOString(),

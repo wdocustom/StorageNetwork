@@ -53,6 +53,7 @@ import DiscountsCard from "./DiscountsCard";
 import RentalsTour, { tourSeen } from "./RentalsTour";
 import DispatchScanner from "./DispatchScanner";
 import NewBookingSheet, { dayRun, fitFor } from "./NewBookingSheet";
+import { MyPlanBill, useMyPlanBill } from "./MyPlanBill";
 import MaxMarketing from "./MaxMarketing";
 import PrefilledCard from "./PrefilledCard";
 import SiteLookCard, { useFirstLook } from "./SiteLookCard";
@@ -870,12 +871,14 @@ function NetworkCard({ network, leave = false }: { network: MyNetworkMembership;
 /** MAX with Marketing is the plan: nothing else to pay. */
 function MaxPlanCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBiz: (b: ToteBusiness) => void; onOpenPayments?: () => void }) {
   const late = biz.max_marketing_status === "past_due";
+  const bill = useMyPlanBill();
   return (
     <section className={card}>
-      <p className="font-bold">{late ? "MAX with Marketing: payment failed" : "Your plan: MAX with Marketing"}</p>
-      <p className="mt-1 text-sm text-slate-400">
+      <p className="mb-1 text-xs font-bold uppercase tracking-wider text-slate-400">How you pay</p>
+      <MyPlanBill bill={bill} />
+      <p className="mt-3 text-sm text-slate-400">
         {late
-          ? "Update your card from MAX Marketing on your dashboard home to keep your site live."
+          ? "Update your card from MAX with Marketing on your dashboard home to keep your site live."
           : "It includes your Storage Network plan, so there's no separate monthly plan. Customers' card payments go into your own Stripe account."}
       </p>
       {!late && <PaydownSetting biz={biz} setBiz={setBiz} onOpenPayments={onOpenPayments} />}
@@ -1557,6 +1560,7 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
   const priceCents = planPriceCents(biz);
   const planName = biz.installer_rate ? "Installer rate" : plan.name;
   const subscribed = subscriptionAllowsLive(biz.subscription_status);
+  const bill = useMyPlanBill();
   const canSwitch = biz.subscription_status === "none" || biz.subscription_status === "canceled";
   const intro = inIntro(biz.intro_ends_at);
   const monthly = intro ? (
@@ -1600,19 +1604,23 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
         <CreditCard className="h-5 w-5 shrink-0 text-yellow-400" />
         <div className="min-w-0 flex-1">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-400">How you pay</p>
-          <p className="font-bold">
-            {planName} · {monthly}
-          </p>
-          {intro && (
+          {subscribed ? (
+            <MyPlanBill bill={bill} />
+          ) : (
+            <p className="font-bold">
+              {planName} · {monthly}
+            </p>
+          )}
+          {!subscribed && intro && (
             <p className="text-sm font-semibold text-yellow-400">
               Intro offer: {INTRO_OFFER.percentOff}% off until {new Date(biz.intro_ends_at!).toLocaleDateString("en-US", { month: "long", day: "numeric" })}
             </p>
           )}
-          <span className={`mt-1 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold ${subscribed ? "bg-emerald-400/15 text-emerald-300" : "bg-slate-800 text-slate-300"}`}>
-            {SUB_LABEL[biz.subscription_status] ?? biz.subscription_status}
-          </span>
+          {!subscribed && (
+            <span className="mt-1 inline-block whitespace-nowrap rounded-full bg-slate-800 px-2 py-0.5 text-xs font-bold text-slate-300">{SUB_LABEL[biz.subscription_status] ?? biz.subscription_status}</span>
+          )}
         </div>
-        {(subscribed || biz.subscription_status === "canceled") && (
+        {(subscribed || biz.subscription_status === "canceled") && bill?.kind !== "free" && (
           <button type="button" onClick={() => go("portal")} disabled={!!busy} className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700 disabled:opacity-60">
             {busy === "portal" && <Loader2 className="h-4 w-4 animate-spin" />} Manage billing
           </button>

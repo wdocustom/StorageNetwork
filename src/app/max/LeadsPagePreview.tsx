@@ -170,7 +170,7 @@ export default function LeadsPagePreview() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/brand-wordmark.png" alt="" className="h-7 w-auto" />
           <p className="mt-5 text-2xl font-extrabold tracking-tight">Your Totes Co.</p>
-          <p className="text-sm text-slate-400">MAX Marketing</p>
+          <p className="text-sm text-slate-400">Leads Only</p>
           <dl className="mt-4 grid grid-cols-3 gap-2">
             {(
               [

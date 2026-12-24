@@ -20,7 +20,7 @@ export default async function MaxClientsAdminPage() {
           <ArrowLeft className="h-4 w-4" />
           Partner portal
         </Link>
-        <h1 className="text-3xl font-black sm:text-4xl">MAX Marketing clients</h1>
+        <h1 className="text-3xl font-black sm:text-4xl">Leads Only clients</h1>
         <p className="mt-2 max-w-2xl text-sm text-stone-400">
           Tote rentals with their own website that we find and warm up customers for. They pay $179/month on their private page (or you can make them free). Grokbot starts looking in their area on its next run once they're on. People
           it hands off go to the client by email and to their private page. They never get a storefront or a city page here, and we never email realtors for them.

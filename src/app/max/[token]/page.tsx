@@ -4,15 +4,17 @@ import { clientPage } from "@/lib/server/max-handoffs";
 import ClientHandoffs from "./ClientHandoffs";
 import { ManageBillingButton, StartButton } from "./ClientBilling";
 import MoveUp from "./MoveUp";
+import PlanBillView from "@/components/rentals/PlanBillView";
+import { clientBill } from "@/lib/server/max-handoffs";
 import { movedUpUrl, moveUpQuote } from "@/lib/server/max-move-up";
 import { MAX_CLIENT_INTRO_LABEL, MAX_CLIENT_PRICE_LABEL, clientBillingState, maxClientIntroEligible } from "@/lib/max-clients";
 
-// /max/<token> — an outside client's MAX Marketing page: the people our
+// /max/<token> — an outside client's Leads Only page: the people our
 // finder talked with and handed to them, and what it did this week. The
 // private link is the key (no account). Not indexed.
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Your MAX Marketing leads", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Your leads", robots: { index: false, follow: false } };
 
 export default async function MaxClientPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ started?: string }> }) {
   const { token } = await params;
@@ -24,7 +26,7 @@ export default async function MaxClientPage({ params, searchParams }: { params: 
     if (next) redirect(next);
     notFound();
   }
-  const price = await moveUpQuote(token);
+  const [price, bill] = await Promise.all([moveUpQuote(token), clientBill(token)]);
   const open = page.handoffs.filter((h) => h.status === "new" || h.status === "contacted").length;
   const billing = clientBillingState(page.status, page.comped);
   const justStarted = started === "1" && !billing.on;
@@ -36,8 +38,8 @@ export default async function MaxClientPage({ params, searchParams }: { params: 
         <img src="/brand-wordmark.png" alt="Storage Network" className="h-9 w-auto" />
         <h1 className="mt-8 text-3xl font-extrabold tracking-tight">{page.name}</h1>
         <p className="mt-1 text-slate-400">
-          MAX Marketing
-          {billing.on ? "" : page.comped ? " is paused. Your leads stay here." : billing.needsPayment && page.status !== "none" ? " is off. Your leads stay here." : ""}
+          Leads Only
+          {billing.on ? " plan. No booking site or dashboard." : page.comped ? " is paused. Your leads stay here." : billing.needsPayment && page.status !== "none" ? " is off. Your leads stay here." : ""}
         </p>
 
         {justStarted ? (
@@ -85,7 +87,7 @@ export default async function MaxClientPage({ params, searchParams }: { params: 
           ))}
         </dl>
 
-        {price && <MoveUp token={token} price={price} name={page.name} />}
+        {price && <MoveUp token={token} price={price} name={page.name} now={Math.floor(Date.now() / 1000)} />}
 
         <h2 className="mt-10 text-xl font-extrabold">
           Ready to book <span className="text-yellow-400">{open}</span>
@@ -93,12 +95,19 @@ export default async function MaxClientPage({ params, searchParams }: { params: 
         <p className="mt-1 text-sm text-slate-400">People we talked with who want totes. Reach out the way they asked, then mark what happened so we know what's working.</p>
         <ClientHandoffs token={token} handoffs={page.handoffs} />
 
+        {billing.on && bill && (
+          <section className="mt-10 rounded-2xl border border-slate-800 bg-slate-900/60 p-4" aria-labelledby="bill-h">
+            <h2 id="bill-h" className="mb-2 text-xl font-extrabold">Your billing</h2>
+            <PlanBillView bill={bill} offer={false} />
+          </section>
+        )}
+
         <p className="mt-10 text-sm text-slate-500">
           Keep this link private: anyone with it can see these leads. Questions? Reply to any lead email.
           {!page.comped && page.hasBilling && (
             <>
               {" "}
-              MAX Marketing, {MAX_CLIENT_PRICE_LABEL}: <ManageBillingButton token={token} />
+              Leads Only, {MAX_CLIENT_PRICE_LABEL}: <ManageBillingButton token={token} />
             </>
           )}
         </p>
