@@ -173,6 +173,15 @@ export function instagramOnPage(html: string): string | null {
   return null;
 }
 
+/** A page without its styling, drawings and bulky scripts, then cut to `max`. Site builders send 1-2 MB of those ahead of the first word. */
+export function slimHtml(html: string, max: number): string {
+  if (!/^\s*</.test(html)) return html.slice(0, max);
+  return html
+    .replace(/<(style|svg)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (all, attrs: string, body: string) => (body.length > 20_000 && !/ld\+json/i.test(attrs) ? " " : all))
+    .slice(0, max);
+}
+
 /** <meta name="theme-color"> if it's a usable brand color */
 export function themeColor(html: string): string | null {
   const m = html.match(/<meta[^>]+name=["']theme-color["'][^>]*content=["'](#[0-9a-f]{6})["']/i) ?? html.match(/<meta[^>]+content=["'](#[0-9a-f]{6})["'][^>]*name=["']theme-color["']/i);

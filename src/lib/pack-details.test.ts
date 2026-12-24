@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_DETAILS, fillPatch, logoCandidates, mergeDetails, missingFromProfile, pagesToRead, pageText, priceOnPage, readDetails, recommendPlan, reportedDetails, scriptsToRead, scriptText, startingZip } from "./pack-details";
+import { slimHtml } from "./lead-research";
 import { detailGaps, readPrefilled } from "./pack-prefilled";
 
 const html = `<html><head><style>.a{color:red}</style><script>var phone="(555) 555-9999"</script></head><body>
@@ -82,6 +83,19 @@ describe("lessons from the first real sites", () => {
     expect(read({ booking: { value: "dm", quote: "bio says DM to book" } }, "", "Instagram bio says DM to book.").booking).toBe("dm");
     // Notes are for booking only
     expect(read({ tagline: "Bio says DM to book" }, "", "Instagram bio says DM to book.").tagline).toBeNull();
+  });
+  it("gets past a site builder's megabytes of code to the words", () => {
+    const css = ".box{color:red}".repeat(70_000);
+    const big = `<!doctype html><html><head><meta name="theme-color" content="#336699"><style data-x>${css}</style><script>var a="${"x".repeat(60_000)}"</script><script type="application/ld+json">{"logo":"https://cdn.example.com/l.png"${" ".repeat(30_000)}}</script></head><body><svg>${"<animate/>".repeat(20_000)}</svg><p>20 bins, $79</p><a href="/pricing">Pricing</a></body></html>`;
+    const slim = slimHtml(big, 100_000);
+    expect(pageText(slim)).toBe("20 bins, $79\nPricing");
+    expect(pagesToRead(slim, "https://sampletote.example/", 5)).toEqual(["https://sampletote.example/pricing"]);
+    expect(slim).toContain("cdn.example.com/l.png");
+    expect(slim).toContain("theme-color");
+    // Cut in the middle of the styling: nothing, never code
+    expect(pageText(big.slice(0, 5000))).toBe("");
+    expect(slimHtml('const a="<style>x</style>"', 100)).toBe('const a="<style>x</style>"');
+    expect(pageText("<p>We&#x27;ll text you</p>")).toBe("We'll text you");
   });
   it("reads a site that's built in the browser from its scripts", () => {
     const shell = '<div id="root"></div><script type="module" src="/assets/index-a1.js"></script><script src="https://tracker.example/t.js"></script>';

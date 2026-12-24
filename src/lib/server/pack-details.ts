@@ -26,8 +26,9 @@ import { readPrefilled, type Prefilled } from "@/lib/pack-prefilled";
 const db = () => getServiceClient();
 const PAGES = 6;
 /** Raise when the reader gets better: packs read by an older one are read again */
-const READER = 2;
-const MAX_TRIES = 3;
+export const READER = 3;
+/** Across all readers, so a better one still gets its turn */
+export const MAX_TRIES = 6;
 const BUCKET = "tote-business-branding";
 const IMAGE_EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
 

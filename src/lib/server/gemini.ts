@@ -1,5 +1,5 @@
 import "server-only";
-import { LEAD_RESEARCH_MODEL } from "@/lib/lead-research";
+import { LEAD_RESEARCH_MODEL, slimHtml } from "@/lib/lead-research";
 
 // The lite model and the page fetcher behind lead packs and their details.
 
@@ -49,7 +49,7 @@ export interface Page {
 export async function getPage(url: string, max = 800_000): Promise<Page | null> {
   try {
     const r = await fetch(url, { headers: { "user-agent": UA, accept: "text/html,*/*;q=0.5" }, redirect: "follow", signal: AbortSignal.timeout(8000) });
-    const html = r.ok ? (await r.text()).slice(0, max) : "";
+    const html = r.ok ? slimHtml(await r.text(), max) : "";
     return { url: r.url || url, status: r.status, html };
   } catch {
     return null;

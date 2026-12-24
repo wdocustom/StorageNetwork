@@ -115,7 +115,7 @@ export default async function ProviderPage({ params }: Props) {
               </span>
             </span>
           )}
-          {p.completedJobs > 0 && <span>{p.completedJobs} rentals finished</span>}
+          {p.completedJobs > 0 && <span>{p.completedJobs === 1 ? "1 rental" : `${p.completedJobs} rentals`} finished</span>}
           {p.phone && (
             <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`} className="font-bold underline underline-offset-4">
               {p.phone}
