@@ -1,6 +1,5 @@
 import "server-only";
 import {
-  LEAD_RESEARCH_MODEL,
   RESEARCH_GROUPS,
   dedupeByHost,
   emailOnPage,
@@ -23,64 +22,16 @@ import {
   themeColor,
   type RawLead,
 } from "@/lib/lead-research";
+import { gemini, geminiImages, getPage } from "@/lib/server/gemini";
 import { saveLeadPack } from "@/lib/server/lead-packs";
+import { ensurePackDetails } from "@/lib/server/pack-details";
+import { mergeDetails, reportedDetails, type PackDetails } from "@/lib/pack-details";
 
 // Builds a business's first lead pack with Gemini (see src/lib/lead-research.ts)
 // and saves it. About six model calls (one with the business's website, one
 // search per kind of partner), then a fetch of each lead's website to check it.
 
-const API = "https://generativelanguage.googleapis.com/v1beta/models";
-const UA = "Mozilla/5.0 (compatible; StorageNetworkBot/1.0; +https://storage-network.app)";
 const PER_GROUP = 12;
-
-interface GeminiReply {
-  text: string;
-  searched: boolean;
-  sources: string[];
-}
-
-async function gemini(prompt: string, tool: "search" | "url"): Promise<GeminiReply> {
-  const key = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-  if (!key) throw new Error("GOOGLE_GENERATIVE_AI_API_KEY is not set");
-  const r = await fetch(`${API}/${LEAD_RESEARCH_MODEL}:generateContent`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      tools: tool === "search" ? [{ google_search: {} }] : [{ url_context: {} }, { google_search: {} }],
-      generationConfig: { temperature: 0.2 },
-    }),
-    signal: AbortSignal.timeout(60_000),
-  });
-  if (!r.ok) throw new Error(`Gemini ${r.status}: ${(await r.text()).slice(0, 300)}`);
-  const j = (await r.json()) as {
-    candidates?: { content?: { parts?: { text?: string }[] }; groundingMetadata?: { webSearchQueries?: string[]; groundingChunks?: { web?: { uri?: string } }[] } }[];
-  };
-  const c = j.candidates?.[0];
-  const g = c?.groundingMetadata;
-  return {
-    text: (c?.content?.parts ?? []).map((p) => p.text ?? "").join(""),
-    searched: !!g?.webSearchQueries?.length || !!g?.groundingChunks?.length,
-    sources: (g?.groundingChunks ?? []).map((x) => x.web?.uri ?? "").filter(Boolean),
-  };
-}
-
-interface Page {
-  url: string;
-  status: number;
-  html: string;
-}
-
-/** A page, following redirects; null when it doesn't answer */
-async function getPage(url: string): Promise<Page | null> {
-  try {
-    const r = await fetch(url, { headers: { "user-agent": UA, accept: "text/html" }, redirect: "follow", signal: AbortSignal.timeout(8000) });
-    const html = r.ok ? (await r.text()).slice(0, 800_000) : "";
-    return { url: r.url || url, status: r.status, html };
-  } catch {
-    return null;
-  }
-}
 
 /** Google's grounding link → the site it points to */
 async function unredirect(url: string): Promise<string | null> {
@@ -172,7 +123,9 @@ export interface ResearchInput {
   area: string;
   color?: string | null;
   /** Read off a snapshot: used when their website doesn't give us these */
-  known?: Pick<SnapshotFacts, "packages" | "highlights">;
+  known?: Pick<SnapshotFacts, "packages" | "highlights"> & Partial<Pick<SnapshotFacts, "phone" | "instagram">>;
+  /** What Grokbot saw on their profile */
+  details?: Partial<PackDetails> | null;
 }
 
 export interface ResearchResult {
@@ -232,9 +185,11 @@ export async function researchLeadPack(input: ResearchInput): Promise<ResearchRe
       posts: [],
       groups: finalGroups,
     },
-    { source: "gemini", website: ownHost ? `https://${ownHost}/` : null, area },
+    { source: "gemini", website: ownHost ? `https://${ownHost}/` : null, area, details: mergeDetails(input.details, reportedDetails(input.known)) },
   );
   if (!saved.ok) return saved;
+  // Everything else signup can fill in. The pack is fine without it: the hourly job tries again.
+  await ensurePackDetails(saved.token).catch((e) => console.error("[pack-details]", e instanceof Error ? e.message : e));
   return {
     ok: true,
     url: saved.url,
@@ -258,19 +213,6 @@ export interface SnapshotImage {
 
 /** Reads the business's name, website, area and anything else shown off 1 to 4 screenshots */
 export async function readSnapshots(images: SnapshotImage[]): Promise<SnapshotFacts | null> {
-  const key = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-  if (!key) throw new Error("GOOGLE_GENERATIVE_AI_API_KEY is not set");
-  const r = await fetch(`${API}/${LEAD_RESEARCH_MODEL}:generateContent`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [...images.map((i) => ({ inline_data: { mime_type: i.mime, data: i.data } })), { text: SNAPSHOT_PROMPT }] }],
-      generationConfig: { temperature: 0.1, responseMimeType: "application/json" },
-    }),
-    signal: AbortSignal.timeout(45_000),
-  });
-  if (!r.ok) throw new Error(`Gemini ${r.status}: ${(await r.text()).slice(0, 300)}`);
-  const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-  const out = (j.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
+  const out = await geminiImages(SNAPSHOT_PROMPT, images);
   return snapshotFacts(parseModelJson(out, "object"));
 }

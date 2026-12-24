@@ -89,7 +89,7 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
           setPack({ token, name: k.name, slug: k.slug, partners: k.partners });
           setPlan((x) => x ?? "own_brand");
           // Anything typed while this loaded stays
-          setF((x) => ({ ...x, business: x.business || k.name, city: x.city || k.city, state: x.state || k.state }));
+          setF((x) => ({ ...x, business: x.business || k.name, city: x.city || k.city, state: x.state || k.state, email: x.email || (k.email ?? "") }));
         })
         .catch(() => {})
         .finally(() => setReady(true));
@@ -202,7 +202,7 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
         </h1>
         <p className="mt-3 text-lg text-slate-300">
           {pack
-            ? `Your name, area, packages${pack.partners > 0 ? ` and the ${pack.partners} ${pack.partners === 1 ? "partner" : "partners"} we found` : ""} carry over. No card needed until you ${max ? "turn MAX on" : "go live"}.`
+            ? `Your name, area, packages, what we found on your website${pack.partners > 0 ? ` and the ${pack.partners} ${pack.partners === 1 ? "partner" : "partners"} we found` : ""} carry over. No card needed until you ${max ? "turn MAX on" : "go live"}.`
             : `Set it up free. No card needed until you ${max ? "turn MAX on" : "go live"}.`}
         </p>
         {introOpen && !max && (

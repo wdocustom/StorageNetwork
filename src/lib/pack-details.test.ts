@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+import { EMPTY_DETAILS, fillPatch, logoCandidates, mergeDetails, missingFromProfile, pagesToRead, pageText, priceOnPage, readDetails, recommendPlan, reportedDetails, startingZip } from "./pack-details";
+import { detailGaps, readPrefilled } from "./pack-prefilled";
+
+const html = `<html><head><style>.a{color:red}</style><script>var phone="(555) 555-9999"</script></head><body>
+<img src="/img/hero.jpg" alt="Truck"><img class="site-logo" src="//cdn.example.com/logo.png?v=1&amp;w=200">
+<nav><a href="/pricing">Pricing</a><a href="/blog/post">Blog</a><a href="/faqs">FAQs</a><a href="https://other.example/pricing">Partner prices</a><a href="/contact-us#form">Contact</a></nav>
+<h1>Skip the boxes. Rent the totes.</h1>
+<p>Request a quote and we&#39;ll text you back.</p>
+<div>Two Bedroom</div><div>30 totes and 2 dollies</div><div>$129</div>
+<p>Extra week is $25. Lost totes are $20 each.</p>
+<p>Please book at least three days ahead. We deliver within 40 miles of Mesa. Closed Sundays.</p>
+<h3>Are the totes clean?</h3><p>Yes, every tote is washed and sanitized between rentals.</p>
+<footer>Sample Tote Co LLC, 1 Main St, Mesa, AZ 85201. Call (555) 555-0142. <a href="mailto:hello@sampletote.example">hello@sampletote.example</a>
+<a href="https://www.facebook.com/sharer/sharer.php?u=x">Share</a><a href="https://www.facebook.com/sampletoteco">Facebook</a><a href="https://instagram.com/sampletoteco/">IG</a></footer></body></html>`;
+const page = { text: pageText(html), html };
+const good = {
+  phone: "(555) 555-0142", email: "hello@sampletote.example", city: "Mesa", state: "AZ", zip: "85201", tagline: "Skip the boxes. Rent the totes.", legalName: "Sample Tote Co LLC",
+  booking: { value: "form", quote: "Request a quote and we'll text you back" },
+  radiusMiles: { value: 40, quote: "We deliver within 40 miles of Mesa" },
+  noticeDays: { value: 3, quote: "book at least three days ahead" },
+  closedDays: { value: ["Sunday"], quote: "Closed Sundays" },
+  packages: [{ name: "Two Bedroom", totes: 30, dollies: 2, price: "$129", period: "2 weeks", description: "30 totes and 2 dollies" }],
+  extras: [{ name: "Extra week", price: "$25", addsDays: 7, quote: "Extra week is $25" }],
+  fees: { missingTote: { value: "$20", quote: "Lost totes are $20 each" } },
+  faqs: [{ q: "Are the totes clean?", a: "Yes, every tote is washed and sanitized between rentals." }],
+};
+
+describe("reading a business's website", () => {
+  it("keeps what the page says", () => {
+    expect(readDetails(good, page)).toMatchObject({
+      phone: "(555) 555-0142", email: "hello@sampletote.example", zip: "85201", city: "Mesa", state: "AZ", radiusMiles: 40, noticeDays: 3, closedWeekdays: [0], booking: "form",
+      legalName: "Sample Tote Co LLC", tagline: "Skip the boxes. Rent the totes.", facebook: "https://www.facebook.com/sampletoteco", instagram: "https://www.instagram.com/sampletoteco/",
+      terms: { missing_tote_cents: 2000 }, packages: [{ totes: 30, dollies: 2, price_cents: 12900 }], extras: [{ name: "Extra week", price_cents: 2500, adds_days: 7 }], faqs: [{ q: "Are the totes clean?" }],
+    });
+  });
+  it("drops anything the page doesn't back up", () => {
+    const made = readDetails(
+      {
+        phone: "(555) 555-9999", email: "other@sampletote.example", zip: "85203", tagline: "The best totes in Arizona", legalName: "Sample Tote Co",
+        booking: { value: "online", quote: "Book your dates online now" },
+        radiusMiles: { value: 60, quote: "We deliver within 40 miles of Mesa" },
+        noticeDays: { value: 5, quote: "" },
+        closedDays: { value: ["Monday"], quote: "Closed Sundays" },
+        packages: [{ name: "Big", totes: 30, price: "$189" }],
+        extras: [{ name: "Extra week", price: "$12", quote: "Extra week is $25" }],
+        fees: { missingTote: { value: "$50", quote: "Lost totes are $20 each" } },
+        faqs: [{ q: "Do you deliver on holidays?", a: "Yes, always." }],
+      },
+      page,
+    );
+    expect(made).toEqual({ ...EMPTY_DETAILS, instagram: made.instagram, facebook: made.facebook, color: null });
+  });
+  it("copes with a bad reply", () => {
+    for (const x of [null, [], "no", { packages: "x", extras: 4, fees: [] }]) expect(readDetails(x, page).packages).toEqual([]);
+  });
+  it("matches whole prices only", () => {
+    expect(priceOnPage(2500, "is $25.")).toBe(true);
+    expect(priceOnPage(2500, "is $250")).toBe(false);
+    expect(priceOnPage(2500, "is $25.50")).toBe(false);
+    expect(priceOnPage(120000, "just $1,200 total")).toBe(true);
+  });
+  it("picks their own useful pages and their logo", () => {
+    expect(pagesToRead(html, "https://sampletote.example/", 5)).toEqual(["https://sampletote.example/pricing", "https://sampletote.example/faqs", "https://sampletote.example/contact-us"]);
+    expect(logoCandidates(html, "https://sampletote.example/")).toEqual(["https://cdn.example.com/logo.png?v=1&w=200"]);
+  });
+});
+
+describe("putting it together", () => {
+  const site = readDetails(good, page);
+  it("uses Grokbot's sightings only for blanks", () => {
+    const seen = reportedDetails({ phone: "555-555-0100", booking: "dm", zip: "97201", packages: [{ name: "Studio", totes: 15, price: "$79" }] });
+    const m = mergeDetails(site, seen);
+    expect([m.phone, m.booking, m.zip, m.city]).toEqual(["(555) 555-0142", "form", "85201", "Mesa"]);
+    expect(mergeDetails(null, seen)).toMatchObject({ booking: "dm", city: "Portland", packages: [{ name: "Studio" }] });
+    expect(missingFromProfile(seen)).toEqual(["email"]);
+    expect(reportedDetails({ booking: "carrier pigeon", phone: "123" })).toEqual({});
+  });
+  it("points out a plan only with a reason", () => {
+    expect(recommendPlan({ ...EMPTY_DETAILS, booking: "online" }, "https://x.example")?.plan).toBe("outside");
+    expect(recommendPlan({ ...EMPTY_DETAILS, booking: "form" }, "https://x.example")?.plan).toBe("own_brand");
+    expect(recommendPlan(EMPTY_DETAILS, null)?.plan).toBe("own_brand");
+    expect(recommendPlan(EMPTY_DETAILS, "https://x.example")).toBeNull();
+    expect(recommendPlan(null, null)).toBeNull();
+  });
+  it("fills blanks and never what the owner set", () => {
+    const b = { plan: "own_brand", contact_phone: "owner's", contact_email: "me@x.example", extras: [], faqs: [], closed_weekdays: [], agreement_terms: {}, min_notice_days: 2, brand_color: "#FACC15" };
+    const p = fillPatch(b, { ...site, color: "#112233" }, true, "https://sampletote.example/");
+    expect(p).not.toHaveProperty("contact_phone");
+    expect(p).not.toHaveProperty("contact_email");
+    expect(p).toMatchObject({ website_url: "https://sampletote.example/", min_notice_days: 3, brand_color: "#112233", legal_name: "Sample Tote Co LLC", closed_weekdays: [0] });
+    // Later on, a notice or color could be the owner's choice
+    const later = fillPatch(b, { ...site, color: "#112233" }, false);
+    expect(later).not.toHaveProperty("min_notice_days");
+    expect(later).not.toHaveProperty("brand_color");
+    // A city site carries our brand
+    const city = fillPatch({ ...b, plan: "network" }, { ...site, logoUrl: "https://x/logo.png" }, true, "https://sampletote.example/");
+    for (const k of ["website_url", "tagline", "logo_url", "faqs", "brand_color"]) expect(city).not.toHaveProperty(k);
+  });
+  it("starts the delivery area where they are", () => {
+    expect(startingZip(site, "Mesa", "AZ")).toBe("85201");
+    expect(startingZip(site, "Portland", "Oregon")).toMatch(/^97/);
+    expect(startingZip(EMPTY_DETAILS, null, null)).toBeNull();
+  });
+  it("lists what's still needed", () => {
+    expect(detailGaps({ plan: "own_brand", home_zip: "85201" }, true)).toEqual(["packages", "logo_url", "contact_phone", "legal_name"]);
+    expect(readPrefilled({ fields: ["extras", "owner_id"], samplePrices: true })).toEqual({ fields: ["extras"], samplePrices: true, seen: false });
+  });
+});

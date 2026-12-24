@@ -17,7 +17,7 @@ type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 type Utm = { source?: string; medium?: string; campaign?: string };
 const db = () => getServiceClient();
 
-export async function startMaxSignup(input: MaxClientFieldsInput, utm?: Utm): Promise<Result<{ url: string }>> {
+export async function startMaxSignup(input: MaxClientFieldsInput, utm?: Utm, packToken?: string | null): Promise<Result<{ url: string }>> {
   try {
     await enforceActionRateLimit({ action: "max-signup", limit: 6, window: "1 h", identify: "ip" });
   } catch (err) {
@@ -79,11 +79,15 @@ export async function startMaxSignup(input: MaxClientFieldsInput, utm?: Utm): Pr
     if (!row) return { ok: false, error: "That didn't go through. Try a slightly different business name." };
   }
 
+  // Their lead pack is tied to them once they pay (src/lib/server/tote-business-billing.ts)
+  const pack = packToken && /^[A-Za-z0-9_-]{16,64}$/.test(packToken) ? packToken : null;
+  if (pack) await db().from("tote_businesses").update({ prefilled: { packToken: pack } }).eq("id", row.id);
+
   // Their radius minus ZIPs another business already serves
   await claimServiceZips(row.id, "max", f.service_zips as string[]).catch((e) => console.error("[max-signup] zip claim failed:", e));
 
   const { getAppUrl } = await import("@/lib/url-helper");
-  const url = await maxClientCheckoutUrl({ ...row, contact_email: f.contact_email as string }, `${getAppUrl()}/max?canceled=1#start`).catch((e) => {
+  const url = await maxClientCheckoutUrl({ ...row, contact_email: f.contact_email as string }, `${getAppUrl()}/max?canceled=1${pack ? `&pack=${pack}` : ""}#start`).catch((e) => {
     console.error("[max-signup] checkout failed:", e);
     return null;
   });

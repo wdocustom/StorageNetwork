@@ -1,5 +1,6 @@
 import zipcodes from "@/lib/zipcodes";
 import { hostOf, stateOf } from "@/lib/lead-research";
+import { reportedDetails, type PackDetails } from "@/lib/pack-details";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Platform outreach: tote rental businesses we'd like to bring onto Storage
@@ -32,6 +33,8 @@ export interface ProspectInput {
   profileUrl: string | null;
   platform: string | null;
   note: string | null;
+  /** Phone, email, how they take bookings and prices, as shown on their profile */
+  details: Partial<PackDetails>;
 }
 
 const text = (v: unknown, max: number): string | null => {
@@ -75,6 +78,7 @@ export function readProspect(raw: unknown): { prospect: ProspectInput | null; er
       profileUrl: httpUrl(r.profileUrl ?? r.profile_url),
       platform: text(r.platform, 30)?.toLowerCase() ?? null,
       note: text(r.note, 500),
+      details: reportedDetails({ ...(r.details && typeof r.details === "object" ? r.details : {}), instagram: r.instagram, facebook: r.facebook, zip }),
     },
     error: null,
   };

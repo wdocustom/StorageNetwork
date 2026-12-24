@@ -79,7 +79,15 @@ POST /api/outreach/prospects
       "instagram": "deserttoteco",
       "profileUrl": "https://www.instagram.com/deserttoteco/",
       "platform": "instagram",
-      "note": "Posts weekly, 1.8k followers, no online booking."
+      "zip": "85201",
+      "note": "Posts weekly, 1.8k followers.",
+      "details": {
+        "phone": "(555) 555-0142",
+        "email": "hello@deserttoteco.com",
+        "booking": "dm",
+        "radiusMiles": 25,
+        "packages": [{ "name": "2 bedroom", "totes": 30, "price": "$129", "period": "2 weeks" }]
+      }
     }
   ]
 }
@@ -90,6 +98,17 @@ POST /api/outreach/prospects
 - `website` only if it's their own site (not a link-in-bio page). Without
   one we still build the pack.
 - `profileUrl`: where you'll message them.
+- `details`: what their profile, bio or posts already show. It fills in their
+  booking site if they sign up, and tells the pack page which plan fits.
+  Send only what you can see. Never ask the business for any of it.
+  `booking` is how customers book today: `online` (they pick dates and finish
+  on the site), `form` (a request or quote form), `phone` (call or text),
+  `email` or `dm`. Leave it out if you can't tell.
+- We read their website ourselves, so `details` matters most for businesses
+  with only a social page.
+- `GET` lists what's still unknown in `missing` (like `["phone", "booking"]`).
+  If you spot it later, send the same business again with `details`: it
+  comes back `duplicate`, and what's new is saved.
 
 Each result: `queued` (pack coming), `skipped` with the reason, `duplicate`
 (already reported) or `rejected` (missing something). Keep the `id`.
@@ -142,8 +161,8 @@ POST /api/outreach/prospects
 - If they ask about plans or prices, point them to
   https://storage-network.app/rentals.
 - The pack page has one place to pick a plan (Your own brand, MAX with
-  Marketing or a City site). Each plan's button carries their name, colors,
-  packages and the pack's partners into signup, and ties the pack to their
+  Marketing, just the marketing, or a City site). Each plan's button carries
+  their name, packages, contact details and the pack's partners into signup, and ties the pack to their
   business. `pack.signedUp` then shows their address on its own, and they
   stop showing up in `next`.
 - Once they sign up they're a client: their area appears in MAX Marketing's

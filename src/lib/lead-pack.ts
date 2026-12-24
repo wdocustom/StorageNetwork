@@ -45,6 +45,8 @@ export interface LeadPackPackage {
   price_cents: number;
   /** "1 week", "per week" */
   period: string | null;
+  dollies?: number;
+  description?: string | null;
 }
 
 export interface LeadPack {
