@@ -150,13 +150,13 @@ export default async function ToteRentalCityPage({ params }: Props) {
                       {b.local ? `Based in ${city.city}` : `Covers the most of ${city.city}`}
                     </span>
                   )}
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-3 sm:gap-4">
                     <BizPicture b={b} />
                     <span className="min-w-0 flex-1">
                       <Link href={b.profileUrl} className="block text-xl font-extrabold hover:underline">
                         {b.name}
                       </Link>
-                      <span className="block text-[#3F5068]">
+                      <span className="hidden text-[#3F5068] sm:block">
                         {b.tagline ?? (b.homeCity && !b.local ? `Based in ${b.homeCity}, delivering to ${city.city}` : `Delivering across ${city.city}`)}
                       </span>
                       <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#3F5068]">
@@ -235,7 +235,7 @@ export default async function ToteRentalCityPage({ params }: Props) {
                   {guides.slice(0, 6).map((g) => (
                     <li key={`${g.market}/${g.slug}`}>
                       <Link href={guidePath(g.market, g.slug)} className="block h-full rounded-2xl bg-white p-4 ring-1 ring-[#DCE3EC] hover:ring-[#0E1A2B]">
-                        <span className="text-xs font-bold uppercase tracking-[0.15em] text-[#8A6A00]">{TOPIC_LABEL[g.topic]}</span>
+                        <span className="text-sm font-bold text-[#8A6A00]">{TOPIC_LABEL[g.topic]}</span>
                         <span className="mt-1 block text-lg font-extrabold leading-snug">{fillTokens(g.title, tokenValues(g.facts.market.city, businesses))}</span>
                       </Link>
                     </li>

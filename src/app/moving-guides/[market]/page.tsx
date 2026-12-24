@@ -62,7 +62,7 @@ export default async function MarketGuidesPage({ params }: Props) {
           {guides.map((g) => (
             <li key={g.slug}>
               <Link href={guidePath(market, g.slug)} className="block h-full rounded-2xl bg-white p-5 ring-1 ring-[#DCE3EC] hover:ring-[#0E1A2B]">
-                <span className="text-xs font-bold uppercase tracking-[0.15em] text-[#8A6A00]">{TOPIC_LABEL[g.topic]}</span>
+                <span className="text-sm font-bold text-[#8A6A00]">{TOPIC_LABEL[g.topic]}</span>
                 <span className="mt-1 block text-xl font-extrabold leading-snug">{fillTokens(g.title, t)}</span>
                 <span className="mt-2 block text-[15px] text-[#3F5068]">{fillTokens(g.metaDescription, t)}</span>
                 <span className="mt-2 block text-sm text-[#56657B]">Updated {shortDate(g.updatedAt)}</span>
