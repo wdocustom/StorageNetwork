@@ -27,7 +27,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { ToteBusiness, ToteBusinessBooking, ToteBusinessPackage } from "@/app/actions/tote-business";
-import { daysLine, stockLine, type SettingsId } from "@/lib/rental-settings";
+import { daysLine, deliveryLine, stockLine, type SettingsId } from "@/lib/rental-settings";
 import type { CityPageLink } from "@/lib/server/tote-rental-cities";
 import type { SiteDomain } from "@/lib/site-domain";
 import { hasOwnLook } from "@/lib/site-look";
@@ -130,7 +130,7 @@ export default function SettingsArea({
           id: "delivery-fees",
           title: "Delivery charges",
           icon: Truck,
-          now: fees.length ? `Free within ${fees[0].over_miles} miles` : "Always free",
+          now: deliveryLine(fees),
           page: () => <DistanceFeesEditor biz={biz} setBiz={setBiz} onUnsaved={marks("delivery-fees")} onSetArea={() => onSection("service-area")} />,
         },
         {

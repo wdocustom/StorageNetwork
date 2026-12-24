@@ -45,3 +45,6 @@ export function stockLine(totes: number | null | undefined, noticeDays: number):
   if (totes) return `${totes.toLocaleString("en-US")} ${totes === 1 ? "tote" : "totes"}`;
   return noticeDays <= 0 ? "Same day" : noticeDays === 1 ? "1 day's notice" : `${noticeDays} days' notice`;
 }
+
+/** What delivery costs: "Free within 25 miles", or free everywhere they go */
+export const deliveryLine = (fees: { over_miles: number }[] | null | undefined): string => (fees?.length ? `Free within ${fees[0].over_miles} miles` : "Always free");

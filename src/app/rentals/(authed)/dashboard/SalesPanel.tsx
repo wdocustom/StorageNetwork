@@ -6,14 +6,14 @@
 // Addresses: ?tab=sales#contacts, #customers, #leads, #new, #c-<id>
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronRight, Loader2, Mail, Megaphone, MessageSquare, Phone, Plus, Users, UserPlus, Handshake, type LucideIcon } from "lucide-react";
+import { ChevronRight, Loader2, Mail, Megaphone, MessageSquare, Phone, Plus, Users, UserPlus, Handshake } from "lucide-react";
 import { listMyContacts } from "@/app/actions/tote-ops";
 import { listMyDiscounts, type ToteBusinessBooking } from "@/app/actions/tote-business";
 import { getMyMaxLeads, type MyMaxLeads } from "@/app/actions/max-leads";
 import { formatCents } from "@/lib/tote-business";
 import type { ToteDiscount } from "@/lib/tote-discounts";
 import { CONTACT_KIND_LABEL, CONTACT_STAGE_LABEL, customersFromBookings, followUps, type ContactInput, type ContactStage, type CustomerSummary, type SalesContact, type SalesGlance } from "@/lib/tote-sales";
-import { AreaBar, barAction, groupTitle, list, localToday, moreBtn, reachBtn, row, search, shortDay, smsHref, telHref, usePlace } from "./area-ui";
+import { AreaBar, MenuRow, Toast, barAction, groupTitle, list, localToday, moreBtn, reachBtn, row, search, shortDay, smsHref, telHref, usePlace } from "./area-ui";
 import ContactPage from "./ContactPage";
 import MaxLeadsPanel, { yourTurn } from "./MaxLeadsPanel";
 
@@ -285,28 +285,8 @@ export default function SalesPanel({
         </>
       )}
 
-      {toast && (
-        <p
-          className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center gap-2 rounded-xl bg-emerald-300 px-4 py-3 text-sm font-bold text-slate-950 shadow-xl"
-          role="status"
-        >
-          <Check className="h-4 w-4 shrink-0" aria-hidden /> {toast}
-        </p>
-      )}
+      <Toast>{toast}</Toast>
     </div>
-  );
-}
-
-function MenuRow({ icon: Icon, title, now, bright = false, onOpen }: { icon: LucideIcon; title: string; now: string; bright?: boolean; onOpen: () => void }) {
-  return (
-    <li>
-      <button type="button" onClick={onOpen} className={`${row} min-h-14`}>
-        <Icon className="h-5 w-5 shrink-0 text-slate-400" aria-hidden />
-        <span className="shrink-0 font-semibold">{title}</span>
-        <span className={`min-w-0 flex-1 truncate text-right text-sm ${bright ? "font-semibold text-yellow-400" : "text-slate-400"}`}>{now}</span>
-        <ChevronRight className="-ml-1.5 h-4 w-4 shrink-0 text-slate-600" aria-hidden />
-      </button>
-    </li>
   );
 }
 
