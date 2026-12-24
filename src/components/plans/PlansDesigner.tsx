@@ -72,6 +72,8 @@ import {
 import { detectInAppBrowser, type InAppBrowser } from "@/lib/in-app-browser";
 import { trackPlanEvent } from "@/lib/plan-events";
 import { MINI } from "@/lib/mini-rack";
+import { SlopedCeilingPreview, SlopedWallFields } from "@/components/design/SlopedCeiling";
+import { EMPTY_SLOPED_WALL, sectionsLabel, slopedWallFromForm, type CeilingSection, type SlopedWallForm } from "@/lib/sloped-ceiling";
 import { toFraction } from "@/lib/utils";
 import { metaBrowserContext, metaTrack, newMetaEventId, storedFbclid } from "@/lib/meta-pixel";
 import { META_PLAN_NAMES, type MetaPlanProduct } from "@/lib/meta-events";
@@ -82,7 +84,9 @@ import {
   designFromSearchParams,
   designOuterSize,
   encodeTotePlanDesign,
+  fitTotePlanToSlope,
   fitTotePlanToWall,
+  replacePlanUnits,
   normalizeBestsellers,
   splitHeight,
   splitWidth,
@@ -122,17 +126,30 @@ import {
  *  rack and refits whenever an option that changes the rack's size changes. */
 type Wall = { w: number; h: number };
 
+/** A row of racks fit under a sloped ceiling: `sections.length` units of the
+ *  design, from `start`. Their options change together, and the row refits. */
+type Slope = { form: SlopedWallForm; sections: CeilingSection[]; start: number };
+
 function WallFit({
   unit,
   wall,
+  slope,
   onFit,
+  onFitSlope,
 }: {
   unit: TotePlanUnit;
   /** The wall this rack is fit to, if any (kept by the designer across steps) */
   wall?: Wall;
+  /** The sloped ceiling this rack's row is fit under, if any */
+  slope?: Slope;
   onFit: (wall: Wall, size: { cols: number; rows: number }) => void;
+  /** Fits the row; returns what's wrong with the measurements, if anything */
+  onFitSlope: (form: SlopedWallForm) => string | null;
 }) {
-  const [open, setOpen] = useState(!!wall);
+  const [open, setOpen] = useState(!!wall || !!slope);
+  const [sloped, setSloped] = useState(!!slope);
+  const [form, setForm] = useState(slope?.form ?? EMPTY_SLOPED_WALL);
+  const [slopeError, setSlopeError] = useState("");
   const [w, setW] = useState(wall ? String(wall.w) : "");
   const [h, setH] = useState(wall ? String(wall.h) : "");
   const [msg, setMsg] = useState(wall ? `Fits ${unit.cols} wide × ${unit.rows} tall.` : "");
@@ -163,34 +180,76 @@ function WallFit({
 
   return (
     <div className="rounded-2xl border-2 border-[#2A3D5E] bg-[#15243A] p-4">
-      <div className="mb-3 text-lg text-[#C3CEDD]">Measure the space you have, in inches.</div>
-      <div className="flex gap-2">
-        <input
-          inputMode="decimal"
-          value={w}
-          onChange={(e) => setW(e.target.value)}
-          placeholder="Width"
-          aria-label="Wall width in inches"
-          className="min-h-14 min-w-0 flex-1 rounded-xl border-2 border-[#2A3D5E] bg-[#0E1A2B] px-4 text-lg text-white outline-none placeholder:text-[#8A9AB3] focus:border-[#FFC42E]"
-        />
-        <input
-          inputMode="decimal"
-          value={h}
-          onChange={(e) => setH(e.target.value)}
-          placeholder="Height"
-          aria-label="Wall height in inches"
-          className="min-h-14 min-w-0 flex-1 rounded-xl border-2 border-[#2A3D5E] bg-[#0E1A2B] px-4 text-lg text-white outline-none placeholder:text-[#8A9AB3] focus:border-[#FFC42E]"
-        />
-        <button
-          type="button"
-          onClick={fit}
-          disabled={!w || !h}
-          className="min-h-14 shrink-0 rounded-xl bg-[#FFC42E] px-5 text-lg font-extrabold text-[#0E1A2B] transition hover:bg-[#FFD35C] disabled:opacity-50"
-        >
-          Fit
-        </button>
-      </div>
-      {msg && <p className="mt-3 text-lg text-[#C3CEDD]" aria-live="polite">{msg}</p>}
+      <Choice
+        question="Your ceiling"
+        value={sloped}
+        onChange={setSloped}
+        options={[
+          { value: false, label: "Flat" },
+          { value: true, label: "Sloped" },
+        ]}
+      />
+      {sloped ? (
+        <div className="mt-4 space-y-4">
+          <SlopedWallFields
+            large
+            form={form}
+            onChange={(f) => {
+              setForm(f);
+              setSlopeError("");
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setSlopeError(onFitSlope(form) ?? "")}
+            className="min-h-14 w-full rounded-xl bg-[#FFC42E] px-5 text-lg font-extrabold text-[#0E1A2B] transition hover:bg-[#FFD35C]"
+          >
+            Fit under my ceiling
+          </button>
+          {slopeError && <p className="text-lg font-semibold text-red-300" role="alert">{slopeError}</p>}
+          {slope && slope.form === form && (
+            <>
+              <SlopedCeilingPreview wall={slopedWallFromForm(slope.form)} sections={slope.sections} />
+              <p className="text-lg leading-snug text-[#C3CEDD]" aria-live="polite">
+                {slope.sections.length === 1
+                  ? `One rack fits: ${slope.sections[0].cols} wide × ${slope.sections[0].rows} tall.`
+                  : `${slope.sections.length} racks side by side follow your ceiling: ${sectionsLabel(slope.sections)}.`}
+              </p>
+            </>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="mb-3 mt-4 text-lg text-[#C3CEDD]">Measure the space you have, in inches.</div>
+          <div className="flex gap-2">
+            <input
+              inputMode="decimal"
+              value={w}
+              onChange={(e) => setW(e.target.value)}
+              placeholder="Width"
+              aria-label="Wall width in inches"
+              className="min-h-14 min-w-0 flex-1 rounded-xl border-2 border-[#2A3D5E] bg-[#0E1A2B] px-4 text-lg text-white outline-none placeholder:text-[#8A9AB3] focus:border-[#FFC42E]"
+            />
+            <input
+              inputMode="decimal"
+              value={h}
+              onChange={(e) => setH(e.target.value)}
+              placeholder="Height"
+              aria-label="Wall height in inches"
+              className="min-h-14 min-w-0 flex-1 rounded-xl border-2 border-[#2A3D5E] bg-[#0E1A2B] px-4 text-lg text-white outline-none placeholder:text-[#8A9AB3] focus:border-[#FFC42E]"
+            />
+            <button
+              type="button"
+              onClick={fit}
+              disabled={!w || !h}
+              className="min-h-14 shrink-0 rounded-xl bg-[#FFC42E] px-5 text-lg font-extrabold text-[#0E1A2B] transition hover:bg-[#FFD35C] disabled:opacity-50"
+            >
+              Fit
+            </button>
+          </div>
+          {msg && <p className="mt-3 text-lg text-[#C3CEDD]" aria-live="polite">{msg}</p>}
+        </>
+      )}
     </div>
   );
 }
@@ -248,6 +307,9 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   // rack's footprint (tote direction, brand, wheels) refit it to its wall;
   // sizing it by hand lets the wall go.
   const [walls, setWalls] = useState<Record<number, Wall>>({});
+  // The row of racks fit under a sloped ceiling, if any. Its options refit the
+  // whole row; sizing or removing one of its racks lets the ceiling go.
+  const [slope, setSlope] = useState<Slope | null>(null);
   // Materials and tools for this design, live: shown under the 3D on every step.
   const { needs, loading: needsLoading } = useBuildNeeds(design);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -483,6 +545,44 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   const unitIndex = Math.min(selected, design.units.length - 1);
   const unit = design.units[unitIndex];
 
+  const inSlope = (i: number) => !!slope && i >= slope.start && i < slope.start + slope.sections.length;
+
+  /** Swap `count` racks from `start` for these; walls of the racks after them move along. */
+  const swapRacks = (units: TotePlanUnit[], start: number, count: number, sizes: { cols: number; rows: number }[]) => {
+    setDesign({ units: replacePlanUnits(units, start, count, sizes) });
+    setWalls((ws) =>
+      Object.fromEntries(
+        Object.entries(ws)
+          .filter(([i]) => Number(i) < start || Number(i) >= start + count)
+          .map(([i, w]) => [Number(i) < start ? Number(i) : Number(i) + sizes.length - count, w]),
+      ),
+    );
+    setSelected((sel) => (sel < start + count ? Math.min(sel, start + sizes.length - 1) : sel + sizes.length - count));
+  };
+  /** Fit racks under a sloped ceiling in place of `count` racks from `start`. */
+  const layUnderSlope = (units: TotePlanUnit[], form: SlopedWallForm, start: number, count: number): string | null => {
+    const room = TOTE_PLAN_LIMITS.maxUnits - (units.length - count);
+    const res = fitTotePlanToSlope(slopedWallFromForm(form), units[start], room);
+    if ("error" in res) return res.error;
+    swapRacks(units, start, count, res.sections);
+    setSlope({ form, sections: res.sections, start });
+    return null;
+  };
+  const fitToSlope = (form: SlopedWallForm): string | null => {
+    const start = slope && inSlope(unitIndex) ? slope.start : unitIndex;
+    const count = slope && inSlope(unitIndex) ? slope.sections.length : 1;
+    // The row takes the options of the rack being edited
+    const units = design.units.map((u, i) => (i === start ? unit : u));
+    const error = layUnderSlope(units, form, start, count);
+    if (error) return error;
+    lastEditAt.current = Date.now();
+    trackPlanEvent("wall_fit", "sloped");
+    trackPlanEvent("edit_size", "cols");
+    trackPlanEvent("edit_size", "rows");
+    setSelected(start);
+    return null;
+  };
+
   // Any edit makes it the customer's own design, so a bestseller name no
   // longer applies. Bestseller tags survive brand / caster / worktop edits;
   // a size change or a removed unit drops that bestseller (normalizeBestsellers).
@@ -498,17 +598,25 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
       const toteType = patch.toteType as TotePlanToteType;
       const mini = isMiniUnit({ toteType });
       const maxRows = mini ? TOTE_PLAN_LIMITS.maxRowsMini : TOTE_PLAN_LIMITS.maxRows;
-      setDesign((d) => ({
-        units: d.units.map(({ bestseller: _b, ...u }, i) =>
-          refit(i, { ...u, toteType, rows: Math.min(u.rows, maxRows), hasWheels: mini ? false : u.hasWheels }),
-        ),
-      }));
+      const units = design.units.map(({ bestseller: _b, ...u }, i) =>
+        refit(i, { ...u, toteType, rows: Math.min(u.rows, maxRows), hasWheels: mini ? false : u.hasWheels }),
+      );
+      setDesign({ units });
+      if (slope && layUnderSlope(units, slope.form, slope.start, slope.sections.length)) setSlope(null);
       return;
     }
     if ("cols" in patch || "rows" in patch) {
       // Sized by hand: it's no longer fit to a wall.
+      if (inSlope(unitIndex)) setSlope(null);
       setWalls(({ [unitIndex]: _gone, ...rest }) => rest);
       setDesign((d) => ({ units: normalizeBestsellers(d.units.map((u, i) => (i === unitIndex ? { ...u, ...patch } : u))) }));
+      return;
+    }
+    if (slope && inSlope(unitIndex)) {
+      // One row under one ceiling: every rack takes the option, then the row refits
+      const units = design.units.map((u, i) => (inSlope(i) ? { ...u, ...patch } : u));
+      setDesign({ units });
+      if (layUnderSlope(units, slope.form, slope.start, slope.sections.length)) setSlope(null);
       return;
     }
     setDesign((d) => ({ units: normalizeBestsellers(d.units.map((u, i) => (i === unitIndex ? refit(i, { ...u, ...patch }) : u))) }));
@@ -523,6 +631,14 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
     lastEditAt.current = Date.now();
     trackPlanEvent("edit_size", "cols");
     trackPlanEvent("edit_size", "rows");
+    if (slope && inSlope(unitIndex)) {
+      // A flat ceiling after all: one rack in place of the row
+      swapRacks(design.units.map((u, i) => (i === slope.start ? unit : u)), slope.start, slope.sections.length, [size]);
+      setWalls((ws) => ({ ...ws, [slope.start]: wall }));
+      setSelected(slope.start);
+      setSlope(null);
+      return;
+    }
     setWalls((ws) => ({ ...ws, [unitIndex]: wall }));
     setDesign((d) => ({ units: normalizeBestsellers(d.units.map((u, i) => (i === unitIndex ? { ...u, ...size } : u))) }));
   };
@@ -536,6 +652,8 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
     setSelected(design.units.length);
   };
   const removeUnit = () => {
+    if (inSlope(unitIndex)) setSlope(null);
+    else if (slope && unitIndex < slope.start) setSlope({ ...slope, start: slope.start - 1 });
     setDesign((d) => ({ units: normalizeBestsellers(d.units.filter((_, i) => i !== unitIndex)) }));
     // Racks after the removed one move up a place, and their walls with them.
     setWalls((ws) =>
@@ -554,6 +672,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
     } else {
       setDesign(picked);
       setWalls({});
+      setSlope(null);
       setSelected(0);
     }
     setPickerOpen(false);
@@ -933,7 +1052,14 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
           </div>
           {note && <p className="mt-3 rounded-2xl bg-[#FFC42E]/10 px-4 py-3 text-base leading-snug text-[#FDE7A6]">{note}</p>}
           <div className="mt-2">
-            <WallFit key={unitIndex} unit={unit} wall={walls[unitIndex]} onFit={fitToWall} />
+            <WallFit
+              key={slope && inSlope(unitIndex) ? "slope" : unitIndex}
+              unit={unit}
+              wall={walls[unitIndex]}
+              slope={slope && inSlope(unitIndex) ? slope : undefined}
+              onFit={fitToWall}
+              onFitSlope={fitToSlope}
+            />
           </div>
           {design.units.length < TOTE_PLAN_LIMITS.maxUnits && (
             <button type="button" onClick={addUnit} className="flex min-h-12 items-center gap-2 text-lg font-bold text-[#C3CEDD] underline underline-offset-4 hover:text-white">
@@ -944,6 +1070,12 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
 
         {/* ── Options: each one a single tap, already set to the bestseller's ── */}
         <section aria-label="Options" className="mt-5 space-y-5 border-t border-[#2A3D5E] pt-5">
+          {slope && inSlope(unitIndex) && (
+            <p className="rounded-2xl bg-[#FFC42E]/10 px-4 py-3 text-base leading-snug text-[#FDE7A6]" aria-live="polite">
+              Fit under your sloped ceiling: {sectionsLabel(slope.sections)}. These apply to every rack in the row, and it refits as you
+              change them.
+            </p>
+          )}
           {walls[unitIndex] && (
             <p className="rounded-2xl bg-[#FFC42E]/10 px-4 py-3 text-base leading-snug text-[#FDE7A6]" aria-live="polite">
               Fit to your {walls[unitIndex].w}&quot; × {walls[unitIndex].h}&quot; wall: {unit.cols} wide × {unit.rows} tall. It refits as

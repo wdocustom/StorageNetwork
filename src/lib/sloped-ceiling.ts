@@ -117,14 +117,25 @@ export function fitUnderCeiling(
     widthOf: (cols: number) => number;
     /** Overall height of a rack this many totes tall */
     heightOf: (rows: number) => number;
+    /** Most racks the row may have (no limit by default) */
+    maxSections?: number;
   },
 ): CeilingSection[] {
+  // Too many racks: make each one harder to justify until the row is short enough
+  const limit = Math.max(1, rack.maxSections ?? Infinity);
+  let sections = layOut(points, rack, SECTION_COST);
+  for (let cost = SECTION_COST + SLOT_SCORE; sections.length > limit; cost += SLOT_SCORE) sections = layOut(points, rack, cost);
+  return sections;
+}
+
+function layOut(points: CeilingPoint[], rack: Parameters<typeof fitUnderCeiling>[1], sectionCost: number): CeilingSection[] {
   const steps = Math.floor(points[points.length - 1].x / GRID + 1e-9);
+  const heights = Array.from({ length: rack.maxRows }, (_, i) => rack.heightOf(i + 1));
   const rowsAt: number[] = [];
   for (let i = 0; i <= steps; i++) {
     const h = ceilingAt(points, i * GRID);
     let rows = 0;
-    while (rows < rack.maxRows && rack.heightOf(rows + 1) <= h + 1e-6) rows++;
+    while (rows < rack.maxRows && heights[rows] <= h + 1e-6) rows++;
     rowsAt.push(rows);
   }
   const widths = Array.from({ length: rack.maxCols }, (_, i) => Math.ceil(rack.widthOf(i + 1) / GRID - 1e-9));
@@ -143,7 +154,7 @@ export function fitUnderCeiling(
       if (rows < 1) continue;
       if (!single || cols * rows > single.cols * single.rows) single = { end: i, cols, rows };
       // +cols: between equal fits, the wider (lower) rack
-      const score = best[start] + cols * rows * SLOT_SCORE + cols - SECTION_COST;
+      const score = best[start] + cols * rows * SLOT_SCORE + cols - sectionCost;
       if (score > best[i]) {
         best[i] = score;
         pick[i] = { cols, rows };

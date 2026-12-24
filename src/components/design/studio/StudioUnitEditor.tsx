@@ -104,7 +104,7 @@ function SlopeFit({ onFit }: { onFit: FitToSlope }) {
   );
 }
 
-function WallFit({ onFit, onFitSlope }: { onFit: (w: number, h: number) => Promise<{ cols: number; rows: number } | null>; onFitSlope: FitToSlope }) {
+function WallFit({ onFit, onFitSlope }: { onFit: (w: number, h: number) => Promise<{ cols: number; rows: number } | { error: string }>; onFitSlope: FitToSlope }) {
   const [sloped, setSloped] = useState(false);
   const [open, setOpen] = useState(false);
   const [w, setW] = useState("");
@@ -130,7 +130,7 @@ function WallFit({ onFit, onFitSlope }: { onFit: (w: number, h: number) => Promi
     setMsg("");
     const res = await onFit(parseFloat(w), parseFloat(h));
     setBusy(false);
-    setMsg(res ? `Fits ${res.cols} wide × ${res.rows} tall on that wall.` : "Enter the wall's width and height in inches.");
+    setMsg("error" in res ? res.error : `Fits ${res.cols} wide × ${res.rows} tall on that wall.`);
   };
 
   return (
@@ -266,7 +266,7 @@ export default function StudioUnitEditor({
   onUpdate: (patch: Partial<ToteUnitOptions>) => void;
   onExtras: (extras: StudioUnitExtras) => void;
   onIndoorDelivery: (on: boolean) => void;
-  onFitToWall: (w: number, h: number) => Promise<{ cols: number; rows: number } | null>;
+  onFitToWall: (w: number, h: number) => Promise<{ cols: number; rows: number } | { error: string }>;
   onFitToSlope: FitToSlope;
   onBestsellerTotes: (hasTotes: boolean) => void;
   onQuantity: (n: number) => void;
@@ -393,7 +393,7 @@ function ToteOptions({
   rules: StudioRules;
   prices: StudioPrices;
   onUpdate: (patch: Partial<ToteUnitOptions>) => void;
-  onFitToWall: (w: number, h: number) => Promise<{ cols: number; rows: number } | null>;
+  onFitToWall: (w: number, h: number) => Promise<{ cols: number; rows: number } | { error: string }>;
   onFitToSlope: FitToSlope;
   measureSlot?: React.ReactNode;
 }) {

@@ -316,9 +316,11 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
 
   /** Biggest unit with the selected unit's options that fits the wall. */
   const fitToWall = useCallback(
-    async (index: number, widthIn: number, heightIn: number): Promise<{ cols: number; rows: number } | null> => {
+    async (index: number, widthIn: number, heightIn: number): Promise<{ cols: number; rows: number } | { error: string }> => {
       const item = orderItems[index];
-      if (!item || studioItemKind(item) !== "tote" || !(widthIn > 0) || !(heightIn > 0)) return null;
+      if (!item || studioItemKind(item) !== "tote" || !(widthIn > 0) || !(heightIn > 0)) {
+        return { error: "Enter the wall's width and height in inches." };
+      }
       const o = toteOptionsOf(item);
       try {
         const res = await calculateBuild({
@@ -332,14 +334,19 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
           mode: "wallFit",
           installerPricing: pricing,
         });
-        if (!res.success) return null;
-        updateTote(index, { cols: res.cols, rows: res.rows });
+        if (!res.success) return { error: res.error };
+        if (item.ceilingGroup) {
+          // A flat ceiling after all: one rack in place of the stepped row
+          const next = applyCeilingSections(orderItems, index, [res], rulesRef.current, "");
+          selectAfterFit.current = next.index;
+          setOrderItems(next.items);
+        } else updateTote(index, { cols: res.cols, rows: res.rows });
         return { cols: res.cols, rows: res.rows };
       } catch {
-        return null;
+        return { error: "Something went wrong. Please try again." };
       }
     },
-    [orderItems, pricing, updateTote],
+    [orderItems, pricing, setOrderItems, updateTote],
   );
 
   /** Racks that step down with a sloped ceiling, in place of the selected unit. */
