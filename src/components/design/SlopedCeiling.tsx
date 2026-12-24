@@ -7,6 +7,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import {
+  CEILING_CLEARANCE_IN,
   ceilingProfile,
   type CeilingSection,
   type CeilingShape,
@@ -100,7 +101,8 @@ export function SlopedWallFields({
           ? "Measure the height at the lowest point the racks will stand under."
           : form.shape === "peak"
             ? "Measure facing the wall, in inches."
-            : "Measure facing the wall, in inches. The flat part is how far the ceiling stays level at the taller end."}
+            : "Measure facing the wall, in inches. The flat part is how far the ceiling stays level at the taller end."}{" "}
+        Racks stop at least {CEILING_CLEARANCE_IN}&quot; below the ceiling.
       </p>
     </div>
   );

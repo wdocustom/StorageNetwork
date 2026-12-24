@@ -45,6 +45,13 @@ export interface CeilingSection {
   heightIn: number;
 }
 
+/**
+ * Space kept between the top of every rack and the ceiling above it. Ceilings
+ * and floors are never quite true and a slope is hard to measure, so a rack
+ * that only just clears on paper hits the ceiling at its corner.
+ */
+export const CEILING_CLEARANCE_IN = 2;
+
 export const SLOPED_WALL_MAX_WIDTH = 600;
 const MAX_HEIGHT = 360;
 /** Layout grid. Every rack width is a multiple of 1/4". */
@@ -105,7 +112,8 @@ const SLOT_SCORE = 100;
 const SECTION_COST = 150;
 
 /**
- * The racks that hold the most totes under the ceiling, left to right, pushed
+ * The racks that hold the most totes under the ceiling, with
+ * CEILING_CLEARANCE_IN to spare at their lowest corner, left to right, pushed
  * together around the tallest one. Empty when not even one tote fits.
  */
 export function fitUnderCeiling(
@@ -135,7 +143,7 @@ function layOut(points: CeilingPoint[], rack: Parameters<typeof fitUnderCeiling>
   for (let i = 0; i <= steps; i++) {
     const h = ceilingAt(points, i * GRID);
     let rows = 0;
-    while (rows < rack.maxRows && heights[rows] <= h + 1e-6) rows++;
+    while (rows < rack.maxRows && heights[rows] + CEILING_CLEARANCE_IN <= h + 1e-6) rows++;
     rowsAt.push(rows);
   }
   const widths = Array.from({ length: rack.maxCols }, (_, i) => Math.ceil(rack.widthOf(i + 1) / GRID - 1e-9));
