@@ -312,7 +312,7 @@ export default function NewBookingSheet({
                   <p className="mt-0.5 flex items-start gap-1.5">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden />
                     <span>
-                      Short {dollyShort} {dollyShort === 1 ? "dolly" : "dollies"} on {dayRun(dollyFit.shortDays)} ({dollyFit.free} free). You can still book it.
+                      Short {dollyShort} {dollyShort === 1 ? "dolly" : "dollies"} on {dayRun(dollyFit.shortDays)} ({dollyFit.free} free). You can still book it: buy more by then.
                     </span>
                   </p>
                 )}

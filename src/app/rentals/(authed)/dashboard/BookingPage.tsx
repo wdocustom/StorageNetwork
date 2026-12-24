@@ -34,6 +34,7 @@ export default function BookingPage({
   error,
   paysOnline,
   shorts,
+  buy,
   scanning,
   loaded,
   onApprove,
@@ -49,6 +50,8 @@ export default function BookingPage({
   paysOnline: boolean;
   /** Waiting on the owner's OK: what they're short on (empty: it fits now; null: not counted) */
   shorts: string[] | null;
+  /** Dollies or extras to buy for it, as a sentence; empty when they have enough */
+  buy: string;
   /** Tote manager on: totes are scanned out before delivery */
   scanning: boolean;
   loaded: number;
@@ -139,12 +142,14 @@ export default function BookingPage({
 
       {asks && (
         <div className="rounded-2xl bg-amber-400/10 p-4 text-sm text-amber-100 ring-1 ring-amber-400/30">
-          <p className="font-bold">{shorts === null ? "They asked for dates when you were short on totes or dollies." : shorts.length ? `${shorts.join(". ")}.` : "It fits now: enough freed up since they asked."}</p>
+          <p className="font-bold">{shorts === null ? "They asked for dates when you were short on totes." : shorts.length ? `${shorts.join(". ")}.` : "The totes fit now: enough freed up since they asked."}</p>
           <p className="mt-1">
             {shorts && !shorts.length ? "Approve it" : "Approve it if you can make it work"}, and we email {first} {paysOnline ? "a link to pay" : "a confirmation"}.
           </p>
         </div>
       )}
+
+      {buy && <p className="rounded-2xl bg-amber-400/10 p-4 text-sm font-bold text-amber-100 ring-1 ring-amber-400/30">{buy}</p>}
 
       {/* When and where */}
       {stops ? (

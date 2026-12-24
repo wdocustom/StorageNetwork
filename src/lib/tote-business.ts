@@ -6,10 +6,6 @@
 
 export const TOTE_BUSINESS_ROOT_DOMAIN = "storage-network.app";
 
-/** What a booking needs beyond what's free: "3 totes", "1 dolly", "3 totes and 1 dolly" */
-export const shortText = (s: { totes: number; dollies: number }) =>
-  [s.totes > 0 ? `${s.totes} ${s.totes === 1 ? "tote" : "totes"}` : "", s.dollies > 0 ? `${s.dollies} ${s.dollies === 1 ? "dolly" : "dollies"}` : ""].filter(Boolean).join(" and ");
-
 /** Subdomains a business can't take (ours, or confusable with ours). */
 const RESERVED_SLUGS = new Set([
   "www", "app", "api", "admin", "dashboard", "mail", "email", "smtp", "ftp", "cdn", "static", "assets",

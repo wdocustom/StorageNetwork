@@ -136,8 +136,8 @@ export function StockCard(p: FormProps) {
       </label>
       <label className="block">
         <span className={label}>Dollies you own for rent</span>
-        <input className={input} inputMode="numeric" placeholder="No limit" value={f.rentalDollyStock ?? ""} onChange={(e) => set("rentalDollyStock", count(digits(e.target.value, 6)))} />
-        <span className="mt-1 block text-sm text-slate-400">Works the same way. Set how many come with each package under Pricing.</span>
+        <input className={input} inputMode="numeric" placeholder="Not counted" value={f.rentalDollyStock ?? ""} onChange={(e) => set("rentalDollyStock", count(digits(e.target.value, 6)))} />
+        <span className="mt-1 block text-sm text-slate-400">Never holds a booking up. If one needs more than you have, we tell you how many to buy and by when. Set how many come with each package under Pricing.</span>
       </label>
       <label className="block">
         <span className={label}>Notice you need before a drop-off</span>

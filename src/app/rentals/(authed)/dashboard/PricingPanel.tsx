@@ -87,19 +87,21 @@ const fromDraft = (d: PackageDraft, id?: string): PackageInput => ({
 
 type Kind = "item" | "days" | "totes" | "dollies";
 const KIND_START: Record<Kind, string> = { item: "", days: "7", totes: "10", dollies: "1" };
-type ExtraDraft = { name: string; price: string; max: string; kind: Kind; amount: string };
+type ExtraDraft = { name: string; price: string; max: string; kind: Kind; amount: string; own: string };
 const extraDraft = (x: Omit<ToteExtra, "id">): ExtraDraft => ({
   name: x.name,
   price: money(x.price_cents),
   max: String(x.max_qty),
   kind: x.adds_days ? "days" : x.adds_totes ? "totes" : x.adds_dollies ? "dollies" : "item",
   amount: String(x.adds_days || x.adds_totes || x.adds_dollies || ""),
+  own: x.stock === undefined ? "" : String(x.stock),
 });
-const NEW_EXTRA: ExtraDraft = { name: "", price: "", max: "1", kind: "item", amount: "" };
+const NEW_EXTRA: ExtraDraft = { name: "", price: "", max: "1", kind: "item", amount: "", own: "" };
 const extraLine = (x: ToteExtra) =>
   [
     x.adds_days ? `Adds ${span(x.adds_days)}` : x.adds_totes ? `Adds ${x.adds_totes} totes` : x.adds_dollies ? `Adds ${x.adds_dollies} ${x.adds_dollies === 1 ? "dolly" : "dollies"}` : "",
     x.max_qty > 1 ? `up to ${x.max_qty} per booking` : "one per booking",
+    x.stock !== undefined ? `you own ${x.stock.toLocaleString("en-US")}` : "",
   ]
     .filter(Boolean)
     .join(", ")
@@ -565,7 +567,7 @@ function ExtraPage({ id, extra, extras, onSaved }: { id: string; extra?: ToteExt
   };
   const save = () => {
     const n = (k: Kind) => (d.kind === k ? Number(d.amount || 0) : 0);
-    const mine = { id: extra?.id, name: d.name, price_cents: Math.round(Number(d.price || "x") * 100), max_qty: Number(d.max || 1), adds_days: n("days"), adds_totes: n("totes"), adds_dollies: n("dollies") };
+    const mine = { id: extra?.id, name: d.name, price_cents: Math.round(Number(d.price || "x") * 100), max_qty: Number(d.max || 1), adds_days: n("days"), adds_totes: n("totes"), adds_dollies: n("dollies"), ...(d.kind === "item" && d.own !== "" ? { stock: Number(d.own) } : {}) };
     commit(extra ? extras.map((x) => (x.id === extra.id ? mine : x)) : [...extras, mine], `Saved ${d.name.trim()}.`);
   };
   return (
@@ -608,6 +610,13 @@ function ExtraPage({ id, extra, extras, onSaved }: { id: string; extra?: ToteExt
             </label>
           )}
         </div>
+        {d.kind === "item" && (
+          <label className="block">
+            <span className={label}>How many you own (optional)</span>
+            <input className={input} inputMode="numeric" placeholder="Not counted" value={d.own} onChange={(e) => edit({ own: digits(e.target.value) })} />
+            <span className="mt-1 block text-sm text-slate-400">For things that come back, like a hand truck. Customers can always book it. If you&apos;re out of them, we tell you how many to buy and by when.</span>
+          </label>
+        )}
         <SaveBar busy={busy} dirty={dirty} note={note} text={extra ? "Save" : "Add extra"} />
       </form>
       {extra && (

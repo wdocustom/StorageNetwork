@@ -41,17 +41,17 @@ const when = (date: string, window: string | null | undefined) => `${pushDay(dat
 const street = (a: string | null | undefined) => (a ?? "").split(",")[0].trim();
 const join = (parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
 
-export function bookingPush(b: { name: string; packageName: string; totes: number; days: number; paidCents: number | null }): TotePush {
+export function bookingPush(b: { name: string; packageName: string; totes: number; days: number; paidCents: number | null; /** "Buy 1 more hand truck by Sat, Dec 26" */ buy?: string }): TotePush {
   return {
     title: `Tote booking: ${b.name}`,
-    body: join([`${b.packageName}, ${b.totes} totes`, span(b.days), b.paidCents !== null ? `${money(b.paidCents)} paid` : "Move details to come"]),
+    body: join([`${b.packageName}, ${b.totes} totes`, span(b.days), b.paidCents !== null ? `${money(b.paidCents)} paid` : "Move details to come", b.buy]),
   };
 }
 
-export function detailsPush(b: { name: string; updated: boolean; date: string; window?: string | null; address: string | null }): TotePush {
+export function detailsPush(b: { name: string; updated: boolean; date: string; window?: string | null; address: string | null; buy?: string }): TotePush {
   return {
     title: `${b.updated ? "Tote move changed" : "Tote drop-off set"}: ${b.name}`,
-    body: join([`Drop-off ${when(b.date, b.window)}`, street(b.address), !b.updated && "Confirm it"]),
+    body: join([`Drop-off ${when(b.date, b.window)}`, street(b.address), b.buy ?? (!b.updated && "Confirm it")]),
   };
 }
 

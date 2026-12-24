@@ -16,6 +16,8 @@ import {
   type ToteDailyUse,
 } from "@/app/actions/tote-business";
 import { formatCents, type BookingStatus } from "@/lib/tote-business";
+import type { ToteExtra } from "@/lib/tote-extras";
+import { gearNote, gearShort, gearText } from "@/lib/tote-gear";
 import { agenda, isOpen, isPacked, needsOk, nextStop, tripsOn, weekFrom, type AgendaGroupId, type Stop } from "@/lib/tote-agenda";
 import { AreaBar, barAction, list, localToday, moreBtn, row, search, shortDay, usePlace, weekDay } from "./area-ui";
 import BookingPage from "./BookingPage";
@@ -28,17 +30,12 @@ const VIEW_LABEL: Record<View, string> = { open: "To do", calendar: "Calendar", 
 /** Groups that get long: a few, then "Show all" */
 const SHOWN = 5;
 
-/** What's short on this booking's days, in words; null when it isn't counted */
+/** How many totes this booking is short, in words; null when totes aren't counted */
 export function shortsFor(b: ToteBusinessBooking, use: ToteDailyUse | null): string[] | null {
   if (!b.delivery_date || !b.pickup_date) return null;
-  const dollies = b.dolly_count ?? 0;
   const f = fitFor(use, b.tote_count, b.delivery_date, b.pickup_date);
-  const df = dollies ? fitFor(use, dollies, b.delivery_date, b.pickup_date, "dollies") : null;
-  if (!f.tracked && !df?.tracked) return null;
-  return [
-    ...(f.shortDays.length ? [`Short ${b.tote_count - f.free} totes on ${dayRun(f.shortDays)}`] : []),
-    ...(df?.shortDays.length ? [`Short ${dollies - df.free} ${dollies - df.free === 1 ? "dolly" : "dollies"} on ${dayRun(df.shortDays)}`] : []),
-  ];
+  if (!f.tracked) return null;
+  return f.shortDays.length ? [`Short ${b.tote_count - f.free} totes on ${dayRun(f.shortDays)}`] : [];
 }
 
 export default function BookingsPanel({
@@ -47,6 +44,7 @@ export default function BookingsPanel({
   live,
   slug,
   packages,
+  gear,
   timeWindows,
   paysOnline,
   onSchedule,
@@ -60,6 +58,8 @@ export default function BookingsPanel({
   live: boolean;
   slug: string;
   packages: ToteBusinessPackage[];
+  /** What they own: dollies (null: not counted) and extras */
+  gear: { dollies: number | null; extras: ToteExtra[] };
   timeWindows: string[];
   paysOnline: boolean;
   /** Open Settings > Days you work */
@@ -111,6 +111,11 @@ export default function BookingsPanel({
   const [today] = useState(localToday);
   const groups = useMemo(() => agenda(bookings, today), [bookings, today]);
   const week = useMemo(() => weekFrom(today).map((d) => ({ d, trips: tripsOn(bookings, d) })), [bookings, today]);
+  // Dollies or extras to buy, for bookings that haven't gone out yet
+  const toBuy = useMemo(
+    () => new Map(bookings.filter((b) => b.status === "requested" || b.status === "confirmed").map((b) => [b.id, gearShort(b, bookings, gear)] as const).filter(([, s]) => s.length)),
+    [bookings, gear.dollies, gear.extras],
+  );
   const openCount = bookings.filter(isOpen).length;
   const past = useMemo(
     () => bookings.filter((b) => !isOpen(b)).sort((a, b) => (b.delivery_date ?? b.created_at).localeCompare(a.delivery_date ?? a.created_at)),
@@ -193,6 +198,7 @@ export default function BookingsPanel({
             error={error}
             paysOnline={paysOnline}
             shorts={needsOk(open) ? shortsFor(open, use) : null}
+            buy={open.delivery_date ? gearNote(toBuy.get(open.id) ?? [], weekDay(open.delivery_date)) : ""}
             scanning={scan.addonActive}
             loaded={scan.counts[open.id] ?? 0}
             onApprove={() => approve(open)}
@@ -246,7 +252,7 @@ export default function BookingsPanel({
                   <ul className={list}>
                     {week
                       .find((w) => w.d === day)
-                      ?.trips.map(({ b, stop }) => <BookingRow key={b.id + stop.kind} b={b} stop={stop} onOpen={() => pick(b)} address />)}
+                      ?.trips.map(({ b, stop }) => <BookingRow key={b.id + stop.kind} b={b} stop={stop} buy={gearText(toBuy.get(b.id) ?? [])} onOpen={() => pick(b)} address />)}
                   </ul>
                   {!week.find((w) => w.d === day)?.trips.length && <p className="rounded-2xl bg-slate-900 px-3.5 py-4 text-sm text-slate-400">No drop-offs or pickups.</p>}
                 </section>
@@ -275,6 +281,7 @@ export default function BookingsPanel({
                             b={b}
                             stop={nextStop(b)}
                             group={g.id}
+                            buy={gearText(toBuy.get(b.id) ?? [])}
                             shorts={g.id === "ok" ? shortsFor(b, use) : null}
                             dated={g.id !== "today" && g.id !== "tomorrow"}
                             address={g.id === "overdue" || g.id === "today" || g.id === "tomorrow"}
@@ -433,6 +440,7 @@ function BookingRow({
   stop,
   group,
   shorts,
+  buy,
   dated = false,
   address = false,
   onOpen,
@@ -441,6 +449,8 @@ function BookingRow({
   stop: Stop | null;
   group?: AgendaGroupId;
   shorts?: string[] | null;
+  /** Gear to buy for it: "1 more hand truck" */
+  buy?: string;
   /** Show the date (the heading doesn't say it) */
   dated?: boolean;
   /** Show the street */
@@ -456,7 +466,7 @@ function BookingRow({
       : group === "ok" || group === "new"
         ? `${b.tote_count} totes, ${b.package_name}`
         : `${stop?.kind === "pickup" ? "Pick up" : "Drop off"} ${b.tote_count} totes${stop?.window ? `, ${stop.window}` : ""}`;
-  const extra = shorts?.length ? shorts.join(". ") : shorts ? "Fits now" : packed ? "Packed and ready for you" : address ? stop?.address : null;
+  const extra = shorts?.length ? shorts.join(". ") : shorts ? "Totes fit now" : packed ? "Packed and ready for you" : address ? stop?.address : null;
   const due = group !== "ok" && b.payment_status !== "paid" && b.payment_status !== "refunded" && b.price_cents > 0;
   const Icon = group === "waiting" || group === "ok" ? CircleHelp : group === "new" ? PackageOpen : stop?.kind === "pickup" ? PackageCheck : Truck;
   return (
@@ -467,6 +477,7 @@ function BookingRow({
           <span className="block truncate font-bold">{b.customer_name}</span>
           <span className="block truncate text-sm text-slate-300">{what}</span>
           {extra && <span className={`block text-sm ${shorts?.length || packed ? "text-amber-300" : shorts ? "text-emerald-300" : "truncate text-slate-400"}`}>{extra}</span>}
+          {buy && <span className="block text-sm text-amber-300">Buy {buy}</span>}
         </span>
         <span className="shrink-0 text-right text-sm tabular-nums">
           {dated && stop?.date && <span className={`block ${group === "overdue" ? "font-semibold text-amber-300" : "text-slate-300"}`}>{weekDay(stop.date)}</span>}

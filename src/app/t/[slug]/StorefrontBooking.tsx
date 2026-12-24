@@ -185,8 +185,8 @@ export default function StorefrontBooking({
   const [expired, setExpired] = useState(false);
   const [holding, setHolding] = useState(false);
   const [dateError, setDateError] = useState("");
-  // Short on totes or dollies those dates: it books as a request the business confirms
-  const [request, setRequest] = useState<{ free: number; dollies?: boolean } | null>(null);
+  // Short on totes those dates: it books as a request the business confirms
+  const [request, setRequest] = useState<{ free: number } | null>(null);
   const [full, setFull] = useState<BlockedRange[]>([]);
   const dateRef = useRef<HTMLElement>(null);
   const pickupDate = date ? addDays(date, priced.days) : "";
@@ -681,8 +681,8 @@ export default function StorefrontBooking({
               {request && (
                 <p className="mt-2 rounded-[var(--r-in)] bg-amber-50 p-3 text-[15px] text-amber-900 ring-1 ring-amber-200">
                   <strong>These dates are busy, but you can still book.</strong> {businessName} has{" "}
-                  {request.dollies ? "its dollies out on some of those days" : request.free > 0 ? `${request.free} totes free on some of those days` : "its totes out on some of those days"}, so your booking goes in as a request. They&apos;ll
-                  confirm your {request.dollies ? "order" : `${priced.totes} totes`} and email you a link to pay. No charge until then.
+                  {request.free > 0 ? `${request.free} totes free on some of those days` : "its totes out on some of those days"}, so your booking goes in as a request. They&apos;ll
+                  confirm your {priced.totes} totes and email you a link to pay. No charge until then.
                 </p>
               )}
               {held && !expired && (

@@ -86,6 +86,7 @@ export async function listMyTotes(): Promise<{ addonActive: boolean; totes: Mana
     .select("id, code, label, notes, status, booking_id, created_at, tote_business_bookings!totes_booking_id_fkey ( customer_name ), tote_move_totes ( released_at ), tote_damage_charges ( id, status, amount_cents, charge_after, customer_name, failure_reason )")
     .eq("business_id", biz.id)
     .order("created_at", { ascending: true })
+    .order("serial", { ascending: true })
     .limit(MAX_TOTES);
   // Check-ins that looked damaged, not yet reviewed
   const { data: flagged } = await db()
@@ -128,7 +129,7 @@ async function allocateCodes(n: number): Promise<{ serial: number; code: string 
 }
 
 /** Add `count` new totes; each gets its own platform-unique code. */
-export async function addTotes(input: { count: number; label?: string }): Promise<Result<{ added: number }>> {
+export async function addTotes(input: { count: number; label?: string }): Promise<Result<{ added: number; /** Shared by the totes added together, to print just their labels */ batch: string }>> {
   const biz = await requireAddon();
   if (typeof biz === "string") return { ok: false, error: biz };
   const rl = await limited("tote-manager-add");
@@ -139,17 +140,20 @@ export async function addTotes(input: { count: number; label?: string }): Promis
   if ((existing ?? 0) + count > MAX_TOTES) return { ok: false, error: `Up to ${MAX_TOTES.toLocaleString()} totes per business.` };
 
   const label = (input.label ?? "").replace(/\s+/g, " ").trim().slice(0, 40) || null;
+  let batch = "";
   try {
     const codes = await allocateCodes(count);
-    const { error } = await db()
+    const { data, error } = await db()
       .from("totes")
-      .insert(codes.map(({ serial, code }) => ({ business_id: biz.id, serial, code, label })));
+      .insert(codes.map(({ serial, code }) => ({ business_id: biz.id, serial, code, label })))
+      .select("created_at");
     if (error) throw new Error(error.message);
+    batch = (data?.[0]?.created_at as string | undefined) ?? "";
   } catch (err) {
     console.error("[ToteManager] add failed:", err);
     return { ok: false, error: "Couldn't add totes. Please try again." };
   }
-  return { ok: true, added: count };
+  return { ok: true, added: count, batch };
 }
 
 export async function updateTote(input: {

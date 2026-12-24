@@ -26,7 +26,7 @@ import { formatCents as usd } from "@/lib/tote-business";
 import { formatToteCode, toteQrUrl } from "@/lib/tote-codes";
 import { findTotes, outByBooking, shelfByKind } from "@/lib/tote-shelf";
 import QrLightbox from "@/components/qr/QrLightbox";
-import { AreaBar, MenuRow, Spinner, Toast, barAction, groupTitle, list, localToday, moreBtn, row, search, usePlace, weekDay } from "./area-ui";
+import { AreaBar, MenuRow, Spinner, Toast, barAction, groupTitle, list, localToday, moreBtn, reachBtn, row, search, usePlace, weekDay } from "./area-ui";
 import { SaveBar, card, input, label } from "./settings-ui";
 import { ReviewFlag, RetireTote } from "./ToteSheets";
 
@@ -51,6 +51,8 @@ function damageLine(d: ToteDamage): string {
 }
 
 type Act = (fn: () => Promise<{ ok: boolean; error?: string }>, done?: React.ReactNode) => Promise<boolean>;
+
+const labelsUrl = (batch?: string) => `/rentals/kit?sheet=totes${batch ? `&added=${encodeURIComponent(batch)}` : ""}`;
 
 export default function TotesPanel({
   bookings,
@@ -89,6 +91,9 @@ export default function TotesPanel({
   const [reviewing, setReviewing] = useState<ManagedTote | null>(null);
   const [retireBusy, setRetireBusy] = useState(false);
 
+  // Just added: offer their labels before anything else
+  const [added, setAdded] = useState<{ count: number; batch: string } | null>(null);
+
   const load = useCallback(async () => {
     setFailed(false);
     await listMyTotes()
@@ -122,6 +127,7 @@ export default function TotesPanel({
   const at = page === "add" || page === "retired" || tote || group || kind ? page : null;
   const { heading, leaving } = usePlace(at);
   const open = (id: string) => {
+    setAdded(null);
     leaving();
     setToast(null);
     setProblem("");
@@ -294,7 +300,7 @@ export default function TotesPanel({
                   )}
                   <ul className={list} aria-label="More">
                     <li>
-                      <Link href="/rentals/kit?sheet=totes" className={`${row} min-h-14`}>
+                      <Link href={labelsUrl()} className={`${row} min-h-14`}>
                         <Printer className="h-5 w-5 shrink-0 text-slate-400" aria-hidden />
                         <span className="flex-1 font-semibold">Print labels</span>
                         <ChevronRight className="h-4 w-4 shrink-0 text-slate-600" aria-hidden />
@@ -311,25 +317,44 @@ export default function TotesPanel({
       ) : at === "add" ? (
         <>
           <AreaBar back="Totes" onBack={back} />
-          <div className="mb-4">{h1("Add totes")}</div>
-          {alert}
-          <AddTotes
-            // Until they've added any, start at the number they said they rent out
-            start={all.length ? 10 : Math.min(stock ?? 10, 200)}
-            names={[...new Set(all.map((t) => t.label).filter((l): l is string => !!l))].slice(0, 6)}
-            onAdd={async (count, name) => {
-              const ok = await act(
-                () => addTotes({ count, label: name }),
-                <>
-                  <span className="flex-1">Added {totesOf(count)}.</span>
-                  <Link href="/rentals/kit?sheet=totes" className="underline underline-offset-4">
-                    Print labels
-                  </Link>
-                </>,
-              );
-              if (ok) back();
-            }}
-          />
+          {added ? (
+            <>
+              <div className="mb-4">{h1(`Added ${totesOf(added.count)}`)}</div>
+              <div className={`${card} space-y-3`} role="status">
+                <p className="text-slate-300">Print {added.count === 1 ? "its QR label" : "their QR labels"} now, and stick {added.count === 1 ? "it" : "one"} on {added.count === 1 ? "the tote" : "each tote"}. Only the {added.count === 1 ? "one" : added.count} you just added will print.</p>
+                <Link href={labelsUrl(added.batch)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 text-sm font-bold text-slate-950 hover:bg-yellow-300">
+                  <Printer className="h-4 w-4" aria-hidden /> Print {added.count === 1 ? "1 new label" : `${added.count} new labels`}
+                </Link>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setAdded(null)} className={reachBtn}>
+                    Add more
+                  </button>
+                  <button type="button" onClick={back} className={reachBtn}>
+                    Done
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="mb-4">{h1("Add totes")}</div>
+              {alert}
+              <AddTotes
+                // Until they've added any, start at the number they said they rent out
+                start={all.length ? 10 : Math.min(stock ?? 10, 200)}
+                names={[...new Set(all.map((t) => t.label).filter((l): l is string => !!l))].slice(0, 6)}
+                onAdd={async (count, name) => {
+                  let batch = "";
+                  const ok = await act(async () => {
+                    const res = await addTotes({ count, label: name });
+                    if (res.ok) batch = res.batch;
+                    return res;
+                  });
+                  if (ok) setAdded({ count, batch });
+                }}
+              />
+            </>
+          )}
         </>
       ) : tote ? (
         <>
