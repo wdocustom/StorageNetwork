@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_DETAILS, fillPatch, logoCandidates, mergeDetails, missingFromProfile, pagesToRead, pageText, priceOnPage, readDetails, recommendPlan, reportedDetails, startingZip } from "./pack-details";
+import { EMPTY_DETAILS, fillPatch, logoCandidates, mergeDetails, missingFromProfile, pagesToRead, pageText, priceOnPage, readDetails, recommendPlan, reportedDetails, scriptsToRead, scriptText, startingZip } from "./pack-details";
 import { detailGaps, readPrefilled } from "./pack-prefilled";
 
 const html = `<html><head><style>.a{color:red}</style><script>var phone="(555) 555-9999"</script></head><body>
@@ -63,6 +63,31 @@ describe("reading a business's website", () => {
   it("picks their own useful pages and their logo", () => {
     expect(pagesToRead(html, "https://sampletote.example/", 5)).toEqual(["https://sampletote.example/pricing", "https://sampletote.example/faqs", "https://sampletote.example/contact-us"]);
     expect(logoCandidates(html, "https://sampletote.example/")).toEqual(["https://cdn.example.com/logo.png?v=1&w=200"]);
+  });
+});
+
+describe("lessons from the first real sites", () => {
+  const read = (raw: object, text: string, notes?: string) => readDetails(raw, { text, html: text, notes });
+  it("doesn't let a dolly priced by the week extend the rental", () => {
+    const x = read({ extras: [{ name: "Dolly", price: "$7", addsDays: 7, addsDollies: 1, quote: "Dolly $7 per week" }, { name: "Extra week", price: "$30", addsDays: 7, quote: "Extra week $30" }] }, "Dolly $7 per week. Extra week $30.").extras;
+    expect(x.map((e) => [e.name, e.adds_days, e.adds_dollies])).toEqual([["Dolly", 0, 1], ["Extra week", 7, 0]]);
+  });
+  it("doesn't take opening hours for a delivery window", () => {
+    expect(read({ timeWindows: [{ value: "8 AM - 5 PM", quote: "Open 8 AM - 5 PM" }] }, "Open 8 AM - 5 PM daily").timeWindows).toEqual([]);
+  });
+  it("stays quiet about booking when the page points both ways", () => {
+    const form = { booking: { value: "form", quote: "Send us a request" } };
+    expect(read(form, "Send us a request and we reply.").booking).toBe("form");
+    expect(read(form, "Send us a request. Add totes at checkout.").booking).toBeNull();
+    expect(read({ booking: { value: "dm", quote: "bio says DM to book" } }, "", "Instagram bio says DM to book.").booking).toBe("dm");
+    // Notes are for booking only
+    expect(read({ tagline: "Bio says DM to book" }, "", "Instagram bio says DM to book.").tagline).toBeNull();
+  });
+  it("reads a site that's built in the browser from its scripts", () => {
+    const shell = '<div id="root"></div><script type="module" src="/assets/index-a1.js"></script><script src="https://tracker.example/t.js"></script>';
+    expect(scriptsToRead(shell, "https://sampletote.example/", 4)).toEqual(["https://sampletote.example/assets/index-a1.js"]);
+    const js = `const a="use strict",c="flex items-center px-4 Text";e.jsx("h1",{className:"text-lg font-bold",children:"Rent totes, skip cardboard"}),t('Don\\'t buy boxes.'),n("(555) 555-0142"),p("$79"),q("hello@sampletote.example"),z("some-key")`;
+    expect(scriptText(js).split("\n")).toEqual(["Rent totes, skip cardboard", "Don't buy boxes.", "(555) 555-0142", "$79", "hello@sampletote.example"]);
   });
 });
 

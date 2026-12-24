@@ -68,7 +68,7 @@ async function addDetails(id: string, had: unknown, packToken: string | null, mo
   await db().from("tote_prospects").update({ details: mergeDetails(had as Partial<PackDetails> | null, more), updated_at: new Date().toISOString() }).eq("id", id);
   if (!packToken) return;
   const { data } = await db().from("tote_lead_packs").select("details").eq("token", packToken).maybeSingle();
-  if (data) await db().from("tote_lead_packs").update({ details: mergeDetails(data.details as Partial<PackDetails> | null, more) }).eq("token", packToken);
+  if (data) await db().from("tote_lead_packs").update({ details: { ...(data.details as object | null), ...mergeDetails(data.details as Partial<PackDetails> | null, more) } }).eq("token", packToken);
 }
 
 export interface AddResult {

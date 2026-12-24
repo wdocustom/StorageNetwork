@@ -46,10 +46,10 @@ export interface Page {
 }
 
 /** A page, following redirects; null when it doesn't answer */
-export async function getPage(url: string): Promise<Page | null> {
+export async function getPage(url: string, max = 800_000): Promise<Page | null> {
   try {
-    const r = await fetch(url, { headers: { "user-agent": UA, accept: "text/html" }, redirect: "follow", signal: AbortSignal.timeout(8000) });
-    const html = r.ok ? (await r.text()).slice(0, 800_000) : "";
+    const r = await fetch(url, { headers: { "user-agent": UA, accept: "text/html,*/*;q=0.5" }, redirect: "follow", signal: AbortSignal.timeout(8000) });
+    const html = r.ok ? (await r.text()).slice(0, max) : "";
     return { url: r.url || url, status: r.status, html };
   } catch {
     return null;

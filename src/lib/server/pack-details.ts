@@ -12,6 +12,8 @@ import {
   pagesToRead,
   pageText,
   readDetails,
+  scriptsToRead,
+  scriptText,
   startingZip,
   storedDetails,
   type PackDetails,
@@ -23,6 +25,8 @@ import { readPrefilled, type Prefilled } from "@/lib/pack-prefilled";
 
 const db = () => getServiceClient();
 const PAGES = 6;
+/** Raise when the reader gets better: packs read by an older one are read again */
+const READER = 2;
 const MAX_TRIES = 3;
 const BUCKET = "tote-business-branding";
 const IMAGE_EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
@@ -62,22 +66,34 @@ async function findLogo(html: string, base: string, folder: string): Promise<{ u
 }
 
 /** What their website says. null when it couldn't be read (try again later). */
-export async function gatherDetails(b: { name: string; website: string | null; area: string }, folder: string): Promise<PackDetails | null> {
+export async function gatherDetails(b: { name: string; website: string | null; area: string; notes?: string | null }, folder: string): Promise<PackDetails | null> {
   const host = hostOf(b.website);
-  if (!host || isDirectory(host)) return { ...EMPTY_DETAILS };
+  const notes = b.notes ?? null;
+  if (!host || isDirectory(host)) {
+    const reply = notes ? parseModelJson((await gemini(detailsPrompt(b.name, b.area, "", notes), null)).text, "object") : null;
+    return { ...EMPTY_DETAILS, booking: readDetails(reply, { text: "", html: "", notes }).booking };
+  }
   const home = await getPage(b.website!);
   if (!home?.html) return null;
-  const more = (await Promise.all(pagesToRead(home.html, home.url, PAGES).map(getPage))).filter((p) => p?.html && hostOf(p.url) === hostOf(home.url));
+  const more = (await Promise.all(pagesToRead(home.html, home.url, PAGES).map((u) => getPage(u)))).filter((p) => p?.html && hostOf(p.url) === hostOf(home.url));
   // Prices and questions first, so a long site doesn't push them out
-  const text = [pageText(home.html).slice(0, 12_000), ...more.map((p) => pageText(p!.html).slice(0, 12_000))].join("\n\n");
-  const html = [home.html, ...more.map((p) => p!.html)].join("\n");
+  const texts = [pageText(home.html).slice(0, 12_000), ...more.map((p) => pageText(p!.html).slice(0, 12_000))];
+  const htmls = [home.html, ...more.map((p) => p!.html)];
+  // Next to nothing on the page: it's built in the browser, and its words are in its scripts
+  if (texts.join("").length < 800) {
+    const scripts = (await Promise.all(scriptsToRead(home.html, home.url, 4).map((u) => getPage(u, 3_000_000)))).filter((p) => p?.html);
+    texts.push(...scripts.map((p) => scriptText(p!.html)));
+    htmls.push(...scripts.map((p) => p!.html));
+  }
+  const text = texts.join("\n\n").trim();
+  const html = htmls.join("\n");
   const [reply, logo] = await Promise.all([
-    text.length > 200 ? gemini(detailsPrompt(b.name, b.area, text), null) : null,
+    text.length > 200 || notes ? gemini(detailsPrompt(b.name, b.area, text, notes), null) : null,
     findLogo(home.html, home.url, folder),
   ]);
   const parsed = reply ? parseModelJson(reply.text, "object") : {};
   if (!parsed) return null;
-  return { ...readDetails(parsed, { text, html }), logoUrl: logo.url, color: themeColor(home.html) ?? logo.color };
+  return { ...readDetails(parsed, { text, html, notes }), readChars: text.length, logoUrl: logo.url, color: themeColor(home.html) ?? logo.color };
 }
 
 interface PackRow {
@@ -95,22 +111,23 @@ const PACK_COLUMNS = "id, token, business_name, website, area, details, details_
 
 async function gatherForPack(row: PackRow): Promise<PackDetails | null> {
   // Grokbot's sightings are kept with the prospect, and fill what the site doesn't say
-  const { data: prospect } = await db().from("tote_prospects").select("details, instagram, zip").eq("pack_token", row.token).limit(1).maybeSingle();
+  const { data: prospect } = await db().from("tote_prospects").select("details, instagram, note").eq("pack_token", row.token).limit(1).maybeSingle();
   const reported = mergeDetails(
-    storedDetails(row.details),
+    // Read before: start over, so what we now leave out doesn't come back
+    row.details_at ? null : storedDetails(row.details),
     mergeDetails((prospect?.details as Partial<PackDetails>) ?? null, prospect?.instagram ? { instagram: `https://www.instagram.com/${prospect.instagram}` } : null),
   );
   const website = row.website ?? row.pack.business?.website ?? null;
   let site: PackDetails | null = null;
   try {
-    site = await gatherDetails({ name: row.business_name, website, area: row.area ?? row.pack.business?.area ?? "" }, row.token);
+    site = await gatherDetails({ name: row.business_name, website, area: row.area ?? row.pack.business?.area ?? "", notes: (prospect?.note as string | null) ?? null }, row.token);
   } catch (err) {
     console.error("[pack-details]", err instanceof Error ? err.message : err);
   }
   const details = mergeDetails(site, reported);
   await db()
     .from("tote_lead_packs")
-    .update({ details, details_tries: row.details_tries + 1, ...(site ? { details_at: new Date().toISOString() } : {}) })
+    .update({ details: { ...details, ...(site ? { v: READER, readChars: site.readChars ?? 0 } : {}) }, details_tries: row.details_tries + 1, ...(site ? { details_at: new Date().toISOString() } : {}) })
     .eq("id", row.id);
   return details;
 }
@@ -128,7 +145,7 @@ export async function backfillPackDetails(limit: number): Promise<number> {
   const { data } = await db()
     .from("tote_lead_packs")
     .select(PACK_COLUMNS)
-    .is("details_at", null)
+    .or(`details_at.is.null,details->>v.is.null,details->>v.neq.${READER}`)
     .is("business_id", null)
     .lt("details_tries", MAX_TRIES)
     .gt("expires_at", new Date().toISOString())
