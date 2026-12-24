@@ -541,9 +541,9 @@ export type WelcomeBiz = {
 /** The steps a new business takes to start taking bookings, each a link into its dashboard. */
 export function welcomeSteps(dashboard: string, fromPack = false): { title: string; body: string; href: string }[] {
   return [
-    { title: "Set your service area", body: "Your home ZIP and how far you drive. This also lists you on the city pages for every town you cover.", href: `${dashboard}?tab=business` },
+    { title: "Set your service area", body: "Your home ZIP and how far you drive. This also lists you on the city pages for every town you cover.", href: `${dashboard}?tab=settings#service-area` },
     { title: "Check your packages", body: fromPack ? "We brought over the packages from your lead pack. Check the tote counts, prices and rental lengths." : "We added three starter packages. Set your own tote counts and prices.", href: `${dashboard}?tab=packages` },
-    { title: "Turn on card payments", body: "Connect Stripe so customers pay when they book, straight to you.", href: `${dashboard}?tab=business` },
+    { title: "Turn on card payments", body: "Connect Stripe so customers pay when they book, straight to you.", href: `${dashboard}?tab=settings#payments` },
     { title: "Go live when you're ready", body: "Start your monthly plan and your site goes public the moment you press Go live. You can let bookings pay down the plan.", href: dashboard },
     { title: "Get on Google Maps", body: "Set up a free Google Business Profile as a service-area business, your home address hidden. We fill in your name, phone, cities and website for you.", href: `${dashboard}?tab=settings#google` },
   ];
@@ -661,7 +661,7 @@ export async function setupEmail(step: 1 | 2 | 3, biz: SetupBiz): Promise<{ subj
     const next = !biz.hasArea
       ? { t: "set your service area, so customers know you deliver to them", href: `${dashboard}?tab=settings#service-area`, label: "Set your service area" }
       : biz.needsLogo
-        ? { t: "add your logo", href: `${dashboard}?tab=settings#profile`, label: "Add your logo" }
+        ? { t: "add your logo", href: `${dashboard}?tab=settings#design`, label: "Add your logo" }
         : { t: "check your packages and prices", href: `${dashboard}?tab=pricing`, label: "Check your packages" };
     return {
       subject: `Your preview link for ${biz.name}`,

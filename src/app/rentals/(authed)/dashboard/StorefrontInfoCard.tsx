@@ -5,22 +5,22 @@
 // answer from their rental terms).
 
 import { useState } from "react";
-import { HelpCircle, Loader2, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { saveMyStorefrontInfo, type ToteBusiness } from "@/app/actions/tote-business";
 import { resolveTerms } from "@/lib/tote-agreement";
 import { FAQ_LIMITS, defaultFaqs, type Faq } from "@/lib/tote-storefront-info";
+import { SaveBar, card, input, label, useUnsaved, type OnUnsaved } from "./settings-ui";
 
-const card = "rounded-2xl border border-slate-800 bg-slate-900/60 p-4";
-const input =
-  "w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-600 focus:border-yellow-400";
-const label = "mb-1 block text-xs font-bold uppercase tracking-wider text-slate-400";
 
-export default function StorefrontInfoCard({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBusiness) => void }) {
+export default function StorefrontInfoCard({ biz, setBiz, onUnsaved }: { biz: ToteBusiness; setBiz: (b: ToteBusiness) => void; onUnsaved: OnUnsaved }) {
   const [links, setLinks] = useState({ instagram: biz.instagram_url ?? "", facebook: biz.facebook_url ?? "", google: biz.google_url ?? "" });
   const [faqs, setFaqs] = useState<Faq[]>(biz.faqs ?? []);
   const [defaults, setDefaults] = useState(biz.faq_defaults !== false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const inBiz = (b: ToteBusiness) => JSON.stringify([b.instagram_url ?? "", b.facebook_url ?? "", b.google_url ?? "", b.faqs ?? [], b.faq_defaults !== false]);
+  const dirty = JSON.stringify([links.instagram, links.facebook, links.google, faqs, defaults]) !== inBiz(biz);
+  useUnsaved(dirty, onUnsaved);
   const ours = defaultFaqs(resolveTerms(biz.agreement_terms), {
     minNoticeDays: biz.min_notice_days,
     servesZips: (biz.service_zips ?? []).length > 0,
@@ -38,21 +38,12 @@ export default function StorefrontInfoCard({ biz, setBiz }: { biz: ToteBusiness;
     setBiz(res.business);
     setLinks({ instagram: res.business.instagram_url ?? "", facebook: res.business.facebook_url ?? "", google: res.business.google_url ?? "" });
     setFaqs(res.business.faqs ?? []);
+    setDefaults(res.business.faq_defaults !== false);
     setMsg({ ok: true, text: "Saved. It's on your booking site now." });
   };
 
   return (
     <form onSubmit={save} className={`${card} space-y-5`}>
-      <div className="flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-yellow-400/10 text-yellow-400">
-          <HelpCircle className="h-5 w-5" />
-        </span>
-        <div>
-          <h2 className="text-lg font-extrabold">Links and questions</h2>
-          <p className="text-sm text-slate-400">Shown under your booking form, with a contact form that emails you.</p>
-        </div>
-      </div>
-
       <div className="grid gap-4 sm:grid-cols-3">
         <label>
           <span className={label}>Instagram</span>
@@ -105,16 +96,7 @@ export default function StorefrontInfoCard({ biz, setBiz }: { biz: ToteBusiness;
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy} className="flex items-center gap-2 rounded-lg bg-yellow-400 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-yellow-300 disabled:opacity-60">
-          {busy && <Loader2 className="h-4 w-4 animate-spin" />} Save
-        </button>
-        {msg && (
-          <p className={`text-sm ${msg.ok ? "text-emerald-400" : "text-red-400"}`} role={msg.ok ? "status" : "alert"}>
-            {msg.text}
-          </p>
-        )}
-      </div>
+      <SaveBar busy={busy} dirty={dirty} note={msg} />
     </form>
   );
 }
