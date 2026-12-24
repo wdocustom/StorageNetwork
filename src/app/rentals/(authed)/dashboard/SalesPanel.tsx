@@ -1,61 +1,65 @@
 "use client";
 
+// Sales: who to call today first, then three lists (contacts, customers,
+// MAX leads), each on its own page. A contact opens on its own page too,
+// set up for right after a call: where it stands, when to try again, notes.
+// Addresses: ?tab=sales#contacts, #customers, #leads, #new, #c-<id>
+
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Mail, Phone, Plus, Tag, Trash2, UserPlus } from "lucide-react";
-import { deleteMyContact, listMyContacts, saveMyContact } from "@/app/actions/tote-ops";
+import { Check, ChevronRight, Loader2, Mail, Megaphone, MessageSquare, Phone, Plus, Users, UserPlus, Handshake, type LucideIcon } from "lucide-react";
+import { listMyContacts } from "@/app/actions/tote-ops";
 import { listMyDiscounts, type ToteBusinessBooking } from "@/app/actions/tote-business";
 import { getMyMaxLeads, type MyMaxLeads } from "@/app/actions/max-leads";
-import MaxLeadsPanel from "./MaxLeadsPanel";
 import { formatCents } from "@/lib/tote-business";
 import type { ToteDiscount } from "@/lib/tote-discounts";
-import {
-  CONTACT_KINDS,
-  CONTACT_KIND_LABEL,
-  CONTACT_STAGES,
-  CONTACT_STAGE_LABEL,
-  customersFromBookings,
-  type ContactInput,
-  type ContactStage,
-  type SalesContact,
-} from "@/lib/tote-sales";
+import { CONTACT_KIND_LABEL, CONTACT_STAGE_LABEL, customersFromBookings, followUps, type ContactInput, type ContactStage, type CustomerSummary, type SalesContact } from "@/lib/tote-sales";
+import { AreaBar, barAction, groupTitle, list, localToday, moreBtn, reachBtn, row, search, shortDay, smsHref, telHref, usePlace } from "./area-ui";
+import ContactPage from "./ContactPage";
+import MaxLeadsPanel, { yourTurn } from "./MaxLeadsPanel";
 
-// Sales: the realtors, leasing offices and movers who send customers your
-// way, where each one stands, and who to follow up with. Plus everyone
-// who's already booked.
+/** On the contacts page, warmest first */
+const STAGE_ORDER: ContactStage[] = ["partner", "talking", "contacted", "lead", "lost"];
+const STAGE_GROUP: Record<ContactStage, string> = { partner: "Partners", talking: "Talking", contacted: "Reached out", lead: "Leads", lost: "Not now" };
+const PAGE_TITLE: Record<string, string> = { contacts: "Contacts", customers: "Customers", leads: "MAX leads" };
 
-const card = "rounded-2xl border border-slate-800 bg-slate-900/60 p-4";
-const input =
-  "w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-500 focus:border-yellow-400";
-const label = "mb-1 block text-xs font-bold text-slate-400";
+// Typed and not saved: kept if they step away from the page (until a reload)
+const drafts = new Map<string, ContactInput>();
+/** The new contact was filled in from a customer: a blank one is still blank */
+let fromCustomer = false;
 
-const STAGE_STYLE: Record<ContactStage, string> = {
-  lead: "bg-slate-800 text-slate-300",
-  contacted: "bg-sky-400/15 text-sky-300",
-  talking: "bg-yellow-400/15 text-yellow-300",
-  partner: "bg-emerald-400/15 text-emerald-300",
-  lost: "bg-slate-800/60 text-slate-500",
-};
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+const who = (c: SalesContact) => [CONTACT_KIND_LABEL[c.kind], c.company].filter(Boolean).join(", ");
 
-const isoToday = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
-const nice = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const tel = (p: string) => `tel:${p.replace(/[^\d+]/g, "")}`;
-
-export default function SalesPanel({ bookings }: { bookings: ToteBusinessBooking[] }) {
-  const [view, setView] = useState<"contacts" | "customers" | "max">("contacts");
-  // MAX Marketing leads: a tab when it's on (or there are leads from before)
+export default function SalesPanel({
+  bookings,
+  page,
+  from,
+  onPage,
+  onBack,
+  onHome,
+}: {
+  bookings: ToteBusinessBooking[];
+  page: string | null;
+  /** The page inside Sales they opened this one from */
+  from: string | null;
+  onPage: (id: string) => void;
+  onBack: () => void;
+  onHome: () => void;
+}) {
   const [max, setMax] = useState<MyMaxLeads | null>(null);
   const [contacts, setContacts] = useState<SalesContact[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [codes, setCodes] = useState<ToteDiscount[]>([]);
-  const [stage, setStage] = useState<ContactStage | "all" | "due">("all");
-  const [editing, setEditing] = useState<ContactInput | null>(null);
-
-  useEffect(() => {
+  const [toast, setToast] = useState("");
+  const [allDue, setAllDue] = useState(false);
+  const load = () => {
+    setFailed(false);
     listMyContacts()
       .then(setContacts)
-      .catch(() => setContacts([]));
+      .catch(() => setFailed(true));
+  };
+  useEffect(() => {
+    load();
     listMyDiscounts()
       .then(setCodes)
       .catch(() => {});
@@ -63,328 +67,399 @@ export default function SalesPanel({ bookings }: { bookings: ToteBusinessBooking
       .then(setMax)
       .catch(() => {});
   }, []);
-  const showMax = !!max && (max.enabled || max.leads.length > 0);
-  const maxNew = max?.leads.filter((l) => l.status === "new").length ?? 0;
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(""), 5000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
-  const today = isoToday();
+  const [today] = useState(localToday);
   const customers = useMemo(() => customersFromBookings(bookings), [bookings]);
-  const list = contacts ?? [];
-  const due = list.filter((c) => c.next_follow_up && c.next_follow_up <= today && c.stage !== "lost");
-  const shown = (stage === "all" ? list : stage === "due" ? due : list.filter((c) => c.stage === stage)).slice().sort((a, b) => {
-    // Follow-ups first, soonest on top; then most recently touched
-    const fa = a.next_follow_up ?? "9999";
-    const fb = b.next_follow_up ?? "9999";
-    return fa === fb ? b.updated_at.localeCompare(a.updated_at) : fa.localeCompare(fb);
-  });
-  const usesOf = (code: string | null) => (code ? codes.find((d) => d.code === code)?.uses : undefined);
+  const people = contacts ?? [];
+  const { due, next } = useMemo(() => followUps(contacts ?? [], today), [contacts, today]);
+  const partners = people.filter((c) => c.stage === "partner").length;
+  const showMax = !!max && (max.enabled || max.leads.length > 0 || max.handoffs.length > 0);
+  const ready = max?.handoffs.filter((h) => h.status === "new") ?? [];
+  const fresh = max ? max.leads.filter(yourTurn).length : 0;
 
-  const saved = (c: SalesContact) => {
+  const contact = page?.startsWith("c-") ? (people.find((c) => `c-${c.id}` === page) ?? null) : null;
+  const known = page === "new" || !!contact || page === "contacts" || page === "customers" || (page === "leads" && showMax);
+  const at = known ? page : null;
+  // A link straight to one of these, before its list is in
+  const waiting = !known && !!page && ((page.startsWith("c-") && contacts === null && !failed) || (page === "leads" && max === null));
+  const { heading, leaving } = usePlace(at);
+  const open = (id: string) => {
+    leaving();
+    setToast("");
+    onPage(id);
+  };
+  const backName = from && PAGE_TITLE[from] ? PAGE_TITLE[from] : "Sales";
+
+  const add = (seed?: ContactInput) => {
+    if (seed) drafts.set("new", seed);
+    else if (fromCustomer) drafts.delete("new");
+    fromCustomer = !!seed;
+    open("new");
+  };
+  const saved = (c: SalesContact, isNew: boolean) => {
     setContacts((all) => [c, ...(all ?? []).filter((x) => x.id !== c.id)]);
-    setEditing(null);
+    setToast(isNew ? `Added ${c.name}.` : c.next_follow_up && c.stage !== "lost" ? `Saved. ${c.name} comes back up ${shortDay(c.next_follow_up)}.` : `Saved ${c.name}.`);
+    onBack();
   };
 
+  const h1 = (text: string) => (
+    <h1 ref={heading} tabIndex={-1} className="mb-4 text-2xl font-black outline-none">
+      {text}
+    </h1>
+  );
+  const addButton = (
+    <button type="button" onClick={() => add()} className={barAction}>
+      <Plus className="h-4 w-4" strokeWidth={3} aria-hidden /> Add contact
+    </button>
+  );
+  const spinner = (
+    <div className="flex justify-center py-10 text-slate-500" role="status" aria-label="Loading">
+      <Loader2 className="h-5 w-5 animate-spin" />
+    </div>
+  );
+  const problem = (
+    <div className="rounded-2xl bg-slate-900 p-4 text-sm">
+      <p>We couldn&apos;t load your contacts.</p>
+      <button type="button" onClick={load} className="mt-1 min-h-11 font-semibold text-yellow-400">
+        Try again
+      </button>
+    </div>
+  );
+
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-2">
-        {[
-          [String(due.length), "Follow up today", "due"],
-          [String(list.filter((c) => c.stage === "partner").length), "Partners", "partner"],
-          [String(customers.length), "Customers", "customers"],
-        ].map(([n, k, go]) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => (go === "customers" ? setView("customers") : (setView("contacts"), setStage(go as ContactStage | "due")))}
-            className={`${card} text-left hover:border-slate-600`}
-          >
-            <span className={`block text-2xl font-black ${go === "due" && due.length ? "text-yellow-400" : ""}`}>{n}</span>
-            <span className="block text-xs text-slate-400">{k}</span>
-          </button>
-        ))}
-      </div>
-
-      <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        {(showMax ? (["contacts", "customers", "max"] as const) : (["contacts", "customers"] as const)).map((v) => (
-          <button
-            key={v}
-            type="button"
-            onClick={() => setView(v)}
-            className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-bold ${view === v ? "bg-white text-slate-950" : "bg-slate-900 text-slate-400"}`}
-          >
-            {v === "contacts" ? "Contacts" : v === "customers" ? "Customers" : "MAX leads"}
-            {v === "max" && maxNew > 0 && <span className="rounded-full bg-yellow-400 px-1.5 text-[11px] font-black text-slate-950">{maxNew}</span>}
-          </button>
-        ))}
-        {view === "contacts" && !editing && (
-          <button
-            type="button"
-            onClick={() => setEditing({ name: "", kind: "realtor", stage: "lead" })}
-            className="ml-auto flex shrink-0 items-center gap-1.5 rounded-lg bg-yellow-400 px-3 py-2 text-sm font-bold text-slate-950 hover:bg-yellow-300"
-          >
-            <Plus className="h-4 w-4" /> Add contact
-          </button>
-        )}
-      </div>
-
-      {view === "contacts" && (
+    <div className="mx-auto max-w-2xl">
+      {waiting ? (
         <>
-          {editing && <ContactForm key={editing.id ?? "new"} initial={editing} codes={codes} onSaved={saved} onCancel={() => setEditing(null)} onDeleted={(id) => (setContacts((all) => (all ?? []).filter((x) => x.id !== id)), setEditing(null))} />}
+          <AreaBar back="Sales" onBack={onBack} />
+          {spinner}
+        </>
+      ) : at === null ? (
+        <>
+          <AreaBar back="Home" onBack={onHome}>
+            {addButton}
+          </AreaBar>
+          {h1("Sales")}
+          <div className="space-y-6">
+            {ready.length > 0 && (
+              <section aria-labelledby="ready">
+                <h2 id="ready" className="mb-1.5 text-sm font-semibold text-amber-300">
+                  Ready to book <span className="tabular-nums">{ready.length}</span>
+                </h2>
+                <ul className={list}>
+                  {ready.slice(0, 3).map((h) => (
+                    <li key={h.id} className="flex items-center">
+                      <button type="button" onClick={() => open("leads")} className={`${row} min-w-0 flex-1`}>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-bold">{h.name || "Someone moving"}</span>
+                          <span className="block truncate text-sm text-slate-400">{h.readiness === "ready" ? "Ready to book" : "Planning ahead"}</span>
+                        </span>
+                      </button>
+                      {h.phone && <CallIcon phone={h.phone} name={h.name || "them"} />}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
-          {list.length > 0 && (
-            <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-              {(["all", "due", ...CONTACT_STAGES] as const).map((s) => {
-                const n = s === "all" ? list.length : s === "due" ? due.length : list.filter((c) => c.stage === s).length;
-                return (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => setStage(s)}
-                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${stage === s ? "bg-slate-200 text-slate-950" : "bg-slate-900 text-slate-400 hover:text-white"}`}
-                  >
-                    {s === "all" ? "All" : s === "due" ? "Follow up" : CONTACT_STAGE_LABEL[s]} {n}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+            <section aria-labelledby="today">
+              <h2 id="today" className={groupTitle}>
+                Follow up today {due.length > 0 && <span className="tabular-nums">{due.length}</span>}
+              </h2>
+              {failed ? (
+                problem
+              ) : contacts === null ? (
+                spinner
+              ) : due.length ? (
+                <ul className={list}>
+                  {(allDue || due.length <= 6 ? due : due.slice(0, 5)).map((c) => (
+                    <ContactRow key={c.id} c={c} today={today} onOpen={() => open(`c-${c.id}`)} stage={false} />
+                  ))}
+                  {!allDue && due.length > 6 && (
+                    <li>
+                      <button type="button" onClick={() => setAllDue(true)} className={moreBtn}>
+                        Show all {due.length}
+                      </button>
+                    </li>
+                  )}
+                </ul>
+              ) : (
+                <div className="rounded-2xl bg-slate-900 p-4 text-sm text-slate-300">
+                  {people.length === 0 ? (
+                    <>
+                      <p className="text-base font-bold text-white">Who sends you moves?</p>
+                      <p className="mt-1">Add five realtors and two leasing offices near you. Pick a day to call each one, and they show up here when it comes.</p>
+                    </>
+                  ) : (
+                    <p>
+                      You&apos;re caught up.{" "}
+                      {next?.next_follow_up ? `Next is ${next.name}, ${shortDay(next.next_follow_up)}.` : "Open a contact and pick a follow-up day, and they show up here when it comes."}
+                    </p>
+                  )}
+                </div>
+              )}
+            </section>
 
-          {contacts === null ? (
-            <div className="flex justify-center py-8 text-slate-500">
-              <Loader2 className="h-5 w-5 animate-spin" />
-            </div>
-          ) : list.length === 0 ? (
-            !editing && (
-            <div className="rounded-2xl border border-dashed border-slate-700 p-5 text-center">
-              <p className="font-bold">Who sends you moves?</p>
-              <p className="mx-auto mt-1 max-w-sm text-sm text-slate-400">
-                Add five realtors and two leasing offices near you. Give each a discount code so you can see who sends bookings.
-              </p>
-            </div>
-            )
-          ) : shown.length === 0 ? (
-            <p className="py-4 text-center text-sm text-slate-400">No one here.</p>
-          ) : (
-            <ul className="space-y-2">
-              {shown.map((c) => {
-                const late = c.next_follow_up && c.next_follow_up <= today && c.stage !== "lost";
-                const uses = usesOf(c.discount_code);
-                return (
-                  <li key={c.id} className={`${card} flex flex-col gap-2 sm:flex-row sm:items-center`}>
-                    <button type="button" onClick={() => setEditing(c)} className="min-w-0 flex-1 text-left">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="font-extrabold">{c.name}</span>
-                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${STAGE_STYLE[c.stage]}`}>{CONTACT_STAGE_LABEL[c.stage]}</span>
-                      </span>
-                      <span className="mt-0.5 block truncate text-sm text-slate-400">
-                        {[CONTACT_KIND_LABEL[c.kind], c.company].filter(Boolean).join(", ")}
-                      </span>
-                      <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                        {c.next_follow_up && (
-                          <span className={late ? "font-bold text-yellow-400" : "text-slate-400"}>
-                            {late ? (c.next_follow_up < today ? `Follow up (was ${nice(c.next_follow_up)})` : "Follow up today") : `Follow up ${nice(c.next_follow_up)}`}
-                          </span>
-                        )}
-                        {c.discount_code && (
-                          <span className="flex items-center gap-1 text-slate-400">
-                            <Tag className="h-3 w-3" /> {c.discount_code}
-                            {uses !== undefined && ` sent ${uses} ${uses === 1 ? "booking" : "bookings"}`}
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                    <span className="flex gap-2">
-                      {c.phone && (
-                        <a href={tel(c.phone)} aria-label={`Call ${c.name}`} className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-800 text-yellow-400 hover:bg-slate-700">
-                          <Phone className="h-4 w-4" />
-                        </a>
-                      )}
-                      {c.email && (
-                        <a href={`mailto:${c.email}`} aria-label={`Email ${c.name}`} className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-800 text-yellow-400 hover:bg-slate-700">
-                          <Mail className="h-4 w-4" />
-                        </a>
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
+            <ul className={list} aria-label="Your lists">
+              {showMax && (
+                <MenuRow icon={Megaphone} title="MAX leads" now={fresh ? `${fresh} for you` : max!.leads.length ? "In progress" : "None yet"} bright={fresh > 0} onOpen={() => open("leads")} />
+              )}
+              <MenuRow
+                icon={Handshake}
+                title="Contacts"
+                now={contacts === null ? "" : people.length ? `${people.length}${partners ? `, ${plural(partners, "partner")}` : ""}` : "None yet"}
+                onOpen={() => open("contacts")}
+              />
+              <MenuRow icon={Users} title="Customers" now={customers.length ? customers.length.toLocaleString("en-US") : "None yet"} onOpen={() => open("customers")} />
             </ul>
-          )}
+          </div>
+        </>
+      ) : at === "contacts" ? (
+        <>
+          <AreaBar back="Sales" onBack={onBack}>
+            {addButton}
+          </AreaBar>
+          {h1("Contacts")}
+          {failed ? problem : contacts === null ? spinner : <Contacts people={people} today={today} codes={codes} onOpen={(id) => open(`c-${id}`)} />}
+        </>
+      ) : at === "customers" ? (
+        <>
+          <AreaBar back="Sales" onBack={onBack} />
+          {h1("Customers")}
+          <Customers
+            customers={customers}
+            today={today}
+            contactFor={(c) => people.find((x) => x.email === c.email)}
+            onContact={(id) => open(`c-${id}`)}
+            onAdd={(c) =>
+              add({
+                name: c.name,
+                email: c.email,
+                phone: c.phone,
+                kind: "customer",
+                stage: "partner",
+                notes: `Booked ${c.bookings === 1 ? "once" : `${c.bookings} times`}, move on ${shortDay(c.lastMove)}. Ask who else is moving.`,
+              })
+            }
+          />
+        </>
+      ) : at === "leads" && max ? (
+        <>
+          <AreaBar back="Sales" onBack={onBack} />
+          {h1("MAX leads")}
+          <MaxLeadsPanel data={max} onChange={setMax} />
+        </>
+      ) : (
+        <>
+          <AreaBar back={backName} onBack={onBack} />
+          <ContactPage
+            key={at}
+            heading={heading}
+            contact={contact}
+            draft={drafts.get(at!)}
+            onDraft={(d) => (d ? drafts.set(at!, d) : drafts.delete(at!))}
+            codes={codes}
+            today={today}
+            onSaved={(c) => saved(c, at === "new")}
+            onDeleted={(id) => {
+              setContacts((all) => (all ?? []).filter((x) => x.id !== id));
+              setToast("Contact removed.");
+              onBack();
+            }}
+          />
         </>
       )}
 
-      {view === "max" && max && <MaxLeadsPanel data={max} onChange={setMax} />}
-
-      {view === "customers" &&
-        (customers.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-700 p-5 text-center text-sm text-slate-400">Customers show up here after their first confirmed booking.</div>
-        ) : (
-          <ul className="space-y-2">
-            {customers.map((c) => {
-              const known = list.some((x) => x.email === c.email);
-              return (
-                <li key={c.email} className={`${card} flex flex-col gap-2 sm:flex-row sm:items-center`}>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-extrabold">{c.name}</p>
-                    <p className="text-sm text-slate-400">
-                      {c.bookings} {c.bookings === 1 ? "move" : "moves"}, {formatCents(c.spentCents)}, last {nice(c.lastMove)}
-                    </p>
-                  </div>
-                  <span className="flex gap-2">
-                    {c.phone && (
-                      <a href={tel(c.phone)} aria-label={`Call ${c.name}`} className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-800 text-yellow-400 hover:bg-slate-700">
-                        <Phone className="h-4 w-4" />
-                      </a>
-                    )}
-                    <a href={`mailto:${c.email}`} aria-label={`Email ${c.name}`} className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-800 text-yellow-400 hover:bg-slate-700">
-                      <Mail className="h-4 w-4" />
-                    </a>
-                    {!known && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setView("contacts");
-                          setEditing({ name: c.name, email: c.email, phone: c.phone, kind: "customer", stage: "partner", notes: `Booked ${c.bookings}×, last ${nice(c.lastMove)}. Ask for a referral.` });
-                          window.scrollTo({ top: 0, behavior: "smooth" });
-                        }}
-                        className="flex h-10 items-center gap-1.5 rounded-lg bg-slate-800 px-3 text-sm font-semibold hover:bg-slate-700"
-                      >
-                        <UserPlus className="h-4 w-4" /> Add
-                      </button>
-                    )}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        ))}
+      {toast && (
+        <p
+          className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center gap-2 rounded-xl bg-emerald-300 px-4 py-3 text-sm font-bold text-slate-950 shadow-xl"
+          role="status"
+        >
+          <Check className="h-4 w-4 shrink-0" aria-hidden /> {toast}
+        </p>
+      )}
     </div>
   );
 }
 
-function ContactForm({
-  initial,
-  codes,
-  onSaved,
-  onCancel,
-  onDeleted,
-}: {
-  initial: ContactInput;
-  codes: ToteDiscount[];
-  onSaved: (c: SalesContact) => void;
-  onCancel: () => void;
-  onDeleted: (id: string) => void;
-}) {
-  const [f, setF] = useState<ContactInput>(initial);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const set = (k: keyof ContactInput) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
-
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    const res = await saveMyContact(f).catch(() => ({ ok: false as const, error: "Something went wrong." }));
-    setBusy(false);
-    if (!res.ok) setError(res.error);
-    else onSaved(res.contact);
-  };
-  const remove = async () => {
-    if (!f.id || !window.confirm(`Remove ${f.name}?`)) return;
-    setBusy(true);
-    const res = await deleteMyContact(f.id).catch(() => ({ ok: false as const, error: "Something went wrong." }));
-    setBusy(false);
-    if (!res.ok) setError(res.error);
-    else onDeleted(f.id);
-  };
-
+function MenuRow({ icon: Icon, title, now, bright = false, onOpen }: { icon: LucideIcon; title: string; now: string; bright?: boolean; onOpen: () => void }) {
   return (
-    <form onSubmit={save} className="space-y-3 rounded-2xl border border-yellow-400/50 bg-slate-900/60 p-4">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label>
-          <span className={label}>Name</span>
-          <input className={input} value={f.name ?? ""} onChange={set("name")} required maxLength={80} autoFocus={!f.id} />
-        </label>
-        <label>
-          <span className={label}>Company</span>
-          <input className={input} value={f.company ?? ""} onChange={set("company")} maxLength={80} placeholder="Keller Realty" />
-        </label>
-        <label>
-          <span className={label}>Phone</span>
-          <input className={input} type="tel" value={f.phone ?? ""} onChange={set("phone")} maxLength={30} />
-        </label>
-        <label>
-          <span className={label}>Email</span>
-          <input className={input} type="email" value={f.email ?? ""} onChange={set("email")} maxLength={120} />
-        </label>
-      </div>
-      <div>
-        <span className={label}>Who they are</span>
-        <div className="flex flex-wrap gap-1.5">
-          {CONTACT_KINDS.map((k) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setF({ ...f, kind: k })}
-              aria-pressed={f.kind === k}
-              className={`rounded-full px-3 py-1 text-xs font-bold ${f.kind === k ? "bg-slate-200 text-slate-950" : "bg-slate-800 text-slate-400 hover:text-white"}`}
-            >
-              {CONTACT_KIND_LABEL[k]}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div>
-        <span className={label}>Where it stands</span>
-        <div className="flex flex-wrap gap-1.5">
-          {CONTACT_STAGES.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setF({ ...f, stage: s })}
-              aria-pressed={f.stage === s}
-              className={`rounded-full px-3 py-1 text-xs font-bold ${f.stage === s ? STAGE_STYLE[s] + " ring-1 ring-current" : "bg-slate-800 text-slate-400 hover:text-white"}`}
-            >
-              {CONTACT_STAGE_LABEL[s]}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label>
-          <span className={label}>Follow up on</span>
-          <input className={input} type="date" value={f.next_follow_up ?? ""} onChange={set("next_follow_up")} />
-        </label>
-        <label>
-          <span className={label}>Their discount code</span>
-          <select className={input} value={f.discount_code ?? ""} onChange={set("discount_code")}>
-            <option value="">None</option>
-            {codes.map((d) => (
-              <option key={d.id} value={d.code}>
-                {d.code}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <label className="block">
-        <span className={label}>Notes</span>
-        <textarea className={`${input} min-h-[4.5rem]`} value={f.notes ?? ""} onChange={set("notes")} maxLength={2000} rows={3} placeholder="Met at the open house. Lists 4–5 homes a month." />
-      </label>
-      {codes.length === 0 && <p className="text-xs text-slate-500">Make discount codes in Pricing to track which partner sends each booking.</p>}
-      {error && <p className="text-sm text-red-400" role="alert">{error}</p>}
-      <div className="flex items-center gap-2 border-t border-slate-800 pt-3">
-        {f.id && (
-          <button type="button" onClick={remove} disabled={busy} className="mr-auto flex items-center gap-1 text-sm text-slate-500 hover:text-red-400">
-            <Trash2 className="h-4 w-4" /> Remove
-          </button>
-        )}
-        <button type="button" onClick={onCancel} className={`${f.id ? "" : "ml-auto"} rounded-lg px-3 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-800`}>
-          Cancel
-        </button>
-        <button type="submit" disabled={busy} className="flex items-center gap-2 rounded-lg bg-yellow-400 px-5 py-2 text-sm font-bold text-slate-950 hover:bg-yellow-300 disabled:opacity-60">
-          {busy && <Loader2 className="h-4 w-4 animate-spin" />} Save
-        </button>
-      </div>
-    </form>
+    <li>
+      <button type="button" onClick={onOpen} className={`${row} min-h-14`}>
+        <Icon className="h-5 w-5 shrink-0 text-slate-400" aria-hidden />
+        <span className="shrink-0 font-semibold">{title}</span>
+        <span className={`min-w-0 flex-1 truncate text-right text-sm ${bright ? "font-semibold text-yellow-400" : "text-slate-400"}`}>{now}</span>
+        <ChevronRight className="-ml-1.5 h-4 w-4 shrink-0 text-slate-600" aria-hidden />
+      </button>
+    </li>
+  );
+}
+
+function CallIcon({ phone, name }: { phone: string; name: string }) {
+  return (
+    <a href={telHref(phone)} aria-label={`Call ${name}`} className="mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-yellow-400 hover:bg-slate-800">
+      <Phone className="h-5 w-5" />
+    </a>
+  );
+}
+
+function ContactRow({ c, today, onOpen, stage, sent }: { c: SalesContact; today: string; onOpen: () => void; stage: boolean; sent?: number }) {
+  const isDue = !!c.next_follow_up && c.next_follow_up <= today && c.stage !== "lost";
+  const line = drafts.has(`c-${c.id}`)
+    ? "Changes not saved"
+    : isDue
+      ? c.next_follow_up === today
+        ? "Due today"
+        : `Due since ${shortDay(c.next_follow_up!)}`
+      : c.next_follow_up && c.stage !== "lost"
+        ? `Follow up ${shortDay(c.next_follow_up)}`
+        : null;
+  return (
+    <li className="flex items-center">
+      <button type="button" onClick={onOpen} className={`${row} min-w-0 flex-1`}>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-bold">{c.name}</span>
+          <span className="block truncate text-sm text-slate-400">{who(c)}</span>
+          {(line || !!sent || !stage) && (
+            <span className="block truncate text-sm">
+              {line && <span className={isDue || line.startsWith("Changes") ? "text-amber-300" : "text-slate-400"}>{line}</span>}
+              {!stage && c.stage !== "lead" && <span className="text-slate-400">, {CONTACT_STAGE_LABEL[c.stage].toLowerCase()}</span>}
+              {!!sent && <span className="text-emerald-300">{line ? ", " : ""}sent you {plural(sent, "booking")}</span>}
+            </span>
+          )}
+        </span>
+      </button>
+      {c.phone ? (
+        <CallIcon phone={c.phone} name={c.name} />
+      ) : c.email ? (
+        <a href={`mailto:${c.email}`} aria-label={`Email ${c.name}`} className="mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-yellow-400 hover:bg-slate-800">
+          <Mail className="h-5 w-5" />
+        </a>
+      ) : null}
+    </li>
+  );
+}
+
+function Contacts({ people, today, codes, onOpen }: { people: SalesContact[]; today: string; codes: ToteDiscount[]; onOpen: (id: string) => void }) {
+  const [find, setFind] = useState("");
+  const [all, setAll] = useState<ContactStage[]>([]);
+  const q = find.trim().toLowerCase();
+  const hits = q ? people.filter((c) => [c.name, c.company, c.email, c.phone, CONTACT_KIND_LABEL[c.kind]].some((x) => x?.toLowerCase().includes(q))) : people;
+  if (!people.length) return <p className="rounded-2xl bg-slate-900 p-4 text-sm text-slate-300">No contacts yet. Start with realtors and leasing offices: they meet people who are moving every week.</p>;
+  return (
+    <div className="space-y-5">
+      {people.length > 8 && <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find by name, company or type" aria-label="Find a contact" className={search} />}
+      {!hits.length && <p className="rounded-2xl bg-slate-900 px-3.5 py-4 text-sm text-slate-400">No contact matches that.</p>}
+      {STAGE_ORDER.map((s) => {
+        const items = hits.filter((c) => c.stage === s).sort((a, b) => (a.next_follow_up ?? "9999").localeCompare(b.next_follow_up ?? "9999") || a.name.localeCompare(b.name));
+        if (!items.length) return null;
+        const shown = q || all.includes(s) || items.length <= 11 ? items : items.slice(0, 10);
+        return (
+          <section key={s} aria-labelledby={`s-${s}`}>
+            <h2 id={`s-${s}`} className={groupTitle}>
+              {STAGE_GROUP[s]} <span className="tabular-nums">{items.length}</span>
+            </h2>
+            <ul className={list}>
+              {shown.map((c) => (
+                <ContactRow key={c.id} c={c} today={today} onOpen={() => onOpen(c.id)} stage sent={c.discount_code ? codes.find((d) => d.code === c.discount_code)?.uses : undefined} />
+              ))}
+              {shown.length < items.length && (
+                <li>
+                  <button type="button" onClick={() => setAll((l) => [...l, s])} className={moreBtn}>
+                    Show all {items.length}
+                  </button>
+                </li>
+              )}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function Customers({
+  customers,
+  today,
+  contactFor,
+  onContact,
+  onAdd,
+}: {
+  customers: CustomerSummary[];
+  today: string;
+  contactFor: (c: CustomerSummary) => SalesContact | undefined;
+  onContact: (id: string) => void;
+  onAdd: (c: CustomerSummary) => void;
+}) {
+  const [find, setFind] = useState("");
+  const [n, setN] = useState(20);
+  const [open, setOpen] = useState<string | null>(null);
+  const q = find.trim().toLowerCase();
+  const hits = q ? customers.filter((c) => [c.name, c.email, c.phone].some((x) => x?.toLowerCase().includes(q))) : customers;
+  if (!customers.length) return <p className="rounded-2xl bg-slate-900 p-4 text-sm text-slate-300">Customers show up here after their first confirmed booking.</p>;
+  return (
+    <div className="space-y-4">
+      {customers.length > 8 && <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find by name, email or phone" aria-label="Find a customer" className={search} />}
+      {!hits.length && <p className="rounded-2xl bg-slate-900 px-3.5 py-4 text-sm text-slate-400">No customer matches that.</p>}
+      {hits.length > 0 && (
+        <ul className={list}>
+          {hits.slice(0, n).map((c) => {
+            const on = open === c.email;
+            const contact = contactFor(c);
+            return (
+              <li key={c.email}>
+                <button type="button" aria-expanded={on} onClick={() => setOpen(on ? null : c.email)} className={row}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-bold">{c.name}</span>
+                    <span className="block truncate text-sm text-slate-400">
+                      {plural(c.bookings, "move")}, {c.lastMove > today ? "coming up" : "last"} {shortDay(c.lastMove)}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-sm tabular-nums text-slate-300">{formatCents(c.spentCents)}</span>
+                  <ChevronRight className={`-ml-1.5 h-4 w-4 shrink-0 text-slate-600 transition-transform motion-reduce:transition-none ${on ? "rotate-90" : ""}`} aria-hidden />
+                </button>
+                {on && (
+                  <div className="space-y-2 px-3.5 pb-3.5">
+                    <div className="flex gap-2">
+                      {c.phone && (
+                        <>
+                          <a href={telHref(c.phone)} className={reachBtn}>
+                            <Phone className="h-4 w-4 text-yellow-400" aria-hidden /> Call
+                          </a>
+                          <a href={smsHref(c.phone)} className={reachBtn}>
+                            <MessageSquare className="h-4 w-4 text-yellow-400" aria-hidden /> Text
+                          </a>
+                        </>
+                      )}
+                      <a href={`mailto:${c.email}`} className={reachBtn}>
+                        <Mail className="h-4 w-4 text-yellow-400" aria-hidden /> Email
+                      </a>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => (contact ? onContact(contact.id) : onAdd(c))}
+                      className="flex min-h-11 items-center gap-2 text-sm font-semibold text-yellow-400"
+                    >
+                      <UserPlus className="h-4 w-4" aria-hidden /> {contact ? "Open their contact" : "Add to contacts to follow up"}
+                    </button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+          {hits.length > n && (
+            <li>
+              <button type="button" onClick={() => setN((x) => x + 40)} className={moreBtn}>
+                Show more
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+    </div>
   );
 }

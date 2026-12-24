@@ -29,7 +29,7 @@ function workByDay(bookings: ToteBusinessBooking[]) {
   return out;
 }
 
-export default function ScheduleCard({ bookings, editable, onEdit, onClosedDays }: { bookings: ToteBusinessBooking[]; editable: boolean; onEdit?: () => void; onClosedDays?: (days: number[]) => void }) {
+export default function ScheduleCard({ bookings, editable, onEdit, onOpen, onClosedDays }: { bookings: ToteBusinessBooking[]; editable: boolean; onEdit?: () => void; /** Open one booking */ onOpen?: (b: ToteBusinessBooking) => void; onClosedDays?: (days: number[]) => void }) {
   const [sched, setSched] = useState<MySchedule | null>(null);
   const [month, setMonth] = useState(() => {
     const d = new Date();
@@ -191,19 +191,32 @@ export default function ScheduleCard({ bookings, editable, onEdit, onClosedDays 
           {!pickedWork?.drop.length && !pickedWork?.pick.length ? (
             <p className="mt-1 text-sm text-slate-400">No confirmed drop-offs or pickups.</p>
           ) : (
-            <ul className="mt-2 space-y-1 text-sm">
-              {pickedWork?.drop.map((b) => (
-                <li key={`d${b.id}`} className="flex items-center gap-2">
-                  <Truck className="h-4 w-4 text-yellow-400" /> Drop off {b.tote_count} totes · {b.customer_name}
-                  {b.delivery_window && <span className="text-slate-400">{b.delivery_window}</span>}
-                </li>
-              ))}
-              {pickedWork?.pick.map((b) => (
-                <li key={`p${b.id}`} className="flex items-center gap-2">
-                  <Truck className="h-4 w-4 -scale-x-100 text-sky-400" /> Pick up {b.tote_count} totes · {b.customer_name}
-                  {b.pickup_window && <span className="text-slate-400">{b.pickup_window}</span>}
-                </li>
-              ))}
+            <ul className="mt-1 text-sm">
+              {[...(pickedWork?.drop ?? []).map((b) => ({ b, drop: true })), ...(pickedWork?.pick ?? []).map((b) => ({ b, drop: false }))].map(({ b, drop }) => {
+                const line = (
+                  <>
+                    <Truck className={`h-4 w-4 shrink-0 ${drop ? "text-yellow-400" : "-scale-x-100 text-sky-400"}`} aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-bold">{b.customer_name}</span>
+                      <span className="block text-slate-400">
+                        {drop ? "Drop off" : "Pick up"} {b.tote_count} totes{(drop ? b.delivery_window : b.pickup_window) ? `, ${drop ? b.delivery_window : b.pickup_window}` : ""}
+                      </span>
+                    </span>
+                    {onOpen && <ChevronRight className="h-4 w-4 shrink-0 text-slate-600" aria-hidden />}
+                  </>
+                );
+                return (
+                  <li key={(drop ? "d" : "p") + b.id}>
+                    {onOpen ? (
+                      <button type="button" onClick={() => onOpen(b)} className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-slate-800">
+                        {line}
+                      </button>
+                    ) : (
+                      <span className="flex items-center gap-3 py-2">{line}</span>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
           {editable && picked >= today && (

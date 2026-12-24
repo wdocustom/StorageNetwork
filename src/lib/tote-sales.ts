@@ -68,6 +68,12 @@ export function normalizeContact(input: ContactInput): { ok: true; row: Omit<Sal
   };
 }
 
+/** Who to follow up with by today, longest waiting first, and who's next after that. "Not now" is left alone. */
+export function followUps<C extends Pick<SalesContact, "next_follow_up" | "stage">>(contacts: C[], today: string): { due: C[]; next: C | null } {
+  const dated = contacts.filter((c) => c.next_follow_up && c.stage !== "lost").sort((a, b) => a.next_follow_up!.localeCompare(b.next_follow_up!));
+  return { due: dated.filter((c) => c.next_follow_up! <= today), next: dated.find((c) => c.next_follow_up! > today) ?? null };
+}
+
 export interface CustomerSummary {
   email: string;
   name: string;

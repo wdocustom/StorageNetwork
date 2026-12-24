@@ -2,20 +2,14 @@
 
 import { formatPhoneForDisplay } from "@/lib/phone";
 import { useState } from "react";
-import { Check, Copy, ExternalLink, Loader2, Mail, Phone, Send } from "lucide-react";
+import { Check, ChevronRight, Copy, ExternalLink, Loader2, Mail, Phone, Send } from "lucide-react";
 import { MAX_LEAD_STATUS_LABEL, type MaxLead, type MaxLeadStatus } from "@/lib/max-leads";
 import { AUDIENCE_BY_KEY } from "@/lib/max-audiences";
+import { row } from "./area-ui";
 
 // One MAX Marketing lead: a listing agent (email draft, comment for their
 // post) or someone asking about moving (reply draft, link to the post).
 // Presentational: the panel does the saving and sending.
-
-export const STATUS_STYLE: Record<MaxLeadStatus, string> = {
-  new: "bg-yellow-400/15 text-yellow-300",
-  contacted: "bg-sky-400/15 text-sky-300",
-  converted: "bg-emerald-400/15 text-emerald-300",
-  dismissed: "bg-slate-800/60 text-slate-500",
-};
 
 const SOURCE_LABEL: Record<string, string> = { reddit: "Reddit", facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", nextdoor: "Nextdoor", web: "Web" };
 const sourceLabel = (s: string) => SOURCE_LABEL[s] ?? s.charAt(0).toUpperCase() + s.slice(1);
@@ -31,8 +25,7 @@ export function ago(iso: string, now: Date = new Date()): string {
   return `${d} ${d === 1 ? "day" : "days"} ago`;
 }
 
-const iconBtn = "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-yellow-400 hover:bg-slate-700";
-const smallBtn = "flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-bold";
+const smallBtn = "flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-bold";
 
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState(false);
@@ -57,19 +50,21 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 
 export interface MaxLeadCardProps {
   lead: MaxLead;
+  /** Say what became of it (the list mixes them) */
+  showStatus?: boolean;
   onStatus: (status: MaxLeadStatus) => void;
   onSend: (edited: { subject: string; body: string }) => Promise<string | null>;
   now?: Date;
 }
 
-export default function MaxLeadCard({ lead, onStatus, onSend, now }: MaxLeadCardProps) {
-  // Open: new ones, and people we pointed to the business (theirs to follow up)
-  const [open, setOpen] = useState(lead.status === "new" || (lead.status === "contacted" && lead.reply_via === "business"));
+export default function MaxLeadCard({ lead, showStatus = false, onStatus, onSend, now }: MaxLeadCardProps) {
+  const [open, setOpen] = useState(false);
   const [subject, setSubject] = useState(lead.draft_subject ?? "");
   const [body, setBody] = useState(lead.draft_email ?? "");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const agent = lead.kind === "listing_agent";
+  const audience = lead.audience_label ?? (lead.audience ? AUDIENCE_BY_KEY.get(lead.audience)?.label : null);
   const where = [lead.matched_city, lead.matched_zip].filter(Boolean).join(" ");
 
   const send = async () => {
@@ -81,58 +76,43 @@ export default function MaxLeadCard({ lead, onStatus, onSend, now }: MaxLeadCard
   };
 
   return (
-    <li className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4" data-lead={lead.kind}>
-      <div className="flex items-start gap-3">
-        <button type="button" onClick={() => setOpen((o) => !o)} className="min-w-0 flex-1 text-left" aria-expanded={open}>
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="font-extrabold">{agent ? lead.agent_name : lead.org_name || lead.title || (lead.audience_label ?? (lead.audience ? AUDIENCE_BY_KEY.get(lead.audience)?.label : null)) || "Asking about moving"}</span>
-            <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${STATUS_STYLE[lead.status]}`}>{MAX_LEAD_STATUS_LABEL[lead.status]}</span>
-          </span>
-          {agent ? (
-            <>
-              {lead.brokerage && <span className="mt-0.5 block truncate text-sm text-slate-400">{lead.brokerage}</span>}
-              <span className="mt-1 block text-sm text-slate-300">
+    <li data-lead={lead.kind}>
+      <div className="flex items-center">
+        <button type="button" onClick={() => setOpen((o) => !o)} className={`${row} min-w-0 flex-1`} aria-expanded={open}>
+          <span className="min-w-0 flex-1">
+            <span className={`block font-bold ${open ? "" : "truncate"}`}>{(agent ? lead.agent_name : lead.org_name || lead.title || audience) || "Asking about moving"}</span>
+            {agent ? (
+              <span className={`block text-sm text-slate-400 ${open ? "" : "truncate"}`}>
                 {lead.listing_address ? `Just listed ${lead.listing_address}` : "Posted a new listing"}
-                <span className="text-slate-500">
-                  {[lead.listed_on ? day(lead.listed_on) : null, `on ${sourceLabel(lead.source)}`].filter(Boolean).map((t) => `, ${t}`).join("")}
-                </span>
+                {lead.listed_on ? `, ${day(lead.listed_on)}` : ""}
               </span>
-            </>
-          ) : (
-            <>
-              <span className="mt-0.5 block text-xs text-slate-500">
-                {[lead.audience_label ?? (lead.audience ? AUDIENCE_BY_KEY.get(lead.audience)?.label : null), sourceLabel(lead.source), lead.author, lead.posted_at ? ago(lead.posted_at, now) : null].filter(Boolean).join(", ")}
-              </span>
-              {lead.snippet && <span className={`mt-1 block text-sm text-slate-300 ${open ? "" : "line-clamp-2"}`}>{lead.snippet}</span>}
-            </>
-          )}
-          {where && <span className="mt-1 block text-xs text-slate-500">Near {where}</span>}
-          {lead.replied_at && (
-            <span className={`mt-2 block rounded-lg px-3 py-2 text-xs font-bold ${lead.reply_via === "business" ? "bg-emerald-400/10 text-emerald-300" : "bg-sky-400/10 text-sky-300"}`}>
-              {lead.reply_via === "business"
-                ? `Storage Network pointed them to you ${ago(lead.replied_at, now)}. They may reach out; you can reach out too.`
-                : `Storage Network is talking with them in messages (since ${ago(lead.replied_at, now)}). When they're ready, they'll show up under Ready to book.`}
-            </span>
-          )}
-        </button>
-        {agent && (
-          <span className="flex gap-2">
-            {lead.agent_phone && (
-              <a href={tel(lead.agent_phone)} aria-label={`Call ${lead.agent_name}`} className={iconBtn}>
-                <Phone className="h-4 w-4" />
-              </a>
+            ) : (
+              <span className={`text-sm text-slate-300 ${open ? "block" : "line-clamp-2"}`}>{lead.snippet || audience}</span>
             )}
-            {lead.agent_url && (
-              <a href={lead.agent_url} target="_blank" rel="noopener noreferrer" aria-label={`${lead.agent_name}'s page`} className={iconBtn}>
-                <ExternalLink className="h-4 w-4" />
-              </a>
+            <span className="block text-sm text-slate-400">
+              {[where && `Near ${where}`, agent || !lead.posted_at ? null : ago(lead.posted_at, now)].filter(Boolean).join(", ") || sourceLabel(lead.source)}
+            </span>
+            {showStatus && <span className="block text-sm text-slate-300">{MAX_LEAD_STATUS_LABEL[lead.status]}</span>}
+            {!showStatus && !lead.replied_at && lead.status === "contacted" && (
+              <span className="block text-sm text-slate-300">{lead.sent_at ? `Emailed ${ago(lead.sent_at, now)}` : "You reached out"}</span>
+            )}
+            {!showStatus && lead.replied_at && (
+              <span className={`block text-sm ${lead.reply_via === "business" ? "text-emerald-300" : "text-sky-300"}`}>
+                {lead.reply_via === "business" ? `We pointed them to you ${ago(lead.replied_at, now)}` : `Talking since ${ago(lead.replied_at, now)}`}
+              </span>
             )}
           </span>
+          <ChevronRight className={`h-4 w-4 shrink-0 text-slate-600 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`} aria-hidden />
+        </button>
+        {agent && lead.agent_phone && (
+          <a href={tel(lead.agent_phone)} aria-label={`Call ${lead.agent_name}`} className="mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-yellow-400 hover:bg-slate-800">
+            <Phone className="h-5 w-5" />
+          </a>
         )}
       </div>
 
       {open && (
-        <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
+        <div className="space-y-3 px-3.5 pb-3.5">
           {agent && (
             <dl className="grid gap-x-4 gap-y-1 rounded-lg bg-slate-950/60 p-3 text-sm sm:grid-cols-[auto_1fr]">
               {(
@@ -234,7 +214,7 @@ export default function MaxLeadCard({ lead, onStatus, onSend, now }: MaxLeadCard
                   onChange={(e) => setSubject(e.target.value)}
                   disabled={!!lead.sent_at}
                   aria-label="Subject"
-                  className="mb-2 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-yellow-400 disabled:opacity-60"
+                  className="mb-2 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-base text-white outline-none focus:border-yellow-400 disabled:opacity-60"
                 />
                 <textarea
                   value={body}
@@ -242,7 +222,7 @@ export default function MaxLeadCard({ lead, onStatus, onSend, now }: MaxLeadCard
                   disabled={!!lead.sent_at}
                   rows={8}
                   aria-label="Message"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm leading-relaxed text-white outline-none focus:border-yellow-400 disabled:opacity-60"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-base leading-relaxed text-white outline-none focus:border-yellow-400 disabled:opacity-60"
                 />
                 {error && <p className="mt-1 text-sm text-red-400">{error}</p>}
                 <div className="mt-2 flex flex-wrap gap-2">

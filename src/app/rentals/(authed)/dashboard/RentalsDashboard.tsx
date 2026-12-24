@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft,
   BadgeDollarSign,
   CalendarDays,
   Camera,
@@ -24,7 +23,6 @@ import {
   Star,
   Store,
   Trophy,
-  Upload,
   Hammer,
 } from "lucide-react";
 import QrLightbox from "@/components/qr/QrLightbox";
@@ -35,17 +33,15 @@ import ReviewsPanel from "./ReviewsPanel";
 import ExtrasCard from "./ExtrasCard";
 import BlueprintPanel from "./BlueprintPanel";
 import LaunchCallCard from "./LaunchCallCard";
-import BookingCard from "./BookingCard";
+import BookingsPanel from "./BookingsPanel";
+import { AreaBar } from "./area-ui";
 import { PushPrompt } from "@/components/dashboard/PushNotifications";
 import PricingPanel from "./PricingPanel";
-import ScheduleCard from "./ScheduleCard";
 import SalesPanel from "./SalesPanel";
 import { BLUEPRINT_PRICE_CENTS, blueprintFreeForBusinesses } from "@/lib/tote-blueprint";
 import TimeWindowsCard from "./TimeWindowsCard";
 import DiscountsCard from "./DiscountsCard";
 import RentalsTour, { tourSeen } from "./RentalsTour";
-import DispatchScanner from "./DispatchScanner";
-import NewBookingSheet, { dayRun, fitFor } from "./NewBookingSheet";
 import { MyPlanBill, useMyPlanBill } from "./MyPlanBill";
 import MaxMarketing from "./MaxMarketing";
 import PrefilledCard from "./PrefilledCard";
@@ -56,15 +52,10 @@ import { getMySiteDomain } from "@/app/actions/site-domain";
 import type { SiteDomain } from "@/lib/site-domain";
 
 import type { Prefilled } from "@/lib/pack-prefilled";
-import { getOrderScanCounts } from "@/app/actions/tote-manager";
 import { leaveToteNetwork, type MyNetworkMembership } from "@/app/actions/tote-network";
 import type { CityPageLink } from "@/lib/server/tote-rental-cities";
 import {
   openToteBusinessBillingPortal,
-  setBookingStatus,
-  approveToteBooking,
-  getMyToteDailyUse,
-  type ToteDailyUse,
   setToteBusinessLive,
   getMyCityPages,
   setToteBusinessGiftSettings,
@@ -92,7 +83,6 @@ import {
   maxIncludesPlan,
   inIntro,
   introCents,
-  type BookingStatus,
   type ToteBusinessPlan,
 } from "@/lib/tote-business";
 import { listInstallerToteJobs, markGiftDelivered, markGiftReturned, type InstallerToteJob } from "@/app/actions/realtor-gift-fulfillment";
@@ -112,6 +102,15 @@ const readArea = (): Area | null => {
   return AREAS.includes(a as Area) ? (a as Area) : null;
 };
 
+/** What's open inside Bookings or Sales: ?tab=bookings#<id> */
+const readPage = (): string | null => {
+  try {
+    return decodeURIComponent(window.location.hash.slice(1)) || null;
+  } catch {
+    return null;
+  }
+};
+
 const AREA_TITLE: Record<Area, string> = {
   bookings: "Bookings",
   pricing: "Pricing",
@@ -126,11 +125,6 @@ const AREA_TITLE: Record<Area, string> = {
 const nice = (d: string) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const today = () => new Date().toISOString().slice(0, 10);
-const inDays = (n: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + n);
-  return d.toISOString().slice(0, 10);
-};
 
 /** "Thurs Dec 3rd" */
 const DAY_ABBR = ["Sun", "Mon", "Tues", "Wed", "Thurs", "Fri", "Sat"];
@@ -180,6 +174,8 @@ export default function RentalsDashboard({
   const [date, setDate] = useState("");
   // The settings page that's open (null: the menu), and pages with changes not saved yet
   const [section, setSection] = useState<SettingsId | null>(null);
+  // The same for Bookings and Sales: the booking, contact or list that's open, and the page it was opened from
+  const [page, setPage] = useState<{ id: string | null; from: string | null }>({ id: null, from: null });
   const [unsaved, setUnsaved] = useState<SettingsId[]>([]);
   // Their own domain, when it's offered (null: it isn't, or not looked up yet). Asked fresh each time that page opens.
   const [siteDomain, setSiteDomain] = useState<{ domain: SiteDomain | null } | null>(null);
@@ -200,6 +196,7 @@ export default function RentalsDashboard({
     const read = () => {
       setArea(readArea());
       setSection(readSection(window.location));
+      setPage({ id: readPage(), from: window.history.state?.from ?? null });
     };
     read();
     setDate(headerDate(new Date()));
@@ -214,6 +211,7 @@ export default function RentalsDashboard({
     window.history.pushState({ fromHome: area === null }, "", url);
     setArea(a);
     setSection(to ?? null);
+    setPage({ id: null, from: null });
     // After the new screen renders
     requestAnimationFrame(() => window.scrollTo({ top: 0 }));
   };
@@ -227,6 +225,22 @@ export default function RentalsDashboard({
     else window.history.pushState({ fromMenu: section === null }, "", url);
     setSection(to);
   };
+  /** Open a booking, contact or list inside Bookings or Sales; closePage goes back to wherever it was opened from. */
+  const openPage = (id: string) => {
+    const url = new URL(window.location.href);
+    url.hash = id;
+    window.history.pushState({ inside: true, from: page.id }, "", url);
+    setPage({ id, from: page.id });
+  };
+  const closePage = () => {
+    if (window.history.state?.inside) return window.history.back();
+    // Straight here from a link: nothing behind it but the list
+    const url = new URL(window.location.href);
+    url.hash = "";
+    window.history.replaceState({}, "", url);
+    setPage({ id: null, from: null });
+  };
+  const goHome = () => (window.history.state?.fromHome ? window.history.back() : go(null));
   const [liveBusy, setLiveBusy] = useState(false);
   const [liveError, setLiveError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -530,33 +544,28 @@ export default function RentalsDashboard({
 
             <MaxMarketing name={displayName(biz)} initialStatus={biz.max_marketing_status} />
           </div>
-        ) : area === "settings" ? null : (
+        ) : area === "settings" ? null : area === "bookings" ? (
+          <BookingsPanel
+            bookings={bookings}
+            setBookings={setBookings}
+            live={live}
+            slug={biz.slug}
+            packages={packages}
+            timeWindows={biz.time_windows ?? []}
+            paysOnline={biz.payments_enabled}
+            onSchedule={() => go("settings", "schedule")}
+            page={page.id}
+            onPage={openPage}
+            onBack={closePage}
+            onHome={goHome}
+          />
+        ) : area === "sales" ? (
+          <SalesPanel bookings={bookings} page={page.id} from={page.from} onPage={openPage} onBack={closePage} onHome={goHome} />
+        ) : (
           <div>
-            <div className="mb-4 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => (window.history.length > 1 && readArea() === area ? window.history.back() : go(null))}
-                className="-ml-2 flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-400 hover:bg-slate-900 hover:text-white"
-              >
-                <ArrowLeft className="h-4 w-4" /> Home
-              </button>
-            </div>
+            <AreaBar back="Home" onBack={goHome} />
             <h1 className="mb-4 text-2xl font-black">{AREA_TITLE[area]}</h1>
 
-            {area === "bookings" && (
-              <div className="space-y-5">
-                <BookingsPanel
-                  bookings={bookings}
-                  setBookings={setBookings}
-                  live={live}
-                  slug={biz.slug}
-                  packages={packages}
-                  timeWindows={biz.time_windows ?? []}
-                  paysOnline={biz.payments_enabled}
-                  onSchedule={() => go("settings", "schedule")}
-                />
-              </div>
-            )}
             {area === "pricing" && (
               <div className="space-y-5">
                 <PricingPanel packages={packages} setPackages={setPackages} />
@@ -566,7 +575,6 @@ export default function RentalsDashboard({
               </div>
             )}
             {area === "totes" && <TotesPanel slug={biz.slug} name={displayName(biz)} lid={lid} intro={inIntro(biz.intro_ends_at)} />}
-            {area === "sales" && <SalesPanel bookings={bookings} />}
             {area === "reviews" && <ReviewsPanel slug={biz.slug} />}
             {area === "blueprint" && (
               <BlueprintPanel
@@ -586,7 +594,7 @@ export default function RentalsDashboard({
               setBiz={setBiz}
               section={section}
               onSection={goSection}
-              onHome={() => (window.history.state?.fromHome ? window.history.back() : go(null))}
+              onHome={goHome}
               unsaved={unsaved}
               setUnsaved={setUnsaved}
               bookings={bookings}
@@ -840,310 +848,6 @@ function CoveredPlanCard({ biz, network }: { biz: ToteBusiness; network: MyNetwo
           : `${name} covers your Storage Network plan. Once they start it, you can go live. Everything else you can set up now.`}
       </p>
     </section>
-  );
-}
-
-// ── Bookings ─────────────────────────────────────────────────────────────
-
-function BookingsPanel({
-  bookings,
-  setBookings,
-  live,
-  slug,
-  packages,
-  timeWindows,
-  paysOnline,
-  onSchedule,
-}: {
-  bookings: ToteBusinessBooking[];
-  setBookings: React.Dispatch<React.SetStateAction<ToteBusinessBooking[]>>;
-  live: boolean;
-  slug: string;
-  packages: ToteBusinessPackage[];
-  timeWindows: string[];
-  paysOnline: boolean;
-  /** Open Settings > Schedule */
-  onSchedule: () => void;
-}) {
-  const [view, setView] = useState<"open" | "done" | "calendar">("open");
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  // Tote manager on: each order's totes are scanned out before delivery.
-  const [scan, setScan] = useState<{ addonActive: boolean; counts: Record<string, number> }>({ addonActive: false, counts: {} });
-  const [loading, setLoading] = useState<ToteBusinessBooking | null>(null);
-  const [checkingIn, setCheckingIn] = useState<ToteBusinessBooking | null>(null);
-  useEffect(() => {
-    getOrderScanCounts().then(setScan).catch(() => {});
-  }, []);
-  // What's committed each day: what fits, for the new-booking sheet and requests waiting on an OK
-  const [use, setUse] = useState<ToteDailyUse | null>(null);
-  const refreshUse = () => getMyToteDailyUse().then(setUse).catch(() => {});
-  useEffect(() => {
-    refreshUse();
-  }, []);
-  const [adding, setAdding] = useState(false);
-  const [toast, setToast] = useState("");
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(""), 6000);
-    return () => clearTimeout(t);
-  }, [toast]);
-  // Asked for dates when totes or dollies were short: waiting on the owner's OK
-  const waiting = bookings.filter((b) => b.status === "requested" && !!b.needs_approval_at && !b.approved_at);
-  const approve = async (b: ToteBusinessBooking) => {
-    setBusy(b.id);
-    setError("");
-    const res = await approveToteBooking(b.id).catch(() => ({ ok: false as const, error: "Something went wrong." }));
-    setBusy(null);
-    if (!res.ok) return setError(res.error);
-    setBookings((all) => all.map((x) => (x.id === b.id ? { ...x, ...res.booking } : x)));
-    setToast(
-      res.booking.pay_requested_at
-        ? `Approved. We emailed ${b.customer_name.split(" ")[0]} a link to pay.`
-        : `Approved. We emailed ${b.customer_name.split(" ")[0]} their confirmation.`,
-    );
-    refreshUse();
-  };
-
-  const t = today();
-  const week = inDays(7);
-  const stats = useMemo(() => {
-    const active = bookings.filter((b) => b.status !== "cancelled");
-    return {
-      requests: bookings.filter((b) => b.status === "requested").length,
-      dropoffs: active.filter((b) => (b.status === "confirmed" || b.status === "requested") && !!b.delivery_date && b.delivery_date >= t && b.delivery_date <= week).length,
-      // Out with the customer and due this week, or already packed and waiting
-      pickups: active.filter(
-        (b) => (b.status === "delivered" || (b.status === "confirmed" && !!b.pickup_requested_at)) && (!!b.pickup_requested_at || (!!b.pickup_date && b.pickup_date <= week)),
-      ).length,
-      booked: active.filter((b) => b.status !== "requested").reduce((s, b) => s + b.price_cents, 0),
-    };
-  }, [bookings, t, week]);
-
-  const isWaiting = (b: ToteBusinessBooking) => b.status === "requested" && !!b.needs_approval_at && !b.approved_at;
-  const openCount = bookings.filter((b) => ["requested", "confirmed", "delivered"].includes(b.status) && !isWaiting(b)).length;
-  const shown = bookings
-    .filter((b) => (view === "open" ? ["requested", "confirmed", "delivered"].includes(b.status) && !isWaiting(b) : ["returned", "cancelled"].includes(b.status)))
-    .sort((a, b) => {
-      // Open: next action date first (pickup date once delivered); still
-      // waiting on move details, first of all.
-      const key = (x: ToteBusinessBooking) => (x.status === "delivered" ? x.pickup_date : x.delivery_date) ?? "";
-      const past = (x: ToteBusinessBooking) => x.delivery_date ?? x.created_at.slice(0, 10);
-      return view === "open" ? key(a).localeCompare(key(b)) : past(b).localeCompare(past(a));
-    });
-
-  const move = async (b: ToteBusinessBooking, next: BookingStatus, opts: { skipScan?: boolean; confirmed?: boolean } = {}) => {
-    if (
-      next === "cancelled" &&
-      !opts.confirmed &&
-      !window.confirm(
-        b.payment_status === "paid"
-          ? `Cancel ${b.customer_name}'s booking? They're refunded ${formatCents(b.price_cents)} in full from your Stripe balance, and we'll email them.`
-          : `Cancel ${b.customer_name}'s booking? We'll email them.`,
-      )
-    )
-      return;
-    setBusy(b.id);
-    setError("");
-    const res = await setBookingStatus(b.id, next, { skipScan: opts.skipScan }).catch(() => ({ ok: false as const, error: "Something went wrong." }));
-    setBusy(null);
-    if (!res.ok) setError(res.error);
-    else
-      setBookings((all) =>
-        all.map((x) =>
-          x.id === b.id
-            ? {
-                ...x,
-                status: res.status,
-                payment_status: res.status === "cancelled" && x.payment_status === "paid" ? "refunded" : x.payment_status,
-                ...(res.status === "returned" ? { returned_at: new Date().toISOString() } : res.status === "cancelled" ? { cancelled_at: new Date().toISOString() } : {}),
-              }
-            : x,
-        ),
-      );
-  };
-
-  return (
-    <div className="space-y-4">
-      <dl className="grid grid-cols-4 divide-x divide-slate-800 rounded-2xl border border-slate-800 bg-slate-900/60 py-3">
-        {[
-          ["Requests", String(stats.requests)],
-          ["Drop-offs, 7 days", String(stats.dropoffs)],
-          ["Pickups, 7 days", String(stats.pickups)],
-          ["Booked", formatCents(stats.booked)],
-        ].map(([k, v]) => (
-          <div key={k} className="flex flex-col-reverse px-3">
-            <dt className="text-[11px] leading-tight text-slate-400">{k}</dt>
-            <dd className="text-xl font-black tabular-nums">{v}</dd>
-          </div>
-        ))}
-      </dl>
-
-      {waiting.length > 0 && (
-        <section className="rounded-2xl border border-amber-400/40 bg-amber-400/[0.06] p-4" aria-labelledby="needs-ok">
-          <div className="flex items-center gap-2">
-            <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-amber-400 px-1.5 text-xs font-black text-slate-950">{waiting.length}</span>
-            <h2 id="needs-ok" className="font-extrabold">
-              Needs your OK
-            </h2>
-          </div>
-          <p className="mt-1 text-sm text-slate-300">
-            These customers asked for dates when your totes or dollies are spoken for. We didn&apos;t turn them away. Approve if you can make it work (add more if you need to), and we
-            email them {paysOnline ? "a link to pay" : "their confirmation"}.
-          </p>
-          <ul className="mt-3 space-y-2">
-            {waiting.map((b) => {
-              const f = b.delivery_date && b.pickup_date ? fitFor(use, b.tote_count, b.delivery_date, b.pickup_date) : null;
-              const dollies = b.dolly_count ?? 0;
-              const df = dollies && b.delivery_date && b.pickup_date ? fitFor(use, dollies, b.delivery_date, b.pickup_date, "dollies") : null;
-              const shorts = [
-                ...(f?.shortDays.length ? [`Short ${b.tote_count - f.free} totes on ${dayRun(f.shortDays)}`] : []),
-                ...(df?.shortDays.length ? [`Short ${dollies - df.free} ${dollies - df.free === 1 ? "dolly" : "dollies"} on ${dayRun(df.shortDays)}`] : []),
-              ];
-              return (
-                <li key={b.id} className="rounded-xl bg-slate-950/70 p-3 ring-1 ring-slate-800">
-                  <div className="flex items-start gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-extrabold">{b.customer_name}</p>
-                      <p className="text-sm text-slate-300">
-                        {b.package_name} · {b.tote_count} totes{dollies > 0 && ` · ${dollies} ${dollies === 1 ? "dolly" : "dollies"}`} · {formatCents(b.price_cents)}
-                      </p>
-                      {b.delivery_date && (
-                        <p className="text-sm text-slate-400">
-                          {nice(b.delivery_date)} → {b.pickup_date ? nice(b.pickup_date) : "–"}
-                        </p>
-                      )}
-                      {(f?.tracked || df?.tracked) && (
-                        <p className={`mt-1 text-xs font-bold ${shorts.length ? "text-amber-300" : "text-emerald-300"}`}>
-                          {shorts.length ? shorts.join(". ") : "Fits now: enough freed up since they asked"}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <div className="mt-3 flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (window.confirm(`Decline ${b.customer_name}'s request? We'll email them.`)) move(b, "cancelled", { confirmed: true });
-                      }}
-                      disabled={busy === b.id}
-                      className="min-h-11 flex-1 rounded-xl bg-slate-800 px-3 text-sm font-bold text-slate-200 hover:bg-slate-700 disabled:opacity-60"
-                    >
-                      Decline
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => approve(b)}
-                      disabled={busy === b.id}
-                      className="flex min-h-11 flex-[2] items-center justify-center gap-2 rounded-xl bg-yellow-400 px-3 text-sm font-black text-slate-950 hover:bg-yellow-300 disabled:opacity-60"
-                    >
-                      {busy === b.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Approve
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
-      <div className="flex gap-2">
-      <div className="grid flex-1 grid-cols-3 gap-1 rounded-xl bg-slate-900 p-1" role="tablist" aria-label="Bookings">
-        {(["open", "done", "calendar"] as const).map((v) => (
-          <button
-            key={v}
-            type="button"
-            role="tab"
-            aria-selected={view === v}
-            onClick={() => setView(v)}
-            className={`rounded-lg py-2 text-sm font-bold transition ${view === v ? "bg-slate-700 text-white" : "text-slate-400 hover:text-white"}`}
-          >
-            {v === "open" ? `Open${openCount ? ` ${openCount}` : ""}` : v === "done" ? "Past" : "Calendar"}
-          </button>
-        ))}
-      </div>
-        <button
-          type="button"
-          onClick={() => setAdding(true)}
-          aria-label="New booking"
-          title="New booking"
-          className="flex w-12 shrink-0 items-center justify-center rounded-xl bg-yellow-400 text-slate-950 shadow-lg shadow-yellow-400/10 transition hover:bg-yellow-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400"
-        >
-          <Plus className="h-6 w-6" strokeWidth={2.75} />
-        </button>
-      </div>
-      {error && <p className="text-sm text-red-400" role="alert">{error}</p>}
-      {toast && (
-        <p className="flex items-center gap-2 rounded-xl bg-emerald-400/10 px-3 py-2.5 text-sm font-semibold text-emerald-200 ring-1 ring-emerald-400/25" role="status">
-          <Check className="h-4 w-4 shrink-0" /> {toast}
-        </p>
-      )}
-      {adding && (
-        <NewBookingSheet
-          packages={packages}
-          timeWindows={timeWindows}
-          paysOnline={paysOnline}
-          use={use}
-          onClose={() => setAdding(false)}
-          onBooked={(nb, payLink) => {
-            setAdding(false);
-            setBookings((all) => [nb, ...all]);
-            setView("open");
-            setToast(`Booked ${nb.customer_name}. We emailed them a link to sign${payLink ? " and pay" : ""}.`);
-            refreshUse();
-          }}
-        />
-      )}
-
-      {view === "calendar" ? (
-        <ScheduleCard bookings={bookings} editable={false} onEdit={onSchedule} />
-      ) : shown.length === 0 ? (
-        <div className={`${card} text-center text-sm text-slate-400`}>
-          {view === "open"
-            ? live
-              ? "No open bookings yet. Share your booking site link to get your first one."
-              : "No bookings yet. Go live, then share your booking site link."
-            : "Nothing here yet."}
-        </div>
-      ) : (
-        <ul className="space-y-3">
-          {shown.map((b) => (
-            <BookingCard
-              key={b.id}
-              b={b}
-              slug={slug}
-              busy={busy === b.id}
-              scanning={scan.addonActive}
-              loaded={scan.counts[b.id] ?? 0}
-              onMove={(next, opts) => move(b, next, opts)}
-              onLoad={() => setLoading(b)}
-              onCheckIn={() => setCheckingIn(b)}
-            />
-          ))}
-        </ul>
-      )}
-      {checkingIn && (
-        <DispatchScanner
-          mode="in"
-          bookingId={checkingIn.id}
-          customer={checkingIn.customer_name}
-          onClose={() => {
-            setCheckingIn(null);
-            // Totes came off the order: refresh the loaded counts
-            getOrderScanCounts().then(setScan).catch(() => {});
-          }}
-          onProgress={() => {}}
-        />
-      )}
-      {loading && (
-        <DispatchScanner
-          bookingId={loading.id}
-          customer={loading.customer_name}
-          onClose={() => setLoading(null)}
-          onProgress={(n) => setScan((x) => ({ ...x, counts: { ...x.counts, [loading.id]: n } }))}
-        />
-      )}
-    </div>
   );
 }
 
