@@ -24,8 +24,8 @@ import { BLUEPRINT, BLUEPRINT_OFFER, BLUEPRINT_PRICE_CENTS, blueprintFreeForBusi
 //   5. Plans (#plans), MAX with Marketing (#max), the intro offer
 //   6. Slide to see what you keep
 //   7. Where we are, quick answers, start
-// Lead pack pages (/rentals/for/<token>) link here with ?from=leads; their
-// main button goes straight to signup (/rentals/join?pack=<token>).
+// Lead pack pages (/rentals/for/<token>) have their own plan cards, which go
+// straight to signup (/rentals/join?pack=<token>&plan=…).
 // Buttons marked data-cta are counted (FunnelBeacon).
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -426,10 +426,10 @@ export default async function RentalsSalesPage() {
                   ))}
                 </ul>
                 <div className="mt-auto pt-6">
-                  <p className="mb-3 text-base font-semibold">Build your site first, then turn MAX on from your dashboard.</p>
-                  <a href="#max-h" className="flex min-h-12 items-center justify-center rounded-xl bg-[#0E1A2B] text-lg font-extrabold text-white hover:bg-[#1B2D48]">
-                    How MAX works
-                  </a>
+                  <p className="mb-3 text-base font-semibold">Build your site free, then turn MAX on.</p>
+                  <Link href="/rentals/join?plan=max" data-cta="plan-max" className="flex min-h-12 items-center justify-center rounded-xl bg-[#0E1A2B] text-lg font-extrabold text-white hover:bg-[#1B2D48]">
+                    Start with MAX
+                  </Link>
                 </div>
               </div>
             </div>

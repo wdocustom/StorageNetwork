@@ -30,7 +30,7 @@ const STEPS = [
   },
 ] as const;
 
-export default function MaxLoop({ dark = true, business, outsideHref = "/max" }: { dark?: boolean; business?: string; outsideHref?: string }) {
+export default function MaxLoop({ dark = true, business, outsideHref = "/max" }: { dark?: boolean; business?: string; /** null: leave out the plan for businesses keeping their own website */ outsideHref?: string | null }) {
   const muted = dark ? "text-[#C3CEDD]" : "text-[#3F5068]";
   const card = dark ? "bg-white/[0.06] ring-1 ring-white/10" : "bg-white ring-1 ring-[#DCE3EC]";
   return (
@@ -58,7 +58,7 @@ export default function MaxLoop({ dark = true, business, outsideHref = "/max" }:
           <strong>Several times a day, every day.</strong> We keep finding new people and circle back with the ones who weren&apos;t ready yet, so leads keep coming to you.
         </span>
       </p>
-      <div className={`mt-4 flex flex-col gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:justify-between ${card}`}>
+      {outsideHref && <div className={`mt-4 flex flex-col gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:justify-between ${card}`}>
         <p className={`text-lg leading-snug ${muted}`}>
           <strong className={dark ? "text-white" : "text-[#0E1A2B]"}>Keeping your own website and booking?</strong> That&apos;s fine too. Our outside marketing plan does all of
           the above and brings each lead to you, ready to talk, and you take it from there. ({MAX_CLIENT_PRICE_LABEL}, {MAX_CLIENT_INTRO_LABEL}.)
@@ -69,7 +69,7 @@ export default function MaxLoop({ dark = true, business, outsideHref = "/max" }:
         >
           See the outside plan <ArrowRight className="h-5 w-5" aria-hidden />
         </Link>
-      </div>
+      </div>}
     </div>
   );
 }

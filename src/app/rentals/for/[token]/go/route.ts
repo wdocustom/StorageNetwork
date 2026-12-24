@@ -3,15 +3,19 @@ import { countLeadPackClick } from "@/lib/server/lead-packs";
 
 export const dynamic = "force-dynamic";
 
-// A tap from a lead pack page to /rentals: counted, then on to the page
-// (?to=join: signup, with this pack filled in; ?to=plans: the plans; ?to=max: MAX with Marketing; ?to=outside: MAX
-// for a business keeping its own website and booking, /max).
-const TO: Record<string, string> = { plans: "/rentals?from=leads#plans", max: "/rentals?from=leads#max", outside: "/max?from=leads" };
+// A plan picked on a lead pack page: counted, then on to signup with that
+// plan and this pack filled in (?to=join&plan=own_brand|network|max), or to
+// MAX for a business keeping its own website and booking (?to=outside).
+// Anything else goes back to the pack's plans, so the pack is never dropped.
+const PLANS = ["own_brand", "network", "max"];
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   await countLeadPackClick(token).catch(() => {});
-  const which = req.nextUrl.searchParams.get("to") ?? "";
-  const to = which === "join" ? `/rentals/join?pack=${encodeURIComponent(token)}&plan=own_brand` : (TO[which] ?? "/rentals?from=leads");
+  const q = req.nextUrl.searchParams;
+  const which = q.get("to");
+  const plan = PLANS.includes(q.get("plan") ?? "") ? q.get("plan") : "own_brand";
+  const pack = encodeURIComponent(token);
+  const to = which === "join" ? `/rentals/join?pack=${pack}&plan=${plan}` : which === "outside" ? "/max?from=leads" : `/rentals/for/${pack}#plans`;
   return NextResponse.redirect(new URL(to, req.nextUrl.origin), 303);
 }
