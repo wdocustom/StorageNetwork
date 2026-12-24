@@ -6,7 +6,7 @@ import { switchToFullMax } from "@/app/actions/max-client-billing";
 import type { MoveUpPrice } from "@/lib/max-move-up";
 import { MAX_FIRST_MONTH_PERCENT_OFF, MAX_MARKETING_MONTHLY_CENTS } from "@/lib/tote-business";
 
-// On marketing only: switch to MAX with Marketing, which adds the booking
+// On Leads Only: switch to MAX with Marketing, which adds the booking
 // site. Says exactly what's charged before they press the button.
 
 const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
@@ -18,7 +18,7 @@ export default function MoveUp({ token, price, name }: { token: string; price: M
   return (
     <section id="full" className="mt-6 scroll-mt-4 rounded-2xl border border-yellow-400/40 bg-slate-900/80 p-5 sm:p-6" aria-labelledby="full-h">
       <h2 id="full-h" className="text-2xl font-extrabold">Switch to MAX with Marketing</h2>
-      <p className="mt-2 text-slate-300">You have the marketing. This adds the booking site and dashboard for {name}, started for you with what we know.</p>
+      <p className="mt-2 text-slate-300">You&apos;re on Leads Only. This is the full plan: it adds the booking site and dashboard for {name}, started for you with what we know.</p>
       <ul className="mt-3 space-y-2 text-slate-300">
         {["Customers pick dates, sign and pay online", "Your bookings, totes and schedule in one place", "We keep finding customers, and send them to your booking site", "Until you go live, they still go to your own website"].map((x) => (
           <li key={x} className="flex gap-2">
@@ -43,7 +43,7 @@ export default function MoveUp({ token, price, name }: { token: string; price: M
         </div>
       </dl>
       <p className="mt-3 text-sm text-slate-400">
-        Charged to the card you used before. Then {FULL} a month starting a month from today, instead of your marketing plan. Cancel anytime.
+        Charged to the card you used before. Then {FULL} a month starting a month from today, instead of Leads Only. Cancel anytime.
       </p>
       <button
         type="button"

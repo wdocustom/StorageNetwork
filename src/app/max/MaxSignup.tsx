@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { startMaxSignup } from "@/app/actions/max-signup";
 import { getPackSignup } from "@/app/actions/tote-business";
+import { MAX_FIRST_MONTH_PERCENT_OFF, MAX_MARKETING_MONTHLY_CENTS } from "@/lib/tote-business";
 
 // /max sign-up: business details, then Stripe Checkout ($179/month).
 
@@ -63,6 +64,18 @@ export default function MaxSignup() {
         }
       }}
     >
+      <div className="rounded-xl bg-white p-5 text-[#0E1A2B]">
+        <p className="text-lg font-extrabold">Leads Only has no booking site or dashboard.</p>
+        <p className="mt-1 text-base leading-snug text-[#3F5068]">
+          Want us to build those too? That&apos;s MAX with Marketing: everything here, plus your own booking site. ${MAX_MARKETING_MONTHLY_CENTS / 100}/month, first month {MAX_FIRST_MONTH_PERCENT_OFF}% off.
+        </p>
+        <a
+          href={pack ? `/rentals/for/${encodeURIComponent(pack)}/go?to=join&plan=max` : "/rentals/join?plan=max"}
+          className="mt-3 inline-flex min-h-12 items-center justify-center rounded-xl bg-[#0E1A2B] px-5 text-lg font-extrabold text-white hover:bg-[#1B2D48]"
+        >
+          Get MAX with Marketing
+        </a>
+      </div>
       {pack && (
         <p className="rounded-lg bg-[#13233A] px-4 py-3 text-base text-[#E4E9F0]" role="status">
           We filled in what we know from your lead pack. Check it and add anything missing.
@@ -122,7 +135,7 @@ export default function MaxSignup() {
         disabled={busy}
         className="mt-1 inline-flex min-h-14 items-center justify-center gap-2 rounded-xl bg-[#FFC42E] px-7 text-xl font-extrabold text-[#0E1A2B] hover:bg-[#FFD35C] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FFC42E]/40 disabled:opacity-60"
       >
-        {busy && <Loader2 className="h-5 w-5 animate-spin" />} Continue to payment
+        {busy && <Loader2 className="h-5 w-5 animate-spin" />} Pay for Leads Only
       </button>
       <p className="text-sm text-[#9FB0C6]">Card payment through Stripe. Right after, you get your private leads page by email.</p>
     </form>

@@ -1,4 +1,4 @@
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight, Check, X } from "lucide-react";
 import { MAX_CLIENT_INTRO, MAX_CLIENT_MONTHLY_CENTS } from "@/lib/max-clients";
 import type { PlanPick } from "@/lib/pack-details";
 import type { PackWithDetails } from "@/lib/server/lead-packs";
@@ -20,13 +20,12 @@ export function packKnown(pack: PackWithDetails): string {
 
 interface Plan {
   id: PackPlan;
-  tag: string;
   name: string;
   price: number;
   was: number | null;
   note: string;
   body: string;
-  points: string[];
+  has: { label: string; on: boolean }[];
   button: string;
 }
 
@@ -42,8 +41,8 @@ export default function PackPlans({
   name: string;
   partners: number;
   known: string;
-  /** Pointed out only when they told us, or we know how they take bookings today */
-  rec: PlanPick | null;
+  /** The one that leads */
+  rec: PlanPick;
   /** They told us which plan: it leads, and the rest are folded away */
   agreed: boolean;
   introOpen: boolean;
@@ -52,86 +51,91 @@ export default function PackPlans({
   const own = TOTE_BUSINESS_PLANS.own_brand;
   const city = TOTE_BUSINESS_PLANS.network;
   const intro = (cents: number) => (introOpen ? { price: introCents(cents), was: cents, note: `First ${INTRO_OFFER.months} months, then ${usd(cents)}/month` } : { price: cents, was: null, note: "No contract" });
+  const site = "Booking site that takes payment";
+  const dash = "Dashboard: bookings, totes, schedule";
+  const find = "We find and talk with customers";
+  const brand = "Your own name and logo";
+  // The same rows on every card, so the difference is plain
+  const has = (...on: string[]) => [site, dash, find, brand].map((label) => ({ label, on: on.includes(label) }));
   const all: Plan[] = [
     {
+      id: "max",
+      name: "MAX with Marketing",
+      price: Math.round(MAX_MARKETING_MONTHLY_CENTS * (1 - MAX_FIRST_MONTH_PERCENT_OFF / 100)),
+      was: MAX_MARKETING_MONTHLY_CENTS,
+      note: `First month, then ${usd(MAX_MARKETING_MONTHLY_CENTS)}/month`,
+      body: "The full plan. We build your booking site and bring you the customers.",
+      has: has(site, dash, find, brand),
+      button: "Get MAX with Marketing",
+    },
+    {
       id: "own_brand",
-      tag: "Keeps your name",
       name: own.name,
       ...intro(own.priceCents),
-      body: "Your booking site under your own name. You reach out to the partners.",
-      points: [`Your ${known}, already filled in`, "Bookings, payments and scheduling", `These ${partners} partners in your Sales list`],
-      button: "Start with my brand",
-    },
-    {
-      id: "max",
-      tag: "Most hands-off",
-      name: "MAX with Marketing",
-      price: MAX_MARKETING_MONTHLY_CENTS,
-      was: null,
-      note: `First month ${MAX_FIRST_MONTH_PERCENT_OFF}% off`,
-      body: "Everything in Your own brand, and we find and talk with customers for you.",
-      points: ["Your booking site is included", "Comments and DMs as Storage Network", "New people found several times a day"],
-      button: "Start with MAX",
-    },
-    {
-      id: "outside",
-      tag: "Keep your own site",
-      name: "Just the marketing",
-      price: Math.round(MAX_CLIENT_MONTHLY_CENTS * (1 - MAX_CLIENT_INTRO.percentOff / 100)),
-      was: MAX_CLIENT_MONTHLY_CENTS,
-      note: `First ${MAX_CLIENT_INTRO.months} months, then ${usd(MAX_CLIENT_MONTHLY_CENTS)}/month`,
-      body: "Keep your website and booking. We find customers and send them there.",
-      points: ["No booking site or dashboard with this one", "Comments and DMs as Storage Network", "A private page with every lead"],
-      button: "Start the marketing",
+      body: `Your booking site. You find the customers, starting with these ${partners} partners.`,
+      has: has(site, dash, brand),
+      button: "Get my own brand",
     },
     {
       id: "network",
-      tag: "No branding needed",
       name: "City site",
       ...intro(city.priceCents),
-      body: "Run under Storage Network and your city's name. We handle the brand.",
-      points: ["yourcity.storage-network.app", "Bookings, payments and scheduling", `These ${partners} partners in your Sales list`],
-      button: "Start a city site",
+      body: "A booking site under Storage Network and your city's name. You find the customers.",
+      has: has(site, dash),
+      button: "Get a city site",
+    },
+    {
+      id: "outside",
+      name: "Leads Only",
+      price: Math.round(MAX_CLIENT_MONTHLY_CENTS * (1 - MAX_CLIENT_INTRO.percentOff / 100)),
+      was: MAX_CLIENT_MONTHLY_CENTS,
+      note: `First ${MAX_CLIENT_INTRO.months} months, then ${usd(MAX_CLIENT_MONTHLY_CENTS)}/month`,
+      body: "Only for keeping the website and booking you have. We send customers there.",
+      has: has(find, brand),
+      button: "Get Leads Only",
     },
   ];
-  const plans = rec ? [...all.filter((p) => p.id === rec.plan), ...all.filter((p) => p.id !== rec.plan)] : all;
+  const plans = [...all.filter((p) => p.id === rec.plan), ...all.filter((p) => p.id !== rec.plan)];
   const card = (p: Plan) => {
-      const pick = p.id === rec?.plan;
-      return (
-      <div key={p.id} className={`flex flex-col rounded-3xl p-6 sm:p-7 ${pick ? "bg-white ring-[3px] ring-[#0E1A2B]" : "bg-white ring-1 ring-[#DCE3EC]"}`}>
-        <p className={`self-start rounded-md px-2 py-0.5 text-sm font-extrabold ${pick ? "bg-[#FFC42E]" : "bg-[#F2F4F7] text-[#56657B]"}`}>{pick ? `Best fit for ${name}` : p.tag}</p>
-        {pick && <p className="mt-3 text-lg font-semibold leading-snug">{rec!.reason}</p>}
-        <h3 className="mt-3 text-2xl font-extrabold">{p.name}</h3>
+    const pick = p.id === rec.plan;
+    return (
+      <div key={p.id} className={`flex flex-col rounded-3xl bg-white p-6 sm:p-7 ${pick ? "ring-[3px] ring-[#0E1A2B]" : "ring-1 ring-[#DCE3EC]"}`}>
+        {pick && <p className="mb-3 self-start rounded-md bg-[#FFC42E] px-2 py-0.5 text-sm font-extrabold">{agreed ? "The plan we talked about" : `Our pick for ${name}`}</p>}
+        <h3 className="text-2xl font-extrabold">{p.name}</h3>
         <p className="mt-2 flex items-baseline gap-2">
           {p.was !== null && <s className="text-xl font-bold text-[#56657B]">{usd(p.was)}</s>}
           <span className="text-[40px] font-extrabold leading-none tabular-nums">{usd(p.price)}</span>
           <span className="text-lg font-semibold text-[#56657B]">/month</span>
         </p>
         <p className="mt-1.5 text-base font-semibold text-[#56657B]">{p.note}</p>
-        <p className="mt-4 text-lg leading-snug text-[#3F5068]">{p.body}</p>
+        <p className="mt-4 text-lg leading-snug text-[#3F5068]">{pick && !agreed ? rec.reason : p.body}</p>
         <ul className="mb-6 mt-4 space-y-2 text-lg leading-snug">
-          {p.points.map((x) => (
-            <li key={x} className="flex gap-2">
-              <Check className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={3} aria-hidden /> <span className="min-w-0 break-words">{x}</span>
+          {p.has.map((x) => (
+            <li key={x.label} className={`flex gap-2 ${x.on ? "" : "text-[#56657B]"}`}>
+              {x.on ? <Check className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={3} aria-hidden /> : <X className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={3} aria-hidden />}
+              <span className="min-w-0 break-words">
+                {!x.on && <span className="sr-only">Not included: </span>}
+                <span className={x.on ? "" : "line-through"}>{x.label}</span>
+              </span>
             </li>
           ))}
         </ul>
         <a
           href={go(p.id)}
-          className={`mt-auto flex min-h-14 items-center justify-center gap-2 rounded-xl px-4 text-lg font-extrabold ${pick || !rec ? "bg-[#0E1A2B] text-white hover:bg-[#1B2D48]" : "text-[#0E1A2B] ring-2 ring-[#0E1A2B] hover:bg-[#F2F4F7]"}`}
+          className={`mt-auto flex min-h-14 items-center justify-center gap-2 rounded-xl px-4 text-lg font-extrabold ${pick ? "bg-[#0E1A2B] text-white hover:bg-[#1B2D48]" : "text-[#0E1A2B] ring-2 ring-[#0E1A2B] hover:bg-[#F2F4F7]"}`}
         >
           {p.button} <ArrowRight className="h-5 w-5 shrink-0" aria-hidden />
         </a>
       </div>
-      );
+    );
   };
   return (
     <section id="plans" className="my-16 scroll-mt-6 sm:my-20" aria-labelledby="plans-h">
       <h2 id="plans-h" className="max-w-2xl text-[32px] font-extrabold leading-[1.08] tracking-tight sm:text-[44px]">
         Pick your plan. Your pack comes with you.
       </h2>
-      <p className="mt-4 max-w-2xl text-xl leading-relaxed text-[#3F5068]">What we know about {name} is filled in for you. A booking site is free to set up, and you pay when you go live.</p>
-      {agreed && rec ? (
+      <p className="mt-4 max-w-2xl text-xl leading-relaxed text-[#3F5068]">Your {known} {known.includes(" and ") ? "are" : "is"} filled in for you. Booking sites are free to set up, and you pay when you go live. Leads Only is paid when you sign up.</p>
+      {agreed ? (
         <>
           <div className="mt-8 max-w-xl">{card(plans[0])}</div>
           <details className="mt-6">

@@ -18,7 +18,7 @@ const YEAR = formatCents(MAX_MARKETING_ANNUAL_CENTS).replace(/\.00$/, "");
 const FIRST = formatCents((MAX_MARKETING_MONTHLY_CENTS * (100 - MAX_FIRST_MONTH_PERCENT_OFF)) / 100).replace(/\.00$/, "");
 
 const TITLE = "Built for high-volume tote rental businesses | Storage Network";
-const DESCRIPTION = `Under 75 bookings a month? Keep scrolling. Storage Network is built for moving-tote rental operators already moving volume: live bookings, tote QR tracking, scheduling, pricing tiers, a sales pipeline and MAX Marketing. MAX with Marketing is ${MONTH}/month with your plan included, first month half off.`;
+const DESCRIPTION = `Under 75 bookings a month? Keep scrolling. Storage Network is built for moving-tote rental operators already moving volume: live bookings, tote QR tracking, scheduling, pricing tiers, a sales pipeline and customers found for you. MAX with Marketing is ${MONTH}/month with your plan included, first month half off.`;
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -179,9 +179,9 @@ export default function RentalsScalePage() {
               It&apos;s like driving a <span className={yellow}>supercar</span> on city streets.
             </h2>
             <p className="mt-5 max-w-xl text-xl leading-relaxed text-[#C3CEDD]">
-              Putting <b className="text-white">MAX Marketing</b> on a small operation is a waste of horsepower. If you&apos;re not already pushing 75+ bookings a month, you don&apos;t have the capacity for what it will do to your calendar.
+              Putting <b className="text-white">MAX with Marketing</b> on a small operation is a waste of horsepower. If you&apos;re not already pushing 75+ bookings a month, you don&apos;t have the capacity for what it will do to your calendar.
             </p>
-            <p className="mt-8 text-sm font-black uppercase tracking-[0.2em] text-[#FFC42E]">MAX Marketing: your lead generator, outreach manager and sales team, on autopilot</p>
+            <p className="mt-8 text-sm font-black uppercase tracking-[0.2em] text-[#FFC42E]">MAX with Marketing: your lead generator, outreach manager and sales team, on autopilot</p>
             <ul className="mt-4 space-y-3">
               {MAX.map((m) => (
                 <li key={m} className="flex gap-3 text-lg leading-snug">
@@ -193,7 +193,7 @@ export default function RentalsScalePage() {
             <p className="mt-6 text-lg font-bold">You run the totes. We bring the customers.</p>
           </div>
           <div className="mx-auto w-full max-w-[320px]">
-            <Screen name="max" alt="MAX Marketing on the dashboard, ready to unlock" />
+            <Screen name="max" alt="MAX with Marketing on the dashboard, ready to unlock" />
           </div>
         </div>
       </section>
@@ -230,9 +230,9 @@ export default function RentalsScalePage() {
             <Link href="/rentals" className="font-bold text-white underline underline-offset-4 hover:text-[#FFC42E]">
               Start with the basics
             </Link>
-            . Running on your own website?{" "}
+            . Only want leads for your own website?{" "}
             <Link href="/max" className="font-bold text-white underline underline-offset-4 hover:text-[#FFC42E]">
-              MAX Marketing on its own
+              See Leads Only
             </Link>
             .
           </p>

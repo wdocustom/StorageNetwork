@@ -175,7 +175,7 @@ async function notify(id: string, businessId: string, nowReady: boolean): Promis
     if (!r.contact_id) {
       const { count } = await db().from("tote_business_contacts").select("id", { count: "exact", head: true }).eq("business_id", b.id);
       if ((count ?? 0) < 1000) {
-        const notes = [`From MAX Marketing (${r.readiness === "ready" ? "ready to book" : "planning ahead"}).`, ...lines.map((l) => `${l.label}: ${l.value}`), r.summary, r.conversation_url ? `Conversation: ${r.conversation_url}` : null]
+        const notes = [`From MAX with Marketing (${r.readiness === "ready" ? "ready to book" : "planning ahead"}).`, ...lines.map((l) => `${l.label}: ${l.value}`), r.summary, r.conversation_url ? `Conversation: ${r.conversation_url}` : null]
           .filter(Boolean)
           .join("\n");
         const { data } = await db()

@@ -466,7 +466,7 @@ async function saveAudienceLead(b: MaxBusiness, a: Audience, f: RawFind, url: st
 /** The agent in the business's Sales contacts: added, or the new listing noted on an existing one */
 async function upsertAgentContact(businessId: string, a: Agent, f: RawFind): Promise<string | null> {
   const what = f.address ? `Just listed ${f.address}` : "Posted a new listing";
-  const note = `${what} (${f.postedAt.slice(0, 10)}). Found by MAX Marketing.`;
+  const note = `${what} (${f.postedAt.slice(0, 10)}). Found by MAX with Marketing.`;
   let q = db().from("tote_business_contacts").select("id, notes").eq("business_id", businessId);
   q = a.email ? q.eq("email", a.email) : q.ilike("name", a.name).eq("kind", "realtor");
   const { data: found } = await q.limit(1).maybeSingle();

@@ -846,8 +846,8 @@ export async function emailMaxMarketingUnlock(
     await sendTransactionalEmail({
       to: "support@storage-network.app",
       replyTo: biz.contact_email ?? undefined,
-      subject: `New MAX Marketing client: ${biz.name} (${MAX_CLIENT_PRICE_LABEL})`,
-      html: `<p><strong>${escapeHtml(biz.name)}</strong> just started MAX Marketing on its own (${MAX_CLIENT_PRICE_LABEL}, paid through Stripe). Grokbot picks up their area on its next run.</p>
+      subject: `New Leads Only client: ${biz.name} (${MAX_CLIENT_PRICE_LABEL})`,
+      html: `<p><strong>${escapeHtml(biz.name)}</strong> just started Leads Only, no booking site (${MAX_CLIENT_PRICE_LABEL}, paid through Stripe). Grokbot picks up their area on its next run.</p>
 <p>Their page: <a href="${page}">${page}</a><br>Contact: ${escapeHtml(biz.contact_email ?? "none on file")}</p>`,
     });
     if (biz.contact_email) {
@@ -855,10 +855,11 @@ export async function emailMaxMarketingUnlock(
       await sendTransactionalEmail({
         to: biz.contact_email,
         replyTo: "support@storage-network.app",
-        subject: "You're on: MAX Marketing",
+        subject: "You're on: Leads Only",
         html: emailShell(
           "You're on",
-          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Thanks for starting MAX Marketing. We're looking in your area now. When someone's ready to book, you'll get an email with their name, how to reach them, their move date and what they need. Reach out the same day if you can.</p>
+          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Thanks for starting Leads Only. We're looking in your area now. When someone's ready to book, you'll get an email with their name, how to reach them, their move date and what they need. Reach out the same day if you can.</p>
+<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Leads Only works with your own website, so it has no booking site or dashboard. If you meant to get those too, that's MAX with Marketing. You can switch on your leads page, and what you just paid counts toward it.</p>
 <p style="margin:24px 0;"><a href="${page}" style="display:inline-block;background:#FFC42E;color:#0E1A2B;font-weight:800;padding:12px 20px;border-radius:10px;text-decoration:none;">Your leads page</a></p>
 <p style="margin:0;color:#94a3b8;font-size:13px;">Bookmark that page and keep it private. Manage billing from the bottom of it any time.</p>`,
         ),

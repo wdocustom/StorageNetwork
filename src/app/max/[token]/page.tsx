@@ -7,12 +7,12 @@ import MoveUp from "./MoveUp";
 import { movedUpUrl, moveUpQuote } from "@/lib/server/max-move-up";
 import { MAX_CLIENT_INTRO_LABEL, MAX_CLIENT_PRICE_LABEL, clientBillingState, maxClientIntroEligible } from "@/lib/max-clients";
 
-// /max/<token> — an outside client's MAX Marketing page: the people our
+// /max/<token> — an outside client's Leads Only page: the people our
 // finder talked with and handed to them, and what it did this week. The
 // private link is the key (no account). Not indexed.
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Your MAX Marketing leads", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Your leads", robots: { index: false, follow: false } };
 
 export default async function MaxClientPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ started?: string }> }) {
   const { token } = await params;
@@ -36,8 +36,8 @@ export default async function MaxClientPage({ params, searchParams }: { params: 
         <img src="/brand-wordmark.png" alt="Storage Network" className="h-9 w-auto" />
         <h1 className="mt-8 text-3xl font-extrabold tracking-tight">{page.name}</h1>
         <p className="mt-1 text-slate-400">
-          MAX Marketing
-          {billing.on ? "" : page.comped ? " is paused. Your leads stay here." : billing.needsPayment && page.status !== "none" ? " is off. Your leads stay here." : ""}
+          Leads Only
+          {billing.on ? " plan. No booking site or dashboard." : page.comped ? " is paused. Your leads stay here." : billing.needsPayment && page.status !== "none" ? " is off. Your leads stay here." : ""}
         </p>
 
         {justStarted ? (
@@ -98,7 +98,7 @@ export default async function MaxClientPage({ params, searchParams }: { params: 
           {!page.comped && page.hasBilling && (
             <>
               {" "}
-              MAX Marketing, {MAX_CLIENT_PRICE_LABEL}: <ManageBillingButton token={token} />
+              Leads Only, {MAX_CLIENT_PRICE_LABEL}: <ManageBillingButton token={token} />
             </>
           )}
         </p>

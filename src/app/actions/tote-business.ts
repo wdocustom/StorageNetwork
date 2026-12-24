@@ -2169,7 +2169,7 @@ export async function startMaxMarketing(plan: "monthly" | "annual"): Promise<Res
     .maybeSingle();
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
   if (biz.max_marketing_status === "active" || biz.max_marketing_status === "trialing") {
-    return { ok: false, error: "MAX Marketing is already on." };
+    return { ok: false, error: "MAX with Marketing is already on." };
   }
   const stripe = getStripe();
   if (!stripe) return { ok: false, error: "Billing isn't set up yet. Please contact support." };
@@ -2199,7 +2199,7 @@ export async function startMaxMarketing(plan: "monthly" | "annual"): Promise<Res
             name: "Storage Network — MAX with Marketing",
             description: biz.network_covers_plan
               ? "Social outreach, automated follow-up emails and local pages that bring customers to your booking site"
-              : "Your Storage Network plan plus MAX Marketing: we find customers and send them to your booking site. Replaces your monthly plan.",
+              : "Your Storage Network plan plus marketing: we find customers and send them to your booking site. Replaces your monthly plan.",
           },
         },
       },

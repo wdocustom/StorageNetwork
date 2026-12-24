@@ -117,7 +117,7 @@ export function Outreach({ view }: { view: StoryView }) {
     const label = (CONTACT_KIND_LABEL[k] ?? "Other local businesses").toLowerCase();
     items.push(`${num(c.reached || c.total)} ${label} ${c.reached ? "contacted" : "listed"}${c.partners ? `, ${num(c.partners)} now partners` : ""}`);
   }
-  if (o.maxAgentsFound) items.push(`${num(o.maxAgentsFound)} realtors with new listings found by MAX Marketing, ${num(o.maxAgentsContacted)} contacted`);
+  if (o.maxAgentsFound) items.push(`${num(o.maxAgentsFound)} realtors with new listings found by MAX with Marketing, ${num(o.maxAgentsContacted)} contacted`);
   if (o.maxPostsFound) items.push(`${num(o.maxPostsFound)} people asking about moving found online, ${num(o.maxPostsAnswered)} answered`);
   if (!items.length && !view.bookingSources.length && !view.visitSources.length) return null;
 

@@ -156,7 +156,7 @@ export async function moveUp(token: string, agreedCents: number): Promise<Moved>
       max_marketing_plan: "monthly",
       website_url: c.website_url ?? c.external_url,
       ...(c.max_radius_miles ? { service_radius_miles: clampRadius(c.max_radius_miles) } : {}),
-      max_client_notes: [c.max_client_notes, `${now.slice(0, 10)}: moved from marketing only to MAX with Marketing.`].filter(Boolean).join(" | "),
+      max_client_notes: [c.max_client_notes, `${now.slice(0, 10)}: moved from Leads Only to MAX with Marketing.`].filter(Boolean).join(" | "),
       updated_at: now,
     })
     .eq("id", c.id)
@@ -217,7 +217,7 @@ async function tellThem(c: Client, token: string) {
     to: "support@storage-network.app",
     ...(c.contact_email ? { replyTo: c.contact_email } : {}),
     subject: `Moved up to MAX with Marketing: ${c.name}`,
-    html: `<p><strong>${escapeHtml(c.name)}</strong> moved from marketing only to MAX with Marketing. Their booking site is set up and waiting for them to make their account.</p>`,
+    html: `<p><strong>${escapeHtml(c.name)}</strong> moved from Leads Only to MAX with Marketing. Their booking site is set up and waiting for them to make their account.</p>`,
   });
   if (!c.contact_email) return;
   await sendTransactionalEmail({

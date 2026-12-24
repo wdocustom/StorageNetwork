@@ -99,7 +99,7 @@ POST /api/outreach/prospects
   one we still build the pack.
 - `profileUrl`: where you'll message them.
 - `details`: what their profile, bio or posts already show. It fills in their
-  booking site if they sign up, and tells the pack page which plan fits.
+  booking site if they sign up, and the reason the pack page gives for its pick.
   Send only what you can see. Never ask the business for any of it.
   `booking` is how customers book today: `online` (they pick dates and finish
   on the site), `form` (a request or quote form), `phone` (call or text),
@@ -160,8 +160,13 @@ POST /api/outreach/prospects
   pack page says so). Never offer money, discounts or referral fees.
 - If they ask about plans or prices, point them to
   https://storage-network.app/rentals.
+- Two plans get mixed up, so use their exact names. **MAX with Marketing**
+  is the full plan: we build their booking site and dashboard and bring them
+  customers. **Leads Only** just sends customers to the website they already
+  have, with no booking site or dashboard. Point people to MAX with
+  Marketing unless they say they only want leads.
 - The pack page has one place to pick a plan (Your own brand, MAX with
-  Marketing, just the marketing, or a City site). Each plan's button carries
+  Marketing, a City site, or Leads Only). Each plan's button carries
   their name, packages, contact details and the pack's partners into signup, and ties the pack to their
   business. `pack.signedUp` then shows their address on its own, and they
   stop showing up in `next`.

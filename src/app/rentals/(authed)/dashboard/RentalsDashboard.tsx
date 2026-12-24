@@ -875,7 +875,7 @@ function MaxPlanCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
       <p className="font-bold">{late ? "MAX with Marketing: payment failed" : "Your plan: MAX with Marketing"}</p>
       <p className="mt-1 text-sm text-slate-400">
         {late
-          ? "Update your card from MAX Marketing on your dashboard home to keep your site live."
+          ? "Update your card from MAX with Marketing on your dashboard home to keep your site live."
           : "It includes your Storage Network plan, so there's no separate monthly plan. Customers' card payments go into your own Stripe account."}
       </p>
       {!late && <PaydownSetting biz={biz} setBiz={setBiz} onOpenPayments={onOpenPayments} />}
