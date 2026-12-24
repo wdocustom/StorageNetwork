@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { isMissingCode, useNewVersionReload } from "@/lib/new-version";
 
 export default function GlobalError({
   error,
@@ -9,9 +10,12 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const reloading = useNewVersionReload(error);
   useEffect(() => {
     console.error("[GlobalError]", error);
   }, [error]);
+
+  if (reloading) return <html lang="en"><body style={{ backgroundColor: "#020617" }} /></html>;
 
   return (
     <html lang="en">
@@ -22,7 +26,7 @@ export default function GlobalError({
             An unexpected error occurred. Please try again.
           </p>
           <button
-            onClick={reset}
+            onClick={() => (isMissingCode(error) ? window.location.reload() : reset())}
             className="mt-6 rounded-lg bg-yellow-400 px-6 py-2 text-sm font-bold text-gray-950 transition-colors hover:bg-yellow-300"
           >
             Try Again
