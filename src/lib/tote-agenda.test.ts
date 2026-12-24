@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agenda, agendaGroup, nextStop, tripsOn, windowStart, type AgendaBooking } from "./tote-agenda";
+import { agenda, agendaGroup, bookingsTile, nextStop, tripsOn, windowStart, type AgendaBooking } from "./tote-agenda";
 
 const T = "2026-12-24";
 const mk = (o: Partial<AgendaBooking>): AgendaBooking => ({
@@ -76,4 +76,15 @@ it("reads when a time window starts", () => {
   expect(windowStart("12–2pm")).toBe(12 * 60);
   expect(windowStart("Afternoon")).toBe(720);
   expect(windowStart(null)).toBe(1440);
+});
+
+describe("bookingsTile", () => {
+  const tile = (l: AgendaBooking[]) => bookingsTile(l, T, (d) => d).map((x) => `${x.n ?? ""} ${x.text}`.trim());
+  it("says what's waiting, most pressing first, three at most", () => {
+    expect(tile([mk({}), mk({ status: "requested" }), mk({ status: "requested" }), mk({ delivery_date: "2026-12-20" }), mk({ status: "requested", needs_approval_at: "x" })])).toEqual(["1 needs your OK", "1 overdue", "2 new requests"]);
+  });
+  it("names the next trip when nothing is waiting", () => {
+    expect(tile([mk({ delivery_date: "2027-01-09" }), mk({ status: "delivered", pickup_date: "2026-12-27" })])).toEqual(["Next pickup 2026-12-27"]);
+    expect(tile([])).toEqual(["Nothing coming up"]);
+  });
 });

@@ -129,3 +129,28 @@ export function agenda<B extends AgendaBooking>(bookings: B[], today: string): {
     items: by.get(id)!.sort((x, y) => when(x).localeCompare(when(y)) || windowStart(nextStop(x)!.window) - windowStart(nextStop(y)!.window) || x.created_at.localeCompare(y.created_at)),
   }));
 }
+
+/** One thing on a home tile. `n` is left out when it's a sentence. */
+export interface TileLine {
+  n?: number;
+  text: string;
+  urgent?: boolean;
+}
+
+/** The Bookings tile: what's waiting, most pressing first; otherwise the next trip */
+export function bookingsTile(bookings: AgendaBooking[], today: string, dayName: (d: string) => string): TileLine[] {
+  const count = (g: AgendaGroupId) => bookings.filter((b) => agendaGroup(b, today) === g).length;
+  const [ok, overdue, fresh, now] = [count("ok"), count("overdue"), count("new"), count("today")];
+  const lines: TileLine[] = [
+    ...(ok ? [{ n: ok, text: ok === 1 ? "needs your OK" : "need your OK", urgent: true }] : []),
+    ...(overdue ? [{ n: overdue, text: "overdue", urgent: true }] : []),
+    ...(fresh ? [{ n: fresh, text: fresh === 1 ? "new request" : "new requests" }] : []),
+    ...(now ? [{ n: now, text: now === 1 ? "stop today" : "stops today" }] : []),
+  ].slice(0, 3);
+  if (lines.length) return lines;
+  const next = bookings
+    .filter((b) => ["tomorrow", "week", "later"].includes(agendaGroup(b, today) ?? ""))
+    .map((b) => nextStop(b)!)
+    .sort((a, b) => a.date!.localeCompare(b.date!))[0];
+  return [{ text: next ? `Next ${next.kind === "pickup" ? "pickup" : "drop-off"} ${dayName(next.date!)}` : "Nothing coming up" }];
+}

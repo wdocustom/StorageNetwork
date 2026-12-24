@@ -74,6 +74,13 @@ export function followUps<C extends Pick<SalesContact, "next_follow_up" | "stage
   return { due: dated.filter((c) => c.next_follow_up! <= today), next: dated.find((c) => c.next_follow_up! > today) ?? null };
 }
 
+/** What the home screen knows about Sales */
+export interface SalesGlance {
+  contacts: Pick<SalesContact, "next_follow_up" | "stage">[];
+  /** People handed over who haven't been answered */
+  ready: number;
+}
+
 export interface CustomerSummary {
   email: string;
   name: string;
