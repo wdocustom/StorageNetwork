@@ -1,4 +1,5 @@
 import zipcodes from "@/lib/zipcodes";
+import { lookFor, type SiteLook } from "@/lib/site-look";
 import { getServiceClient } from "@/lib/supabase-server";
 import { fullStateName, parseRegionSlug, regionSlug } from "@/lib/server/region-pages";
 import type { CoveredCity } from "@/lib/moving-guides";
@@ -28,6 +29,8 @@ export interface CityRentalBusiness {
   plan: ToteBusinessPlan;
   logoUrl: string | null;
   color: string;
+  /** How its site looks */
+  look: SiteLook;
   tagline: string | null;
   homeCity: string | null;
   state: string | null;
@@ -102,11 +105,13 @@ type BizRow = {
   facebook_url: string | null;
   google_url: string | null;
   updated_at: string;
+  look: unknown;
+  max_marketing_status: string | null;
   tote_business_packages: { name: string; description: string | null; tote_count: number; pricing_tiers: { duration_days: number; price_cents: number }[]; active: boolean; sort_order: number | null; updated_at: string | null }[];
 };
 
 const BIZ_SELECT =
-  "id, name, slug, plan, logo_url, brand_color, tagline, city, state, home_zip, contact_phone, subscription_status, billing, payments_enabled, show_reviews, service_zips, time_windows, min_notice_days, website_url, instagram_url, facebook_url, google_url, updated_at, tote_business_packages ( name, description, tote_count, pricing_tiers, active, sort_order, updated_at )";
+  "id, name, slug, plan, logo_url, brand_color, tagline, city, state, home_zip, contact_phone, subscription_status, billing, payments_enabled, show_reviews, service_zips, time_windows, min_notice_days, website_url, instagram_url, facebook_url, google_url, updated_at, look, max_marketing_status, tote_business_packages ( name, description, tote_count, pricing_tiers, active, sort_order, updated_at )";
 
 /** Live, paid-up, real (not demo) rental businesses; those delivering to any of `zips` if given. */
 async function liveBusinesses(zips?: string[]): Promise<BizRow[]> {
@@ -171,7 +176,10 @@ function toListing(b: BizRow, stats: Stats, city?: ToteRentalCity): CityRentalBu
     profileUrl: providerPath(b.slug),
     plan: b.plan,
     logoUrl: b.plan === "own_brand" ? b.logo_url : null,
-    color: b.brand_color,
+    ...(() => {
+      const { look, color } = lookFor(b);
+      return { look, color };
+    })(),
     tagline: b.tagline,
     homeCity,
     state: b.state ? b.state.toUpperCase().slice(0, 2) : null,

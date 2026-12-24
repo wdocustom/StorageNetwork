@@ -133,7 +133,7 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
       )}
 
       {b.status !== "cancelled" && !editing && (
-        <section className="rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA] sm:p-6" aria-label="Your rental">
+        <section className="rounded-[var(--r)] bg-white p-5 ring-1 ring-[var(--line)] sm:p-6" aria-label="Your rental">
           <ol className="relative">
             {steps.map(({ label, when, where, event: ev }, i) => {
               const done = i < stage;
@@ -197,7 +197,7 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
       {/* Ready for pickup */}
       {canRequestPickup(b.status) &&
         (pickupAt ? (
-          <section ref={readyCard} className="scroll-mt-4 rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA] sm:p-6">
+          <section ref={readyCard} className="scroll-mt-4 rounded-[var(--r)] bg-white p-5 ring-1 ring-[var(--line)] sm:p-6">
             <div className="flex items-start gap-3" role="status">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
                 <Check className="h-5 w-5" aria-hidden />
@@ -215,14 +215,14 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
             )}
           </section>
         ) : (
-          <section className="rounded-2xl p-5 sm:p-6" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
+          <section className="rounded-[var(--r)] p-5 sm:p-6" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
             <h2 className="text-2xl font-extrabold">Packed and ready?</h2>
             <p className="mt-1 text-lg opacity-90">Let {biz.name} know, and they&apos;ll come get your totes. Your pickup is set for {day(b.pickup_date)}.</p>
             <button
               type="button"
               onClick={askPickup}
               disabled={busy}
-              className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0E1A2B] px-5 text-lg font-extrabold text-white hover:bg-[#1B2A40] disabled:opacity-60 sm:w-auto"
+              className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-[var(--r-btn)] bg-[var(--deep)] px-5 text-lg font-extrabold text-white hover:brightness-125 disabled:opacity-60 sm:w-auto"
             >
               {busy && <Loader2 className="h-5 w-5 animate-spin" />} My totes are ready for pickup
             </button>
@@ -238,7 +238,7 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
       {canReview(live) &&
         !reviewInReady &&
         (data.review ? (
-          <section className="rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA]">
+          <section className="rounded-[var(--r)] bg-white p-5 ring-1 ring-[var(--line)]">
             <p className="font-extrabold">Your review</p>
             <div className="mt-1">
               <StarRow rating={data.review.rating} size={20} />
@@ -257,16 +257,16 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
         ))}
 
       {(biz.contact_phone || biz.contact_email) && (
-        <section className="rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA]">
+        <section className="rounded-[var(--r)] bg-white p-5 ring-1 ring-[var(--line)]">
           <p className="font-extrabold">Questions about your rental?</p>
           <div className="mt-3 flex flex-wrap gap-3">
             {biz.contact_phone && (
-              <a href={telHref(biz.contact_phone)} className="flex min-h-11 items-center gap-2 rounded-xl bg-[#F2F4F7] px-4 font-bold hover:bg-[#E6EAF0]">
+              <a href={telHref(biz.contact_phone)} className="flex min-h-11 items-center gap-2 rounded-[var(--r-btn)] bg-[var(--page)] px-4 font-bold hover:bg-[#E6EAF0]">
                 <Phone className="h-4 w-4" aria-hidden /> {biz.contact_phone}
               </a>
             )}
             {biz.contact_email && (
-              <a href={`mailto:${biz.contact_email}`} className="flex min-h-11 items-center gap-2 rounded-xl bg-[#F2F4F7] px-4 font-bold hover:bg-[#E6EAF0]">
+              <a href={`mailto:${biz.contact_email}`} className="flex min-h-11 items-center gap-2 rounded-[var(--r-btn)] bg-[var(--page)] px-4 font-bold hover:bg-[#E6EAF0]">
                 <Mail className="h-4 w-4" aria-hidden /> Email
               </a>
             )}

@@ -11,8 +11,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { legible } from "@/app/fonts/legible";
+import { ToteGrid } from "@/components/totes/ToteArt";
 import { StarRow } from "@/components/totes/Stars";
-import { brandInk, formatCents } from "@/lib/tote-business";
+import SiteHero, { SiteButton, SiteSteps, siteStyle } from "@/components/sites/SiteHero";
+import { DISPLAY } from "@/lib/site-look";
+import { formatCents } from "@/lib/tote-business";
 import { providerProfile } from "@/lib/server/tote-rental-cities";
 import { ldJson, providerJsonLd } from "@/lib/schema/tote-rentals";
 
@@ -69,89 +72,83 @@ export default async function ProviderPage({ params }: Props) {
   );
 
   return (
-    <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`}>
+    <div className={`${legible.className} min-h-screen bg-[var(--page)] text-[#0E1A2B]`} style={siteStyle(p.look, p.color)}>
       {schema.map((x, i) => (
         <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(x) }} />
       ))}
-      <header className="bg-[#0E1A2B] text-white">
-        <div className="mx-auto max-w-4xl px-4 pb-12 pt-5 sm:pb-16">
-          <nav className="flex items-center justify-between gap-4">
+      <SiteHero
+        look={p.look}
+        brand={p.color}
+        headline={p.name}
+        line={p.tagline ?? `Moving totes, dropped at your door and picked up when you're done${where ? `. Based in ${where}` : ""}.`}
+        bar={
+          <nav className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:py-4">
             <Link href="/" aria-label="Storage Network home">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/brand-wordmark.png" alt="Storage Network" className="h-11 w-auto" />
             </Link>
-            <ol className="hidden items-center gap-2 text-sm text-[#C3CEDD] sm:flex">
+            <ol className="hidden items-center gap-2 text-sm font-semibold sm:flex">
               <li>
-                <Link href="/tote-rentals" className="hover:text-white">
+                <Link href="/tote-rentals" className="underline-offset-4 hover:underline">
                   Tote rentals
                 </Link>
               </li>
               {home && (
                 <li>
-                  › <Link href={`/tote-rentals/${home.slug}`} className="hover:text-white">{home.city}</Link>
+                  ›{" "}
+                  <Link href={`/tote-rentals/${home.slug}`} className="underline-offset-4 hover:underline">
+                    {home.city}
+                  </Link>
                 </li>
               )}
             </ol>
           </nav>
-          <div className="mt-10 flex items-center gap-5">
-            {p.plan === "network" ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src="/Header_avatar_logo.png" alt="" className="h-20 w-20 shrink-0 rounded-full" />
-            ) : p.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={p.logoUrl} alt="" className="h-20 w-20 shrink-0 rounded-2xl bg-white object-contain p-1" />
-            ) : (
-              <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl text-4xl font-black" style={{ background: p.color, color: brandInk(p.color) }}>
-                {p.name.charAt(0)}
+        }
+      >
+        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-lg">
+          {p.rating && (
+            <span className="inline-flex items-center gap-2">
+              <StarRow rating={p.rating.value} size={20} />
+              <strong>{p.rating.value.toFixed(1)}</strong>
+              <span>
+                {p.rating.count} review{p.rating.count === 1 ? "" : "s"}
               </span>
-            )}
-            <div className="min-w-0">
-              <h1 className="text-[34px] font-extrabold leading-[1.05] tracking-tight sm:text-[48px]">{p.name}</h1>
-              <p className="mt-2 text-lg text-[#C3CEDD]">Moving tote rentals{where ? ` · ${where}` : ""}</p>
-            </div>
-          </div>
-          {p.tagline && <p className="mt-5 max-w-2xl text-xl leading-relaxed text-[#C3CEDD]">{p.tagline}</p>}
-          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-lg">
-            {p.rating && (
-              <span className="inline-flex items-center gap-2">
-                <StarRow rating={p.rating.value} size={20} />
-                <strong>{p.rating.value.toFixed(1)}</strong>
-                <span className="text-[#C3CEDD]">
-                  {p.rating.count} review{p.rating.count === 1 ? "" : "s"}
-                </span>
-              </span>
-            )}
-            {p.completedJobs > 0 && <span className="text-[#C3CEDD]">{p.completedJobs} rentals finished</span>}
-            {p.phone && (
-              <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`} className="font-bold underline underline-offset-4">
-                {p.phone}
-              </a>
-            )}
-          </div>
-          <a href={p.url} className="mt-8 inline-flex min-h-14 items-center rounded-xl bg-[#FFC42E] px-7 text-xl font-extrabold text-[#0E1A2B] hover:bg-[#FFD35C]">
-            Book with {p.name}
-          </a>
+            </span>
+          )}
+          {p.completedJobs > 0 && <span>{p.completedJobs} rentals finished</span>}
+          {p.phone && (
+            <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`} className="font-bold underline underline-offset-4">
+              {p.phone}
+            </a>
+          )}
         </div>
-      </header>
+        <SiteButton href={p.url} look={p.look} brand={p.color}>
+          Book with {p.name}
+        </SiteButton>
+      </SiteHero>
+      <SiteSteps steps={p.look.steps} />
 
-      <main className="mx-auto max-w-4xl space-y-14 px-4 py-12 sm:py-16">
+      <main className="mx-auto max-w-6xl space-y-14 px-4 py-12 sm:py-16">
         {p.packages.length > 0 && (
           <section aria-labelledby="prices">
-            <h2 id="prices" className="text-[28px] font-extrabold leading-tight">
+            <h2 id="prices" className="text-[32px] leading-tight sm:text-[40px]" style={DISPLAY}>
               Prices
             </h2>
-            <ul className="mt-5 grid gap-3 sm:grid-cols-2">
+            <ul className="mt-5 divide-y divide-[var(--line)] rounded-[var(--r)] bg-white ring-1 ring-[var(--line)]">
               {p.packages.map((x) => (
-                <li key={x.name} className="rounded-2xl bg-white p-5 ring-1 ring-[#DCE3EC]">
-                  <p className="text-xl font-extrabold">{x.name}</p>
-                  <p className="text-[#3F5068]">
-                    {x.toteCount} totes{x.description ? ` · ${x.description}` : ""}
-                  </p>
-                  <ul className="mt-3 space-y-1">
+                <li key={x.name} className="grid gap-x-6 gap-y-3 p-5 sm:grid-cols-[1fr_170px_auto] sm:items-center">
+                  <div>
+                    <p className="text-xl font-extrabold">{x.name}</p>
+                    <p className="text-[#3F5068]">{x.toteCount} totes</p>
+                  </div>
+                  <ToteGrid count={x.toteCount} lid={p.color} className="w-full max-w-[230px]" />
+                  <ul className="flex gap-6 sm:min-w-[210px] sm:justify-end">
                     {x.tiers.map((t) => (
-                      <li key={t.duration_days} className="flex justify-between text-lg">
-                        <span>{span(t.duration_days)}</span>
-                        <strong>{formatCents(t.price_cents)}</strong>
+                      <li key={t.duration_days} className="sm:text-right">
+                        <span className="block text-[30px] leading-none tabular-nums" style={DISPLAY}>
+                          {formatCents(t.price_cents)}
+                        </span>
+                        <span className="text-[#3F5068]">{span(t.duration_days)}</span>
                       </li>
                     ))}
                   </ul>
@@ -169,7 +166,7 @@ export default async function ProviderPage({ params }: Props) {
 
         {p.cities.length > 0 && (
           <section aria-labelledby="areas">
-            <h2 id="areas" className="text-[28px] font-extrabold leading-tight">
+            <h2 id="areas" className="text-[32px] leading-tight sm:text-[40px]" style={DISPLAY}>
               Where {p.name} delivers
             </h2>
             <ul className="mt-5 flex flex-wrap gap-2">
@@ -179,7 +176,7 @@ export default async function ProviderPage({ params }: Props) {
                     // A long list: prefetching every city fires dozens of requests per view
                     prefetch={false}
                     href={`/tote-rentals/${c.slug}`}
-                    className="flex min-h-11 items-center rounded-xl bg-white px-4 font-bold ring-1 ring-[#DCE3EC] hover:ring-[#0E1A2B]"
+                    className="flex min-h-11 items-center rounded-[var(--r-btn)] bg-white px-4 font-bold ring-1 ring-[var(--line)] hover:ring-[var(--deep)]"
                   >
                     {c.city}, {c.stateCode}
                   </Link>
@@ -194,12 +191,12 @@ export default async function ProviderPage({ params }: Props) {
 
         {p.reviews.length > 0 && (
           <section aria-labelledby="reviews">
-            <h2 id="reviews" className="text-[28px] font-extrabold leading-tight">
+            <h2 id="reviews" className="text-[32px] leading-tight sm:text-[40px]" style={DISPLAY}>
               Reviews
             </h2>
             <ul className="mt-5 grid gap-3 sm:grid-cols-2">
               {p.reviews.map((r, i) => (
-                <li key={i} className="rounded-2xl bg-white p-4 ring-1 ring-[#DCE3EC]">
+                <li key={i} className="rounded-[var(--r)] bg-white p-5 ring-1 ring-[var(--line)]">
                   <StarRow rating={r.rating} />
                   {r.body && <p className="mt-2">&ldquo;{r.body}&rdquo;</p>}
                   <p className="mt-2 text-sm text-[#56657B]">

@@ -1,7 +1,9 @@
 import { ArrowDown, AtSign, Check, Globe, Mail, Phone } from "lucide-react";
 import { legible } from "@/app/fonts/legible";
-import { igHandle, leadPackCount, packPackages, shortPackName, siteLabel, suggestPackSlug, telHref, type LeadPack, type LeadPackLead, type LeadPackPost } from "@/lib/lead-pack";
-import { brandInk, formatCents } from "@/lib/tote-business";
+import { igHandle, leadPackCount, packPackages, shortPackName, siteLabel, suggestPackSlug, telHref, type LeadPackLead, type LeadPackPost } from "@/lib/lead-pack";
+import { formatCents } from "@/lib/tote-business";
+import { lookFor } from "@/lib/site-look";
+import SiteMock from "@/components/sites/SiteMock";
 import MaxLoop from "@/components/rentals/MaxLoop";
 import PackPlans, { packKnown, type PackPlan } from "./PackPlans";
 import { recommendPlan } from "@/lib/pack-details";
@@ -11,7 +13,6 @@ import type { PackWithDetails } from "@/lib/server/lead-packs";
 
 export default function LeadPackView({ pack, token, introOpen }: { pack: PackWithDetails; token: string; introOpen: boolean }) {
   const name = shortPackName(pack);
-  const color = pack.business.color ?? "#0E1A2B";
   const partners = pack.groups.reduce((n, g) => n + g.leads.length, 0);
   const confirmed = pack.posts.filter((p) => p.confirmed);
   const reachable = pack.groups.reduce((n, g) => n + g.leads.filter((l) => l.phone || l.email).length, 0);
@@ -111,7 +112,7 @@ export default function LeadPackView({ pack, token, introOpen }: { pack: PackWit
               ))}
             </ul>
             {/* Halfway down: what this looks like on Storage Network */}
-            {i === Math.min(1, pack.groups.length - 1) && <Showcase pack={pack} name={name} color={color} partners={partners} />}
+            {i === Math.min(1, pack.groups.length - 1) && <Showcase pack={pack} name={name} partners={partners} />}
           </section>
         ))}
 
@@ -213,8 +214,9 @@ function PostRow({ post: p }: { post: LeadPackPost }) {
 }
 
 /** Their booking site and Sales list, as they'd look on Storage Network. */
-function Showcase({ pack, name, color, partners }: { pack: LeadPack; name: string; color: string; partners: number }) {
-  const ink = brandInk(color);
+function Showcase({ pack, name, partners }: { pack: PackWithDetails; name: string; partners: number }) {
+  // Their own look once it's made; until then their color, plainly
+  const { look, color: brand } = lookFor({ slug: pack.business.slug ?? "", plan: "own_brand", brand_color: pack.business.color ?? pack.look?.color ?? "#0E1A2B", city: pack.business.area?.split(",")[0] ?? null, look: pack.look });
   const slug = pack.business.slug ?? suggestPackSlug(pack.business.name);
   const pkgs = packPackages(pack);
   const sample = pack.groups.flatMap((g) => g.leads.map((l) => ({ l, kind: g.title }))).slice(0, 3);
@@ -227,8 +229,8 @@ function Showcase({ pack, name, color, partners }: { pack: LeadPack; name: strin
             {name}, booking itself.
           </h2>
           <p className="mt-3 text-xl leading-relaxed text-[#3F5068]">
-            Here&apos;s {name} on Storage Network: your booking site with your packages and colors, card payments and dates, and every partner on this page in your Sales
-            list with follow-ups set.
+            {look.art ? "We sketched your booking site: your name, your packages, your personality." : "Your booking site, with your packages and colors."} Every partner on this page goes into your Sales list with
+            follow-ups set.
           </p>
           <ul className="mt-5 space-y-2">
             {["Customers book and pay online, any hour", "Drop-offs and pickups on one calendar", "Rental agreements signed at checkout", "Reminders and review requests sent for you"].map((x) => (
@@ -247,33 +249,16 @@ function Showcase({ pack, name, color, partners }: { pack: LeadPack; name: strin
         </div>
 
         <div className="relative mx-auto flex w-full max-w-[460px] items-end justify-center gap-4" aria-hidden>
-          {/* Their booking site, in a phone */}
-          <div className="w-[230px] shrink-0 rounded-[34px] bg-[#0E1A2B] p-2.5 shadow-[0_30px_60px_-20px_rgba(14,26,43,0.55)]">
-            <div className="overflow-hidden rounded-[26px] bg-white">
-              <div className="flex items-center justify-center bg-[#F2F4F7] px-3 py-2 text-[10px] font-semibold text-[#56657B]">{slug}.storage-network.app</div>
-              <div className="px-4 pb-3 pt-3" style={{ background: color, color: ink }}>
-                <p className="text-[15px] font-extrabold leading-tight">{name}</p>
-                <p className="text-[11px] opacity-80">{pack.business.area}</p>
-                <p className="mt-3 text-[19px] font-extrabold leading-[1.1]">Moving totes, delivered to your door.</p>
-              </div>
-              <div className="space-y-1.5 p-3">
-                {pkgs.slice(0, 3).map((p, i) => (
-                  <div key={p.name} className={`rounded-xl p-2.5 ring-1 ${i === 0 ? "ring-2" : "ring-[#DCE3EC]"}`} style={i === 0 ? { boxShadow: `0 0 0 2px ${color}` } : undefined}>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <p className="truncate text-[12px] font-extrabold">{p.name}</p>
-                      <p className="text-[12px] font-extrabold tabular-nums">{formatCents(p.price_cents).replace(/\.00$/, "")}</p>
-                    </div>
-                    <p className="text-[10px] text-[#56657B]">
-                      {p.totes} totes{p.period ? `, ${p.period}` : ""}
-                    </p>
-                  </div>
-                ))}
-                <div className="mt-2 rounded-xl py-2 text-center text-[13px] font-extrabold" style={{ background: color, color: ink }}>
-                  Book now
-                </div>
-              </div>
-            </div>
-          </div>
+          {/* Their booking site, in its own look */}
+          <SiteMock
+            look={look}
+            brand={brand}
+            name={name}
+            logoUrl={pack.details?.logoUrl ?? null}
+            address={`${slug}.storage-network.app`}
+            packages={pkgs.slice(0, 2).map((p) => ({ name: p.name, what: `${p.totes} totes${p.period ? `, ${p.period}` : ""}`, price: formatCents(p.price_cents).replace(/\.00$/, "") }))}
+            className="w-[270px]"
+          />
           {/* Their Sales list, with this pack in it */}
           <div className="mb-6 hidden w-[210px] shrink-0 rounded-2xl bg-[#0E1A2B] p-3.5 text-white shadow-[0_24px_48px_-16px_rgba(14,26,43,0.5)] sm:block">
             <p className="text-[15px] font-extrabold">Sales</p>

@@ -14,7 +14,7 @@ import { formatCents } from "@/lib/tote-business";
 // ═══════════════════════════════════════════════════════════════════════════
 
 const input =
-  "w-full rounded-xl border border-[#C9D3E0] bg-white px-3.5 py-3 text-base text-[#0E1A2B] outline-none placeholder:text-[#8593A6] focus:border-[#0E1A2B] focus:ring-2 focus:ring-[#0E1A2B]/15";
+  "w-full rounded-[var(--r-in)] border border-[#C9D3E0] bg-white px-3.5 py-3 text-base text-[#0E1A2B] outline-none placeholder:text-[#8593A6] focus:border-[var(--deep)] focus:ring-2 focus:ring-[#0E1A2B]/15";
 
 export default function LockInCard({ data, token }: { data: CustomerBooking; token: string }) {
   const { business: biz, booking: b } = data;
@@ -48,7 +48,7 @@ export default function LockInCard({ data, token }: { data: CustomerBooking; tok
 
   if (paid) {
     return (
-      <section className="rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA] sm:p-6" role="status">
+      <section className="rounded-[var(--r)] bg-white p-5 ring-1 ring-[var(--line)] sm:p-6" role="status">
         <div className="flex items-start gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
             <Check className="h-5 w-5" aria-hidden />
@@ -87,7 +87,7 @@ export default function LockInCard({ data, token }: { data: CustomerBooking; tok
   const current = !signed ? "sign" : "pay";
 
   return (
-    <section className="overflow-hidden rounded-3xl bg-white ring-1 ring-[#DCE2EA]" aria-labelledby="lock-in">
+    <section className="overflow-hidden rounded-[var(--r)] bg-white ring-1 ring-[var(--line)]" aria-labelledby="lock-in">
       <div className="px-5 pb-6 pt-6 sm:px-7" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
         <p className="text-sm font-extrabold uppercase tracking-wider opacity-80">{steps.length > 1 ? `${steps.length} quick steps` : "One quick step"}</p>
         <h2 id="lock-in" className="mt-1 text-[28px] font-extrabold leading-tight tracking-tight sm:text-[32px]">
@@ -99,7 +99,7 @@ export default function LockInCard({ data, token }: { data: CustomerBooking; tok
         </p>
       </div>
 
-      <ol className="divide-y divide-[#E6EAF0]">
+      <ol className="divide-y divide-[var(--line)]">
         {steps.map((s, i) => {
           const done = s === "sign" ? signed : false;
           const active = s === current && !done;
@@ -128,14 +128,14 @@ export default function LockInCard({ data, token }: { data: CustomerBooking; tok
                     <input className={input} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
                   </label>
                   <label className="flex cursor-pointer items-start gap-3 text-[15px]">
-                    <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-[#0E1A2B]" />
+                    <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-[var(--deep)]" />
                     <span>I agree to {biz.name}&apos;s rental agreement. My typed name is my signature.</span>
                   </label>
                   <button
                     type="button"
                     onClick={sign}
                     disabled={!!busy}
-                    className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0E1A2B] px-5 text-lg font-extrabold text-white hover:bg-[#1B2A40] disabled:opacity-60 sm:w-auto"
+                    className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[var(--r-btn)] bg-[var(--deep)] px-5 text-lg font-extrabold text-white hover:brightness-125 disabled:opacity-60 sm:w-auto"
                   >
                     {busy === "sign" && <Loader2 className="h-5 w-5 animate-spin" />} Sign{b.pay_due ? " and continue" : ""}
                   </button>
@@ -148,7 +148,7 @@ export default function LockInCard({ data, token }: { data: CustomerBooking; tok
                     type="button"
                     onClick={pay}
                     disabled={!!busy}
-                    className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl px-6 text-lg font-extrabold ring-1 ring-black/10 transition hover:brightness-95 disabled:opacity-60"
+                    className="flex min-h-14 w-full items-center justify-center gap-2 rounded-[var(--r-btn)] px-6 text-lg font-extrabold ring-1 ring-black/10 transition hover:brightness-95 disabled:opacity-60"
                     style={{ background: "var(--brand)", color: "var(--brand-ink)" }}
                   >
                     {busy === "pay" || busy === "check" ? <Loader2 className="h-5 w-5 animate-spin" /> : <CreditCard className="h-5 w-5" aria-hidden />}
@@ -164,7 +164,7 @@ export default function LockInCard({ data, token }: { data: CustomerBooking; tok
         })}
       </ol>
       {error && (
-        <p className="mx-5 mb-5 rounded-xl bg-red-50 p-3 font-semibold text-red-700 ring-1 ring-red-200 sm:mx-7" role="alert">
+        <p className="mx-5 mb-5 rounded-[var(--r-in)] bg-red-50 p-3 font-semibold text-red-700 ring-1 ring-red-200 sm:mx-7" role="alert">
           {error}
         </p>
       )}

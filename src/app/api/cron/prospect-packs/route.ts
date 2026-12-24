@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { backfillPackDetails } from "@/lib/server/pack-details";
+import { backfillLooks } from "@/lib/server/site-look";
 import { buildQueuedPacks } from "@/lib/server/tote-prospects";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +17,9 @@ export async function POST(req: NextRequest) {
   const built = await buildQueuedPacks(4);
   // Then what signup fills in, for packs that don't have it yet
   const details = await backfillPackDetails(6).catch((e) => (console.error("[Cron] pack details:", e), 0));
-  const result = { ...built, details };
+  // Then their sites' looks: own-brand businesses first, then packs
+  const looks = await backfillLooks(8).catch((e) => (console.error("[Cron] site looks:", e), 0));
+  const result = { ...built, details, looks };
   console.log("[Cron] Prospect packs:", result);
   return NextResponse.json({ success: true, ...result });
 }

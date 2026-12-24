@@ -1,3 +1,4 @@
+import SampleSites from "@/components/sites/SampleSites";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, CalendarDays, Check, ChevronRight, CreditCard, FileSignature, Globe, Mail, Megaphone, Minus, QrCode, ThumbsUp, Users } from "lucide-react";
@@ -241,7 +242,7 @@ export default async function RentalsSalesPage() {
               {offer && <p className="mt-1 text-lg text-[#C3CEDD]">{offerLine}</p>}
             </div>
 
-            <SampleSite />
+            <SampleSites href={SAMPLE_SITE} />
           </div>
         </div>
       </header>
@@ -634,44 +635,6 @@ function PlanCard({ name, cents, offer, dark, tagline, href, button, points }: {
         </Link>
       </div>
     </div>
-  );
-}
-
-/** The customer's view: our sample business's booking page (demo-totes) */
-function SampleSite() {
-  const green = "#1F6B45";
-  return (
-    <a
-      href={SAMPLE_SITE}
-      target="_blank"
-      rel="noopener"
-      data-cta="sample-card"
-      aria-label="Open the sample booking page for Demo Totes Omaha"
-      className="mx-auto block w-full max-w-[420px] overflow-hidden rounded-3xl bg-white text-[#0E1A2B] shadow-[0_30px_60px_-20px_rgba(0,0,0,0.6)] ring-1 ring-white/10 transition hover:-translate-y-1 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
-    >
-      <span className="block bg-[#E9EDF2] py-2 text-center text-sm font-semibold text-[#56657B]">{SAMPLE_SITE.replace("https://", "")} · sample</span>
-      <span className="block px-6 pb-6 pt-5 text-white" style={{ background: green }}>
-        <span className="block text-lg font-bold">Demo Totes Omaha</span>
-        <span className="mt-1 block text-[28px] font-extrabold leading-[1.1]">Moving totes, delivered across Omaha.</span>
-      </span>
-      <span className="block space-y-2.5 p-5">
-        {[
-          ["Studio", "15 totes, 1 week", "$79"],
-          ["Home", "30 totes, 1 week", "$129"],
-        ].map(([name, what, price]) => (
-          <span key={name} className="flex items-center justify-between rounded-xl px-4 py-3 ring-1 ring-[#DCE3EC]">
-            <span>
-              <span className="block text-lg font-extrabold leading-tight">{name}</span>
-              <span className="block text-base text-[#56657B]">{what}</span>
-            </span>
-            <span className="text-xl font-extrabold tabular-nums">{price}</span>
-          </span>
-        ))}
-        <span className="flex min-h-12 items-center justify-center rounded-xl text-lg font-extrabold text-white" style={{ background: green }}>
-          Book now
-        </span>
-      </span>
-    </a>
   );
 }
 

@@ -1,5 +1,9 @@
 Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next)
 
+The display faces in this folder (Alfa Slab One, Anton, Big Shoulders Display, Caprasimo, Racing Sans One, Shrikhand, Titan One, Unbounded and
+Young Serif) are copyright their respective project authors, as listed with each family at https://github.com/google/fonts/tree/main/ofl, and are
+under the same license.
+
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
 https://openfontlicense.org

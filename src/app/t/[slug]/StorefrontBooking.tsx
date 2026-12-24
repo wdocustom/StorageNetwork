@@ -16,7 +16,8 @@ import {
 import { addDays } from "@/lib/tote-move-details";
 import DropoffCalendar from "./DropoffCalendar";
 import { formatCents } from "@/lib/tote-business";
-import { IDLE_LID, ToteGrid } from "@/components/totes/ToteArt";
+import { DISPLAY } from "@/lib/site-look";
+import { ToteGrid } from "@/components/totes/ToteArt";
 import AgreementView from "@/components/totes/AgreementView";
 import { validSignature, type AgreementDoc } from "@/lib/tote-agreement";
 import { priceBooking, type ToteExtra } from "@/lib/tote-extras";
@@ -25,9 +26,9 @@ import { discountCents } from "@/lib/tote-discounts";
 import { rememberTouch, type SourceTouch } from "@/lib/booking-source";
 
 const field =
-  "w-full rounded-xl border border-[#C9D3E0] bg-white px-3.5 py-3 text-base text-[#0E1A2B] outline-none placeholder:text-[#8593A6] focus:border-[#0E1A2B] focus:ring-2 focus:ring-[#0E1A2B]/15";
+  "w-full rounded-[var(--r-in)] border border-[#C9D3E0] bg-white px-3.5 py-3 text-base text-[#0E1A2B] outline-none placeholder:text-[#8593A6] focus:border-[var(--deep)] focus:ring-2 focus:ring-[#0E1A2B]/15";
 const label = "mb-1.5 block text-sm font-bold";
-const h2 = "text-2xl font-extrabold tracking-tight";
+const h2 = "text-[28px] leading-tight font-[number:var(--display-w)] [font-family:var(--display)] sm:text-[32px]";
 
 /** 7 → "1 week", 14 → "2 weeks", otherwise days. */
 function span(days: number) {
@@ -74,6 +75,7 @@ export default function StorefrontBooking({
   slug,
   packages,
   businessName,
+  pickLabel,
   paysOnline,
   lid,
   agreement,
@@ -91,6 +93,8 @@ export default function StorefrontBooking({
   minNoticeDays?: number;
   servesZips?: boolean;
   businessName: string;
+  /** On the featured package */
+  pickLabel: string;
   paysOnline: boolean;
   /** Lid color: the business's brand */
   lid: string;
@@ -358,7 +362,7 @@ export default function StorefrontBooking({
 
   if (done) {
     return (
-      <section ref={doneRef} className="mx-auto max-w-xl scroll-mt-6 overflow-hidden rounded-3xl bg-white ring-1 ring-[#DCE2EA]" role="status" aria-live="polite">
+      <section ref={doneRef} className="mx-auto max-w-xl scroll-mt-6 overflow-hidden rounded-[var(--r)] bg-white ring-1 ring-[var(--line)]" role="status" aria-live="polite">
         <div className="px-6 pb-8 pt-10 text-center sm:px-10" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
           <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-white/90 text-[#0E1A2B]">
             <Mail className="h-8 w-8" aria-hidden />
@@ -381,7 +385,7 @@ export default function StorefrontBooking({
                 "Add where to bring them. You can do it now, from the same email.",
               ].map((t, i) => (
                 <li key={i} className="flex gap-3">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#0E1A2B] text-sm font-extrabold text-white">{i + 1}</span>
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--deep)] text-sm font-extrabold text-white">{i + 1}</span>
                   <span className="leading-snug">{t}</span>
                 </li>
               ))}
@@ -389,7 +393,7 @@ export default function StorefrontBooking({
             {done.token && base && (
               <a
                 href={`${base}/booking/${done.token}`}
-                className="mt-6 flex min-h-12 items-center justify-center rounded-xl bg-[#0E1A2B] px-5 text-lg font-extrabold text-white hover:bg-[#1B2A40]"
+                className="mt-6 flex min-h-12 items-center justify-center rounded-[var(--r-btn)] bg-[var(--deep)] px-5 text-lg font-extrabold text-white hover:brightness-125"
               >
                 Add your move details
               </a>
@@ -401,7 +405,7 @@ export default function StorefrontBooking({
             We sent a link to <strong className="break-all">{done.email}</strong>. Open it and tap <strong>Add your move details</strong> to tell us where to bring your{" "}
             {done.totes} totes.
           </p>
-          <p className="mt-4 rounded-2xl bg-[#FFF6DB] p-4 font-semibold text-[#5C4300] ring-1 ring-[#F5D77A]">
+          <p className="mt-4 rounded-[var(--r)] bg-[#FFF6DB] p-4 font-semibold text-[#5C4300] ring-1 ring-[#F5D77A]">
             {businessName} can&apos;t schedule your drop-off until you do.
           </p>
           <p className="mt-5 text-[#56657B]">
@@ -442,7 +446,7 @@ export default function StorefrontBooking({
         <button
           type="button"
           onClick={() => placeHold(date)}
-          className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#F2F4F7] font-semibold text-[#3F5068] ring-1 ring-[#DCE2EA] ${compact ? "px-2.5 py-0.5 text-xs" : "px-3 py-1.5 text-sm"}`}
+          className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--page)] font-semibold text-[#3F5068] ring-1 ring-[var(--line)] ${compact ? "px-2.5 py-0.5 text-xs" : "px-3 py-1.5 text-sm"}`}
         >
           <Clock className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} aria-hidden /> {compact ? "" : "Hold ended · "}
           <span className="underline underline-offset-2">Hold again</span>
@@ -469,7 +473,7 @@ export default function StorefrontBooking({
       type="submit"
       form="booking"
       disabled={busy || holding || previewOnly}
-      className={`flex min-h-14 items-center justify-center gap-2 rounded-xl px-6 text-lg font-extrabold ring-1 ring-black/10 transition hover:brightness-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/30 disabled:opacity-60 ${extra}`}
+      className={`flex min-h-14 items-center justify-center gap-2 rounded-[var(--r-btn)] px-6 text-lg font-extrabold ring-1 ring-black/10 transition hover:brightness-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--deep)] disabled:opacity-60 ${extra}`}
       style={{ background: "var(--brand)", color: "var(--brand-ink)" }}
     >
       {busy && <Loader2 className="h-5 w-5 animate-spin" />}
@@ -481,7 +485,7 @@ export default function StorefrontBooking({
     <div className="grid gap-10 lg:grid-cols-[1fr_340px] lg:items-start">
       <form id="booking" onSubmit={submit} className="min-w-0 space-y-10">
         {returnNote && (
-          <p className="rounded-2xl bg-amber-50 p-4 font-semibold text-amber-900 ring-1 ring-amber-200" role="status">
+          <p className="rounded-[var(--r)] bg-amber-50 p-4 font-semibold text-amber-900 ring-1 ring-amber-200" role="status">
             {returnNote}
           </p>
         )}
@@ -490,10 +494,11 @@ export default function StorefrontBooking({
           <h2 id="pick-totes" className={h2}>
             How many totes?
           </h2>
-          <div className="mt-4 space-y-3" role="radiogroup" aria-labelledby="pick-totes">
+          <div className="mt-4 overflow-hidden rounded-[var(--r)] bg-white ring-1 ring-[var(--line)]" role="radiogroup" aria-labelledby="pick-totes">
             {packages.map((p) => {
               const on = p.id === pkg.id;
               const from = Math.min(...p.pricing_tiers.map((t) => t.price_cents));
+              // One line each; the one they pick opens up with what's in it
               return (
                 <button
                   type="button"
@@ -501,40 +506,52 @@ export default function StorefrontBooking({
                   aria-checked={on}
                   key={p.id}
                   onClick={() => pick(p)}
-                  className={`grid w-full gap-4 rounded-2xl bg-white p-4 text-left transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/25 sm:grid-cols-[1fr_auto] sm:items-center sm:p-5 ${
-                    on ? "ring-2 ring-[#0E1A2B]" : "ring-1 ring-[#DCE2EA] hover:ring-[#8593A6]"
+                  className={`block w-full border-t border-[var(--line)] px-4 py-4 text-left first:border-t-0 focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[var(--deep)] sm:px-5 ${
+                    on ? "bg-[var(--ground)] text-[var(--ground-ink)]" : "hover:bg-[var(--page)]"
                   }`}
                 >
-                  <span className="flex items-start gap-3">
-                    <span
-                      className={`mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${on ? "border-[#0E1A2B]" : "border-[#B4BFCD]"}`}
-                      aria-hidden
-                    >
-                      {on && <span className="h-2.5 w-2.5 rounded-full bg-[#0E1A2B]" />}
+                  <span className="flex items-center gap-3 sm:gap-4">
+                    <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${on ? "border-current" : "border-[#8593A6]"}`} aria-hidden>
+                      {on && <span className="h-3 w-3 rounded-full bg-current" />}
                     </span>
-                    <span>
-                      {p.featured && (
-                        <span className="mb-1 inline-block rounded-full px-2.5 py-0.5 text-xs font-extrabold" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
-                          Most popular
-                        </span>
-                      )}
-                      <span className="block text-xl font-extrabold">{p.name}</span>
-                      <span className="block text-[#3F5068]">
-                        {p.tote_count} totes{p.description ? `, ${p.description.charAt(0).toLowerCase()}${p.description.slice(1)}` : ""}
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                        <span className="text-xl font-extrabold leading-tight">{p.name}</span>
+                        {p.featured && (
+                          <span className="rounded-[var(--r-btn)] px-2.5 py-0.5 text-sm font-extrabold" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
+                            {pickLabel}
+                          </span>
+                        )}
                       </span>
-                      <span className="mt-1 block font-bold">from {formatCents(from)}</span>
-                      {p.features?.length > 0 && (
-                        <span className="mt-2 grid gap-1">
-                          {p.features.map((f) => (
-                            <span key={f} className="flex items-start gap-1.5 text-[15px] text-[#2A3A52]">
-                              <Check className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--brand)" }} aria-hidden /> {f}
-                            </span>
-                          ))}
-                        </span>
-                      )}
+                      <span className={`block ${on ? "" : "text-[#3F5068]"}`}>{p.tote_count} totes</span>
+                    </span>
+                    <span className="shrink-0 text-right">
+                      {p.pricing_tiers.length > 1 && <span className="block text-sm leading-tight">from</span>}
+                      <span className="block text-[28px] leading-none tabular-nums sm:text-[32px]" style={DISPLAY}>
+                        {formatCents(from)}
+                      </span>
                     </span>
                   </span>
-                  <ToteGrid count={p.tote_count} lid={on ? lid : IDLE_LID} className="w-full max-w-[230px] sm:w-[230px]" />
+                  {on && (
+                    <span className="mt-4 grid gap-4 sm:grid-cols-[1fr_230px] sm:items-end sm:pl-10">
+                      <span className="block">
+                        {p.features?.length > 0 ? (
+                          <span className="grid gap-1.5">
+                            {p.features.map((f) => (
+                              <span key={f} className="flex items-start gap-2 leading-snug">
+                                <Check className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={3} aria-hidden /> {f}
+                              </span>
+                            ))}
+                          </span>
+                        ) : (
+                          p.description && <span className="block leading-snug">{p.description}</span>
+                        )}
+                      </span>
+                      <span className="block rounded-[var(--r-in)] bg-white p-3">
+                        <ToteGrid count={p.tote_count} lid={lid} className="w-full" />
+                      </span>
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -545,7 +562,7 @@ export default function StorefrontBooking({
           <h2 id="when" className={h2}>
             For how long?
           </h2>
-          <div className="mt-4 inline-flex rounded-xl bg-white p-1 ring-1 ring-[#DCE2EA]" role="radiogroup" aria-labelledby="when">
+          <div className="mt-4 inline-flex rounded-[var(--r-in)] bg-white p-1 ring-1 ring-[var(--line)]" role="radiogroup" aria-labelledby="when">
             {pkg.pricing_tiers.map((t) => {
               const on = t.duration_days === tier.duration_days;
               return (
@@ -555,8 +572,8 @@ export default function StorefrontBooking({
                   aria-checked={on}
                   key={t.duration_days}
                   onClick={() => setDays(t.duration_days)}
-                  className={`min-h-12 rounded-lg px-4 text-left leading-tight transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/25 sm:px-5 ${
-                    on ? "bg-[#0E1A2B] text-white" : "text-[#0E1A2B] hover:bg-[#F2F4F7]"
+                  className={`min-h-12 rounded-lg px-4 text-left leading-tight transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--deep)] sm:px-5 ${
+                    on ? "bg-[var(--deep)] text-white" : "text-[#0E1A2B] hover:bg-[var(--page)]"
                   }`}
                 >
                   <span className="block font-extrabold">{span(t.duration_days)}</span>
@@ -570,9 +587,9 @@ export default function StorefrontBooking({
         {extras.length > 0 && (
           <section aria-labelledby="extras">
             <h2 id="extras" className={h2}>
-              Anything extra? <span className="text-lg font-bold text-[#56657B]">Optional</span>
+              Anything extra? <span className="font-sans text-lg font-semibold text-[#56657B]">Optional</span>
             </h2>
-            <ul className="mt-4 divide-y divide-[#E6EAF0] rounded-2xl bg-white ring-1 ring-[#DCE2EA]">
+            <ul className="mt-4 divide-y divide-[var(--line)] rounded-[var(--r)] bg-white ring-1 ring-[var(--line)]">
               {extras.map((x) => {
                 const q = Math.min(x.max_qty, picks[x.id] ?? 0);
                 const what = [x.adds_days ? `adds ${span(x.adds_days)}` : "", x.adds_totes ? `adds ${x.adds_totes} ${x.adds_totes === 1 ? "tote" : "totes"}` : ""].filter(Boolean).join(", ");
@@ -591,8 +608,8 @@ export default function StorefrontBooking({
                         type="button"
                         aria-pressed={q === 1}
                         onClick={() => setQty(x, q ? 0 : 1)}
-                        className={`flex min-h-11 items-center gap-1.5 rounded-xl px-4 font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/25 ${
-                          q ? "bg-[#0E1A2B] text-white" : "bg-[#F2F4F7] text-[#0E1A2B] hover:bg-[#E6EAF0]"
+                        className={`flex min-h-11 items-center gap-1.5 rounded-[var(--r-btn)] px-4 font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--deep)] ${
+                          q ? "bg-[var(--deep)] text-white" : "bg-[var(--page)] text-[#0E1A2B] hover:bg-[#E6EAF0]"
                         }`}
                       >
                         {q ? <Check className="h-4 w-4" aria-hidden /> : <Plus className="h-4 w-4" aria-hidden />} {q ? "Added" : "Add"}
@@ -605,7 +622,7 @@ export default function StorefrontBooking({
                           onClick={() => setQty(x, q - 1)}
                           disabled={q === 0}
                           aria-label={`One less ${x.name}`}
-                          className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F2F4F7] hover:bg-[#E6EAF0] disabled:opacity-40"
+                          className="flex h-11 w-11 items-center justify-center rounded-[var(--r-btn)] bg-[var(--page)] hover:bg-[#E6EAF0] disabled:opacity-40"
                         >
                           <Minus className="h-4 w-4" aria-hidden />
                         </button>
@@ -617,7 +634,7 @@ export default function StorefrontBooking({
                           onClick={() => setQty(x, q + 1)}
                           disabled={q >= x.max_qty}
                           aria-label={`One more ${x.name}`}
-                          className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F2F4F7] hover:bg-[#E6EAF0] disabled:opacity-40"
+                          className="flex h-11 w-11 items-center justify-center rounded-[var(--r-btn)] bg-[var(--page)] hover:bg-[#E6EAF0] disabled:opacity-40"
                         >
                           <Plus className="h-4 w-4" aria-hidden />
                         </button>
@@ -647,22 +664,22 @@ export default function StorefrontBooking({
                 full={full}
               />
             ) : (
-              <div className="h-[360px] max-w-sm rounded-2xl bg-white ring-1 ring-[#DCE2EA]" aria-hidden />
+              <div className="h-[360px] max-w-sm rounded-[var(--r)] bg-white ring-1 ring-[var(--line)]" aria-hidden />
             )}
           </div>
           {dateError && (
-            <p className="mt-3 max-w-xl rounded-xl bg-red-50 p-3 font-semibold text-red-700 ring-1 ring-red-200" role="alert">
+            <p className="mt-3 max-w-xl rounded-[var(--r-in)] bg-red-50 p-3 font-semibold text-red-700 ring-1 ring-red-200" role="alert">
               {dateError}
             </p>
           )}
           {date && !dateError && (
-            <div className="mt-3 max-w-xl rounded-2xl bg-white p-4 ring-1 ring-[#DCE2EA]" aria-live="polite">
+            <div className="mt-3 max-w-xl rounded-[var(--r)] bg-white p-4 ring-1 ring-[var(--line)]" aria-live="polite">
               <p className="font-bold">
                 Drop-off {nice(date)}, pickup {nice(pickupDate)}
                 {holding && <Loader2 className="ml-2 inline h-4 w-4 animate-spin align-[-2px]" aria-label="Checking" />}
               </p>
               {request && (
-                <p className="mt-2 rounded-xl bg-amber-50 p-3 text-[15px] text-amber-900 ring-1 ring-amber-200">
+                <p className="mt-2 rounded-[var(--r-in)] bg-amber-50 p-3 text-[15px] text-amber-900 ring-1 ring-amber-200">
                   <strong>These dates are busy, but you can still book.</strong> {businessName} has{" "}
                   {request.dollies ? "its dollies out on some of those days" : request.free > 0 ? `${request.free} totes free on some of those days` : "its totes out on some of those days"}, so your booking goes in as a request. They&apos;ll
                   confirm your {request.dollies ? "order" : `${priced.totes} totes`} and email you a link to pay. No charge until then.
@@ -766,7 +783,7 @@ export default function StorefrontBooking({
                     maxLength={30}
                   />
                 </label>
-                <button type="button" onClick={apply} disabled={codeBusy || !code.trim()} className="flex items-center gap-2 rounded-xl bg-[#0E1A2B] px-5 font-bold text-white disabled:opacity-50">
+                <button type="button" onClick={apply} disabled={codeBusy || !code.trim()} className="flex items-center gap-2 rounded-[var(--r-btn)] bg-[var(--deep)] px-5 font-bold text-white disabled:opacity-50">
                   {codeBusy && <Loader2 className="h-4 w-4 animate-spin" />} Apply
                 </button>
               </div>
@@ -784,8 +801,8 @@ export default function StorefrontBooking({
         )}
 
         <section aria-label="Rental agreement">
-          <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-4 ring-1 ring-[#DCE2EA] sm:p-5">
-            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 h-6 w-6 shrink-0 accent-[#0E1A2B]" required />
+          <label className="flex cursor-pointer items-start gap-3 rounded-[var(--r)] bg-white p-4 ring-1 ring-[var(--line)] sm:p-5">
+            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 h-6 w-6 shrink-0 accent-[var(--deep)]" required />
             <span>
               <span className="block font-bold">I agree to the {businessName} rental agreement.</span>
               <span className="block text-[15px] text-[#3F5068]">My name above is my signature. You&apos;ll get a signed copy by email.</span>
@@ -803,7 +820,7 @@ export default function StorefrontBooking({
           {readAgreement && (
             <div
               id="agreement-text"
-              className="mt-3 max-h-80 overflow-y-auto rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/25"
+              className="mt-3 max-h-80 overflow-y-auto rounded-[var(--r)] bg-white p-5 ring-1 ring-[var(--line)] focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--deep)]"
               tabIndex={0}
               role="region"
               aria-label={agreement.title}
@@ -814,7 +831,7 @@ export default function StorefrontBooking({
 
           <p className="mt-4 text-[#56657B] lg:hidden">{fine}</p>
           {error && (
-            <p className="mt-4 rounded-xl bg-red-50 p-3 font-semibold text-red-700 ring-1 ring-red-200 lg:hidden" role="alert">
+            <p className="mt-4 rounded-[var(--r-in)] bg-red-50 p-3 font-semibold text-red-700 ring-1 ring-red-200 lg:hidden" role="alert">
               {error}
             </p>
           )}
@@ -822,7 +839,7 @@ export default function StorefrontBooking({
       </form>
 
       {/* Desktop: the order, always in view */}
-      <aside className="sticky top-6 hidden rounded-3xl bg-white p-6 ring-1 ring-[#DCE2EA] lg:block" aria-label="Your booking">
+      <aside className="sticky top-6 hidden rounded-[var(--r)] bg-white p-6 ring-1 ring-[var(--line)] lg:block" aria-label="Your booking">
         <ToteGrid count={priced.totes} lid={lid} className="w-full" />
         <p className="mt-5 text-lg font-extrabold">{pkg.name}</p>
         <p className="text-[#3F5068]">
@@ -834,7 +851,7 @@ export default function StorefrontBooking({
           </p>
         )}
         {(priced.lines.length > 0 || offCents > 0 || (zipFee?.feeCents ?? 0) > 0) && (
-          <dl className="mt-4 space-y-1 border-t border-[#DCE2EA] pt-4 text-[15px]">
+          <dl className="mt-4 space-y-1 border-t border-[var(--line)] pt-4 text-[15px]">
             <div className="flex justify-between gap-3">
               <dt className="text-[#3F5068]">
                 {pkg.name}, {span(tier.duration_days)}
@@ -864,19 +881,19 @@ export default function StorefrontBooking({
             )}
           </dl>
         )}
-        <p className="mt-4 border-t border-[#DCE2EA] pt-4 text-[40px] font-extrabold leading-none tabular-nums">{formatCents(totalCents)}</p>
+        <p className="mt-4 border-t border-[var(--line)] pt-4 text-[46px] leading-none tabular-nums font-[number:var(--display-w)] [font-family:var(--display)]">{formatCents(totalCents)}</p>
         {held && date && <div className="mt-4">{holdBadge(false)}</div>}
         {button("mt-4 w-full")}
         <p className="mt-3 text-sm leading-relaxed text-[#56657B]">{fine}</p>
         {error && (
-          <p className="mt-3 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 ring-1 ring-red-200" role="alert">
+          <p className="mt-3 rounded-[var(--r-in)] bg-red-50 p-3 text-sm font-semibold text-red-700 ring-1 ring-red-200" role="alert">
             {error}
           </p>
         )}
       </aside>
 
       {/* Phones: price and button pinned to the bottom */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#DCE2EA] bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur lg:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[var(--line)] bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur lg:hidden">
         <div className="mx-auto flex max-w-6xl items-center gap-3">
           <div className="min-w-0 flex-1">
             {held && date ? <div className="mb-0.5 flex">{holdBadge(true)}</div> : <p className="truncate text-sm text-[#56657B]">{summary}</p>}

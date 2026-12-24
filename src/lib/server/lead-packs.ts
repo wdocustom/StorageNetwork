@@ -1,4 +1,5 @@
 import "server-only";
+import { readLook, type StoredLook } from "@/lib/site-look";
 import { randomBytes } from "node:crypto";
 import { getServiceClient } from "@/lib/supabase-server";
 import zipcodes from "@/lib/zipcodes";
@@ -41,20 +42,22 @@ export async function saveLeadPack(
 
 export interface PackWithDetails extends LeadPack {
   details: PackDetails | null;
+  /** Their site's look, once made */
+  look: StoredLook | null;
 }
 
 /** Their site's packages, dollies and color, where the pack didn't have them */
-function withDetails(pack: LeadPack, details: PackDetails | null): PackWithDetails {
-  if (!details) return { ...pack, details };
+function withDetails(pack: LeadPack, details: PackDetails | null, look: StoredLook | null): PackWithDetails {
+  if (!details) return { ...pack, details, look };
   const known = (p: { name: string; totes: number }) => details.packages.find((d) => d.totes === p.totes && d.name.toLowerCase() === p.name.toLowerCase()) ?? details.packages.find((d) => d.totes === p.totes);
   const packages = pack.packages.length ? pack.packages.map((p) => ({ ...p, period: p.period ?? known(p)?.period ?? null, dollies: known(p)?.dollies ?? 0, description: known(p)?.description ?? null })) : details.packages;
-  return { ...pack, business: { ...pack.business, color: pack.business.color ?? details.color }, packages, details };
+  return { ...pack, business: { ...pack.business, color: pack.business.color ?? details.color }, packages, details, look };
 }
 
 /** The pack for its page, or null (unknown or expired). Counts the view. */
 export async function viewLeadPack(token: string, count: boolean): Promise<PackWithDetails | null> {
   if (!TOKEN.test(token ?? "")) return null;
-  const { data } = await db().from("tote_lead_packs").select("id, pack, details, expires_at, views, first_viewed_at").eq("token", token).maybeSingle();
+  const { data } = await db().from("tote_lead_packs").select("id, pack, details, look, expires_at, views, first_viewed_at").eq("token", token).maybeSingle();
   if (!data || new Date(data.expires_at as string).getTime() < Date.now()) return null;
   const n = normalizeLeadPack(data.pack);
   if (!n.ok) return null;
@@ -65,7 +68,7 @@ export async function viewLeadPack(token: string, count: boolean): Promise<PackW
       .update({ views: ((data.views as number) ?? 0) + 1, last_viewed_at: now, ...(data.first_viewed_at ? {} : { first_viewed_at: now }) })
       .eq("id", data.id as string);
   }
-  return withDetails(n.pack, storedDetails(data.details));
+  return withDetails(n.pack, storedDetails(data.details), readLook(data.look));
 }
 
 /** They tapped through to see the platform. */
@@ -212,7 +215,9 @@ export async function claimPackForBusiness(token: string, businessId: string): P
     .from("tote_business_packages")
     .insert(packPackageRows(pack).map((p, i) => ({ ...p, business_id: businessId, sort_order: i })));
   if (error) console.error("[LeadPack] package carry-over failed:", error.message);
-  const details = mergeDetails(pack.details, { color: pack.business.color });
+  // The site they saw in the pack is the site they get
+  if (pack.look) await db().from("tote_businesses").update({ look: pack.look }).eq("id", businessId).is("look", null);
+  const details = mergeDetails(pack.details, { color: pack.business.color ?? pack.details?.color ?? pack.look?.color ?? null });
   await fillBusiness(businessId, { ...details, color: pack.business.color ?? details.color }, {
     fresh: true,
     website: pack.business.website,

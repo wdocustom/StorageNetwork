@@ -30,7 +30,7 @@ export default function StorefrontReviews({ reviews, businessName }: { reviews: 
   return (
     <section className="mx-auto max-w-6xl px-4 pb-10" aria-labelledby="reviews">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
-        <h2 id="reviews" className="text-[28px] font-extrabold tracking-tight sm:text-[34px]">
+        <h2 id="reviews" className="text-[28px] leading-tight font-[number:var(--display-w)] [font-family:var(--display)] sm:text-[36px]">
           What customers say
         </h2>
         <p className="flex items-center gap-2 pb-1.5">
@@ -44,7 +44,7 @@ export default function StorefrontReviews({ reviews, businessName }: { reviews: 
       {top.length > 0 && (
         <ul className="mt-4 flex flex-wrap gap-2" aria-label="What customers mention most">
           {top.map(([t, n]) => (
-            <li key={t} className="rounded-full bg-white px-3.5 py-1.5 font-semibold ring-1 ring-[#DCE2EA]">
+            <li key={t} className="rounded-full bg-white px-3.5 py-1.5 font-semibold ring-1 ring-[var(--line)]">
               {tagLabel(t)} <span className="font-normal text-[#56657B]">{n}</span>
             </li>
           ))}
@@ -52,7 +52,7 @@ export default function StorefrontReviews({ reviews, businessName }: { reviews: 
       )}
       <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {reviews.map((r, i) => (
-          <li key={i} className="rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA]">
+          <li key={i} className="rounded-[var(--r)] bg-white p-5 ring-1 ring-[var(--line)]">
             <div className="flex items-center gap-3">
               <span
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg font-bold text-white"

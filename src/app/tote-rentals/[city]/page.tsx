@@ -17,7 +17,10 @@ import { notFound } from "next/navigation";
 import { Check } from "lucide-react";
 import { StarRow } from "@/components/totes/Stars";
 import { legible } from "@/app/fonts/legible";
-import { brandInk, formatCents } from "@/lib/tote-business";
+import SiteHero, { SiteButton, siteStyle } from "@/components/sites/SiteHero";
+import { DISPLAY, networkLook, pageLook } from "@/lib/site-look";
+import BizPicture from "@/components/sites/BizPicture";
+import { formatCents } from "@/lib/tote-business";
 import { businessesForCity, resolveToteRentalCity, reviewsForCity, type CityRentalBusiness } from "@/lib/server/tote-rental-cities";
 import { getInstallersForRegionSlug } from "@/lib/server/region-pages";
 import { cityRentalsJsonLd, ldJson } from "@/lib/schema/tote-rentals";
@@ -45,7 +48,7 @@ const cityData = unstable_cache(
     const reviews = await reviewsForCity(city, businesses).catch(() => []);
     return { city, businesses, reviews, hasInstallers: installers.length > 0 };
   },
-  ["tote-rental-city"],
+  ["tote-rental-city", "looks"],
   { revalidate: 600 },
 );
 
@@ -101,57 +104,37 @@ export default async function ToteRentalCityPage({ params }: Props) {
   ]);
 
   return (
-    <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`}>
+    <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`} style={siteStyle(served ? networkLook(city.slug, null) : pageLook("route"), "#FFC42E")}>
       {schema.map((x, i) => (
         <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(x) }} />
       ))}
-      <header className="bg-[#0E1A2B] text-white">
-        <div className="mx-auto max-w-4xl px-4 pb-14 pt-5 sm:pb-20">
-          <nav className="flex items-center justify-between">
-            <Link href="/" aria-label="Storage Network home">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand-wordmark.png" alt="Storage Network" className="h-11 w-auto" />
-            </Link>
-            <span className="rounded-full bg-[#FFC42E] px-3 py-1 text-sm font-extrabold text-[#0E1A2B]">{city.city}</span>
-          </nav>
-          {served ? (
-            <>
-              <h1 className="mt-12 max-w-2xl text-[40px] font-extrabold leading-[1.05] tracking-tight sm:text-[56px]">
-                Moving totes in {city.city}, delivered.
-              </h1>
-              <p className="mt-4 max-w-xl text-xl leading-relaxed text-[#C3CEDD]">
-                Sturdy, stackable totes dropped at your door in {city.city}, {city.stateCode}, and picked up when you&apos;re done. No boxes, no tape.
+      <SiteHero
+        look={served ? networkLook(city.slug, null) : pageLook("route")}
+        brand="#FFC42E"
+        headline={served ? `Moving totes in ${city.city}, delivered.` : `${city.city} needs a tote rental business.`}
+        line={served
+            ? `Sturdy, stackable totes dropped at your door in ${city.city}, ${city.stateCode}, and picked up when you're done.`
+            : `No one rents moving totes in ${city.city} on Storage Network yet. Be the first: your booking site, payments and scheduling are ready today.`}
+        bar={<div className="mx-auto max-w-6xl px-4 py-3 sm:py-4"><Link href="/" aria-label="Storage Network home" className="inline-block"><img src="/brand-wordmark.png" alt="Storage Network" className="h-12 w-auto" /></Link></div>}
+      >
+        {!served && (
+          <>
+            {waiting >= 2 && (
+              <p className="mt-4 text-lg font-bold text-[#FFC42E]">
+                {waiting} people in {city.city} are waiting for tote delivery
               </p>
-            </>
-          ) : (
-            <>
-              <h1 className="mt-12 max-w-2xl text-[40px] font-extrabold leading-[1.05] tracking-tight sm:text-[56px]">
-                {city.city} needs a tote rental business.
-              </h1>
-              {waiting >= 2 && (
-                <p className="mt-4 inline-block rounded-full bg-white/10 px-4 py-1.5 font-bold text-[#FFC42E]">
-                  {waiting} people in {city.city} are waiting for tote delivery
-                </p>
-              )}
-              <p className="mt-4 max-w-xl text-xl leading-relaxed text-[#C3CEDD]">
-                No one rents moving totes in {city.city} on Storage Network yet. Be the first: your booking site, payments and scheduling are ready
-                today.
-              </p>
-              <Link
-                href={`/rentals/join?city=${encodeURIComponent(city.city)}`}
-                className="mt-8 inline-flex min-h-14 items-center rounded-xl bg-[#FFC42E] px-7 text-xl font-extrabold text-[#0E1A2B] hover:bg-[#FFD35C]"
-              >
-                Start renting totes in {city.city}
-              </Link>
-            </>
-          )}
-        </div>
-      </header>
+            )}
+            <SiteButton href={`/rentals/join?city=${encodeURIComponent(city.city)}`} look={pageLook("route")} brand="#FFC42E">
+              Start renting totes in {city.city}
+            </SiteButton>
+          </>
+        )}
+      </SiteHero>
 
-      <main className="mx-auto max-w-4xl px-4 py-12 sm:py-16">
+      <main className="mx-auto max-w-6xl px-4 py-12 sm:py-16">
         {served ? (
           <>
-            <h2 className="text-[28px] font-extrabold leading-tight">
+            <h2 className="text-[32px] leading-[1.05] sm:text-[40px]" style={DISPLAY}>
               Book in {city.city}
             </h2>
             {finished > 0 && (
@@ -168,17 +151,7 @@ export default async function ToteRentalCityPage({ params }: Props) {
                     </span>
                   )}
                   <div className="flex items-center gap-4">
-                    {b.plan === "network" ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src="/Header_avatar_logo.png" alt="" className="h-14 w-14 shrink-0 rounded-full" />
-                    ) : b.logoUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={b.logoUrl} alt="" className="h-14 w-14 shrink-0 rounded-xl object-contain" />
-                    ) : (
-                      <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-2xl font-black" style={{ background: b.color, color: brandInk(b.color) }}>
-                        {b.name.charAt(0)}
-                      </span>
-                    )}
+                    <BizPicture b={b} />
                     <span className="min-w-0 flex-1">
                       <Link href={b.profileUrl} className="block text-xl font-extrabold hover:underline">
                         {b.name}
@@ -232,7 +205,7 @@ export default async function ToteRentalCityPage({ params }: Props) {
 
             {reviews.length > 0 && (
               <section className="mt-14" aria-labelledby="reviews">
-                <h2 id="reviews" className="text-[28px] font-extrabold leading-tight">
+                <h2 id="reviews" className="text-[32px] leading-[1.05] sm:text-[40px]" style={DISPLAY}>
                   Recent moves in {city.city}
                 </h2>
                 <ul className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -255,7 +228,7 @@ export default async function ToteRentalCityPage({ params }: Props) {
 
             {guides.length > 0 && (
               <section className="mt-14" aria-labelledby="guides">
-                <h2 id="guides" className="text-[28px] font-extrabold leading-tight">
+                <h2 id="guides" className="text-[32px] leading-[1.05] sm:text-[40px]" style={DISPLAY}>
                   Moving guides for {city.city}
                 </h2>
                 <ul className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -271,7 +244,7 @@ export default async function ToteRentalCityPage({ params }: Props) {
               </section>
             )}
 
-            <h2 className="mt-14 text-[28px] font-extrabold leading-tight">How it works</h2>
+            <h2 className="mt-14 text-[32px] leading-[1.05] sm:text-[40px]" style={DISPLAY}>How it works</h2>
             <ol className="mt-5 grid gap-3 sm:grid-cols-2">
               {steps.map((s, i) => (
                 <li key={s} className="flex items-center gap-3 text-lg">
@@ -301,7 +274,7 @@ export default async function ToteRentalCityPage({ params }: Props) {
           </>
         ) : (
           <>
-            <h2 className="text-[28px] font-extrabold leading-tight">Everything but the totes and a vehicle</h2>
+            <h2 className="text-[32px] leading-[1.05] sm:text-[40px]" style={DISPLAY}>Everything but the totes and a vehicle</h2>
             <ul className="mt-5 grid gap-2.5 text-lg sm:grid-cols-2">
               {[
                 `Your booking site: ${city.slug.replace(/-[a-z]{2}$/, "")}.storage-network.app`,

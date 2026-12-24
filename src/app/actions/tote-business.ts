@@ -5,6 +5,7 @@
 // storefront (see src/lib/tote-business.ts and migration 171).
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { dressSample, lookFor, type SiteLook } from "@/lib/site-look";
 import { readMerch, type ToteMerch } from "@/lib/tote-merch";
 import { distanceFeeFor, distanceFeeLabel, distanceFeeSummary, readDistanceFees, normalizeDistanceFees, type ToteDistanceFee } from "@/lib/tote-distance-fees";
 import { after } from "next/server";
@@ -149,6 +150,8 @@ export interface ToteBusiness {
   /** MAX with Marketing (it includes the plan, see maxIncludesPlan) */
   max_marketing_status: string | null;
   max_only: boolean | null;
+  /** Their site's look (read with readLook/lookFor, src/lib/site-look.ts) */
+  look?: unknown;
 }
 
 export interface ToteBusinessPackage {
@@ -220,7 +223,7 @@ export interface ToteBusinessBooking {
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const BUSINESS_COLUMNS =
-  "merch, distance_fees, paydown_percent, id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, rental_tote_stock, rental_dolly_stock, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan, max_marketing_status, max_only";
+  "merch, distance_fees, paydown_percent, id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, rental_tote_stock, rental_dolly_stock, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan, max_marketing_status, max_only, look";
 const PACKAGE_COLUMNS = "id, name, description, tote_count, dolly_count, pricing_tiers, active, features, featured";
 
 async function limit(action: string, n: number, window: "1 h" | "60 s", identify: "ip" | "user-or-ip"): Promise<string | null> {
@@ -1158,6 +1161,9 @@ export interface Storefront {
     /** Customers pay by card when they book */
     paysOnline: boolean;
   };
+  /** How the site looks, and its main color */
+  look: SiteLook;
+  brand: string;
   packages: ToteBusinessPackage[];
   /** Reviews the business shows on its site (empty when it shows none) */
   reviews: StorefrontReview[];
@@ -1265,7 +1271,9 @@ export async function getStorefront(slug: string, previewKey?: string | null): P
     loaded = await readStorefront(s);
     if (!loaded) return null;
   }
-  const { biz, pkgs, reviews, count, blocks, agreement } = loaded;
+  const { pkgs, reviews, count, blocks, agreement } = loaded;
+  const biz = dressSample(loaded.biz);
+  const { look, color } = lookFor(biz);
   return {
     businessId: biz.id as string,
     business: {
@@ -1286,6 +1294,8 @@ export async function getStorefront(slug: string, previewKey?: string | null): P
       servesZips: (biz.service_zips ?? []).length > 0,
       paysOnline: biz.payments_enabled === true,
     },
+    look,
+    brand: color,
     packages: (pkgs ?? []) as ToteBusinessPackage[],
     reviews: (reviews ?? []).map((r) => ({
       name: r.customer_name as string,
@@ -1294,7 +1304,8 @@ export async function getStorefront(slug: string, previewKey?: string | null): P
       date: r.created_at as string,
       tags: (r.tags as string[] | null) ?? [],
     })),
-    agreement: agreement!,
+    // The sample site's agreement names the made-up brand too
+    agreement: biz.name === loaded.biz.name ? agreement! : JSON.parse(JSON.stringify(agreement).replaceAll(loaded.biz.name as string, biz.name)),
     extras: readExtras(biz.extras),
     distanceFees: readDistanceFees(biz.distance_fees),
     merch: readMerch(biz.merch),
