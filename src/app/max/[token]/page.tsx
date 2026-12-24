@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { clientPage } from "@/lib/server/max-handoffs";
 import ClientHandoffs from "./ClientHandoffs";
 import { ManageBillingButton, StartButton } from "./ClientBilling";
+import MoveUp from "./MoveUp";
+import { movedUpUrl, moveUpQuote } from "@/lib/server/max-move-up";
 import { MAX_CLIENT_INTRO_LABEL, MAX_CLIENT_PRICE_LABEL, clientBillingState, maxClientIntroEligible } from "@/lib/max-clients";
 
 // /max/<token> — an outside client's MAX Marketing page: the people our
@@ -16,7 +18,13 @@ export default async function MaxClientPage({ params, searchParams }: { params: 
   const { token } = await params;
   const { started } = await searchParams;
   const page = await clientPage(token);
-  if (!page) notFound();
+  if (!page) {
+    // Switched to MAX with Marketing: on to their account or dashboard
+    const next = await movedUpUrl(token);
+    if (next) redirect(next);
+    notFound();
+  }
+  const price = await moveUpQuote(token);
   const open = page.handoffs.filter((h) => h.status === "new" || h.status === "contacted").length;
   const billing = clientBillingState(page.status, page.comped);
   const justStarted = started === "1" && !billing.on;
@@ -76,6 +84,8 @@ export default async function MaxClientPage({ params, searchParams }: { params: 
             </div>
           ))}
         </dl>
+
+        {price && <MoveUp token={token} price={price} name={page.name} />}
 
         <h2 className="mt-10 text-xl font-extrabold">
           Ready to book <span className="text-yellow-400">{open}</span>
