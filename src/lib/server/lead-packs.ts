@@ -200,8 +200,14 @@ export async function claimPackForBusiness(token: string, businessId: string): P
   await Promise.race([ensurePackDetails(token, "full").catch(() => null), new Promise((r) => setTimeout(r, 25_000))]);
   const pack = await viewLeadPack(token, false);
   if (!pack) return false;
-  const { data: claimed } = await db().from("tote_lead_packs").update({ business_id: businessId }).eq("token", token).is("business_id", null).select("id").maybeSingle();
-  if (!claimed) return false;
+  let { data: claimed } = await db().from("tote_lead_packs").update({ business_id: businessId }).eq("token", token).is("business_id", null).select("id").maybeSingle();
+  if (!claimed) {
+    // Theirs since they started on marketing only, and nothing carried over yet
+    const { data: theirs } = await db().from("tote_lead_packs").select("id, imported_contacts").eq("token", token).eq("business_id", businessId).maybeSingle();
+    const { count } = await db().from("tote_business_packages").select("id", { count: "exact", head: true }).eq("business_id", businessId);
+    if (!theirs || theirs.imported_contacts || count) return false;
+    claimed = { id: theirs.id };
+  }
 
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(new Date());
   const contacts = packContacts(pack, today);

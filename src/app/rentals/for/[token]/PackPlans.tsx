@@ -35,6 +35,7 @@ export default function PackPlans({
   partners,
   known,
   rec,
+  agreed,
   introOpen,
   go,
 }: {
@@ -43,6 +44,8 @@ export default function PackPlans({
   known: string;
   /** Pointed out only when they told us, or we know how they take bookings today */
   rec: PlanPick | null;
+  /** They told us which plan: it leads, and the rest are folded away */
+  agreed: boolean;
   introOpen: boolean;
   go: (plan: PackPlan) => string;
 }) {
@@ -78,7 +81,7 @@ export default function PackPlans({
       was: MAX_CLIENT_MONTHLY_CENTS,
       note: `First ${MAX_CLIENT_INTRO.months} months, then ${usd(MAX_CLIENT_MONTHLY_CENTS)}/month`,
       body: "Keep your website and booking. We find customers and send them there.",
-      points: ["Nothing to rebuild", "Comments and DMs as Storage Network", "A private page with every lead"],
+      points: ["No booking site or dashboard with this one", "Comments and DMs as Storage Network", "A private page with every lead"],
       button: "Start the marketing",
     },
     {
@@ -92,44 +95,53 @@ export default function PackPlans({
     },
   ];
   const plans = rec ? [...all.filter((p) => p.id === rec.plan), ...all.filter((p) => p.id !== rec.plan)] : all;
+  const card = (p: Plan) => {
+      const pick = p.id === rec?.plan;
+      return (
+      <div key={p.id} className={`flex flex-col rounded-3xl p-6 sm:p-7 ${pick ? "bg-white ring-[3px] ring-[#0E1A2B]" : "bg-white ring-1 ring-[#DCE3EC]"}`}>
+        <p className={`self-start rounded-md px-2 py-0.5 text-sm font-extrabold ${pick ? "bg-[#FFC42E]" : "bg-[#F2F4F7] text-[#56657B]"}`}>{pick ? `Best fit for ${name}` : p.tag}</p>
+        {pick && <p className="mt-3 text-lg font-semibold leading-snug">{rec!.reason}</p>}
+        <h3 className="mt-3 text-2xl font-extrabold">{p.name}</h3>
+        <p className="mt-2 flex items-baseline gap-2">
+          {p.was !== null && <s className="text-xl font-bold text-[#56657B]">{usd(p.was)}</s>}
+          <span className="text-[40px] font-extrabold leading-none tabular-nums">{usd(p.price)}</span>
+          <span className="text-lg font-semibold text-[#56657B]">/month</span>
+        </p>
+        <p className="mt-1.5 text-base font-semibold text-[#56657B]">{p.note}</p>
+        <p className="mt-4 text-lg leading-snug text-[#3F5068]">{p.body}</p>
+        <ul className="mb-6 mt-4 space-y-2 text-lg leading-snug">
+          {p.points.map((x) => (
+            <li key={x} className="flex gap-2">
+              <Check className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={3} aria-hidden /> <span className="min-w-0 break-words">{x}</span>
+            </li>
+          ))}
+        </ul>
+        <a
+          href={go(p.id)}
+          className={`mt-auto flex min-h-14 items-center justify-center gap-2 rounded-xl px-4 text-lg font-extrabold ${pick || !rec ? "bg-[#0E1A2B] text-white hover:bg-[#1B2D48]" : "text-[#0E1A2B] ring-2 ring-[#0E1A2B] hover:bg-[#F2F4F7]"}`}
+        >
+          {p.button} <ArrowRight className="h-5 w-5 shrink-0" aria-hidden />
+        </a>
+      </div>
+      );
+  };
   return (
     <section id="plans" className="my-16 scroll-mt-6 sm:my-20" aria-labelledby="plans-h">
       <h2 id="plans-h" className="max-w-2xl text-[32px] font-extrabold leading-[1.08] tracking-tight sm:text-[44px]">
         Pick your plan. Your pack comes with you.
       </h2>
       <p className="mt-4 max-w-2xl text-xl leading-relaxed text-[#3F5068]">What we know about {name} is filled in for you. A booking site is free to set up, and you pay when you go live.</p>
-      <div className="mt-8 grid gap-4 md:grid-cols-2">
-        {plans.map((p) => {
-          const pick = p.id === rec?.plan;
-          return (
-          <div key={p.id} className={`flex flex-col rounded-3xl p-6 sm:p-7 ${pick ? "bg-white ring-[3px] ring-[#0E1A2B]" : "bg-white ring-1 ring-[#DCE3EC]"}`}>
-            <p className={`self-start rounded-md px-2 py-0.5 text-sm font-extrabold ${pick ? "bg-[#FFC42E]" : "bg-[#F2F4F7] text-[#56657B]"}`}>{pick ? `Best fit for ${name}` : p.tag}</p>
-            {pick && <p className="mt-3 text-lg font-semibold leading-snug">{rec!.reason}</p>}
-            <h3 className="mt-3 text-2xl font-extrabold">{p.name}</h3>
-            <p className="mt-2 flex items-baseline gap-2">
-              {p.was !== null && <s className="text-xl font-bold text-[#56657B]">{usd(p.was)}</s>}
-              <span className="text-[40px] font-extrabold leading-none tabular-nums">{usd(p.price)}</span>
-              <span className="text-lg font-semibold text-[#56657B]">/month</span>
-            </p>
-            <p className="mt-1.5 text-base font-semibold text-[#56657B]">{p.note}</p>
-            <p className="mt-4 text-lg leading-snug text-[#3F5068]">{p.body}</p>
-            <ul className="mb-6 mt-4 space-y-2 text-lg leading-snug">
-              {p.points.map((x) => (
-                <li key={x} className="flex gap-2">
-                  <Check className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={3} aria-hidden /> <span className="min-w-0 break-words">{x}</span>
-                </li>
-              ))}
-            </ul>
-            <a
-              href={go(p.id)}
-              className={`mt-auto flex min-h-14 items-center justify-center gap-2 rounded-xl px-4 text-lg font-extrabold ${pick || !rec ? "bg-[#0E1A2B] text-white hover:bg-[#1B2D48]" : "text-[#0E1A2B] ring-2 ring-[#0E1A2B] hover:bg-[#F2F4F7]"}`}
-            >
-              {p.button} <ArrowRight className="h-5 w-5 shrink-0" aria-hidden />
-            </a>
-          </div>
-          );
-        })}
-      </div>
+      {agreed && rec ? (
+        <>
+          <div className="mt-8 max-w-xl">{card(plans[0])}</div>
+          <details className="mt-6">
+            <summary className="min-h-11 cursor-pointer text-lg font-bold underline underline-offset-4">See the other plans</summary>
+            <div className="mt-4 grid gap-4 md:grid-cols-2">{plans.slice(1).map(card)}</div>
+          </details>
+        </>
+      ) : (
+        <div className="mt-8 grid gap-4 md:grid-cols-2">{plans.map(card)}</div>
+      )}
     </section>
   );
 }

@@ -7,6 +7,7 @@ import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate
 import { clientBillingState } from "@/lib/max-clients";
 import { maxClientCheckoutUrl } from "@/lib/server/max-client-checkout";
 import { clientLink } from "@/lib/server/max-handoffs";
+import { moveUp } from "@/lib/server/max-move-up";
 
 // Billing for MAX Marketing-only clients, from their private page
 // (/max/<token>; the link is the key). $179/month through Stripe Checkout.
@@ -68,4 +69,15 @@ export async function openClientBilling(token: string): Promise<Result<{ url: st
   if (!stripe) return { ok: false, error: "Billing isn't set up yet." };
   const portal = await stripe.billingPortal.sessions.create({ customer: c.stripe_customer_id as string, return_url: clientLink(c.max_link_token as string) });
   return { ok: true, url: portal.url };
+}
+
+/** "Switch to MAX with Marketing": charges the card on file the amount on the button. */
+export async function switchToFullMax(token: string, agreedCents: number): Promise<Result<{ url: string }>> {
+  try {
+    await enforceActionRateLimit({ action: "max-client-move-up", limit: 10, window: "1 h", identify: "ip" });
+  } catch (err) {
+    if (err instanceof RateLimitError) return { ok: false, error: err.message };
+    throw err;
+  }
+  return moveUp(token, agreedCents);
 }
