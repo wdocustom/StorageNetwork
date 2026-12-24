@@ -29,7 +29,7 @@ function workByDay(bookings: ToteBusinessBooking[]) {
   return out;
 }
 
-export default function ScheduleCard({ bookings, editable, onEdit }: { bookings: ToteBusinessBooking[]; editable: boolean; onEdit?: () => void }) {
+export default function ScheduleCard({ bookings, editable, onEdit, onClosedDays }: { bookings: ToteBusinessBooking[]; editable: boolean; onEdit?: () => void; onClosedDays?: (days: number[]) => void }) {
   const [sched, setSched] = useState<MySchedule | null>(null);
   const [month, setMonth] = useState(() => {
     const d = new Date();
@@ -63,7 +63,10 @@ export default function ScheduleCard({ bookings, editable, onEdit }: { bookings:
     const res = await saveMyClosedWeekdays(next).catch(() => ({ ok: false as const, error: "Something went wrong." }));
     setBusy(null);
     if (!res.ok) setError(res.error);
-    else setSched({ ...sched, closedWeekdays: res.closedWeekdays });
+    else {
+      setSched({ ...sched, closedWeekdays: res.closedWeekdays });
+      onClosedDays?.(res.closedWeekdays);
+    }
   };
 
   const block = async (start: string, end: string, note: string) => {
@@ -98,6 +101,32 @@ export default function ScheduleCard({ bookings, editable, onEdit }: { bookings:
 
   return (
     <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+      {editable && (
+        <div className="mb-5 border-b border-slate-800 pb-5">
+          <div>
+            <p className="text-sm font-bold">Days you deliver and pick up</p>
+            <div className="mt-2 grid grid-cols-7 gap-1.5">
+              {WEEKDAYS.map((w, i) => {
+                const open = !closed.includes(i);
+                return (
+                  <button
+                    key={w}
+                    type="button"
+                    onClick={() => toggleWeekday(i)}
+                    disabled={!sched || busy === `wd${i}`}
+                    aria-pressed={open}
+                    aria-label={`${WEEKDAY_NAMES[i]}: ${open ? "open" : "closed"}`}
+                    className={`min-h-11 rounded-lg text-sm font-bold disabled:opacity-60 ${open ? "bg-yellow-400 text-slate-950" : "bg-slate-800 text-slate-500 line-through"}`}
+                  >
+                    {w}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <p className="mt-2 text-sm text-slate-400">Tap a day to close it every week. Tap a date below to block just that one.</p>
+        </div>
+      )}
       <div className="flex items-center gap-2">
         <h2 className="mr-auto text-base font-extrabold">{month.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</h2>
         <button type="button" aria-label="Previous month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="rounded-lg p-2 text-slate-300 hover:bg-slate-800">
@@ -214,35 +243,13 @@ export default function ScheduleCard({ bookings, editable, onEdit }: { bookings:
 
       {editable && (
         <div className="mt-5 space-y-5 border-t border-slate-800 pt-4">
-          <div>
-            <p className="text-sm font-bold">Days you deliver and pick up</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {WEEKDAYS.map((w, i) => {
-                const open = !closed.includes(i);
-                return (
-                  <button
-                    key={w}
-                    type="button"
-                    onClick={() => toggleWeekday(i)}
-                    disabled={!sched || busy === `wd${i}`}
-                    aria-pressed={open}
-                    aria-label={`${WEEKDAY_NAMES[i]}: ${open ? "open" : "closed"}`}
-                    className={`w-12 rounded-lg py-2 text-sm font-bold disabled:opacity-60 ${open ? "bg-yellow-400 text-slate-950" : "bg-slate-800 text-slate-500 line-through"}`}
-                  >
-                    {w}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           <form
             onSubmit={async (e) => {
               e.preventDefault();
               if (await block(range.start, range.end || range.start, range.note)) setRange({ start: "", end: "", note: "" });
             }}
           >
-            <p className="text-sm font-bold">Block out dates</p>
+            <p className="text-sm font-bold">Block several days</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_1.4fr_auto]">
               <label>
                 <span className="sr-only">From</span>

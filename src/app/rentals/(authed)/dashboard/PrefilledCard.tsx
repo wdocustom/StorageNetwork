@@ -4,9 +4,10 @@ import { useState } from "react";
 import { Check, ChevronRight, ClipboardCheck } from "lucide-react";
 import { markPrefilledSeen, type ToteBusiness } from "@/app/actions/tote-business";
 import { detailGaps, FILLED_FIELDS, type Prefilled } from "@/lib/pack-prefilled";
+import type { SettingsId } from "@/lib/rental-settings";
 
 /** What Storage Network filled in from their website and profile, and what's still theirs to add */
-export default function PrefilledCard({ prefilled, biz, onOpen }: { prefilled: Prefilled; biz: ToteBusiness; onOpen: (tab: "settings" | "pricing", anchor?: string) => void }) {
+export default function PrefilledCard({ prefilled, biz, onOpen }: { prefilled: Prefilled; biz: ToteBusiness; onOpen: (tab: "settings" | "pricing", anchor?: SettingsId) => void }) {
   const [closed, setClosed] = useState(false);
   const gaps = detailGaps(biz as unknown as Record<string, unknown>, prefilled.samplePrices);
   if (closed || (!prefilled.fields.length && !gaps.length)) return null;

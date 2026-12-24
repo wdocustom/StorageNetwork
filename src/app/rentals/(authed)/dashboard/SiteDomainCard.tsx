@@ -107,7 +107,6 @@ export default function SiteDomainCard({ biz, setBiz, start }: { biz: ToteBusine
     if (q.get("connected") !== "domain") return;
     setBack(q.has("error") ? "no" : "yes");
     window.history.replaceState(null, "", `${window.location.pathname}?tab=settings#domain`);
-    setTimeout(() => document.getElementById("domain")?.scrollIntoView({ block: "start" }), 300);
   }, []);
   const ours = `${biz.slug}.${TOTE_BUSINESS_ROOT_DOMAIN}`;
 

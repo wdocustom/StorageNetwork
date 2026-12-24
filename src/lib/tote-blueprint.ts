@@ -314,7 +314,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         id: "ag-payments",
         title: "Turn on card payments",
         why: "Paid at booking means no chasing, and a card on file for late fees.",
-        how: ["Connect Stripe in Settings, under Payments. Money goes to your own account."],
+        how: ["Connect Stripe in Settings, under Card payments. Money goes to your own account."],
         auto: "cardPayments",
         go: { tab: "business", label: "Turn on payments" },
       },

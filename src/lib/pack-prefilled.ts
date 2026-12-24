@@ -2,20 +2,22 @@
 // it still has to add (see src/lib/pack-details.ts). Kept apart from the rest
 // so the dashboard doesn't load the ZIP code list.
 
+import type { SettingsId } from "@/lib/rental-settings";
+
 export const blank = (v: unknown) => v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length) || (typeof v === "object" && v !== null && !Object.keys(v).length);
 
 /** Where each filled-in setting is, for the owner's "check these" card and ours */
-export const FILLED_FIELDS: Record<string, { label: string; tab: "settings" | "pricing"; anchor?: string }> = {
+export const FILLED_FIELDS: Record<string, { label: string; tab: "settings" | "pricing"; anchor?: SettingsId }> = {
   contact_phone: { label: "Phone", tab: "settings", anchor: "profile" },
   contact_email: { label: "Contact email", tab: "settings", anchor: "profile" },
   website_url: { label: "Website link", tab: "settings", anchor: "profile" },
   tagline: { label: "Tagline", tab: "settings", anchor: "profile" },
-  logo_url: { label: "Logo", tab: "settings", anchor: "profile" },
-  brand_color: { label: "Brand color", tab: "settings", anchor: "profile" },
-  min_notice_days: { label: "Booking notice", tab: "settings", anchor: "profile" },
+  logo_url: { label: "Logo", tab: "settings", anchor: "design" },
+  brand_color: { label: "Brand color", tab: "settings", anchor: "design" },
+  min_notice_days: { label: "Booking notice", tab: "settings", anchor: "stock" },
   home_zip: { label: "Delivery area", tab: "settings", anchor: "service-area" },
   closed_weekdays: { label: "Days off", tab: "settings", anchor: "schedule" },
-  time_windows: { label: "Time windows", tab: "settings", anchor: "schedule" },
+  time_windows: { label: "Time windows", tab: "pricing" },
   instagram_url: { label: "Instagram", tab: "settings", anchor: "storefront" },
   facebook_url: { label: "Facebook", tab: "settings", anchor: "storefront" },
   google_url: { label: "Google profile", tab: "settings", anchor: "storefront" },

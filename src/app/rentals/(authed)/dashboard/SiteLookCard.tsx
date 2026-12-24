@@ -7,6 +7,7 @@ import { makeMySiteLook, saveMySiteLook } from "@/app/actions/site-look";
 import type { ToteBusiness, ToteBusinessPackage } from "@/app/actions/tote-business";
 import { hasOwnLook, lookFor, readLook } from "@/lib/site-look";
 import { formatCents } from "@/lib/tote-business";
+import { useUnsaved, type OnUnsaved } from "./settings-ui";
 
 // The owner's site design: see it, reword the headline, ask for another, or go plain.
 
@@ -27,10 +28,11 @@ export function useFirstLook(biz: ToteBusiness, setBiz: (f: (b: ToteBusiness) =>
   return making;
 }
 
-export default function SiteLookCard({ biz, setBiz, packages, making, url }: { biz: ToteBusiness; setBiz: (b: ToteBusiness) => void; packages: ToteBusinessPackage[]; making: boolean; url: string }) {
+export default function SiteLookCard({ biz, setBiz, packages, making, url, onUnsaved }: { biz: ToteBusiness; setBiz: (b: ToteBusiness) => void; packages: ToteBusinessPackage[]; making: boolean; url: string; onUnsaved: OnUnsaved }) {
   const saved = readLook(biz.look);
   const { look, color } = lookFor(biz);
   const [headline, setHeadline] = useState<string | null>(null);
+  useUnsaved(headline !== null && headline !== look.headline, onUnsaved);
   const [busy, setBusy] = useState<"new" | "save" | null>(null);
   const [error, setError] = useState("");
 
@@ -68,7 +70,7 @@ export default function SiteLookCard({ biz, setBiz, packages, making, url }: { b
         )}
       </div>
       <div className="space-y-4">
-        <p className="text-slate-300">Made from your name, logo and brand color. Change your logo or color under Profile, then ask for a new design.</p>
+        <p className="text-slate-300">Made from your name, logo and brand color. After you change your logo or color, ask for a new design.</p>
         {saved && !saved.off && (
           <form
             onSubmit={(e) => {
