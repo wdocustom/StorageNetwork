@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Loader2, type LucideIcon } from "lucide-react";
 
 // Shared by the dashboard's screens: the bar that keeps the way back (and
 // the one main action) on screen, list rows, and remembering your place.
@@ -27,6 +27,38 @@ export const moreBtn = "min-h-11 w-full px-3.5 text-left text-sm font-semibold t
 /** Call, text, email: equal halves or thirds of a line */
 export const reachBtn = "flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-slate-800 px-2 text-sm font-bold text-white hover:bg-slate-700";
 export const search = "w-full rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-base text-white outline-none placeholder:text-slate-500 focus:border-yellow-400";
+
+export function MenuRow({ icon: Icon, title, now, bright = false, onOpen }: { icon: LucideIcon; title: string; now: React.ReactNode; bright?: boolean; onOpen: () => void }) {
+  return (
+    <li>
+      <button type="button" onClick={onOpen} className={`${row} min-h-14`}>
+        <Icon className="h-5 w-5 shrink-0 text-slate-400" aria-hidden />
+        <span className="shrink-0 font-semibold">{title}</span>
+        <span className={`min-w-0 flex-1 truncate text-right text-sm ${bright ? "font-semibold text-yellow-400" : "text-slate-400"}`}>{now}</span>
+        <ChevronRight className="-ml-1.5 h-4 w-4 shrink-0 text-slate-600" aria-hidden />
+      </button>
+    </li>
+  );
+}
+
+/** What just happened, at the bottom of the screen */
+export function Toast({ children }: { children?: React.ReactNode }) {
+  if (!children) return null;
+  return (
+    <div
+      className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center gap-2 rounded-xl bg-emerald-300 px-4 py-3 text-sm font-bold text-slate-950 shadow-xl"
+      role="status"
+    >
+      <Check className="h-4 w-4 shrink-0" aria-hidden /> {children}
+    </div>
+  );
+}
+
+export const Spinner = () => (
+  <div className="flex justify-center py-10 text-slate-500" role="status" aria-label="Loading">
+    <Loader2 className="h-5 w-5 animate-spin" />
+  </div>
+);
 
 export const telHref = (p: string) => `tel:${p.replace(/[^\d+]/g, "")}`;
 export const smsHref = (p: string) => `sms:${p.replace(/[^\d+]/g, "")}`;

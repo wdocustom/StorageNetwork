@@ -31,7 +31,6 @@ import { ToteStacks } from "@/components/totes/ToteArt";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import TotesPanel from "./TotesPanel";
 import ReviewsPanel from "./ReviewsPanel";
-import ExtrasCard from "./ExtrasCard";
 import BlueprintPanel from "./BlueprintPanel";
 import LaunchCallCard from "./LaunchCallCard";
 import BookingsPanel from "./BookingsPanel";
@@ -42,15 +41,13 @@ import { PushPrompt } from "@/components/dashboard/PushNotifications";
 import PricingPanel from "./PricingPanel";
 import SalesPanel from "./SalesPanel";
 import { BLUEPRINT_PRICE_CENTS, blueprintFreeForBusinesses } from "@/lib/tote-blueprint";
-import TimeWindowsCard from "./TimeWindowsCard";
-import DiscountsCard from "./DiscountsCard";
 import RentalsTour, { tourSeen } from "./RentalsTour";
 import { MyPlanBill, useMyPlanBill } from "./MyPlanBill";
 import MaxMarketing from "./MaxMarketing";
 import PrefilledCard from "./PrefilledCard";
 import { useFirstLook } from "./SiteLookCard";
 import SettingsArea from "./SettingsArea";
-import { readSection, type SettingsId } from "@/lib/rental-settings";
+import { deliveryLine, readSection, type SettingsId } from "@/lib/rental-settings";
 import { getMySiteDomain } from "@/app/actions/site-domain";
 import type { SiteDomain } from "@/lib/site-domain";
 
@@ -213,15 +210,16 @@ export default function RentalsDashboard({
     window.addEventListener("popstate", read);
     return () => window.removeEventListener("popstate", read);
   }, []);
-  const go = (a: Area | null, to?: SettingsId) => {
+  /** `to`: a settings page, or what to open inside the others */
+  const go = (a: Area | null, to?: string) => {
     const url = new URL(window.location.href);
     if (a) url.searchParams.set("tab", a);
     else url.searchParams.delete("tab");
     url.hash = to ?? "";
     window.history.pushState({ fromHome: area === null }, "", url);
     setArea(a);
-    setSection(to ?? null);
-    setPage({ id: null, from: null });
+    setSection(a === "settings" ? ((to as SettingsId | undefined) ?? null) : null);
+    setPage({ id: a !== "settings" ? (to ?? null) : null, from: null });
     // After the new screen renders
     requestAnimationFrame(() => window.scrollTo({ top: 0 }));
   };
@@ -575,20 +573,39 @@ export default function RentalsDashboard({
           />
         ) : area === "sales" ? (
           <SalesPanel bookings={bookings} page={page.id} from={page.from} onPage={openPage} onBack={closePage} onHome={goHome} onGlance={(g) => setSales((x) => ({ ...x, ...g }))} />
+        ) : area === "pricing" ? (
+          <PricingPanel
+            packages={packages}
+            setPackages={setPackages}
+            extras={biz.extras ?? []}
+            onExtras={(extras) => setBiz((b) => ({ ...b, extras }))}
+            windows={biz.time_windows ?? []}
+            onWindows={(time_windows) => setBiz((b) => ({ ...b, time_windows }))}
+            deliveryLine={deliveryLine(biz.distance_fees)}
+            onDelivery={() => go("settings", "delivery-fees")}
+            page={page.id}
+            onPage={openPage}
+            onBack={closePage}
+            onHome={goHome}
+          />
+        ) : area === "totes" ? (
+          <TotesPanel
+            bookings={bookings}
+            stock={biz.rental_tote_stock}
+            lid={lid}
+            page={page.id}
+            from={page.from}
+            onPage={openPage}
+            onBack={closePage}
+            onHome={goHome}
+            onBooking={(id) => go("bookings", id)}
+            onStock={() => go("settings", "stock")}
+          />
         ) : (
           <div>
             <AreaBar back="Home" onBack={goHome} />
             <h1 className="mb-4 text-2xl font-black">{AREA_TITLE[area]}</h1>
 
-            {area === "pricing" && (
-              <div className="space-y-5">
-                <PricingPanel packages={packages} setPackages={setPackages} />
-                <ExtrasCard extras={biz.extras ?? []} onSaved={(extras) => setBiz({ ...biz, extras })} />
-                <TimeWindowsCard windows={biz.time_windows ?? []} onSaved={(time_windows) => setBiz({ ...biz, time_windows })} />
-                <DiscountsCard />
-              </div>
-            )}
-            {area === "totes" && <TotesPanel slug={biz.slug} name={displayName(biz)} lid={lid} intro={inIntro(biz.intro_ends_at)} />}
             {area === "reviews" && <ReviewsPanel slug={biz.slug} />}
             {area === "blueprint" && (
               <BlueprintPanel
