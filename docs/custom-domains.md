@@ -39,7 +39,8 @@ customers get the steps by hand until then:
 2. The matching public key is published as TXT records named `_dck1` on
    storage-network.app (`domain-connect/public-key.txt`, one record per line).
 3. Our two templates (`domain-connect/*.json`) are in the public list at
-   github.com/Domain-Connect/Templates, by pull request.
+   github.com/Domain-Connect/Templates, by pull request. The text for each
+   request is in `domain-connect/listing-*.md`.
 4. The company has accepted them. Cloudflare: email
    domain-connect@cloudflare.com with the template links, the key record's full
    name (`_dck1.storage-network.app`), a logo, and proxy status **off**. Others:
