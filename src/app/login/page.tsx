@@ -7,30 +7,13 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { stampLastLogin, checkSuspensionStatus } from "@/app/actions/profile";
 import { getPaymentRecoveryUrl } from "@/app/actions/pro-subscription";
 import { getAppUrl } from "@/lib/utils";
+import { landingFor } from "@/lib/login-landing";
 import { ACCOUNT_ROLE_COLUMNS, homeFor } from "@/lib/account-home";
 import { Loader2, Mail, ArrowLeft, KeyRound, ShieldOff } from "lucide-react";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Login Page — Supabase Email/Password Auth with Forgot Password
 // ═══════════════════════════════════════════════════════════════════════════
-
-// Installers always start on Today. A ?redirect= is honored only when it
-// points at one specific record (a job from an email, an agreement to sign)
-// or a page outside the dashboard; a tab they happened to be on last time
-// isn't a reason to skip Today. Only same-site paths are accepted.
-const RECORD_PATH = /^\/dashboard\/(leads|tote-rentals|affiliate\/agreement|promoter\/agreement|admin\/[a-z-]+)\/[^/?#]+/;
-
-function landingFor(redirect: string | null): string {
-  if (!redirect || !redirect.startsWith("/") || redirect.startsWith("//")) return "/dashboard";
-  // One sign-in for every dashboard: the account picks (see homeFor).
-  if (redirect === "/rentals/dashboard") return "/dashboard";
-  // The tote rentals entry (linked from emails) opens straight to it.
-  if (redirect === "/dashboard/tote-rentals") return redirect;
-  // The shed and coop designer offer (from the designer's sign-in link)
-  if (redirect === "/dashboard/designer") return redirect;
-  if (!redirect.startsWith("/dashboard")) return redirect;
-  return RECORD_PATH.test(redirect) ? redirect : "/dashboard";
-}
 
 export default function LoginPage() {
   const supabase = getSupabaseBrowserClient();
