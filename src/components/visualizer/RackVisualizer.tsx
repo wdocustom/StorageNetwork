@@ -151,6 +151,7 @@ export interface MultiUnitItem {
   presetUnits?: Array<{ cols: number; rows: number; totalW: number; totalH: number; hasTop: boolean; hasWheels: boolean }>;
   drawerSlideRows?: number;
   drawerSlideColumns?: number[];
+  ceilingGroup?: string;
   visible: boolean;
   desc: string;
 }
@@ -414,6 +415,7 @@ export default function RackVisualizer(props: RackVisualizerProps) {
                         presetUnits: u.presetUnits,
                         drawerSlideRows: u.drawerSlideRows,
                         drawerSlideColumns: u.drawerSlideColumns,
+                        ceilingGroup: u.ceilingGroup,
                       }))
                     : undefined
                 }

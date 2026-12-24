@@ -3,6 +3,8 @@
 import { Loader2, Maximize2, Grid3X3, HardHat, Plus } from "lucide-react";
 import BottomDrawer from "./BottomDrawer";
 import { toFraction } from "@/lib/utils";
+import { SlopedCeilingPreview, SlopedWallFields } from "@/components/design/SlopedCeiling";
+import { sectionsLabel, type CeilingSection, type SlopedWall, type SlopedWallForm } from "@/lib/sloped-ceiling";
 import { rails2x4Bay } from "@/lib/rails2x4";
 import type { InstallerPricing } from "@/types/viewModels";
 import type { IndoorDeliveryConfig } from "@/app/actions/delivery-fee";
@@ -24,6 +26,13 @@ interface BuildResultData {
   orientation: "standard" | "sideways";
 }
 
+/** A sloped-ceiling fit: one priced rack per section, left to right */
+export interface SlopeBuild {
+  wall: SlopedWall;
+  sections: CeilingSection[];
+  racks: BuildResultData[];
+}
+
 interface CustomUnitDrawerProps {
   isOpen: boolean;
   onClose: () => void;
@@ -37,6 +46,10 @@ interface CustomUnitDrawerProps {
   onWallWidthChange: (v: string) => void;
   wallHeight: string;
   onWallHeightChange: (v: string) => void;
+  /** Measurements when the ceiling is sloped; null = flat ceiling */
+  slopedWall: SlopedWallForm | null;
+  onSlopedWallToggle: (on: boolean) => void;
+  onSlopedWallChange: (form: SlopedWallForm) => void;
   customCols: string;
   onCustomColsChange: (v: string) => void;
   customRows: string;
@@ -60,6 +73,7 @@ interface CustomUnitDrawerProps {
   calculating: boolean;
   calcError: string;
   buildResult: BuildResultData | null;
+  slopeBuild: SlopeBuild | null;
   onCalculate: () => void;
   onAddUnit: () => void;
 }
@@ -75,6 +89,9 @@ export default function CustomUnitDrawer({
   onWallWidthChange,
   wallHeight,
   onWallHeightChange,
+  slopedWall,
+  onSlopedWallToggle,
+  onSlopedWallChange,
   customCols,
   onCustomColsChange,
   customRows,
@@ -96,6 +113,7 @@ export default function CustomUnitDrawer({
   calculating,
   calcError,
   buildResult,
+  slopeBuild,
   onCalculate,
   onAddUnit,
 }: CustomUnitDrawerProps) {
@@ -142,6 +160,29 @@ export default function CustomUnitDrawer({
             <Maximize2 className="h-4 w-4 text-yellow-400" />
             Wall Dimensions
           </h3>
+          <div className="mb-3 grid grid-cols-2 gap-2" role="group" aria-label="Ceiling">
+            {[
+              { on: false, label: "Flat ceiling" },
+              { on: true, label: "Sloped ceiling" },
+            ].map(({ on, label }) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={!!slopedWall === on}
+                onClick={() => onSlopedWallToggle(on)}
+                className={`rounded-lg border px-3 py-2 text-xs font-bold transition-colors ${
+                  !!slopedWall === on
+                    ? "border-yellow-400 bg-yellow-400/10 text-yellow-400"
+                    : "border-slate-700 text-stone-400 hover:border-stone-600"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {slopedWall ? (
+            <SlopedWallFields form={slopedWall} onChange={onSlopedWallChange} />
+          ) : (
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-[10px] font-bold uppercase text-stone-500">
@@ -170,6 +211,7 @@ export default function CustomUnitDrawer({
               />
             </div>
           </div>
+          )}
         </>
       )}
 
@@ -433,6 +475,32 @@ export default function CustomUnitDrawer({
       </button>
 
       {calcError && <p className="mt-3 text-xs font-medium text-red-400">{calcError}</p>}
+
+      {slopeBuild && (
+        <div className="mt-4 space-y-3 rounded-lg border border-yellow-400/30 bg-yellow-400/5 p-3">
+          <SlopedCeilingPreview wall={slopeBuild.wall} sections={slopeBuild.sections} />
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-base font-black text-white">{sectionsLabel(slopeBuild.sections)}</p>
+              <p className="text-xs text-stone-500">
+                {slopeBuild.racks.length === 1 ? "1 rack" : `${slopeBuild.racks.length} racks, left to right`} ·{" "}
+                {slopeBuild.racks.reduce((n, r) => n + r.slots, 0)} slots
+              </p>
+            </div>
+            <p className="text-2xl font-black text-yellow-400">
+              <CurrencySymbol />
+              {slopeBuild.racks.reduce((n, r) => n + r.price, 0).toLocaleString()}
+            </p>
+          </div>
+          <button
+            onClick={onAddUnit}
+            className="flex w-full items-center justify-center gap-2 rounded-lg border-2 border-yellow-400 bg-yellow-400 py-3 text-xs font-bold uppercase tracking-wider text-gray-950 transition-all hover:bg-yellow-300"
+          >
+            <Plus className="h-4 w-4" />
+            Add to Quote
+          </button>
+        </div>
+      )}
 
       {buildResult && (
         <div className="mt-4 space-y-3 rounded-lg border border-yellow-400/30 bg-yellow-400/5 p-3">

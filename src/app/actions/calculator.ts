@@ -11,6 +11,7 @@ export type Orientation = "standard" | "sideways";
 
 import type { InstallerPricing, SectionAddon, AddonPricing } from "@/types/viewModels";
 import { MINI, miniFrameHeight } from "@/lib/mini-rack";
+import { ceilingProfile, fitUnderCeiling, type CeilingSection, type SlopedWall } from "@/lib/sloped-ceiling";
 import { PLATFORM_BESTSELLER_DEFAULTS, PLATFORM_SHELVING_DEFAULTS, ADDON_PLATFORM_DEFAULTS } from "@/lib/server/pricing-constants";
 
 interface CalculateBuildInput {
@@ -262,6 +263,26 @@ function getOpening(model: ToteModel, unitType: UnitType, orientation: Orientati
   return model === "HDX" ? OPENING_HDX : OPENING_GM;
 }
 
+function unitWidth(config: UnitDimensionConfig, opening: number, cols: number): number {
+  return cols * opening + (cols + 1) * config.postWidth;
+}
+
+/** Height of a unit without wheels. Differs by construction type. */
+function unitFrameHeight(config: UnitDimensionConfig, unitType: UnitType, use2x4Rails: boolean, rows: number): number {
+  if (use2x4Rails) {
+    // 2x4 rail mode: bottom plate + upright + top plate. Upright = top rail
+    // + 2-1/2" (1–5 high) or a full 8' board (6 high).
+    // Example: 4×2 = 1.5 + 31-1/2 + 1.5 = 34-1/2" total
+    return config.plateHeight * 2 + upright2x4Length(rows);
+  }
+  if (unitType === "mini") {
+    // Mini: 2×3 bottom plate + upright (top rail + 2-1/2") + 2×3 top plate + 3/4" plywood top
+    return miniFrameHeight(rows) + 0.75;
+  }
+  // Standard: bottom plate + top plate + rails + top gap
+  return rows * config.verticalSpacing + config.plateHeight * 2 + config.topGap;
+}
+
 export async function calculateBuild(
   input: CalculateBuildInput
 ): Promise<BuildResult | BuildError> {
@@ -346,24 +367,9 @@ export async function calculateBuild(
   }
 
   // ── Dimensions ─────────────────────────────────────────────────────────
-  const totalW = cols * opening + (cols + 1) * config.postWidth;
-
-  // Height calculation differs by construction type
-  let frameH: number;
-  if (use2x4Rails) {
-    // 2x4 rail mode: bottom plate + upright + top plate. Upright = top rail
-    // + 2-1/2" (1–5 high) or a full 8' board (6 high).
-    // Example: 4×2 = 1.5 + 31-1/2 + 1.5 = 34-1/2" total
-    frameH = config.plateHeight * 2 + upright2x4Length(rows);
-  } else if (unitType === "mini") {
-    // Mini: 2×3 bottom plate + upright (top rail + 2-1/2") + 2×3 top plate + 3/4" plywood top
-    frameH = miniFrameHeight(rows) + 0.75;
-  } else {
-    // Standard: bottom plate + top plate + rails + top gap
-    frameH = rows * config.verticalSpacing + config.plateHeight * 2 + config.topGap;
-  }
-
+  const totalW = unitWidth(config, opening, cols);
   // Total height includes wheel height if wheels are selected
+  const frameH = unitFrameHeight(config, unitType, use2x4Rails, rows);
   const totalH = effectiveAddOns.wheels ? frameH + WHEEL_HEIGHT : frameH;
 
   // ── Pricing ────────────────────────────────────────────────────────────
@@ -479,6 +485,49 @@ export async function calculateBuild(
       topSheets,
     },
   };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Sloped ceilings — a row of racks that steps down with the ceiling
+// ═══════════════════════════════════════════════════════════════════════════
+
+const SLOPED_MAX_COLS = 12;      // Per rack, same as the design studio
+const SLOPED_MAX_ROWS = 10;
+const PLYWOOD_TOP_HEIGHT = 0.75; // Optional top on standard units sits above the frame
+
+/**
+ * Racks that fit under a sloped ceiling, left to right as you face the wall.
+ * Sizes only: each one is priced as a normal unit with calculateBuild.
+ */
+export async function fitSlopedCeiling(input: {
+  wall: SlopedWall;
+  toteModel: ToteModel;
+  unitType?: UnitType;
+  orientation?: Orientation;
+  hasWheels: boolean;
+  hasTop: boolean;
+  use2x4Rails?: boolean;
+}): Promise<{ success: true; sections: CeilingSection[] } | BuildError> {
+  const profile = ceilingProfile(input.wall);
+  if ("error" in profile) return { success: false, error: profile.error };
+
+  const unitType: UnitType = input.unitType ?? "standard";
+  const use2x4Rails = input.use2x4Rails === true;
+  const orientation: Orientation = unitType === "standard" ? (input.orientation ?? "standard") : "standard";
+  const config = getUnitConfig(unitType, orientation, use2x4Rails, input.toteModel);
+  const opening = getOpening(input.toteModel, unitType, orientation, use2x4Rails);
+  const mini = unitType === "mini" && !use2x4Rails;
+  // A mini's top is already in its frame height
+  const extraH = (input.hasWheels ? WHEEL_HEIGHT : 0) + (input.hasTop && !mini ? PLYWOOD_TOP_HEIGHT : 0);
+
+  const sections = fitUnderCeiling(profile.points, {
+    maxCols: mini ? Math.floor((MINI_MAX_WIDTH - config.postWidth) / (opening + config.postWidth)) : SLOPED_MAX_COLS,
+    maxRows: use2x4Rails ? RAILS_2X4_MAX_ROWS : mini ? MINI_MAX_TIERS : SLOPED_MAX_ROWS,
+    widthOf: (cols) => unitWidth(config, opening, cols),
+    heightOf: (rows) => unitFrameHeight(config, unitType, use2x4Rails, rows) + extraH,
+  });
+  if (sections.length === 0) return { success: false, error: "That space is too low or narrow for a rack." };
+  return { success: true, sections };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

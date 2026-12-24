@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { calculateBuild, calculateCompoundBuild } from "@/app/actions/calculator";
+import { calculateBuild, calculateCompoundBuild, fitSlopedCeiling } from "@/app/actions/calculator";
 import { BESTSELLER_PRESETS, type BestsellerPreset } from "@/lib/presets";
 import {
   DEFAULT_TOTE_UNIT,
+  applyCeilingSections,
   normalizeToteUnit,
   presetOfItem,
   presetOrderItem,
@@ -17,6 +18,7 @@ import {
   type StudioRules,
   type ToteUnitOptions,
 } from "@/lib/studio";
+import type { CeilingSection, SlopedWall } from "@/lib/sloped-ceiling";
 import type { PaintColorId, SectionAddon } from "@/types/viewModels";
 import type { DesignPageViewModel } from "@/types/viewModels";
 import type { UnitConfig } from "./types";
@@ -199,11 +201,16 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
 
   // ── Selection follows the cart ─────────────────────────────────────────
   const prevLength = useRef(orderItems.length);
+  // A sloped fit grows the order in place; the selection stays on its first rack
+  const selectAfterFit = useRef<number | null>(null);
   useEffect(() => {
-    if (orderItems.length > prevLength.current) setActiveIndex(orderItems.length - 1);
+    if (selectAfterFit.current !== null) {
+      setActiveIndex(selectAfterFit.current);
+      selectAfterFit.current = null;
+    } else if (orderItems.length > prevLength.current) setActiveIndex(orderItems.length - 1);
     else if (activeIndex > orderItems.length - 1) setActiveIndex(Math.max(0, orderItems.length - 1));
     prevLength.current = orderItems.length;
-  }, [orderItems.length, activeIndex]);
+  }, [orderItems, activeIndex]);
 
   // ── Actions ─────────────────────────────────────────────────────────────
   const toteLine = useCallback((options: ToteUnitOptions): UnitConfig => {
@@ -335,6 +342,35 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
     [orderItems, pricing, updateTote],
   );
 
+  /** Racks that step down with a sloped ceiling, in place of the selected unit. */
+  const fitToSlope = useCallback(
+    async (index: number, wall: SlopedWall): Promise<{ sections: CeilingSection[] } | { error: string }> => {
+      const failed = { error: "Something went wrong. Please try again." };
+      const item = orderItems[index];
+      if (!item || studioItemKind(item) !== "tote") return failed;
+      const o = toteOptionsOf(item);
+      try {
+        const res = await fitSlopedCeiling({
+          wall,
+          toteModel: o.toteType,
+          unitType: o.unitType,
+          orientation: o.orientation,
+          hasWheels: o.hasWheels,
+          hasTop: o.hasTop,
+          use2x4Rails: rulesRef.current.use2x4Rails,
+        });
+        if (!res.success) return { error: res.error };
+        const next = applyCeilingSections(orderItems, index, res.sections, rulesRef.current, `slope-${Date.now()}`);
+        selectAfterFit.current = next.index;
+        setOrderItems(next.items);
+        return { sections: res.sections };
+      } catch {
+        return failed;
+      }
+    },
+    [orderItems, setOrderItems],
+  );
+
   // ── First unit: from the link (single unit / bestseller) or the default.
   //    Multi-unit links are loaded by useOrderCart; saved quotes by
   //    useServiceArea.
@@ -380,5 +416,6 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
     removeItem,
     setQuantity,
     fitToWall,
+    fitToSlope,
   };
 }

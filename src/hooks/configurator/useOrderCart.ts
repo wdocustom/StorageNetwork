@@ -61,6 +61,7 @@ function buildMultiUnitItem(item: UnitConfig) {
     presetUnits: item.presetUnits,
     drawerSlideRows: item.drawerSlideRows,
     drawerSlideColumns: item.drawerSlideColumns,
+    ceilingGroup: item.ceilingGroup,
     visible: true,
     desc: item.desc,
   };
