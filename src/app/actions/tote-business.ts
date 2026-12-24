@@ -277,8 +277,8 @@ export async function getJoinState(): Promise<{ signedIn: boolean; hasBusiness: 
 /** What a lead pack fills in at signup (/rentals/join?pack=<token>); null when it can't be used. */
 export async function getPackSignup(token: string): Promise<PackSignup | null> {
   if (await limit("pack-signup", 60, "1 h", "ip")) return null;
-  // Read their website while they fill in the form, if that isn't done yet
-  after(() => ensurePackDetails(String(token ?? "")).catch(() => null));
+  // Read the rest of their website while they fill in the form
+  after(() => ensurePackDetails(String(token ?? ""), "full").catch(() => null));
   return packSignup(String(token ?? "")).catch(() => null);
 }
 

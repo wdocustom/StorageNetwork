@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_DETAILS, fillPatch, logoCandidates, mergeDetails, missingFromProfile, pagesToRead, pageText, priceOnPage, readDetails, recommendPlan, reportedDetails, scriptsToRead, scriptText, startingZip } from "./pack-details";
+import { detailsPrompt, EMPTY_DETAILS, fillPatch, logoCandidates, mergeDetails, missingFromProfile, needsRead, pagesToRead, pageText, priceOnPage, readDetails, recommendPlan, reportedDetails, scriptsToRead, scriptText, startingZip } from "./pack-details";
 import { slimHtml } from "./lead-research";
 import { detailGaps, readPrefilled } from "./pack-prefilled";
 
@@ -62,7 +62,7 @@ describe("reading a business's website", () => {
     expect(priceOnPage(120000, "just $1,200 total")).toBe(true);
   });
   it("picks their own useful pages and their logo", () => {
-    expect(pagesToRead(html, "https://sampletote.example/", 5)).toEqual(["https://sampletote.example/pricing", "https://sampletote.example/faqs", "https://sampletote.example/contact-us"]);
+    expect(pagesToRead(html, "https://sampletote.example/")).toEqual(["https://sampletote.example/pricing", "https://sampletote.example/faqs", "https://sampletote.example/contact-us"]);
     expect(logoCandidates(html, "https://sampletote.example/")).toEqual(["https://cdn.example.com/logo.png?v=1&w=200"]);
   });
 });
@@ -89,7 +89,7 @@ describe("lessons from the first real sites", () => {
     const big = `<!doctype html><html><head><meta name="theme-color" content="#336699"><style data-x>${css}</style><script>var a="${"x".repeat(60_000)}"</script><script type="application/ld+json">{"logo":"https://cdn.example.com/l.png"${" ".repeat(30_000)}}</script></head><body><svg>${"<animate/>".repeat(20_000)}</svg><p>20 bins, $79</p><a href="/pricing">Pricing</a></body></html>`;
     const slim = slimHtml(big, 100_000);
     expect(pageText(slim)).toBe("20 bins, $79\nPricing");
-    expect(pagesToRead(slim, "https://sampletote.example/", 5)).toEqual(["https://sampletote.example/pricing"]);
+    expect(pagesToRead(slim, "https://sampletote.example/")).toEqual(["https://sampletote.example/pricing"]);
     expect(slim).toContain("cdn.example.com/l.png");
     expect(slim).toContain("theme-color");
     // Cut in the middle of the styling: nothing, never code
@@ -144,5 +144,29 @@ describe("putting it together", () => {
   it("lists what's still needed", () => {
     expect(detailGaps({ plan: "own_brand", home_zip: "85201" }, true)).toEqual(["packages", "logo_url", "contact_phone", "legal_name"]);
     expect(readPrefilled({ fields: ["extras", "owner_id"], samplePrices: true })).toEqual({ fields: ["extras"], samplePrices: true, seen: false });
+  });
+});
+
+describe("a quick read for the pack, a full one at signup", () => {
+  it("reads two pages for the pack: prices and contact", () => {
+    expect(pagesToRead(html, "https://sampletote.example/", "quick")).toEqual(["https://sampletote.example/pricing", "https://sampletote.example/contact-us"]);
+  });
+  it("asks only for what the pack shows, by the same rules", () => {
+    const quick = detailsPrompt("Sample", "Mesa, AZ", "TEXT", null, "quick");
+    const full = detailsPrompt("Sample", "Mesa, AZ", "TEXT");
+    for (const k of ["phone", "booking", "packages", "tagline", "radiusMiles"]) expect(quick).toContain(`"${k}"`);
+    for (const k of ["faqs", "fees", "extras", "timeWindows"]) {
+      expect(quick).not.toContain(`"${k}"`);
+      expect(full).toContain(`"${k}"`);
+    }
+    const rule = quick.split("\n").find((l) => l.startsWith("- booking:"));
+    expect(full).toContain(rule);
+  });
+  it("knows when there's more to read", () => {
+    expect(needsRead(null, null, "quick")).toBe(true);
+    expect(needsRead({ v: 3, depth: "quick" }, "2026-01-01", "quick")).toBe(false);
+    expect(needsRead({ v: 3, depth: "quick" }, "2026-01-01", "full")).toBe(true);
+    // Saved before there were two kinds: those were full
+    expect(needsRead({ v: 3 }, "2026-01-01", "full")).toBe(false);
   });
 });
