@@ -30,9 +30,9 @@ export default async function SignedAgreementPage({ params }: Props) {
         </a>
         <PrintButton />
       </div>
-      <div className="rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA] sm:p-8 print:p-0 print:ring-0">
+      <div className="rounded-[var(--r)] bg-white p-5 ring-1 ring-[var(--line)] sm:p-8 print:p-0 print:ring-0">
         <AgreementView doc={a.doc} />
-        <section className="mt-8 border-t-2 border-[#0E1A2B] pt-5" aria-label="Signature">
+        <section className="mt-8 border-t-2 border-[var(--deep)] pt-5" aria-label="Signature">
           <p className="text-sm font-bold text-[#56657B]">Signed electronically by the customer</p>
           <p className="mt-1 text-3xl italic" style={{ fontFamily: "'Brush Script MT', 'Segoe Script', 'Snell Roundhand', cursive" }}>
             {a.signedName}

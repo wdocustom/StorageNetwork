@@ -9,7 +9,7 @@ import { sendToteMessage } from "@/app/actions/tote-business";
 import type { Faq } from "@/lib/tote-storefront-info";
 
 const field =
-  "w-full rounded-xl border border-[#C9D3E0] bg-white px-3.5 py-3 text-base text-[#0E1A2B] outline-none placeholder:text-[#8593A6] focus:border-[#0E1A2B] focus:ring-2 focus:ring-[#0E1A2B]/15";
+  "w-full rounded-[var(--r-in)] border border-[#C9D3E0] bg-white px-3.5 py-3 text-base text-[#0E1A2B] outline-none placeholder:text-[#8593A6] focus:border-[var(--deep)] focus:ring-2 focus:ring-[#0E1A2B]/15";
 const label = "mb-1.5 block text-sm font-bold";
 
 export default function StorefrontHelp({ slug, faqs, businessName, canMessage }: { slug: string; faqs: Faq[]; businessName: string; canMessage: boolean }) {
@@ -33,15 +33,15 @@ export default function StorefrontHelp({ slug, faqs, businessName, canMessage }:
 
   return (
     <section className="mx-auto max-w-6xl px-4 pb-12" aria-labelledby="questions">
-      <h2 id="questions" className="text-[28px] font-extrabold tracking-tight sm:text-[34px]">
+      <h2 id="questions" className="text-[28px] leading-tight font-[number:var(--display-w)] [font-family:var(--display)] sm:text-[36px]">
         Questions
       </h2>
       <div className={`mt-5 grid gap-8 ${faqs.length && canMessage ? "lg:grid-cols-[1fr_380px] lg:items-start" : ""}`}>
         {faqs.length > 0 && (
-          <div className="divide-y divide-[#E6EAF0] rounded-2xl bg-white ring-1 ring-[#DCE2EA]">
+          <div className="divide-y divide-[var(--line)] rounded-[var(--r)] bg-white ring-1 ring-[var(--line)]">
             {faqs.map((q) => (
               <details key={q.q} className="group">
-                <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-5 py-4 text-lg font-extrabold leading-snug focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#0E1A2B]/25 [&::-webkit-details-marker]:hidden">
+                <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-5 py-4 text-lg font-extrabold leading-snug focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[var(--deep)] [&::-webkit-details-marker]:hidden">
                   <span className="flex-1">{q.q}</span>
                   <ChevronDown className="h-5 w-5 shrink-0 text-[#56657B] transition group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
                 </summary>
@@ -52,7 +52,7 @@ export default function StorefrontHelp({ slug, faqs, businessName, canMessage }:
         )}
 
         {canMessage && (
-          <div className="rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA] sm:p-6" id="contact">
+          <div className="rounded-[var(--r)] bg-white p-5 ring-1 ring-[var(--line)] sm:p-6" id="contact">
             {sent ? (
               <div className="py-6 text-center" role="status">
                 <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
@@ -88,14 +88,14 @@ export default function StorefrontHelp({ slug, faqs, businessName, canMessage }:
                 {/* Left empty by people; bots fill it in */}
                 <input type="text" name="website" value={f.website} onChange={set("website")} tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
                 {error && (
-                  <p className="rounded-xl bg-red-50 p-3 font-semibold text-red-700 ring-1 ring-red-200" role="alert">
+                  <p className="rounded-[var(--r-in)] bg-red-50 p-3 font-semibold text-red-700 ring-1 ring-red-200" role="alert">
                     {error}
                   </p>
                 )}
                 <button
                   type="submit"
                   disabled={busy}
-                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0E1A2B] px-5 text-lg font-extrabold text-white transition hover:bg-[#1C2B40] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/30 disabled:opacity-60"
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[var(--r-btn)] bg-[var(--deep)] px-5 text-lg font-extrabold text-white transition hover:bg-[#1C2B40] focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--deep)] disabled:opacity-60"
                 >
                   {busy && <Loader2 className="h-5 w-5 animate-spin" />} Send question
                 </button>

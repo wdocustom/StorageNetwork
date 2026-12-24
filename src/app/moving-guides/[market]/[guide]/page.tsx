@@ -9,6 +9,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { legible } from "@/app/fonts/legible";
+import SiteHero, { siteStyle } from "@/components/sites/SiteHero";
+import { DISPLAY, networkLook, pageLook } from "@/lib/site-look";
 import { ldJson } from "@/lib/schema/tote-rentals";
 import { formatCents } from "@/lib/tote-business";
 import { bookingLink, fillTokens, guidePath, GUIDES_PATH } from "@/lib/moving-guides";
@@ -95,21 +97,18 @@ export default async function GuidePage({ params }: Props) {
   ].filter(Boolean);
 
   return (
-    <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`}>
+    <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`} style={siteStyle(pageLook(guide.topic), "#FFC42E")}>
       {schema.map((x, i) => (
         <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(x as never) }} />
       ))}
-      <header className="bg-[#0E1A2B] text-white">
-        <div className="mx-auto max-w-3xl px-4 pb-12 pt-5 sm:pb-16">
-          <SiteHeader crumbs={crumbs} />
-          <p className="mt-10 text-sm font-bold uppercase tracking-[0.2em] text-[#FFC42E]">{TOPIC_LABEL[guide.topic]}</p>
-          <h1 className="mt-3 text-[34px] font-extrabold leading-[1.1] tracking-tight sm:text-[48px]">{fill(guide.title)}</h1>
-          <p className="mt-4 text-sm text-[#C3CEDD]">
-            Storage Network moving guides · Updated {shortDate(guide.updatedAt)}
-            {live && ` · Prices shown live from ${businesses.length === 1 ? featured.name : `${businesses.length} local businesses`}`}
-          </p>
-        </div>
-      </header>
+      <SiteHero
+        look={pageLook(guide.topic)}
+        brand="#FFC42E"
+        headline={fill(guide.title)}
+        line={`Updated ${shortDate(guide.updatedAt)}${live ? `, with today's prices from ${businesses.length === 1 ? featured.name : `${businesses.length} local businesses`}` : ""}`}
+        bar={<div className="mx-auto max-w-6xl px-4 py-3 sm:py-4"><SiteHeader crumbs={crumbs} /></div>}
+      >
+      </SiteHero>
 
       <main className="mx-auto max-w-3xl px-4 py-10 sm:py-14">
         {!live && (
@@ -137,7 +136,7 @@ export default async function GuidePage({ params }: Props) {
         <article className="mt-4">
           {guide.sections.map((s, i) => (
             <section key={i}>
-              <h2 className="mt-10 text-[26px] font-extrabold leading-tight">{fill(s.heading)}</h2>
+              <h2 className="mt-10 text-[32px] leading-[1.05] sm:text-[40px]" style={DISPLAY}>{fill(s.heading)}</h2>
               {s.paragraphs.map((p, j) => (
                 <p key={j} className="mt-4 text-lg leading-relaxed text-[#1F2D40]">
                   {fill(p)}
@@ -169,7 +168,7 @@ export default async function GuidePage({ params }: Props) {
 
         {guide.faq.length > 0 && (
           <section className="mt-14">
-            <h2 className="text-[26px] font-extrabold">Questions</h2>
+            <h2 className="text-[32px] leading-[1.05] sm:text-[40px]" style={DISPLAY}>Questions</h2>
             <div className="mt-4 divide-y divide-[#DCE3EC] rounded-2xl bg-white ring-1 ring-[#DCE3EC]">
               {guide.faq.map((f, i) => (
                 <details key={i} className="group p-4" open={i === 0}>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { StarRow } from "@/components/totes/Stars";
-import { brandInk, formatCents } from "@/lib/tote-business";
+import BizPicture from "@/components/sites/BizPicture";
+import { formatCents } from "@/lib/tote-business";
 import { bookingLink } from "@/lib/moving-guides";
 import type { AreaReview, CityRentalBusiness } from "@/lib/server/tote-rental-cities";
 
@@ -14,13 +15,13 @@ export function SiteHeader({ crumbs }: { crumbs: { href: string; label: string }
     <nav className="flex flex-wrap items-center justify-between gap-3">
       <Link href="/" aria-label="Storage Network home">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand-wordmark.png" alt="Storage Network" className="h-11 w-auto" />
+        <img src="/brand-wordmark.png" alt="Storage Network" className="h-12 w-auto" />
       </Link>
-      <ol className="flex flex-wrap items-center gap-1 text-sm text-[#C3CEDD]">
+      <ol className="flex flex-wrap items-center gap-1 text-sm font-semibold">
         {crumbs.map((c, i) => (
           <li key={c.href} className="flex items-center gap-1">
             {i > 0 && <span aria-hidden>›</span>}
-            <Link href={c.href} className="hover:text-white hover:underline">
+            <Link href={c.href} className="underline-offset-4 hover:underline">
               {c.label}
             </Link>
           </li>
@@ -38,17 +39,7 @@ export function OperatorCards({ businesses, city, guideSlug }: { businesses: Cit
         return (
           <li key={b.slug} className={`rounded-2xl bg-white p-4 sm:p-5 ${i === 0 ? "ring-2 ring-[#FFC42E]" : "ring-1 ring-[#DCE3EC]"}`}>
             <div className="flex items-center gap-4">
-              {b.plan === "network" ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src="/Header_avatar_logo.png" alt="" className="h-12 w-12 shrink-0 rounded-full" />
-              ) : b.logoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={b.logoUrl} alt="" className="h-12 w-12 shrink-0 rounded-xl object-contain" />
-              ) : (
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-xl font-black" style={{ background: b.color, color: brandInk(b.color) }}>
-                  {b.name.charAt(0)}
-                </span>
-              )}
+              <BizPicture b={b} />
               <span className="min-w-0 flex-1">
                 <Link href={b.profileUrl} className="block text-lg font-extrabold hover:underline">
                   {b.name}

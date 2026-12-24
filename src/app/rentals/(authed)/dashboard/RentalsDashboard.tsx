@@ -55,6 +55,8 @@ import DispatchScanner from "./DispatchScanner";
 import NewBookingSheet, { dayRun, fitFor } from "./NewBookingSheet";
 import MaxMarketing from "./MaxMarketing";
 import PrefilledCard from "./PrefilledCard";
+import SiteLookCard, { useFirstLook } from "./SiteLookCard";
+import { hasOwnLook } from "@/lib/site-look";
 import type { Prefilled } from "@/lib/pack-prefilled";
 import { getOrderScanCounts } from "@/app/actions/tote-manager";
 import { leaveToteNetwork, type MyNetworkMembership } from "@/app/actions/tote-network";
@@ -178,6 +180,7 @@ export default function RentalsDashboard({
   prefilled?: Prefilled | null;
 }) {
   const [biz, setBiz] = useState(initialBusiness);
+  const makingLook = useFirstLook(biz, setBiz);
   const [cityPages, setCityPages] = useState(initialCityPages);
   const [packages, setPackages] = useState(initialPackages);
   const [bookings, setBookings] = useState(initialBookings);
@@ -566,6 +569,7 @@ export default function RentalsDashboard({
                       ["payments", "Payments"],
                       ["agreement", "Agreement"],
                       ["storefront", "Booking site"],
+                      ...(hasOwnLook(biz) ? ([["design", "Site design"]] as const) : []),
                       ["google", "Google"],
                       ["profile", "Profile"],
                       ["notifications", "Notifications"],
@@ -607,6 +611,11 @@ export default function RentalsDashboard({
                 <SettingsSection id="storefront" title="Booking site">
                   <StorefrontInfoCard biz={biz} setBiz={setBiz} />
                 </SettingsSection>
+                {hasOwnLook(biz) && (
+                  <SettingsSection id="design" title="Site design">
+                    <SiteLookCard biz={biz} setBiz={setBiz} packages={packages} making={makingLook} url={shareUrl} />
+                  </SettingsSection>
+                )}
                 <SettingsSection id="google" title="Google Business Profile">
                   <GoogleProfileCard
                     biz={biz}

@@ -165,6 +165,10 @@ POST /api/outreach/prospects
   their name, packages, contact details and the pack's partners into signup, and ties the pack to their
   business. `pack.signedUp` then shows their address on its own, and they
   stop showing up in `next`.
+- The pack page shows a sketch of their booking site with its own character,
+  picture and headline, made from their name, colors and logo (the hourly job
+  makes it after reading their website, so it can take an hour or two). If
+  they sign up for Your own brand or MAX, that's the site they start with.
 - Once they sign up they're a client: their area appears in MAX Marketing's
   `areas`, and the MAX guide takes over.
 

@@ -57,15 +57,15 @@ export async function getPage(url: string, max = 800_000): Promise<Page | null> 
 }
 
 /** The model's answer about pictures, as JSON text */
-export async function geminiImages(prompt: string, images: { mime: string; data: string }[]): Promise<string> {
+export async function geminiImages(prompt: string, images: { mime: string; data: string }[], opts: { model?: string; temperature?: number } = {}): Promise<string> {
   const key = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   if (!key) throw new Error("GOOGLE_GENERATIVE_AI_API_KEY is not set");
-  const r = await fetch(`${API}/${LEAD_RESEARCH_MODEL}:generateContent`, {
+  const r = await fetch(`${API}/${opts.model ?? LEAD_RESEARCH_MODEL}:generateContent`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({
       contents: [{ role: "user", parts: [...images.map((i) => ({ inline_data: { mime_type: i.mime, data: i.data } })), { text: prompt }] }],
-      generationConfig: { temperature: 0.1, responseMimeType: "application/json" },
+      generationConfig: { temperature: opts.temperature ?? 0.1, responseMimeType: "application/json" },
     }),
     signal: AbortSignal.timeout(45_000),
   });
@@ -75,3 +75,22 @@ export async function geminiImages(prompt: string, images: { mime: string; data:
 }
 
 export const geminiImage = (prompt: string, mime: string, data: string) => geminiImages(prompt, [{ mime, data }]);
+
+/** Draws a picture (JPEG or PNG), with an optional reference image. null when it wouldn't. */
+export async function geminiDraw(prompt: string, ref: { mime: string; data: string } | null): Promise<{ mime: string; data: string } | null> {
+  const key = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+  if (!key) throw new Error("GOOGLE_GENERATIVE_AI_API_KEY is not set");
+  const r = await fetch(`${API}/gemini-3.1-flash-lite-image:generateContent`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [...(ref ? [{ inline_data: { mime_type: ref.mime, data: ref.data } }] : []), { text: prompt }] }],
+      generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "4:3" } },
+    }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!r.ok) throw new Error(`Gemini ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  const j = (await r.json()) as { candidates?: { content?: { parts?: { inlineData?: { mimeType: string; data: string } }[] } }[] };
+  const d = (j.candidates?.[0]?.content?.parts ?? []).find((p) => p.inlineData)?.inlineData;
+  return d ? { mime: d.mimeType, data: d.data } : null;
+}

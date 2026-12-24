@@ -5,6 +5,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { legible } from "@/app/fonts/legible";
+import SiteHero, { siteStyle } from "@/components/sites/SiteHero";
+import { DISPLAY, networkLook, pageLook } from "@/lib/site-look";
 import { formatCents } from "@/lib/tote-business";
 import { fillTokens, guidePath, GUIDES_PATH } from "@/lib/moving-guides";
 import { cachedGuides, marketLive, shortDate, tokenValues, TOPIC_LABEL } from "../data";
@@ -46,24 +48,21 @@ export default async function MarketGuidesPage({ params }: Props) {
   const prices = businesses.map((b) => b.fromCents).filter((c): c is number => c !== null);
 
   return (
-    <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`}>
-      <header className="bg-[#0E1A2B] text-white">
-        <div className="mx-auto max-w-3xl px-4 pb-12 pt-5 sm:pb-16">
-          <SiteHeader crumbs={[{ href: GUIDES_PATH, label: "Moving guides" }]} />
-          <h1 className="mt-10 text-[36px] font-extrabold leading-[1.1] tracking-tight sm:text-[50px]">Moving in {facts.city}</h1>
-          <p className="mt-4 max-w-xl text-xl text-[#C3CEDD]">
-            Guides for a move in {facts.city}, {facts.stateName}
-            {facts.nearbyTowns.length > 0 && ` and nearby towns like ${facts.nearbyTowns.slice(0, 3).join(", ")}`}
-            {prices.length > 0 && `, with moving totes delivered from ${formatCents(Math.min(...prices))}`}.
-          </p>
-        </div>
-      </header>
-      <main className="mx-auto max-w-3xl px-4 py-10 sm:py-14">
+    <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`} style={siteStyle(pageLook("pillar"), "#FFC42E")}>
+      <SiteHero
+        look={pageLook("pillar")}
+        brand="#FFC42E"
+        headline={`Moving in ${facts.city}`}
+        line={`Short guides for a move in ${facts.city}, ${facts.stateName}${prices.length ? `, with totes delivered from ${formatCents(Math.min(...prices))}` : ""}.`}
+        bar={<div className="mx-auto max-w-6xl px-4 py-3 sm:py-4"><SiteHeader crumbs={[{ href: GUIDES_PATH, label: "Moving guides" }]} /></div>}
+      >
+      </SiteHero>
+      <main className="mx-auto max-w-6xl px-4 py-10 sm:py-14">
         <ul className="grid gap-3 sm:grid-cols-2">
           {guides.map((g) => (
             <li key={g.slug}>
               <Link href={guidePath(market, g.slug)} className="block h-full rounded-2xl bg-white p-5 ring-1 ring-[#DCE3EC] hover:ring-[#0E1A2B]">
-                <span className="text-xs font-bold uppercase tracking-[0.15em] text-[#8A6A00]">{TOPIC_LABEL[g.topic]}</span>
+                <span className="text-sm font-bold text-[#8A6A00]">{TOPIC_LABEL[g.topic]}</span>
                 <span className="mt-1 block text-xl font-extrabold leading-snug">{fillTokens(g.title, t)}</span>
                 <span className="mt-2 block text-[15px] text-[#3F5068]">{fillTokens(g.metaDescription, t)}</span>
                 <span className="mt-2 block text-sm text-[#56657B]">Updated {shortDate(g.updatedAt)}</span>
@@ -74,7 +73,7 @@ export default async function MarketGuidesPage({ params }: Props) {
 
         {businesses.length > 0 && (
           <section className="mt-14">
-            <h2 className="mb-4 text-[26px] font-extrabold">Who delivers moving totes in {facts.city}</h2>
+            <h2 className="mb-4 text-[32px] leading-[1.05] sm:text-[40px]" style={DISPLAY}>Who delivers moving totes in {facts.city}</h2>
             <OperatorCards businesses={businesses} city={facts.city} guideSlug={`${market}-hub`} />
           </section>
         )}

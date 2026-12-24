@@ -22,7 +22,7 @@ export function TagPills({ tags, className = "" }: { tags: string[]; className?:
   return (
     <ul className={`flex flex-wrap gap-1.5 ${className}`} aria-label="Tags">
       {labels.map((l) => (
-        <li key={l} className="rounded-full bg-[#F2F4F7] px-2.5 py-1 text-sm font-semibold text-[#2A3A52]">
+        <li key={l} className="rounded-full bg-[var(--page)] px-2.5 py-1 text-sm font-semibold text-[#2A3A52]">
           {l}
         </li>
       ))}
@@ -79,7 +79,7 @@ export default function ReviewForm({
     else setSaved(true);
   };
 
-  const frame = bare ? "" : "rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA] sm:p-6";
+  const frame = bare ? "" : "rounded-[var(--r)] bg-white p-5 ring-1 ring-[var(--line)] sm:p-6";
 
   if (saved) {
     return (
@@ -98,7 +98,7 @@ export default function ReviewForm({
             href={googleUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-4 inline-flex min-h-12 items-center rounded-xl px-5 font-extrabold ring-2 ring-[#0E1A2B]/15 hover:ring-[#0E1A2B]"
+            className="mt-4 inline-flex min-h-12 items-center rounded-[var(--r-btn)] px-5 font-extrabold ring-2 ring-[#0E1A2B]/15 hover:ring-[#0E1A2B]"
           >
             Post it on Google too
           </a>
@@ -112,7 +112,7 @@ export default function ReviewForm({
 
   const offered = Object.entries(tagsFor(rating));
   const field =
-    "w-full rounded-xl border border-[#C9D2DE] bg-white px-4 py-3 text-base text-[#0E1A2B] outline-none placeholder:text-[#8693A6] focus:border-[#0E1A2B] focus:ring-2 focus:ring-[#0E1A2B]/15";
+    "w-full rounded-[var(--r-in)] border border-[#C9D2DE] bg-white px-4 py-3 text-base text-[#0E1A2B] outline-none placeholder:text-[#8693A6] focus:border-[var(--deep)] focus:ring-2 focus:ring-[#0E1A2B]/15";
   return (
     <form onSubmit={submit} className={frame}>
       <StarPicker value={rating} onChange={rate} />
@@ -131,7 +131,7 @@ export default function ReviewForm({
                     aria-pressed={on}
                     onClick={() => toggle(key)}
                     className={`flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-[15px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E1A2B] ${
-                      on ? "border-[#0E1A2B] bg-[#0E1A2B] text-white" : "border-[#C9D2DE] bg-white text-[#0E1A2B] hover:border-[#0E1A2B]"
+                      on ? "border-[var(--deep)] bg-[var(--deep)] text-white" : "border-[#C9D2DE] bg-white text-[#0E1A2B] hover:border-[var(--deep)]"
                     }`}
                   >
                     {on && <Check className="h-4 w-4" aria-hidden />}
@@ -171,7 +171,7 @@ export default function ReviewForm({
           <button
             type="submit"
             disabled={busy}
-            className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl text-lg font-extrabold disabled:opacity-60"
+            className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-[var(--r-btn)] text-lg font-extrabold disabled:opacity-60"
             style={{ background: "var(--brand)", color: "var(--brand-ink)" }}
           >
             {busy && <Loader2 className="h-5 w-5 animate-spin" />} {existing ? "Update review" : "Post review"}

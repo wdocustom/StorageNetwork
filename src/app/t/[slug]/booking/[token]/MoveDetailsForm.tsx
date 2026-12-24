@@ -13,7 +13,7 @@ import { closedReason, WEEKDAY_NAMES } from "@/lib/tote-schedule";
 // ═══════════════════════════════════════════════════════════════════════════
 
 const field =
-  "w-full rounded-xl border border-[#C9D3E0] bg-white px-3.5 py-3 text-base text-[#0E1A2B] outline-none placeholder:text-[#8593A6] focus:border-[#0E1A2B] focus:ring-2 focus:ring-[#0E1A2B]/15";
+  "w-full rounded-[var(--r-in)] border border-[#C9D3E0] bg-white px-3.5 py-3 text-base text-[#0E1A2B] outline-none placeholder:text-[#8593A6] focus:border-[var(--deep)] focus:ring-2 focus:ring-[#0E1A2B]/15";
 const label = "mb-1.5 block text-sm font-bold";
 const h3 = "text-xl font-extrabold tracking-tight";
 const nice = (d: string) =>
@@ -74,7 +74,7 @@ export default function MoveDetailsForm({ data, token, onDone }: { data: Custome
   };
 
   return (
-    <form onSubmit={submit} className="space-y-8 rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA] sm:p-7">
+    <form onSubmit={submit} className="space-y-8 rounded-[var(--r)] bg-white p-5 ring-1 ring-[var(--line)] sm:p-7">
       <section aria-labelledby="md-when">
         <h2 id="md-when" className={h3}>
           When should we drop them off?
@@ -128,8 +128,8 @@ export default function MoveDetailsForm({ data, token, onDone }: { data: Custome
                         aria-checked={on}
                         key={w}
                         onClick={() => setWindows((x) => ({ ...x, [k]: w }))}
-                        className={`min-h-11 rounded-xl px-3.5 font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/25 ${
-                          on ? "bg-[#0E1A2B] text-white" : "bg-white text-[#0E1A2B] ring-1 ring-[#DCE2EA] hover:bg-[#F2F4F7]"
+                        className={`min-h-11 rounded-[var(--r-btn)] px-3.5 font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--deep)] ${
+                          on ? "bg-[var(--deep)] text-white" : "bg-white text-[#0E1A2B] ring-1 ring-[var(--line)] hover:bg-[var(--page)]"
                         }`}
                       >
                         {w}
@@ -158,7 +158,7 @@ export default function MoveDetailsForm({ data, token, onDone }: { data: Custome
           </label>
         </div>
         <label className="mt-4 flex cursor-pointer items-center gap-3 font-semibold">
-          <input type="checkbox" checked={elsewhere} onChange={(e) => setElsewhere(e.target.checked)} className="h-5 w-5 shrink-0 accent-[#0E1A2B]" />
+          <input type="checkbox" checked={elsewhere} onChange={(e) => setElsewhere(e.target.checked)} className="h-5 w-5 shrink-0 accent-[var(--deep)]" />
           Pick them up from a different address (your new place)
         </label>
         {elsewhere && (
@@ -193,14 +193,14 @@ export default function MoveDetailsForm({ data, token, onDone }: { data: Custome
 
       <div>
         {error && (
-          <p className="mb-4 rounded-xl bg-red-50 p-3 font-semibold text-red-700 ring-1 ring-red-200" role="alert">
+          <p className="mb-4 rounded-[var(--r-in)] bg-red-50 p-3 font-semibold text-red-700 ring-1 ring-red-200" role="alert">
             {error}
           </p>
         )}
         <button
           type="submit"
           disabled={busy}
-          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl px-6 text-lg font-extrabold ring-1 ring-black/10 transition hover:brightness-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/30 disabled:opacity-60 sm:w-auto"
+          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-[var(--r-btn)] px-6 text-lg font-extrabold ring-1 ring-black/10 transition hover:brightness-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--deep)] disabled:opacity-60 sm:w-auto"
           style={{ background: "var(--brand)", color: "var(--brand-ink)" }}
         >
           {busy && <Loader2 className="h-5 w-5 animate-spin" />}

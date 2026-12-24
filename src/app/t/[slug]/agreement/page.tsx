@@ -26,7 +26,7 @@ export default async function AgreementPage({ params, searchParams }: Props) {
       <div className="mb-4 flex justify-end print:hidden">
         <PrintButton />
       </div>
-      <div className="rounded-2xl bg-white p-5 ring-1 ring-[#DCE2EA] sm:p-8 print:p-0 print:ring-0">
+      <div className="rounded-[var(--r)] bg-white p-5 ring-1 ring-[var(--line)] sm:p-8 print:p-0 print:ring-0">
         <AgreementView doc={s.agreement} />
       </div>
     </CustomerShell>

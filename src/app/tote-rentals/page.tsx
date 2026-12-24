@@ -9,6 +9,8 @@ import Link from "next/link";
 import { ldJson } from "@/lib/schema/tote-rentals";
 import { formatCents } from "@/lib/tote-business";
 import { legible } from "@/app/fonts/legible";
+import SiteHero, { siteStyle } from "@/components/sites/SiteHero";
+import { DISPLAY, networkLook, pageLook } from "@/lib/site-look";
 import { liveStorefronts, toteRentalDirectory, type DirectoryCity, type LiveStorefront } from "@/lib/server/tote-rental-cities";
 import ZipSearch from "./ZipSearch";
 
@@ -23,7 +25,7 @@ const directoryData = unstable_cache(
     const [cities, providers] = await Promise.all([toteRentalDirectory(), liveStorefronts()]);
     return { cities, providers };
   },
-  ["tote-rentals-directory"],
+  ["tote-rentals-directory", "looks"],
   { revalidate: 600 },
 );
 
@@ -56,30 +58,24 @@ export default async function ToteRentalsDirectory() {
   ];
 
   return (
-    <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`}>
+    <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`} style={siteStyle(networkLook("directory", null), "#FFC42E")}>
       {schema.map((x, i) => (
         <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(x) }} />
       ))}
-      <header className="bg-[#0E1A2B] text-white">
-        <div className="mx-auto max-w-4xl px-4 pb-14 pt-5 sm:pb-20">
-          <nav>
-            <Link href="/" aria-label="Storage Network home">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand-wordmark.png" alt="Storage Network" className="h-11 w-auto" />
-            </Link>
-          </nav>
-          <h1 className="mt-12 max-w-2xl text-[40px] font-extrabold leading-[1.05] tracking-tight sm:text-[56px]">Moving totes, delivered near you.</h1>
-          <p className="mt-4 max-w-xl text-xl leading-relaxed text-[#C3CEDD]">
-            Local businesses drop off sturdy, stackable totes and pick them up when you&apos;re moved in. No boxes, no tape.
-          </p>
-          <ZipSearch />
-        </div>
-      </header>
+      <SiteHero
+        look={networkLook("directory", null)}
+        brand="#FFC42E"
+        headline={"Moving totes, delivered near you."}
+        line={"Local businesses drop off sturdy, stackable totes and pick them up when you're moved in."}
+        bar={<div className="mx-auto max-w-6xl px-4 py-3 sm:py-4"><Link href="/" aria-label="Storage Network home" className="inline-block"><img src="/brand-wordmark.png" alt="Storage Network" className="h-12 w-auto" /></Link></div>}
+      >
+        <ZipSearch onYellow />
+      </SiteHero>
 
-      <main className="mx-auto max-w-4xl px-4 py-12 sm:py-16">
+      <main className="mx-auto max-w-6xl px-4 py-12 sm:py-16">
         {cities.length > 0 && (
           <section aria-labelledby="cities">
-            <h2 id="cities" className="text-[28px] font-extrabold leading-tight">
+            <h2 id="cities" className="text-[32px] leading-[1.05] sm:text-[40px]" style={DISPLAY}>
               Where you can book
             </h2>
             <div className="mt-6 space-y-8">
@@ -109,7 +105,7 @@ export default async function ToteRentalsDirectory() {
 
         {providers.length > 0 && (
           <section className="mt-14" aria-labelledby="providers">
-            <h2 id="providers" className="text-[28px] font-extrabold leading-tight">
+            <h2 id="providers" className="text-[32px] leading-[1.05] sm:text-[40px]" style={DISPLAY}>
               Rental businesses
             </h2>
             <ul className="mt-5 grid gap-3 sm:grid-cols-2">

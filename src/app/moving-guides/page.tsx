@@ -3,6 +3,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { legible } from "@/app/fonts/legible";
+import SiteHero, { siteStyle } from "@/components/sites/SiteHero";
+import { DISPLAY, networkLook, pageLook } from "@/lib/site-look";
 import { guidePath } from "@/lib/moving-guides";
 import type { PublishedGuide } from "@/lib/server/moving-guides";
 import { cachedGuides } from "./data";
@@ -32,18 +34,19 @@ export default async function MovingGuidesHub() {
   }
 
   return (
-    <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`}>
-      <header className="bg-[#0E1A2B] text-white">
-        <div className="mx-auto max-w-3xl px-4 pb-12 pt-5 sm:pb-16">
-          <SiteHeader crumbs={[{ href: "/tote-rentals", label: "Tote rentals" }]} />
-          <h1 className="mt-10 text-[36px] font-extrabold leading-[1.1] tracking-tight sm:text-[52px]">Moving guides, city by city</h1>
-          <p className="mt-4 max-w-xl text-xl text-[#C3CEDD]">How many totes you need, totes vs boxes, timing and checklists, with live prices from the businesses that deliver there.</p>
-          <div className="mt-8 max-w-md">
-            <ZipSearch />
-          </div>
+    <div className={`${legible.className} min-h-screen bg-[#F5F7FA] text-[#0E1A2B]`} style={siteStyle(pageLook("route"), "#FFC42E")}>
+      <SiteHero
+        look={pageLook("route")}
+        brand="#FFC42E"
+        headline={"Moving guides, city by city"}
+        line={"How many totes you need, when to book and what to pack first, with live local prices."}
+        bar={<div className="mx-auto max-w-6xl px-4 py-3 sm:py-4"><SiteHeader crumbs={[{ href: "/tote-rentals", label: "Tote rentals" }]} /></div>}
+      >
+        <div className="mt-6 max-w-md">
+          <ZipSearch />
         </div>
-      </header>
-      <main className="mx-auto max-w-3xl px-4 py-10 sm:py-14">
+      </SiteHero>
+      <main className="mx-auto max-w-6xl px-4 py-10 sm:py-14">
         {byState.size === 0 ? (
           <p className="text-lg">The first guides are being written. Meanwhile, <Link href="/tote-rentals" className="font-bold underline">find tote rentals near you</Link>.</p>
         ) : (

@@ -74,14 +74,14 @@ export default function DropoffCalendar({
   const opts = { earliest, durationDays, closedWeekdays, blocks, full };
 
   return (
-    <div className="max-w-sm rounded-2xl bg-white p-4 ring-1 ring-[#DCE2EA]">
+    <div className="max-w-sm rounded-[var(--r)] bg-white p-4 ring-1 ring-[var(--line)]">
       <div className="mb-3 flex items-center justify-between">
         <button
           type="button"
           onClick={() => setMonth(nextMonth(month, -1))}
           disabled={month <= first}
           aria-label="Previous month"
-          className="flex h-10 w-10 items-center justify-center rounded-xl hover:bg-[#F2F4F7] disabled:opacity-30"
+          className="flex h-10 w-10 items-center justify-center rounded-[var(--r-btn)] hover:bg-[var(--page)] disabled:opacity-30"
         >
           <ChevronLeft className="h-5 w-5" aria-hidden />
         </button>
@@ -93,7 +93,7 @@ export default function DropoffCalendar({
           onClick={() => setMonth(nextMonth(month, 1))}
           disabled={month >= last}
           aria-label="Next month"
-          className="flex h-10 w-10 items-center justify-center rounded-xl hover:bg-[#F2F4F7] disabled:opacity-30"
+          className="flex h-10 w-10 items-center justify-center rounded-[var(--r-btn)] hover:bg-[var(--page)] disabled:opacity-30"
         >
           <ChevronRight className="h-5 w-5" aria-hidden />
         </button>
@@ -123,14 +123,14 @@ export default function DropoffCalendar({
                 problem ? `, unavailable (${problem.toLowerCase()})` : ask ? ", on request" : ""
               }${isPickup ? ", pickup day" : ""}`}
               title={problem ?? (ask ? "On request: confirmed before you pay" : undefined)}
-              className={`relative flex h-10 items-center justify-center rounded-lg text-[15px] font-semibold tabular-nums transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/25 ${
+              className={`relative flex h-10 items-center justify-center rounded-lg text-[15px] font-semibold tabular-nums transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--deep)] ${
                 on
-                  ? "bg-[#0E1A2B] text-white"
+                  ? "bg-[var(--deep)] text-white"
                   : problem
                     ? "cursor-not-allowed text-[#B4BFCD]"
                     : between
                       ? "bg-[#E9EEF5] text-[#0E1A2B] hover:bg-[#DCE2EA]"
-                      : "text-[#0E1A2B] hover:bg-[#F2F4F7]"
+                      : "text-[#0E1A2B] hover:bg-[var(--page)]"
               } ${isPickup && !on ? "ring-2 ring-inset ring-[#0E1A2B]" : ""}`}
             >
               {n}

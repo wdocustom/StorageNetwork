@@ -39,12 +39,12 @@ export default function CalendarMenu({ cal, event, slug }: { cal: CalendarBookin
         aria-haspopup="menu"
         aria-label={`Add ${what} to your calendar`}
         title={`Add ${what} to your calendar`}
-        className={`flex h-10 w-10 items-center justify-center rounded-xl text-[#3F5068] transition hover:bg-[#F2F4F7] hover:text-[#0E1A2B] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/20 ${open ? "bg-[#F2F4F7] text-[#0E1A2B]" : ""}`}
+        className={`flex h-10 w-10 items-center justify-center rounded-[var(--r-btn)] text-[#3F5068] transition hover:bg-[var(--page)] hover:text-[#0E1A2B] focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--deep)] ${open ? "bg-[var(--page)] text-[#0E1A2B]" : ""}`}
       >
         <CalendarPlus className="h-5 w-5" aria-hidden />
       </button>
       {open && (
-        <div role="menu" aria-label={`Add ${what} to`} className="absolute right-0 top-full z-20 mt-1 w-48 rounded-xl bg-white p-1.5 shadow-lg ring-1 ring-[#DCE2EA]">
+        <div role="menu" aria-label={`Add ${what} to`} className="absolute right-0 top-full z-20 mt-1 w-48 rounded-[var(--r-in)] bg-white p-1.5 shadow-lg ring-1 ring-[var(--line)]">
           {items.map(([label, href, external]) => (
             <a
               key={label}
@@ -52,7 +52,7 @@ export default function CalendarMenu({ cal, event, slug }: { cal: CalendarBookin
               href={href}
               {...(external ? { target: "_blank", rel: "noopener" } : {})}
               onClick={() => setOpen(false)}
-              className="flex min-h-11 items-center rounded-lg px-3 font-semibold text-[#0E1A2B] hover:bg-[#F2F4F7] focus:bg-[#F2F4F7] focus:outline-none"
+              className="flex min-h-11 items-center rounded-lg px-3 font-semibold text-[#0E1A2B] hover:bg-[var(--page)] focus:bg-[var(--page)] focus:outline-none"
             >
               {label}
             </a>

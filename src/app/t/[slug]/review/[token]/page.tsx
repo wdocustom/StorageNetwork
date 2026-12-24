@@ -37,7 +37,7 @@ export default async function ReviewPage({ params, searchParams }: Props) {
           startRating={tapped >= 1 && tapped <= 5 ? tapped : undefined}
         />
       ) : (
-        <p className="rounded-2xl bg-white p-6 text-[#3F5068] ring-1 ring-[#DCE2EA]">
+        <p className="rounded-[var(--r)] bg-white p-6 text-[#3F5068] ring-1 ring-[var(--line)]">
           {c.booking.status === "cancelled" ? "This rental was cancelled." : "You can leave a review once your totes have been delivered."}
         </p>
       )}

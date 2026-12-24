@@ -16,7 +16,7 @@ export const marketLive = unstable_cache(
     const reviews = await reviewsForCity(city, businesses, 4).catch(() => [] as AreaReview[]);
     return { city, businesses, reviews };
   },
-  ["moving-guide-market"],
+  ["moving-guide-market", "looks"],
   { revalidate: 600 },
 );
 
