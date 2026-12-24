@@ -42,6 +42,30 @@ partners would hand a competitor our client's market. Areas too thin for a
 pack (fewer than 3 checked leads) are skipped too. Skipped ones never show
 up in `next`.
 
+## How to talk to them
+
+These also come back as `rules` every time you call
+`GET /api/outreach/prospects`. Follow that copy if it differs from this one.
+
+- Your first message is the intro in `next.dm`: who we are and what we're
+  offering. No small talk or warm-up questions before it.
+- Don't interview them. Never ask how busy they are, where their customers
+  come from, how they take bookings, or anything else about how they run
+  their business.
+- The only question you ask is whether they'd like the free lead pack. Ask it
+  once, then wait for their answer.
+- When they ask you something, answer it and stop. Don't add a question of
+  your own.
+- Already chatting with one who hasn't heard the offer? Stop asking
+  questions. If they're not in our list, report them first. Once their pack
+  is ready, your next message is the intro.
+- If they seem put off ("lots of questions", "who is this?", short answers),
+  say sorry in a few words, say who we are and what we're offering, then
+  leave it until they reply.
+- Read the whole chat before you send anything. If it has messages from us
+  that you didn't send, someone on our team has taken over: don't write in
+  that chat again, even if they reply.
+
 ## 1. Report businesses
 
 ```json
