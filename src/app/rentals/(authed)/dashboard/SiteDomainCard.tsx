@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, ExternalLink, Loader2, Mail } from "lucide-react";
-import { checkMySiteDomain, connectMySiteDomain, findMySiteDomain, removeMySiteDomain } from "@/app/actions/site-domain";
+import { checkMySiteDomain, connectMySiteDomain, findMySiteDomain, getMyDomainSignIn, removeMySiteDomain } from "@/app/actions/site-domain";
 import type { ToteBusiness } from "@/app/actions/tote-business";
 import { PROBLEMS, helperMessage, providerById, recordName, rootStep, wantsRoot, withoutWww, type SiteDomain } from "@/lib/site-domain";
 import { TOTE_BUSINESS_ROOT_DOMAIN } from "@/lib/tote-business";
 
-// The owner puts their booking site on their own domain: type it, add one
-// record where the domain is managed, and this says when it's connected.
+// The owner puts their booking site on their own domain. Where the company that
+// manages it lets them sign in and approve, that's the whole job. Elsewhere,
+// they add one record by hand, and either way this says when it's connected.
 
 const CHECK_EVERY_MS = 15_000;
 const box = "rounded-2xl border border-slate-800 bg-slate-900/60 p-5";
@@ -16,6 +17,7 @@ const button = "inline-flex min-h-11 items-center justify-center gap-2 rounded-l
 const primary = `${button} bg-yellow-400 text-slate-950 hover:bg-yellow-300`;
 const quiet = `${button} bg-slate-800 text-white hover:bg-slate-700`;
 
+type SignIn = Awaited<ReturnType<typeof getMyDomainSignIn>>;
 type Found = Extract<Awaited<ReturnType<typeof findMySiteDomain>>, { ok: true }>["found"];
 
 function CopyValue({ label, value }: { label: string; value: string }) {
@@ -97,6 +99,16 @@ export default function SiteDomainCard({ biz, setBiz, start }: { biz: ToteBusine
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState(false);
   const [sent, setSent] = useState(false);
+  const [signIn, setSignIn] = useState<SignIn>(null);
+  // Back from the company's site: did they approve, or stop?
+  const [back, setBack] = useState<"yes" | "no" | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("connected") !== "domain") return;
+    setBack(q.has("error") ? "no" : "yes");
+    window.history.replaceState(null, "", `${window.location.pathname}?tab=settings#domain`);
+    setTimeout(() => document.getElementById("domain")?.scrollIntoView({ block: "start" }), 300);
+  }, []);
   const ours = `${biz.slug}.${TOTE_BUSINESS_ROOT_DOMAIN}`;
 
   const show = useCallback(
@@ -129,6 +141,18 @@ export default function SiteDomainCard({ biz, setBiz, start }: { biz: ToteBusine
     }, CHECK_EVERY_MS);
     return () => clearInterval(t);
   }, [waiting, show]);
+
+  const host = d?.host;
+  useEffect(() => {
+    if (!waiting || !host) return;
+    let on = true;
+    getMyDomainSignIn()
+      .then((s) => on && setSignIn(s))
+      .catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, [waiting, host]);
 
   const alert = error && (
     <p className="text-sm font-semibold text-red-400" role="alert">
@@ -232,12 +256,27 @@ export default function SiteDomainCard({ biz, setBiz, start }: { biz: ToteBusine
             disabled={!!busy || !use}
             onClick={async () => {
               const r = await run("connect", connectMySiteDomain(found.exact ?? found.zone, use ?? "main"));
-              if (r) show(r.domain);
+              if (!r) return;
+              show(r.domain);
+              if (r.domain.status === "live" || !found.signIn) return;
+              setBusy("connect");
+              const s = await getMyDomainSignIn().catch(() => null);
+              if (s?.url) window.location.assign(s.url);
+              else setBusy(null);
             }}
           >
             {busy === "connect" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-            {use ? `Set up ${found.exact ?? (use === "book" ? `book.${found.zone}` : found.zone)}` : "Pick one to continue"}
+            {use && found.signIn ? `Connect with ${found.company}` : use ? `Set up ${found.exact ?? (use === "book" ? `book.${found.zone}` : found.zone)}` : "Pick one to continue"}
           </button>
+        )}
+        {found && (
+          <p className="text-sm text-slate-400">
+            {found.signIn
+              ? `You'll sign in at ${found.company} and approve the change. We never see your password.`
+              : found.company
+                ? `${found.company} manages this domain. We'll show you what to add there.`
+                : "We'll show you what to add where you bought the domain."}
+          </p>
         )}
         {alert}
       </div>
@@ -283,28 +322,33 @@ export default function SiteDomainCard({ biz, setBiz, start }: { biz: ToteBusine
 
   // ── Setting up ─────────────────────────────────────────────────────────
   const provider = providerById(d.provider);
+  const company = signIn?.company ?? provider?.name ?? null;
+  const settings = signIn?.panel ?? provider?.url ?? null;
   const dnsOnly = d.provider === "cloudflare";
   const message = helperMessage(d);
   const recordFound = d.problem === "finishing" || d.problem === "blocked";
   const step = "grid grid-cols-[1.75rem_1fr] gap-3 text-sm text-slate-300";
   const number = "flex h-7 w-7 items-center justify-center rounded-full bg-slate-800 text-sm font-bold text-white";
-  return (
-    <div className={`${box} space-y-5`}>
-      <div>
-        <p className="break-words text-lg font-extrabold text-white">Connect {withoutWww(d.host)}</p>
-        <p className="text-sm text-slate-300">About five minutes. Your site stays up at {ours} the whole time.</p>
-      </div>
+  const status = recordFound
+    ? PROBLEMS[d.problem!]
+    : back === "yes"
+      ? `Thanks. We're waiting for ${company ?? "the company"} to publish the change, usually a few minutes.`
+      : signIn?.url
+        ? `Waiting for you to approve it at ${company}.`
+        : PROBLEMS[d.problem ?? "no_record"];
+  const byHand = (
+    <>
       <ol className="space-y-5">
         <li className={step}>
           <span className={number}>1</span>
           <div className="min-w-0">
-            <p className="font-bold text-white">{provider ? `Sign in to ${provider.name}` : "Sign in where you bought your domain"}</p>
+            <p className="font-bold text-white">{company ? `Sign in to ${company}` : "Sign in where you bought your domain"}</p>
             <p>
-              {provider ? `That's where ${d.zone} is managed. ` : ""}Open {d.zone} and find its <b className="text-white">DNS</b> settings.
+              {company ? `That's where ${d.zone} is managed. ` : ""}Open {d.zone} and find its <b className="text-white">DNS</b> settings.
             </p>
-            {provider && (
-              <a href={provider.url} target="_blank" rel="noopener noreferrer" className={`${quiet} mt-2`}>
-                Open {provider.name} <ExternalLink className="h-4 w-4" aria-hidden />
+            {settings && (
+              <a href={settings} target="_blank" rel="noopener noreferrer" className={`${quiet} mt-2`}>
+                {signIn?.panel ? "Open the settings" : `Open ${company}`} <ExternalLink className="h-4 w-4" aria-hidden />
               </a>
             )}
           </div>
@@ -328,17 +372,7 @@ export default function SiteDomainCard({ biz, setBiz, start }: { biz: ToteBusine
         )}
       </ol>
       <p className="text-sm text-slate-400">Leave everything else alone, especially the name servers and the email (MX) records. Your email keeps working.</p>
-      <div className="flex items-start gap-3 rounded-xl bg-slate-950/60 p-4" role="status">
-        <Loader2 className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-yellow-400" aria-hidden />
-        <div className="text-sm text-slate-300">
-          <p>{PROBLEMS[d.problem ?? "no_record"]}</p>
-          <p className="mt-1 text-slate-400">You can close this page. We keep checking.</p>
-        </div>
-      </div>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={primary} disabled={!!busy} onClick={async () => { const r = await run("check", checkMySiteDomain()); if (r) show(r.domain); }}>
-          {busy === "check" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Check now
-        </button>
         <a href={`mailto:?subject=${encodeURIComponent(`Connect ${withoutWww(d.host)} to our booking site`)}&body=${encodeURIComponent(message)}`} className={quiet}>
           <Mail className="h-4 w-4" aria-hidden /> Email it to my web person
         </a>
@@ -356,6 +390,41 @@ export default function SiteDomainCard({ biz, setBiz, start }: { biz: ToteBusine
           }
         >
           {sent ? <Check className="h-4 w-4 text-emerald-400" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />} {sent ? "Copied" : "Copy instructions"}
+        </button>
+      </div>
+    </>
+  );
+  return (
+    <div className={`${box} space-y-5`}>
+      <div>
+        <p className="break-words text-lg font-extrabold text-white">Connect {withoutWww(d.host)}</p>
+        <p className="text-sm text-slate-300">{signIn?.url ? "" : "About five minutes. "}Your site stays up at {ours} the whole time.</p>
+      </div>
+      {signIn?.url && !recordFound && (
+        <div className="space-y-2">
+          {back === "no" && <p className="rounded-xl bg-yellow-400/10 p-3 text-sm text-yellow-200">It wasn&apos;t approved at {company}, so nothing changed. Try again, or do it by hand below.</p>}
+          <a href={signIn.url} className={`${primary} w-full sm:w-auto`}>
+            {back === "yes" ? `Open ${company} again` : `Connect with ${company}`}
+          </a>
+          <p className="text-sm text-slate-400">Sign in there and approve the change. We never see your password.</p>
+        </div>
+      )}
+      {!signIn?.url ? byHand : !recordFound && (
+        <details className="rounded-xl border border-slate-800 p-4">
+          <summary className="min-h-6 cursor-pointer text-sm font-bold text-slate-300">Do it by hand instead</summary>
+          <div className="mt-4 space-y-5">{byHand}</div>
+        </details>
+      )}
+      <div className="flex items-start gap-3 rounded-xl bg-slate-950/60 p-4" role="status">
+        <Loader2 className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-yellow-400" aria-hidden />
+        <div className="text-sm text-slate-300">
+          <p>{status}</p>
+          <p className="mt-1 text-slate-400">You can close this page. We keep checking.</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={signIn?.url ? quiet : primary} disabled={!!busy} onClick={async () => { const r = await run("check", checkMySiteDomain()); if (r) show(r.domain); }}>
+          {busy === "check" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Check now
         </button>
       </div>
       {remove}

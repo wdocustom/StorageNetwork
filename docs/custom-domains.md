@@ -26,6 +26,34 @@ The option stays hidden until both variables in step 5 are set.
    - `CLOUDFLARE_DOMAINS_ZONE_ID` (type Text): the zone ID on the domain's
      Overview page
 
+## Connecting by signing in (Domain Connect)
+
+The main way to connect: the owner taps "Connect with IONOS", signs in on that
+company's own site, approves, and comes back connected. It uses the open
+Domain Connect standard. We never see a password.
+
+The button shows by itself for a company once all of this is true, and its
+customers get the steps by hand until then:
+
+1. The `storage-network` worker has the secret `DOMAIN_CONNECT_PRIVATE_KEY`.
+2. The matching public key is published as TXT records named `_dck1` on
+   storage-network.app (`domain-connect/public-key.txt`, one record per line).
+3. Our two templates (`domain-connect/*.json`) are in the public list at
+   github.com/Domain-Connect/Templates, by pull request.
+4. The company has accepted them. Cloudflare: email
+   domain-connect@cloudflare.com with the template links, the key record's full
+   name (`_dck1.storage-network.app`), a logo, and proxy status **off**. Others:
+   contacts are at domainconnect.org/dns-providers.
+
+`booking-site` adds the one record. `booking-site-main` also forwards the
+domain without www; not every company offers that, so we fall back to the
+first and show the owner that last step.
+
+Companies that don't take part (Wix, Namecheap, Bluehost, SiteGround and
+others) stay on the steps by hand.
+
+Check a template with `dc-template-linter -merge-or-fail <file>`.
+
 ## How it works
 
 - The owner adds one CNAME: `www` (or `book`) pointing at their own

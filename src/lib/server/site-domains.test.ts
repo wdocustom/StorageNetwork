@@ -95,7 +95,7 @@ afterEach(() => {
 
 describe("connecting a domain", () => {
   it("finds the domain and who manages it", async () => {
-    expect(await lookUpDomain("sampletotes.com")).toEqual({ ok: true, found: { zone: "sampletotes.com", exact: null, provider: "godaddy", hasSite: false } });
+    expect(await lookUpDomain("sampletotes.com")).toEqual({ ok: true, found: { zone: "sampletotes.com", exact: null, provider: "godaddy", company: "GoDaddy", signIn: false, hasSite: false } });
     expect(await lookUpDomain("rent.sampletotes.com")).toMatchObject({ found: { zone: "sampletotes.com", exact: "rent.sampletotes.com" } });
     expect((await lookUpDomain("nosuchname.com")).ok).toBe(false);
   });
