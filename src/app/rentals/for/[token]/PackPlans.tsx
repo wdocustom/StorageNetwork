@@ -1,5 +1,6 @@
 import { ArrowRight, Check } from "lucide-react";
 import { MAX_CLIENT_INTRO, MAX_CLIENT_MONTHLY_CENTS } from "@/lib/max-clients";
+import type { PlanPick } from "@/lib/pack-details";
 import type { PackWithDetails } from "@/lib/server/lead-packs";
 import { INTRO_OFFER, MAX_FIRST_MONTH_PERCENT_OFF, MAX_MARKETING_MONTHLY_CENTS, TOTE_BUSINESS_PLANS, formatCents, introCents } from "@/lib/tote-business";
 
@@ -40,8 +41,8 @@ export default function PackPlans({
   name: string;
   partners: number;
   known: string;
-  /** Pointed out only when we know how they take bookings today */
-  rec: { plan: "own_brand" | "outside"; reason: string } | null;
+  /** Pointed out only when they told us, or we know how they take bookings today */
+  rec: PlanPick | null;
   introOpen: boolean;
   go: (plan: PackPlan) => string;
 }) {

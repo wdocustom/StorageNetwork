@@ -131,7 +131,7 @@ export default function LeadPackView({ pack, token, introOpen }: { pack: PackWit
         </section>
 
         {/* ── The plans: the one place to pick, every other button comes here ── */}
-        <PackPlans name={name} partners={partners} introOpen={introOpen} go={go} known={packKnown(pack)} rec={recommendPlan(pack.details, pack.business.website)} />
+        <PackPlans name={name} partners={partners} introOpen={introOpen} go={go} known={packKnown(pack)} rec={recommendPlan(pack.details, pack.business.website, pack.plan)} />
       </main>
 
       <footer className="border-t border-[#DCE3EC] py-8 text-center text-sm text-[#56657B]">

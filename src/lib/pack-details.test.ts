@@ -121,6 +121,8 @@ describe("putting it together", () => {
     expect(recommendPlan(EMPTY_DETAILS, null)?.plan).toBe("own_brand");
     expect(recommendPlan(EMPTY_DETAILS, "https://x.example")).toBeNull();
     expect(recommendPlan(null, null)).toBeNull();
+    // What they agreed to beats what their site suggests
+    expect(recommendPlan({ ...EMPTY_DETAILS, booking: "online" }, "https://x.example", "max")?.plan).toBe("max");
   });
   it("fills blanks and never what the owner set", () => {
     const b = { plan: "own_brand", contact_phone: "owner's", contact_email: "me@x.example", extras: [], faqs: [], closed_weekdays: [], agreement_terms: {}, min_notice_days: 2, brand_color: "#FACC15" };

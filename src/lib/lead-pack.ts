@@ -70,6 +70,8 @@ export interface LeadPack {
   window: string | null;
   posts: LeadPackPost[];
   groups: LeadPackGroup[];
+  /** The plan they told us they want: highlighted in place of our own suggestion */
+  plan?: "own_brand" | "max" | "outside" | null;
 }
 
 export const LEAD_PACK_LIMITS = { groups: 12, leadsPerGroup: 30, posts: 30, packages: 6, highlights: 8, catches: 5 };
@@ -187,6 +189,7 @@ export function normalizeLeadPack(raw: unknown): { ok: true; pack: LeadPack } | 
       window: str(r.window, 40),
       posts,
       groups,
+      plan: r.plan === "own_brand" || r.plan === "max" || r.plan === "outside" ? r.plan : null,
     },
   };
 }
