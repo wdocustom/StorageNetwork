@@ -2631,9 +2631,9 @@ export async function setToteBusinessGiftSettings(input: { optIn: boolean; stock
   if (!(stock >= 0 && stock <= 100_000)) return { ok: false, error: "Enter how many totes you have for gift jobs." };
   if (!(capacity >= 0 && capacity <= 100)) return { ok: false, error: "Jobs at once must be 0–100." };
   if (input.optIn) {
-    if (!biz.home_zip) return { ok: false, error: "Set your service area first (Business tab): gift jobs are matched inside it." };
+    if (!biz.home_zip) return { ok: false, error: "Set your delivery area in Settings first. Gift jobs are matched inside it." };
     const { data: profile } = await db().from("profiles").select("stripe_account_id").eq("id", user.id).single();
-    if (!profile?.stripe_account_id) return { ok: false, error: "Connect Stripe first (Business tab): that's how gift jobs pay you." };
+    if (!profile?.stripe_account_id) return { ok: false, error: "Turn on card payments in Settings first. That's how gift jobs pay you." };
   }
   const { data, error } = await db()
     .from("tote_businesses")

@@ -55,3 +55,13 @@ export function cleanTags(tags: unknown, rating: number): string[] {
   const offered = tagsFor(rating);
   return [...new Set(tags.filter((t): t is string => typeof t === "string" && t in offered))].slice(0, 8);
 }
+
+/** Customers to ask by hand: picked up in the last 45 days, no review yet, and a way to reach them. Newest first. */
+export function toAsk<B extends { id: string; status: string; pickup_date: string | null; customer_phone: string | null; customer_email: string }>(bookings: B[], reviewed: Set<string>, today: string): B[] {
+  const from = new Date(`${today}T12:00:00Z`);
+  from.setUTCDate(from.getUTCDate() - 45);
+  const since = from.toISOString().slice(0, 10);
+  return bookings
+    .filter((b) => b.status === "returned" && !reviewed.has(b.id) && !!b.pickup_date && b.pickup_date >= since && !!(b.customer_phone || b.customer_email))
+    .sort((a, b) => b.pickup_date!.localeCompare(a.pickup_date!));
+}

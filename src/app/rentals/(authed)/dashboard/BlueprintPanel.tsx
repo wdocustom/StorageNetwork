@@ -3,12 +3,13 @@
 // The Business Blueprint: the dashboard's Blueprint tab, and /blueprint/play
 // for people who bought it on its own. Locked, it's the offer ($59; free for
 // tote rental businesses for a limited time). Unlocked, it's the playbook:
-// 13 levels, a step at a time, each with links to local resources. Every
+// 13 levels, a step at a time, each with links to local resources. It opens
+// on the one step to do next; each level has its own page (#l-<id>). Every
 // step done stacks a tote on the pyramid; finishing a level earns a rank.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronDown, ExternalLink, Loader2, MapPin, Trophy, LockOpen } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, ExternalLink, Loader2, MapPin, LockOpen } from "lucide-react";
 import { claimBlueprint, getMyBlueprint, setBlueprintPlace, setBlueprintStep, startBlueprintCheckout, type BlueprintState } from "@/app/actions/tote-blueprint";
 import {
   BLUEPRINT,
@@ -16,20 +17,22 @@ import {
   BLUEPRINT_PRICE_CENTS,
   BLUEPRINT_STEPS,
   STEP_CHEERS,
-  STEP_XP,
   doneSteps,
   paybackRentals,
   rankFor,
   stepLinks,
+  stepsLeft,
   type BlueprintLevel,
   type BlueprintPlace,
   type BlueprintStep,
-  type DashTab,
 } from "@/lib/tote-blueprint";
 import { US_STATES } from "@/lib/tote-agreement";
 import { formatCents } from "@/lib/tote-business";
 import Pyramid from "@/components/tote-blueprint/Pyramid";
 import EmbeddedCheckoutPanel from "@/components/payments/EmbeddedCheckoutPanel";
+import { AreaBar, Spinner, groupTitle, list, row, usePlace } from "./area-ui";
+
+type Go = NonNullable<BlueprintStep["go"]>;
 
 const TOTAL = BLUEPRINT_STEPS.length;
 
@@ -127,7 +130,7 @@ function PlaceCard({ place, onSaved }: { place: BlueprintPlace; onSaved: (p: Blu
     if (!r.ok) return setError(r.error);
     onSaved(r.place);
   };
-  const box = "rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400";
+  const box = "rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-base text-white outline-none focus:border-yellow-400";
   return (
     <form onSubmit={save} className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 sm:flex-row sm:items-end">
       <div className="flex items-start gap-3 sm:flex-1">
@@ -165,7 +168,7 @@ function Payback() {
   const cents = (v: string) => Math.round(Number(v || 0) * 100);
   const n = paybackRentals(cents(f.cost), cents(f.price), Number(f.totes || 0));
   const per = Number(f.totes) > 0 ? cents(f.price) / Number(f.totes) : 0;
-  const box = "w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-yellow-400";
+  const box = "w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-base text-white outline-none focus:border-yellow-400";
   return (
     <div className="mt-3 rounded-xl bg-slate-950/60 p-3">
       <div className="grid grid-cols-3 gap-2">
@@ -199,6 +202,51 @@ function Payback() {
   );
 }
 
+/** Why, how, where to get help, and the button into the dashboard */
+function StepBody({ step, place, onGo, done }: { step: BlueprintStep; place: BlueprintPlace; onGo?: (go: Go) => void; done: boolean }) {
+  const { links, needPlace } = stepLinks(step, place);
+  return (
+    <>
+      <p className="text-slate-200">{step.why}</p>
+      <ul className="mt-2 list-disc space-y-1.5 pl-5 text-slate-300 marker:text-slate-600">
+        {step.how.map((h) => (
+          <li key={h}>{h}</li>
+        ))}
+      </ul>
+      {step.tool === "payback" && <Payback />}
+      {links.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-2" aria-label="Helpful links">
+          {links.map((l) => (
+            <li key={l.url}>
+              <a href={l.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-slate-800 px-3 text-sm font-semibold hover:bg-slate-700">
+                {l.local && <MapPin className="h-3.5 w-3.5 shrink-0 text-yellow-400" aria-hidden />}
+                {l.label}
+                <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden />
+                <span className="sr-only">(opens in a new tab)</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {needPlace > 0 && (
+        <p className="mt-2 text-sm text-slate-400">
+          Add your city and state to see {needPlace} local {needPlace === 1 ? "link" : "links"}.
+        </p>
+      )}
+      {step.go && !done && onGo && (
+        <button type="button" onClick={() => onGo(step.go!)} className={`mt-4 min-h-12 w-full rounded-xl px-4 text-sm font-bold sm:w-auto ${step.auto ? "bg-yellow-400 text-slate-950 hover:bg-yellow-300" : "bg-slate-800 text-white hover:bg-slate-700"}`}>
+          {step.go.label}
+        </button>
+      )}
+      {step.go && !onGo && (
+        <Link href="/rentals" className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-yellow-400 hover:underline">
+          Storage Network does this for you
+        </Link>
+      )}
+    </>
+  );
+}
+
 function StepRow({
   step,
   done,
@@ -217,12 +265,11 @@ function StepRow({
   place: BlueprintPlace;
   onToggle: () => void;
   onOpen: () => void;
-  onGo?: (tab: DashTab) => void;
+  onGo?: (go: Go) => void;
 }) {
-  const { links, needPlace } = stepLinks(step, place);
   return (
-    <li className={`rounded-xl ${open ? "bg-slate-950/60" : ""}`}>
-      <div className="flex items-center gap-3 p-2.5">
+    <li>
+      <div className="flex min-h-14 items-center gap-3 px-3.5 py-2">
         {auto ? (
           <span
             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${done ? "bg-yellow-400 text-slate-950" : "border-2 border-dashed border-slate-600"}`}
@@ -245,135 +292,69 @@ function StepRow({
             {done && <Check className="h-5 w-5" strokeWidth={3} />}
           </button>
         )}
-        <button type="button" onClick={onOpen} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+        <button type="button" onClick={onOpen} aria-expanded={open} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left">
           <span className={`min-w-0 flex-1 font-bold ${done ? "text-slate-400 line-through decoration-slate-600" : ""}`}>{step.title}</span>
-          {auto && !done && <span className="hidden shrink-0 rounded-full bg-slate-800 px-2 py-0.5 text-xs font-semibold text-slate-400 sm:inline">checks itself</span>}
           <ChevronDown className={`h-4 w-4 shrink-0 text-slate-500 transition ${open ? "rotate-180" : ""}`} />
         </button>
       </div>
       {open && (
-        <div className="px-3 pb-4 pl-14 text-sm">
-          <p className="text-slate-300">{step.why}</p>
-          <ul className="mt-2 list-disc space-y-1 pl-4 text-slate-400">
-            {step.how.map((h) => (
-              <li key={h}>{h}</li>
-            ))}
-          </ul>
-          {step.tool === "payback" && <Payback />}
-          {(links.length > 0 || needPlace > 0) && (
-            <div className="mt-3">
-              <p className="text-xs font-bold text-slate-500">Resources</p>
-              <ul className="mt-1.5 flex flex-wrap gap-2">
-                {links.map((l) => (
-                  <li key={l.url}>
-                    <a
-                      href={l.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-2.5 py-1.5 text-sm font-semibold text-slate-200 hover:border-yellow-400 hover:text-white"
-                    >
-                      {l.local && <MapPin className="h-3.5 w-3.5 text-yellow-400" aria-hidden />}
-                      {l.label}
-                      <ExternalLink className="h-3.5 w-3.5 text-slate-500" aria-hidden />
-                      <span className="sr-only">(opens in a new tab)</span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-              {needPlace > 0 && (
-                <p className="mt-1.5 text-xs text-slate-500">
-                  Add your city and state above to see {needPlace} local link{needPlace === 1 ? "" : "s"}.
-                </p>
-              )}
-            </div>
-          )}
-          {step.go && !done && onGo && (
-            <button type="button" onClick={() => onGo(step.go!.tab)} className="mt-3 rounded-lg bg-slate-800 px-3 py-2 text-sm font-bold text-yellow-400 hover:bg-slate-700">
-              {step.go.label}
-            </button>
-          )}
-          {step.go && !onGo && (
-            <Link href="/rentals" className="mt-3 inline-block text-sm font-bold text-yellow-400 hover:underline">
-              Storage Network does this for you
-            </Link>
-          )}
+        <div className="px-3.5 pb-4 text-[15px]">
+          <StepBody step={step} place={place} onGo={onGo} done={done} />
+          {auto && !done && <p className="mt-3 text-sm text-slate-400">This checks itself off when it&apos;s done.</p>}
         </div>
       )}
     </li>
   );
 }
 
-function LevelCard({
-  level,
-  n,
-  done,
-  current,
-  openStep,
-  setOpenStep,
-  toggle,
-  onGo,
-  hasBusiness,
-  place,
-}: {
-  level: BlueprintLevel;
-  n: number;
-  done: Set<string>;
-  current: boolean;
-  openStep: string | null;
-  setOpenStep: (id: string | null) => void;
-  toggle: (s: BlueprintStep) => void;
-  onGo?: (tab: DashTab) => void;
-  hasBusiness: boolean;
-  place: BlueprintPlace;
-}) {
-  const count = level.steps.filter((s) => done.has(s.id)).length;
-  const complete = count === level.steps.length;
-  const [expanded, setExpanded] = useState(current);
+/** Which level is open, where the dashboard isn't keeping track (/blueprint/play) */
+function useOwnPage() {
+  const [page, setPage] = useState<string | null>(null);
   useEffect(() => {
-    if (current) setExpanded(true);
-  }, [current]);
-  return (
-    <li className={`rounded-2xl border p-3 sm:p-4 ${current ? "border-yellow-400 bg-yellow-400/[0.04]" : "border-slate-800 bg-slate-900/60"}`}>
-      <button type="button" onClick={() => setExpanded((x) => !x)} aria-expanded={expanded} className="flex w-full items-center gap-3 text-left">
-        <span
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg font-black ${
-            complete ? "bg-yellow-400 text-slate-950" : current ? "bg-slate-800 text-yellow-400" : "bg-slate-800 text-slate-400"
-          }`}
-        >
-          {complete ? <Trophy className="h-5 w-5" /> : n}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-lg font-extrabold leading-tight">{level.title}</span>
-          <span className="block text-sm text-slate-400">{complete ? `Rank earned: ${level.rank}` : `${level.goal} Finish it to become ${level.rank}.`}</span>
-        </span>
-        <span className="shrink-0 text-sm font-bold tabular-nums text-slate-400">
-          {count}/{level.steps.length}
-        </span>
-      </button>
-      {expanded && (
-        <ul className="mt-3 space-y-1">
-          {level.steps.map((s) => (
-            <StepRow
-              key={s.id}
-              step={s}
-              done={done.has(s.id)}
-              open={openStep === s.id}
-              auto={hasBusiness && !!s.auto}
-              place={place}
-              onOpen={() => setOpenStep(openStep === s.id ? null : s.id)}
-              onToggle={() => toggle(s)}
-              onGo={onGo}
-            />
-          ))}
-        </ul>
-      )}
-    </li>
-  );
+    const read = () => setPage(window.location.hash.slice(1) || null);
+    read();
+    window.addEventListener("popstate", read);
+    return () => window.removeEventListener("popstate", read);
+  }, []);
+  return {
+    page,
+    onPage: (id: string) => {
+      window.history.pushState({ inside: true }, "", `#${id}`);
+      setPage(id);
+    },
+    onBack: () => {
+      if (window.history.state?.inside) return window.history.back();
+      window.history.replaceState({}, "", window.location.pathname + window.location.search);
+      setPage(null);
+    },
+  };
 }
 
-export default function BlueprintPanel({ lid, onGo, initial }: { lid: string; onGo?: (tab: DashTab) => void; initial?: BlueprintState }) {
+export default function BlueprintPanel({
+  lid,
+  onGo,
+  initial,
+  onHome,
+  ...outer
+}: {
+  lid: string;
+  onGo?: (go: Go) => void;
+  initial?: BlueprintState;
+  /** In the dashboard: it keeps the page and the way home */
+  onHome?: () => void;
+  page?: string | null;
+  onPage?: (id: string) => void;
+  onBack?: () => void;
+}) {
+  const own = useOwnPage();
+  const page = outer.onPage ? (outer.page ?? null) : own.page;
+  const onPage = outer.onPage ?? own.onPage;
+  const onBack = outer.onBack ?? own.onBack;
   const [state, setState] = useState<BlueprintState | null | undefined>(initial);
-  const [openStep, setOpenStep] = useState<string | null>(null);
+  // Undefined: nothing picked yet, so the first step left is open
+  const [openStep, setOpenStep] = useState<string | null | undefined>(undefined);
+  // "Show me another": how far past the next step they've looked
+  const [skip, setSkip] = useState(0);
   const [newest, setNewest] = useState<number | null>(null);
   const [toast, setToast] = useState<{ text: string; sub?: string; big: boolean } | null>(null);
   const [error, setError] = useState("");
@@ -398,12 +379,52 @@ export default function BlueprintPanel({ lid, onGo, initial }: { lid: string; on
       .catch(() => setState(null));
 
   const done = useMemo(() => (state ? doneSteps(state.checked, state.facts) : new Set<string>()), [state]);
-  const { rank, rankLine, levelsDone, current } = rankFor(done);
-  const xp = done.size * STEP_XP;
+  const { rank, rankLine, current } = rankFor(done);
 
-  if (state === undefined) return <Loader2 className="mx-auto h-5 w-5 animate-spin text-slate-500" />;
-  if (state === null) return <p className="text-sm text-slate-400">Couldn&apos;t load your Blueprint. Refresh to try again.</p>;
-  if (!state.owned) return <Offer state={state} lid={lid} onUnlocked={reload} />;
+  const level = state?.owned && page?.startsWith("l-") ? (BLUEPRINT.find((l) => `l-${l.id}` === page) ?? null) : null;
+  const { heading, leaving } = usePlace(level?.id ?? null);
+
+  const h1 = (text: string) => (
+    <h1 ref={heading} tabIndex={-1} className="text-2xl font-black outline-none">
+      {text}
+    </h1>
+  );
+  const top = (
+    <>
+      {onHome && <AreaBar back="Home" onBack={onHome} />}
+      <div className="mb-4">{h1("Blueprint")}</div>
+    </>
+  );
+  if (!state)
+    return (
+      <div className="mx-auto max-w-2xl">
+        {top}
+        {state === undefined ? (
+          <Spinner />
+        ) : (
+          <div className="rounded-2xl bg-slate-900 p-4 text-sm">
+            <p>We couldn&apos;t load your Blueprint.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setState(undefined);
+                reload();
+              }}
+              className="mt-1 min-h-11 font-semibold text-yellow-400"
+            >
+              Try again
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  if (!state.owned)
+    return (
+      <>
+        {onHome && <AreaBar back="Home" onBack={onHome} />}
+        <Offer state={state} lid={lid} onUnlocked={reload} />
+      </>
+    );
 
   const celebrate = (text: string, big: boolean, sub?: string) => {
     setToast({ text, sub, big });
@@ -423,7 +444,7 @@ export default function BlueprintPanel({ lid, onGo, initial }: { lid: string; on
       setNewest(nextDone.size - 1);
       const after = rankFor(nextDone);
       if (after.levelsDone > before.levelsDone) celebrate(`Level up! You're ${after.rank}`, true, after.rankLine);
-      else celebrate(`+${STEP_XP} XP. ${STEP_CHEERS[nextDone.size % STEP_CHEERS.length]}`, false);
+      else celebrate(`${STEP_CHEERS[nextDone.size % STEP_CHEERS.length]}`, false);
     } else setNewest(null);
     const r = await setBlueprintStep(s.id, on).catch(() => ({ ok: false as const, error: "Couldn't save. Try again." }));
     if (!r.ok) {
@@ -432,86 +453,134 @@ export default function BlueprintPanel({ lid, onGo, initial }: { lid: string; on
     }
   };
 
+  const auto = (x: BlueprintStep) => state.hasBusiness && !!x.auto;
+  const open = (id: string) => {
+    leaving();
+    setOpenStep(undefined);
+    onPage(id);
+  };
+  const left = stepsLeft(done);
+  const next = left.length ? left[skip % left.length] : null;
+  const nextLevel = next && BLUEPRINT.find((l) => l.steps.includes(next));
+  const askPlace = (!state.place.city || !state.place.state) && <PlaceCard place={state.place} onSaved={(place) => setState({ ...state, place })} />;
+  const count = (l: BlueprintLevel) => l.steps.filter((x) => done.has(x.id)).length;
+
   return (
-    <div className="space-y-5">
+    <div className="mx-auto max-w-2xl">
       <style>{`
         @keyframes bpDrop { from { transform: translateY(-60px); opacity: 0 } 70% { opacity: 1 } to { transform: translateY(0); opacity: 1 } }
         .bp-drop { animation: bpDrop .55s cubic-bezier(.3,1.4,.6,1) both; transform-box: fill-box; }
         @media (prefers-reduced-motion: reduce) { .bp-drop { animation: none } }
       `}</style>
-
-      {/* The scoreboard */}
-      <section className="grid gap-6 rounded-2xl border border-slate-800 bg-[#0E1A2B] p-5 sm:p-6 lg:grid-cols-[1fr_380px] lg:items-end" aria-label="Your progress">
-        <div>
-          <p className="text-sm font-bold text-slate-400">Your rank</p>
-          <p className="text-4xl font-black leading-tight tracking-tight text-yellow-400 sm:text-5xl">{rank}</p>
-          <p className="mt-1 text-lg italic text-slate-300">{rankLine}</p>
-          <p className="mt-2 text-lg font-bold tabular-nums">
-            {xp.toLocaleString()} XP <span className="text-slate-400">· {done.size} of {TOTAL} steps</span>
-          </p>
-          <div className="mt-4 flex gap-1" aria-label={`${levelsDone} of ${BLUEPRINT.length} levels complete`}>
-            {BLUEPRINT.map((l) => {
-              const c = l.steps.filter((s) => done.has(s.id)).length / l.steps.length;
-              return (
-                <span key={l.id} className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-800" title={l.title}>
-                  <span className="block h-full rounded-full bg-yellow-400 transition-[width] duration-500" style={{ width: `${c * 100}%` }} />
-                </span>
-              );
-            })}
-          </div>
-          <p className="mt-3 text-slate-300">
-            {current ? (
-              <>
-                Up next: <strong className="text-white">Level {BLUEPRINT.indexOf(current) + 1}, {current.title}</strong>
-              </>
-            ) : (
-              "Every level done. You built the whole pyramid."
-            )}
-          </p>
-        </div>
-        <div className="relative">
-          <Pyramid filled={done.size} lid={lid} newest={newest} />
-          {toast && (
-            <p
-              key={toast.text}
-              className={`absolute inset-x-0 top-0 mx-auto w-fit max-w-full animate-fadeInUp px-4 py-1.5 text-center font-extrabold shadow-lg ${toast.big ? "rounded-2xl bg-yellow-400 text-lg text-slate-950" : "rounded-full bg-slate-800 text-yellow-400"}`}
-              role="status"
-            >
-              {toast.text}
-              {toast.sub && <span className="block text-sm font-bold">{toast.sub}</span>}
+      {level ? (
+        <>
+          <AreaBar back="Blueprint" onBack={onBack} />
+          <div className="mb-4">
+            {h1(level.title)}
+            <p className="mt-1 text-slate-300">{level.goal}</p>
+            <p className="mt-1 text-sm text-slate-400">
+              {count(level) === level.steps.length ? `Done. You earned ${level.rank}.` : `${count(level)} of ${level.steps.length} done. Finish it to become ${level.rank}.`}
             </p>
-          )}
-        </div>
-      </section>
+          </div>
+          <div className="space-y-4">
+            {level.steps.some((x) => stepLinks(x, state.place).needPlace > 0) && askPlace}
+            <ul className={list}>
+              {level.steps.map((x) => {
+                const isOpen = openStep === undefined ? x.id === level.steps.find((y) => !done.has(y.id))?.id : openStep === x.id;
+                return <StepRow key={x.id} step={x} done={done.has(x.id)} open={isOpen} auto={auto(x)} place={state.place} onOpen={() => setOpenStep(isOpen ? null : x.id)} onToggle={() => toggle(x)} onGo={onGo} />;
+              })}
+            </ul>
+          </div>
+        </>
+      ) : (
+        <>
+          {top}
+          <div className="space-y-6">
+            <section className="flex items-center gap-4" aria-label="Your progress">
+              <div className="min-w-0 flex-1">
+                <p className="text-2xl font-black leading-tight text-yellow-400 sm:text-4xl">{rank}</p>
+                <p className="mt-1 text-sm text-slate-300 sm:text-base">{rankLine}</p>
+                <p className="mt-2 font-bold tabular-nums">
+                  {done.size} of {TOTAL} steps
+                </p>
+              </div>
+              <div className="w-[42%] max-w-[260px] shrink-0">
+                <Pyramid filled={done.size} lid={lid} newest={newest} />
+              </div>
+            </section>
 
-      {(!state.place.city || !state.place.state) && <PlaceCard place={state.place} onSaved={(place) => setState({ ...state, place })} />}
+            {next && nextLevel ? (
+              <section aria-labelledby="next" className="rounded-2xl bg-[#0E1A2B] p-4 text-[15px] sm:p-5">
+                <p className="text-sm font-semibold text-slate-400">{skip % left.length ? "Another one to do" : "Do this next"}</p>
+                <h2 id="next" className="mb-2 mt-0.5 text-xl font-extrabold leading-tight">
+                  {next.title}
+                </h2>
+                <StepBody step={next} place={state.place} onGo={onGo} done={false} />
+                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1">
+                  {!auto(next) && (
+                    <button
+                      type="button"
+                      onClick={() => toggle(next)}
+                      className="flex min-h-12 items-center gap-2 rounded-xl bg-yellow-400 px-6 text-sm font-bold text-slate-950 hover:bg-yellow-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400"
+                    >
+                      <Check className="h-4 w-4" strokeWidth={3} aria-hidden /> Mark it done
+                    </button>
+                  )}
+                  {auto(next) && <p className="w-full text-sm text-slate-400">This checks itself off when it&apos;s done.</p>}
+                  {left.length > 1 && (
+                    <button type="button" onClick={() => setSkip((n) => n + 1)} className="min-h-11 text-sm font-semibold text-slate-300 hover:text-white">
+                      Show me another
+                    </button>
+                  )}
+                </div>
+              </section>
+            ) : (
+              <p className="rounded-2xl bg-slate-900 p-4 font-bold">Every step is done. You built the whole pyramid.</p>
+            )}
+            {error && (
+              <p className="text-sm font-semibold text-red-400" role="alert">
+                {error}
+              </p>
+            )}
+            {askPlace}
 
-      {error && (
-        <p className="text-sm text-red-400" role="alert">
-          {error}
+            <section aria-labelledby="levels">
+              <h2 id="levels" className={groupTitle}>
+                All {BLUEPRINT.length} levels
+              </h2>
+              <ol className={list}>
+                {BLUEPRINT.map((l, i) => {
+                  const n = count(l);
+                  const complete = n === l.steps.length;
+                  return (
+                    <li key={l.id}>
+                      <button type="button" onClick={() => open(`l-${l.id}`)} className={`${row} min-h-14`}>
+                        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${complete ? "bg-yellow-400 text-slate-950" : current?.id === l.id ? "text-yellow-400 ring-2 ring-yellow-400" : "bg-slate-800 text-slate-300"}`}>
+                          {complete ? <Check className="h-4 w-4" strokeWidth={3} aria-label="Done" /> : i + 1}
+                        </span>
+                        <span className="min-w-0 flex-1 font-semibold leading-snug">{l.title}</span>
+                        <span className="shrink-0 text-sm tabular-nums text-slate-400">{complete ? "Done" : `${n} of ${l.steps.length}`}</span>
+                        <ChevronRight className="-ml-1.5 h-4 w-4 shrink-0 text-slate-600" aria-hidden />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+            <p className="text-xs text-slate-400">General guidance, not legal, tax or insurance advice. Check the details for your state with a professional.</p>
+          </div>
+        </>
+      )}
+      {toast && (
+        <p
+          key={toast.text}
+          className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 mx-auto w-fit max-w-md animate-fadeInUp rounded-xl bg-yellow-400 px-5 py-3 text-center font-extrabold text-slate-950 shadow-xl"
+          role="status"
+        >
+          {toast.text}
+          {toast.sub && <span className="block text-sm font-bold">{toast.sub}</span>}
         </p>
       )}
-
-      <ol className="space-y-3">
-        {BLUEPRINT.map((l, i) => (
-          <LevelCard
-            key={l.id}
-            level={l}
-            n={i + 1}
-            done={done}
-            current={current?.id === l.id}
-            openStep={openStep}
-            setOpenStep={setOpenStep}
-            toggle={toggle}
-            onGo={onGo}
-            hasBusiness={state.hasBusiness}
-            place={state.place}
-          />
-        ))}
-      </ol>
-      <p className="text-xs text-slate-500">
-        General guidance, not legal, tax or insurance advice. Check the details for your state with a professional.
-      </p>
     </div>
   );
 }

@@ -42,6 +42,7 @@ async function limited(action: string, n: number): Promise<string | null> {
 
 export interface ToteReview {
   id: string;
+  booking_id: string;
   customer_name: string;
   rating: number;
   body: string | null;
@@ -460,10 +461,12 @@ async function myBusinessId(): Promise<string | null> {
 export async function listMyReviews(): Promise<{ showOnSite: boolean; reviews: ToteReview[] }> {
   const id = await myBusinessId();
   if (!id) return { showOnSite: false, reviews: [] };
-  const [{ data: biz }, { data: reviews }] = await Promise.all([
+  const [{ data: biz, error: bizError }, { data: reviews, error }] = await Promise.all([
     db().from("tote_businesses").select("show_reviews").eq("id", id).single(),
-    db().from("tote_business_reviews").select("id, customer_name, rating, body, tags, shown, created_at").eq("business_id", id).order("created_at", { ascending: false }).limit(500),
+    db().from("tote_business_reviews").select("id, booking_id, customer_name, rating, body, tags, shown, created_at").eq("business_id", id).order("created_at", { ascending: false }).limit(500),
   ]);
+  // Not the same as having none
+  if (bizError || error) throw new Error((bizError ?? error)!.message);
   return { showOnSite: biz?.show_reviews === true, reviews: (reviews ?? []) as ToteReview[] };
 }
 
