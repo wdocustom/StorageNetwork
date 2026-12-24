@@ -3,11 +3,13 @@ import { legible } from "@/app/fonts/legible";
 import { igHandle, leadPackCount, packPackages, shortPackName, siteLabel, suggestPackSlug, telHref, type LeadPack, type LeadPackLead, type LeadPackPost } from "@/lib/lead-pack";
 import { brandInk, formatCents } from "@/lib/tote-business";
 import MaxLoop from "@/components/rentals/MaxLoop";
-import PackPlans, { type PackPlan } from "./PackPlans";
+import PackPlans, { packKnown, type PackPlan } from "./PackPlans";
+import { recommendPlan } from "@/lib/pack-details";
+import type { PackWithDetails } from "@/lib/server/lead-packs";
 
 // The lead pack page's layout (./page.tsx loads the pack).
 
-export default function LeadPackView({ pack, token, introOpen }: { pack: LeadPack; token: string; introOpen: boolean }) {
+export default function LeadPackView({ pack, token, introOpen }: { pack: PackWithDetails; token: string; introOpen: boolean }) {
   const name = shortPackName(pack);
   const color = pack.business.color ?? "#0E1A2B";
   const partners = pack.groups.reduce((n, g) => n + g.leads.length, 0);
@@ -128,7 +130,7 @@ export default function LeadPackView({ pack, token, introOpen }: { pack: LeadPac
         </section>
 
         {/* ── The plans: the one place to pick, every other button comes here ── */}
-        <PackPlans name={name} color={!!pack.business.color} partners={partners} introOpen={introOpen} go={go} />
+        <PackPlans name={name} partners={partners} introOpen={introOpen} go={go} known={packKnown(pack)} rec={recommendPlan(pack.details, pack.business.website)} />
       </main>
 
       <footer className="border-t border-[#DCE3EC] py-8 text-center text-sm text-[#56657B]">

@@ -1,4 +1,5 @@
 import { getServiceClient } from "@/lib/supabase-server";
+import { sameCountryRadius } from "@/lib/geo/territory-tiers";
 import { isDemoSlug } from "@/lib/tote-business";
 
 // Each ZIP belongs to one rental business: whoever covered it first
@@ -6,6 +7,16 @@ import { isDemoSlug } from "@/lib/tote-business";
 // operating business already serves. The same owner's businesses and one
 // network's locations don't block each other; a business that has stopped
 // operating (and is past its first 30 days) gives its ZIPs up.
+
+/** ZIPs within `radius` miles of `homeZip` (US), the home ZIP first. */
+export function zipsInRadius(homeZip: string, radius: number): string[] {
+  const zips = sameCountryRadius(homeZip, radius).filter((z) => /^\d{5}$/.test(z));
+  return [homeZip, ...zips.filter((z) => z !== homeZip)].slice(0, 5000);
+}
+
+export function clampRadius(r: number): number {
+  return Math.max(5, Math.min(85, Math.round(Number(r) / 5) * 5 || 25));
+}
 
 export interface ClaimedZips {
   /** What the business serves: its radius minus ZIPs already served */

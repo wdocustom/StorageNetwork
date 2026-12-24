@@ -2,6 +2,7 @@ import "server-only";
 import { getServiceClient } from "@/lib/supabase-server";
 import { isDemoSlug } from "@/lib/tote-business";
 import { hostOf } from "@/lib/lead-research";
+import { mergeDetails, missingFromProfile, type PackDetails } from "@/lib/pack-details";
 import { researchLeadPack } from "@/lib/server/lead-research";
 import {
   areaZips,
@@ -63,6 +64,13 @@ function skipReason(p: { name: string; website: string | null; instagram: string
   return null;
 }
 
+async function addDetails(id: string, had: unknown, packToken: string | null, more: Partial<PackDetails>): Promise<void> {
+  await db().from("tote_prospects").update({ details: mergeDetails(had as Partial<PackDetails> | null, more), updated_at: new Date().toISOString() }).eq("id", id);
+  if (!packToken) return;
+  const { data } = await db().from("tote_lead_packs").select("details").eq("token", packToken).maybeSingle();
+  if (data) await db().from("tote_lead_packs").update({ details: mergeDetails(data.details as Partial<PackDetails> | null, more) }).eq("token", packToken);
+}
+
 export interface AddResult {
   index: number;
   id?: string;
@@ -81,8 +89,10 @@ export async function addProspects(raw: unknown[], source = "grokbot"): Promise<
       continue;
     }
     const key = prospectKey(p);
-    const { data: existing } = await db().from("tote_prospects").select("id, status, skip_reason").eq("key", key).maybeSingle();
+    const { data: existing } = await db().from("tote_prospects").select("id, status, details, pack_token").eq("key", key).maybeSingle();
     if (existing) {
+      // Reported again with more about them: keep what's new, on their pack too
+      if (Object.keys(p.details).length) await addDetails(existing.id as string, existing.details, existing.pack_token as string | null, p.details);
       out.push({ index, id: existing.id as string, status: "duplicate", reason: `Already listed (${existing.status}).` });
       continue;
     }
@@ -100,6 +110,7 @@ export async function addProspects(raw: unknown[], source = "grokbot"): Promise<
         profile_url: p.profileUrl,
         platform: p.platform,
         note: p.note,
+        details: p.details,
         source,
         status: reason ? "skipped" : "queued",
         skip_reason: reason,
@@ -127,6 +138,7 @@ interface Row {
   profile_url: string | null;
   platform: string | null;
   note: string | null;
+  details: Partial<PackDetails> | null;
   source: string;
   status: ProspectStatus;
   skip_reason: string | null;
@@ -181,7 +193,7 @@ async function buildOne(p: Row, ours: Biz[], force = false): Promise<"built" | "
   }
   await db().from("tote_prospects").update({ status: "building", attempts: p.attempts + 1, updated_at: now }).eq("id", p.id);
   try {
-    const r = await researchLeadPack({ name: p.name, website: p.website ?? "", area: p.area || p.zip || "" });
+    const r = await researchLeadPack({ name: p.name, website: p.website ?? "", area: p.area || p.zip || "", details: mergeDetails(p.details, p.instagram ? { instagram: `https://www.instagram.com/${p.instagram}` } : null) });
     if (!r.ok) {
       const thin = /Only \d+ leads/.test(r.error);
       await db()
@@ -243,6 +255,8 @@ export interface ProspectView {
   /** What Grokbot sends next, in order. null when there's nothing to send yet. */
   next: { step: "intro" | "link" | "check_in"; dm: string } | null;
   dms: { intro: string; link: string | null; checkIn: string };
+  /** What we don't know yet that their profile may show */
+  missing: string[];
 }
 
 const DAY = 86_400_000;
@@ -250,14 +264,14 @@ const DAY = 86_400_000;
 export async function listProspects(opts: { since?: string | null; limit?: number; status?: ProspectStatus | null } = {}): Promise<ProspectView[]> {
   let q = db()
     .from("tote_prospects")
-    .select("*, tote_lead_packs(views, clicks, tote_businesses(slug))")
+    .select("*, tote_lead_packs(views, clicks, details, tote_businesses(slug))")
     .order("created_at", { ascending: false })
     .limit(Math.min(Math.max(opts.limit ?? 100, 1), 300));
   if (opts.since) q = q.gte("created_at", opts.since);
   if (opts.status) q = q.eq("status", opts.status);
   const { data } = await q;
   const now = Date.now();
-  return ((data ?? []) as (Row & { tote_lead_packs: { views: number; clicks: number; tote_businesses: { slug: string } | null } | null })[]).map((r) => {
+  return ((data ?? []) as (Row & { tote_lead_packs: { views: number; clicks: number; details: Partial<PackDetails> | null; tote_businesses: { slug: string } | null } | null })[]).map((r) => {
     const url = r.pack_token ? `${APP}/rentals/for/${r.pack_token}` : null;
     const pack = url ? { url, leads: r.pack_leads, views: r.tote_lead_packs?.views ?? 0, clicks: r.tote_lead_packs?.clicks ?? 0, signedUp: r.tote_lead_packs?.tote_businesses?.slug ?? null } : null;
     const link = url ? packDm(r, url, r.pack_leads ?? 0) : null;
@@ -286,6 +300,7 @@ export async function listProspects(opts: { since?: string | null; limit?: numbe
       claimed: r.claimed_by && r.claimed_until && Date.parse(r.claimed_until) > now ? { by: r.claimed_by, until: r.claimed_until } : null,
       next,
       dms: { intro: introDm(r), link, checkIn: checkInDm(r) },
+      missing: r.status === "skipped" || pack?.signedUp ? [] : missingFromProfile(mergeDetails(r.tote_lead_packs?.details, r.details)),
     };
   });
 }

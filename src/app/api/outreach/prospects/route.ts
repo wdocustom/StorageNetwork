@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 // Network (not MAX Marketing, which finds customers for businesses already
 // on it). Same Grokbot key as its other calls.
 //
-// POST { prospects: [{ name, area, website?, instagram?, facebook?, profileUrl?, platform?, zip?, note? }] }
+// POST { prospects: [{ name, area, website?, instagram?, facebook?, profileUrl?, platform?, zip?, note?, details? }] }
 //      Tell us about them before you DM them. We build each one's free lead
 //      pack within the hour (skipped if they're already on Storage Network
 //      or a business on Storage Network already serves their area).

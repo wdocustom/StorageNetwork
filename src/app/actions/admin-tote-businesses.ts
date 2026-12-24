@@ -2,6 +2,9 @@
 
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
+import { mergeDetails, reportedDetails } from "@/lib/pack-details";
+import { blank, FILLED_FIELDS, readPrefilled } from "@/lib/pack-prefilled";
+import { fillBusiness, gatherDetails } from "@/lib/server/pack-details";
 import { bookingStripe } from "@/lib/server/tote-booking-payments";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -45,6 +48,10 @@ export interface AdminToteBusiness {
   stripe: StripeState;
   cardPaymentsOn: boolean;
   setup: { label: string; done: boolean }[];
+  /** What we filled in for them (labels), or null */
+  filledIn: string[] | null;
+  /** Settings we could fill in for them that are still blank */
+  blanks: string[];
   packages: number;
   totes: number;
   bookings: { total: number; last30: number; upcoming: number; paidCents: number; lastAt: string | null };
@@ -94,7 +101,7 @@ export async function getAdminToteBusinesses(): Promise<{ ok: true; businesses: 
   const { data: bizRows, error } = await d
     .from("tote_businesses")
     .select(
-      "id, owner_id, name, slug, plan, status, billing, installer_rate, subscription_status, totes_addon_status, city, state, home_zip, service_radius_miles, service_zips, contact_email, contact_phone, website_url, legal_name, logo_url, agreement_updated_at, payments_enabled, realtor_gifts_opt_in, created_at, updated_at",
+      "id, owner_id, name, slug, plan, status, billing, installer_rate, subscription_status, totes_addon_status, city, state, home_zip, service_radius_miles, service_zips, contact_email, contact_phone, website_url, legal_name, logo_url, tagline, instagram_url, facebook_url, google_url, prefilled, agreement_updated_at, payments_enabled, realtor_gifts_opt_in, created_at, updated_at",
     )
     .order("created_at", { ascending: false });
   if (error || !bizRows) return { ok: false, error: error?.message ?? "Couldn't load businesses." };
@@ -172,6 +179,8 @@ export async function getAdminToteBusinesses(): Promise<{ ok: true; businesses: 
         { label: "Subscription", done: ["active", "trialing", "past_due"].includes((b.subscription_status as string) ?? "") },
         { label: "Live", done: b.status === "live" },
       ],
+      filledIn: readPrefilled(b.prefilled)?.fields.map((k) => FILLED_FIELDS[k].label) ?? null,
+      blanks: ["contact_phone", "home_zip", "legal_name", "instagram_url", "facebook_url", "google_url", ...(b.plan === "own_brand" ? ["website_url", "tagline"] : [])].filter((k) => blank((b as Record<string, unknown>)[k])),
       packages: pkgCount.get(id) ?? 0,
       totes: toteCount.get(id) ?? 0,
       bookings: {
@@ -240,4 +249,36 @@ export async function getToteBusinessActivity(rangeDays: number): Promise<{ ok: 
       feed: feed.slice(0, 60),
     },
   };
+}
+
+// ── Helping them set up ───────────────────────────────────────────────────
+
+type Fill = { ok: true; filled: string[] } | { ok: false; error: string };
+
+/** Read their website again and fill in whatever is still blank */
+export async function adminFillFromWebsite(businessId: string): Promise<Fill> {
+  if (!(await isAdmin())) return { ok: false, error: "Admin only." };
+  const { data: b } = await db().from("tote_businesses").select("id, name, city, state, website_url").eq("id", businessId).maybeSingle();
+  if (!b) return { ok: false, error: "Not found." };
+  if (!b.website_url) return { ok: false, error: "No website saved. Add it below first." };
+  const d = await gatherDetails({ name: b.name as string, website: b.website_url as string, area: [b.city, b.state].filter(Boolean).join(", ") }, b.id as string).catch(() => null);
+  if (!d) return { ok: false, error: "Their website didn't answer. Try again in a minute." };
+  return { ok: true, filled: await fillBusiness(businessId, d, { area: d.zip ?? false }) };
+}
+
+/** Fill in blanks by hand. Anything the owner already set is left alone. */
+export async function adminFillBlanks(businessId: string, input: Record<string, string>): Promise<Fill> {
+  if (!(await isAdmin())) return { ok: false, error: "Admin only." };
+  const text = (k: string, max: number) => (input[k] ?? "").replace(/\s+/g, " ").trim().slice(0, max) || null;
+  const d = mergeDetails(reportedDetails({ phone: input.phone, instagram: input.instagram, facebook: input.facebook, google: input.google, zip: (input.zip ?? "").trim(), radiusMiles: input.radius }), {
+    tagline: text("tagline", 140),
+    legalName: text("legalName", 100),
+  });
+  const typed = (k: string) => !!(input[k] ?? "").trim();
+  const bad = (["phone", "instagram", "facebook", "google", "zip"] as const).find((k) => typed(k) && !d[k]);
+  if (bad) return { ok: false, error: `Check the ${bad === "zip" ? "ZIP code" : bad}.` };
+  let website = text("website", 200);
+  if (website && !/^https?:\/\//i.test(website)) website = `https://${website}`;
+  if (website && !/^https?:\/\/[^\s/]+\.\S+$/i.test(website)) return { ok: false, error: "Check the website." };
+  return { ok: true, filled: await fillBusiness(businessId, d, { website, area: d.zip ?? false }) };
 }

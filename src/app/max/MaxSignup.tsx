@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { startMaxSignup } from "@/app/actions/max-signup";
+import { getPackSignup } from "@/app/actions/tote-business";
 
 // /max sign-up: business details, then Stripe Checkout ($179/month).
 
@@ -16,7 +17,30 @@ export default function MaxSignup() {
   const [error, setError] = useState("");
   // Back from Stripe without paying
   const [canceled, setCanceled] = useState(false);
-  useEffect(() => setCanceled(new URLSearchParams(window.location.search).get("canceled") === "1"), []);
+  const [pack, setPack] = useState<string | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    setCanceled(q.get("canceled") === "1");
+    // From a lead pack: fill in what we know. Anything typed while it loads stays.
+    const token = q.get("pack");
+    if (!token) return;
+    getPackSignup(token)
+      .then((k) => {
+        if (!k) return;
+        setPack(token);
+        const radius = k.radiusMiles ? RADII.reduce((a, b) => (Math.abs(b - k.radiusMiles!) < Math.abs(a - k.radiusMiles!) ? b : a)) : null;
+        setF((x) => ({
+          name: x.name || k.name,
+          website: x.website || (k.website ?? "").replace(/^https?:\/\//, "").replace(/\/$/, ""),
+          email: x.email || (k.email ?? ""),
+          phone: x.phone || (k.phone ?? ""),
+          homeZip: x.homeZip || (k.zip ?? ""),
+          radiusMiles: x.radiusMiles === "25" && radius ? String(radius) : x.radiusMiles,
+          fromPrice: x.fromPrice || (k.fromCents ? `$${(k.fromCents / 100).toFixed(k.fromCents % 100 ? 2 : 0)}` : ""),
+        }));
+      })
+      .catch(() => {});
+  }, []);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
 
   return (
@@ -31,7 +55,7 @@ export default function MaxSignup() {
           source: q.get("utm_source") ?? undefined,
           medium: q.get("utm_medium") ?? undefined,
           campaign: q.get("utm_campaign") ?? undefined,
-        }).catch(() => ({ ok: false as const, error: "That didn't go through. Please try again." }));
+        }, pack).catch(() => ({ ok: false as const, error: "That didn't go through. Please try again." }));
         if (r.ok) window.location.href = r.url;
         else {
           setBusy(false);
@@ -39,6 +63,11 @@ export default function MaxSignup() {
         }
       }}
     >
+      {pack && (
+        <p className="rounded-lg bg-[#13233A] px-4 py-3 text-base text-[#E4E9F0]" role="status">
+          We filled in what we know from your lead pack. Check it and add anything missing.
+        </p>
+      )}
       {canceled && (
         <p className="rounded-lg bg-[#13233A] px-4 py-3 text-base text-[#E4E9F0]" role="status">
           Checkout was canceled, so nothing was charged. Fill this in again whenever you&apos;re ready.

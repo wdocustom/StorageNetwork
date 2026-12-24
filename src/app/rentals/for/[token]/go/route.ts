@@ -16,6 +16,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
   const which = q.get("to");
   const plan = PLANS.includes(q.get("plan") ?? "") ? q.get("plan") : "own_brand";
   const pack = encodeURIComponent(token);
-  const to = which === "join" ? `/rentals/join?pack=${pack}&plan=${plan}` : which === "outside" ? "/max?from=leads" : `/rentals/for/${pack}#plans`;
+  const to = which === "join" ? `/rentals/join?pack=${pack}&plan=${plan}` : which === "outside" ? `/max?from=leads&pack=${pack}#start` : `/rentals/for/${pack}#plans`;
   return NextResponse.redirect(new URL(to, req.nextUrl.origin), 303);
 }

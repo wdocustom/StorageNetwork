@@ -20,6 +20,7 @@ export interface PackPackageRow {
   name: string;
   description: string | null;
   tote_count: number;
+  dolly_count: number;
   pricing_tiers: PricingTier[];
 }
 
@@ -30,7 +31,7 @@ export function packPackageRows(pack: LeadPack): PackPackageRow[] {
     const key = `${p.name.toLowerCase()}|${p.totes}`;
     const tier = { duration_days: periodDays(p.period), price_cents: p.price_cents };
     const row = rows.get(key);
-    if (!row) rows.set(key, { name: p.name, description: null, tote_count: p.totes, pricing_tiers: [tier] });
+    if (!row) rows.set(key, { name: p.name, description: p.description ?? null, tote_count: p.totes, dolly_count: p.dollies ?? 0, pricing_tiers: [tier] });
     else if (!row.pricing_tiers.some((t) => t.duration_days === tier.duration_days)) {
       row.pricing_tiers = [...row.pricing_tiers, tier].sort((a, b) => a.duration_days - b.duration_days);
     }

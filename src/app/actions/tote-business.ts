@@ -7,7 +7,9 @@
 
 import { readMerch, type ToteMerch } from "@/lib/tote-merch";
 import { distanceFeeFor, distanceFeeLabel, distanceFeeSummary, readDistanceFees, normalizeDistanceFees, type ToteDistanceFee } from "@/lib/tote-distance-fees";
-import { claimServiceZips, takenNote } from "@/lib/server/tote-zip-claims";
+import { after } from "next/server";
+import { ensurePackDetails } from "@/lib/server/pack-details";
+import { claimServiceZips, clampRadius, takenNote, zipsInRadius } from "@/lib/server/tote-zip-claims";
 import { PAYDOWN_COLUMNS, paydownShareFor, paydownStatus, reversePaydown, type PaydownBiz } from "@/lib/server/tote-paydown";
 import { introSpotTaken, introSpotsLeft } from "@/lib/server/intro-spots";
 import { isStorefrontPreview, storefrontPreviewUrl } from "@/lib/server/storefront-preview";
@@ -36,7 +38,6 @@ import zipcodes from "@/lib/zipcodes";
 import { cityPagesForZips, type CityPageLink } from "@/lib/server/tote-rental-cities";
 import { normalizeWeekdays, type BlockedRange } from "@/lib/tote-schedule";
 import { addDays, checkBookingDates } from "@/lib/tote-move-details";
-import { sameCountryRadius } from "@/lib/geo/territory-tiers";
 import { stripeConfig } from "@/lib/stripe/http";
 import {
   NEXT_BOOKING_STATUSES,
@@ -273,6 +274,8 @@ export async function getJoinState(): Promise<{ signedIn: boolean; hasBusiness: 
 /** What a lead pack fills in at signup (/rentals/join?pack=<token>); null when it can't be used. */
 export async function getPackSignup(token: string): Promise<PackSignup | null> {
   if (await limit("pack-signup", 60, "1 h", "ip")) return null;
+  // Read their website while they fill in the form, if that isn't done yet
+  after(() => ensurePackDetails(String(token ?? "")).catch(() => null));
   return packSignup(String(token ?? "")).catch(() => null);
 }
 
@@ -387,7 +390,7 @@ export async function onboardToteBusiness(input: {
   if (builderArea) await claimServiceZips(biz.id as string, slug, zipsInRadius(builderArea.homeZip, builderArea.radius)).catch((e) => console.error("[ToteBusiness] zip claim failed:", e));
   // From a lead pack: its packages, colors and partners. Otherwise the starter packages.
   const fromPack = input.packToken
-    ? await claimPackForBusiness(String(input.packToken), biz.id as string, plan).catch((e) => (console.error("[ToteBusiness] pack carry-over failed:", e), false))
+    ? await claimPackForBusiness(String(input.packToken), biz.id as string).catch((e) => (console.error("[ToteBusiness] pack carry-over failed:", e), false))
     : false;
   if (!fromPack) await seedStarterPackages(biz.id as string);
   // Setup emails start for this business (days 1, 3 and 7 until it goes live)
@@ -697,6 +700,10 @@ export async function saveMyPackages(
   }
   if (remove.length) await supabase.from("tote_business_packages").delete().in("id", remove).eq("business_id", id);
 
+  // They've set their own prices: ours were examples
+  const { data: pre } = await supabase.from("tote_businesses").select("prefilled").eq("id", id).maybeSingle();
+  if ((pre?.prefilled as { samplePrices?: boolean } | null)?.samplePrices) await supabase.from("tote_businesses").update({ prefilled: { ...(pre!.prefilled as object), samplePrices: false } }).eq("id", id);
+
   // A live storefront needs something to book.
   if (!rows.some((r) => r.active)) {
     await supabase.from("tote_businesses").update({ status: "draft" }).eq("id", id);
@@ -708,6 +715,15 @@ export async function saveMyPackages(
 // ── Owner: bookings ──────────────────────────────────────────────────────
 
 // ── Checkout extras ──────────────────────────────────────────────────────
+
+/** The owner checked what we filled in (or closed the card) */
+export async function markPrefilledSeen(): Promise<Result> {
+  const id = await myBusinessId();
+  if (!id) return { ok: false, error: "Sign in to your rental business account." };
+  const { data } = await db().from("tote_businesses").select("prefilled").eq("id", id).maybeSingle();
+  if (data?.prefilled) await db().from("tote_businesses").update({ prefilled: { ...(data.prefilled as object), seen: true } }).eq("id", id);
+  return { ok: true };
+}
 
 /** Save the add-ons customers can pick at checkout. */
 export async function saveMyExtras(extras: Partial<ToteExtra>[]): Promise<Result<{ extras: ToteExtra[] }>> {
@@ -2388,16 +2404,6 @@ export async function uploadToteBusinessLogo(formData: FormData): Promise<Result
 }
 
 // ── Owner: service area ──────────────────────────────────────────────────
-
-/** ZIPs within `radius` miles of `homeZip` (US), the home ZIP first. */
-function zipsInRadius(homeZip: string, radius: number): string[] {
-  const zips = sameCountryRadius(homeZip, radius).filter((z) => /^\d{5}$/.test(z));
-  return [homeZip, ...zips.filter((z) => z !== homeZip)].slice(0, 5000);
-}
-
-function clampRadius(r: number): number {
-  return Math.max(5, Math.min(85, Math.round(Number(r) / 5) * 5 || 25));
-}
 
 /** The owner's builder (installer) service area, when they have one. */
 async function builderServiceArea(userId: string): Promise<{ homeZip: string; radius: number } | null> {

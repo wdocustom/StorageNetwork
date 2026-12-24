@@ -5,6 +5,8 @@ import zipcodes from "@/lib/zipcodes";
 import { normalizeLeadPack, shortPackName, suggestPackSlug, type LeadPack } from "@/lib/lead-pack";
 import { stateOf } from "@/lib/lead-research";
 import { packContacts, packPackageRows } from "@/lib/pack-signup";
+import { mergeDetails, recommendPlan, storedDetails, type PackDetails } from "@/lib/pack-details";
+import { ensurePackDetails, fillBusiness } from "@/lib/server/pack-details";
 
 // Lead packs (src/lib/lead-pack.ts): saved here, shown at /rentals/for/<token>.
 
@@ -17,7 +19,7 @@ export const leadPackUrl = (token: string) => `${BASE}/rentals/for/${token}`;
 /** Save a pack (from Grokbot or an admin). Returns its private page. */
 export async function saveLeadPack(
   raw: unknown,
-  meta: { source?: "grokbot" | "gemini" | "admin"; website?: string | null; area?: string | null } = {},
+  meta: { source?: "grokbot" | "gemini" | "admin"; website?: string | null; area?: string | null; details?: PackDetails | null } = {},
 ): Promise<{ ok: true; url: string; token: string } | { ok: false; error: string }> {
   const n = normalizeLeadPack(raw);
   if (!n.ok) return n;
@@ -31,15 +33,28 @@ export async function saveLeadPack(
       source: meta.source ?? "grokbot",
       website: meta.website ?? n.pack.business.website,
       area: meta.area ?? n.pack.business.area,
+      ...(meta.details ? { details: meta.details } : {}),
     });
   if (error) return { ok: false, error: "Couldn't save the pack." };
   return { ok: true, url: leadPackUrl(token), token };
 }
 
+export interface PackWithDetails extends LeadPack {
+  details: PackDetails | null;
+}
+
+/** Their site's packages, dollies and color, where the pack didn't have them */
+function withDetails(pack: LeadPack, details: PackDetails | null): PackWithDetails {
+  if (!details) return { ...pack, details };
+  const known = (p: { name: string; totes: number }) => details.packages.find((d) => d.totes === p.totes && d.name.toLowerCase() === p.name.toLowerCase()) ?? details.packages.find((d) => d.totes === p.totes);
+  const packages = pack.packages.length ? pack.packages.map((p) => ({ ...p, period: p.period ?? known(p)?.period ?? null, dollies: known(p)?.dollies ?? 0, description: known(p)?.description ?? null })) : details.packages;
+  return { ...pack, business: { ...pack.business, color: pack.business.color ?? details.color }, packages, details };
+}
+
 /** The pack for its page, or null (unknown or expired). Counts the view. */
-export async function viewLeadPack(token: string, count: boolean): Promise<LeadPack | null> {
+export async function viewLeadPack(token: string, count: boolean): Promise<PackWithDetails | null> {
   if (!TOKEN.test(token ?? "")) return null;
-  const { data } = await db().from("tote_lead_packs").select("id, pack, expires_at, views, first_viewed_at").eq("token", token).maybeSingle();
+  const { data } = await db().from("tote_lead_packs").select("id, pack, details, expires_at, views, first_viewed_at").eq("token", token).maybeSingle();
   if (!data || new Date(data.expires_at as string).getTime() < Date.now()) return null;
   const n = normalizeLeadPack(data.pack);
   if (!n.ok) return null;
@@ -50,7 +65,7 @@ export async function viewLeadPack(token: string, count: boolean): Promise<LeadP
       .update({ views: ((data.views as number) ?? 0) + 1, last_viewed_at: now, ...(data.first_viewed_at ? {} : { first_viewed_at: now }) })
       .eq("id", data.id as string);
   }
-  return n.pack;
+  return withDetails(n.pack, storedDetails(data.details));
 }
 
 /** They tapped through to see the platform. */
@@ -137,6 +152,15 @@ export interface PackSignup {
   city: string;
   state: string;
   partners: number;
+  /** Their website and what we know for the /max form */
+  website: string | null;
+  email: string | null;
+  phone: string | null;
+  zip: string | null;
+  radiusMiles: number | null;
+  fromCents: number | null;
+  /** The plan the pack page pointed out */
+  recommended: "own_brand" | "outside" | null;
 }
 
 /** What signup fills in from a pack, or null (unknown, expired, or already used). Doesn't count a view. */
@@ -146,11 +170,19 @@ export async function packSignup(token: string): Promise<PackSignup | null> {
   if (!data || data.business_id) return null;
   const pack = await viewLeadPack(token, false);
   if (!pack) return null;
+  const d = pack.details;
   return {
     name: shortPackName(pack),
     slug: pack.business.slug ?? suggestPackSlug(pack.business.name),
-    ...packPlace(pack.business.area),
+    ...(d?.city && d.state ? { city: d.city, state: d.state } : packPlace(pack.business.area)),
     partners: pack.groups.reduce((n, g) => n + g.leads.length, 0),
+    website: pack.business.website,
+    email: d?.email ?? null,
+    phone: d?.phone ?? null,
+    zip: d?.zip ?? null,
+    radiusMiles: d?.radiusMiles ?? null,
+    fromCents: pack.packages.length ? Math.min(...pack.packages.map((p) => p.price_cents)) : null,
+    recommended: recommendPlan(d, pack.business.website)?.plan ?? null,
   };
 }
 
@@ -160,19 +192,13 @@ export async function packSignup(token: string): Promise<PackSignup | null> {
  * partners as Sales contacts. Nobody is contacted. Returns false when the
  * pack can't be used, so signup seeds the starter packages instead.
  */
-export async function claimPackForBusiness(token: string, businessId: string, plan: "network" | "own_brand"): Promise<boolean> {
+export async function claimPackForBusiness(token: string, businessId: string): Promise<boolean> {
+  // Not looked up yet (a brand new or older pack): do it now, so they never start on blank settings
+  await Promise.race([ensurePackDetails(token).catch(() => null), new Promise((r) => setTimeout(r, 25_000))]);
   const pack = await viewLeadPack(token, false);
   if (!pack) return false;
   const { data: claimed } = await db().from("tote_lead_packs").update({ business_id: businessId }).eq("token", token).is("business_id", null).select("id").maybeSingle();
   if (!claimed) return false;
-
-  if (plan === "own_brand") {
-    const brand = { ...(pack.business.color ? { brand_color: pack.business.color.toUpperCase() } : {}), ...(pack.business.website ? { website_url: pack.business.website } : {}) };
-    if (Object.keys(brand).length) {
-      const { error } = await db().from("tote_businesses").update(brand).eq("id", businessId);
-      if (error) console.error("[LeadPack] brand carry-over failed:", error.message);
-    }
-  }
 
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(new Date());
   const contacts = packContacts(pack, today);
@@ -186,6 +212,13 @@ export async function claimPackForBusiness(token: string, businessId: string, pl
     .from("tote_business_packages")
     .insert(packPackageRows(pack).map((p, i) => ({ ...p, business_id: businessId, sort_order: i })));
   if (error) console.error("[LeadPack] package carry-over failed:", error.message);
+  const details = mergeDetails(pack.details, { color: pack.business.color });
+  await fillBusiness(businessId, { ...details, color: pack.business.color ?? details.color }, {
+    fresh: true,
+    website: pack.business.website,
+    also: !error && pack.packages.length ? ["packages"] : [],
+    samplePrices: !pack.packages.length,
+  }).catch((e) => console.error("[LeadPack] details carry-over failed:", e));
   return !error;
 }
 

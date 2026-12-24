@@ -19,6 +19,7 @@ import { storefrontUrl } from "@/lib/tote-business";
 import { SERVER_FUNNEL_EVENTS } from "@/lib/rentals-funnel";
 import { funnelSteps } from "@/lib/server/rentals-funnel";
 import OpenFromHash from "./OpenFromHash";
+import FillBlanks from "./FillBlanks";
 import OwnerLinkButton from "./OwnerLinkButton";
 
 const SERVER_STEPS = new Set<string>(SERVER_FUNNEL_EVENTS);
@@ -114,6 +115,8 @@ function BusinessCard({ b }: { b: AdminToteBusiness }) {
             <Row k="Launch call" v={b.launchCall ? `${day(b.launchCall.date)}, ${callTime(b.launchCall.time)}` : "Not booked"} />
           </dl>
           {!b.owner.id && <OwnerLinkButton businessId={b.id} />}
+          {b.filledIn && b.filledIn.length > 0 && <p className="mt-3 text-sm text-slate-400">We filled in: {b.filledIn.join(", ")}</p>}
+          <FillBlanks businessId={b.id} blanks={b.blanks} website={b.websiteUrl} />
         </section>
 
         <section>

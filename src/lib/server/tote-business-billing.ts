@@ -57,7 +57,7 @@ export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Pr
     const { data: cur } = await getServiceClient()
       .from("tote_businesses")
       .select(
-        "name, slug, contact_email, stripe_customer_id, max_marketing_status, max_only, max_link_token, network_covers_plan, subscription_status, stripe_subscription_id, billing, payments_enabled, status"
+        "name, slug, contact_email, stripe_customer_id, max_marketing_status, max_only, prefilled, max_link_token, network_covers_plan, subscription_status, stripe_subscription_id, billing, payments_enabled, status"
       )
       .eq("id", businessId)
       .maybeSingle();
@@ -76,6 +76,11 @@ export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Pr
     // MAX with Marketing includes the plan: it takes the plan over, or hands it back.
     if (!error && cur) await maxPlanHandover(businessId, sub.id, cur, status);
     if (!error && subscriptionAllowsLive(status) && !cur?.max_only) await recordBusinessStep(businessId, "plan_started", { detail: "max" });
+    // An outside client who came from a lead pack: the pack is theirs now
+    const packToken = cur?.max_only ? (cur.prefilled as { packToken?: string } | null)?.packToken : null;
+    if (!error && packToken && subscriptionAllowsLive(status)) {
+      await getServiceClient().from("tote_lead_packs").update({ business_id: businessId }).eq("token", packToken).is("business_id", null);
+    }
     // Newly on (paid, or starting the free first month): tell the team to get their campaigns going.
     const live = (s: unknown) => s === "active" || s === "trialing";
     if (!error && cur && live(status) && !live(cur.max_marketing_status)) {

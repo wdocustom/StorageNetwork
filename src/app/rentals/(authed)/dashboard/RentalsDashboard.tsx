@@ -54,6 +54,8 @@ import RentalsTour, { tourSeen } from "./RentalsTour";
 import DispatchScanner from "./DispatchScanner";
 import NewBookingSheet, { dayRun, fitFor } from "./NewBookingSheet";
 import MaxMarketing from "./MaxMarketing";
+import PrefilledCard from "./PrefilledCard";
+import type { Prefilled } from "@/lib/pack-prefilled";
 import { getOrderScanCounts } from "@/app/actions/tote-manager";
 import { leaveToteNetwork, type MyNetworkMembership } from "@/app/actions/tote-network";
 import type { CityPageLink } from "@/lib/server/tote-rental-cities";
@@ -155,6 +157,7 @@ export default function RentalsDashboard({
   installer = false,
   network = null,
   leadPack = null,
+  prefilled = null,
 }: {
   initialBusiness: ToteBusiness;
   initialPackages: ToteBusinessPackage[];
@@ -171,6 +174,8 @@ export default function RentalsDashboard({
   network?: MyNetworkMembership | null;
   /** They signed up from a lead pack: how many of its partners are in Sales */
   leadPack?: { partners: number } | null;
+  /** Settings we filled in for them, to check */
+  prefilled?: Prefilled | null;
 }) {
   const [biz, setBiz] = useState(initialBusiness);
   const [cityPages, setCityPages] = useState(initialCityPages);
@@ -435,6 +440,9 @@ export default function RentalsDashboard({
             )}
             {liveError && <p className="text-sm text-red-400" role="alert">{liveError}</p>}
             {network && <NetworkCard network={network} />}
+            {prefilled && !prefilled.seen && (
+              <PrefilledCard prefilled={{ ...prefilled, samplePrices: prefilled.samplePrices && packages === initialPackages }} biz={biz} onOpen={go} />
+            )}
             {leadPack && !live && (
               <button type="button" onClick={() => go("sales")} className={`${card} flex w-full items-center gap-3 text-left hover:border-yellow-400/60`}>
                 <Handshake className="h-5 w-5 shrink-0 text-yellow-400" />
