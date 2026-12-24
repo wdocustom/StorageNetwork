@@ -9,6 +9,7 @@ import { Check, ChevronRight, CircleHelp, PackageCheck, PackageOpen, Plus, Truck
 import { getOrderScanCounts } from "@/app/actions/tote-manager";
 import {
   approveToteBooking,
+  askForEarlyPickup,
   getMyToteDailyUse,
   setBookingStatus,
   type ToteBusinessBooking,
@@ -16,11 +17,11 @@ import {
   type ToteDailyUse,
 } from "@/app/actions/tote-business";
 import { formatCents, type BookingStatus } from "@/lib/tote-business";
-import type { ToteExtra } from "@/lib/tote-extras";
-import { gearNote, gearShort, gearText } from "@/lib/tote-gear";
+import { earlyPickups, gearNote, gearShort, gearText, type EarlyPickup, type GearShort, type Owned } from "@/lib/tote-gear";
 import { agenda, isOpen, isPacked, needsOk, nextStop, tripsOn, weekFrom, type AgendaGroupId, type Stop } from "@/lib/tote-agenda";
 import { AreaBar, barAction, list, localToday, moreBtn, row, search, shortDay, usePlace, weekDay } from "./area-ui";
 import BookingPage from "./BookingPage";
+import EarlyPickups from "./EarlyPickups";
 import DispatchScanner from "./DispatchScanner";
 import NewBookingSheet, { dayRun, fitFor } from "./NewBookingSheet";
 import ScheduleCard from "./ScheduleCard";
@@ -38,6 +39,17 @@ export function shortsFor(b: ToteBusinessBooking, use: ToteDailyUse | null): str
   return f.shortDays.length ? [`Short ${b.tote_count - f.free} totes on ${dayRun(f.shortDays)}`] : [];
 }
 
+/** "Buy 1 more hand truck, or ask Ava for an early pickup". Names only someone who has their totes now. */
+function shortLine(buy: string, early?: { pickups: EarlyPickup<ToteBusinessBooking>[]; left: GearShort[] }): string {
+  const who = early?.pickups.find((p) => p.booking.status === "delivered")?.booking;
+  const name = who?.customer_name.split(" ")[0];
+  const ask = !who ? "" : isPacked(who) ? `pick up from ${name} first` : who.early_pickup_asked_at ? "" : `ask ${name} for an early pickup`;
+  // "Or" only when getting everything back would really cover it
+  if (buy && ask && !early!.left.length) return `Buy ${buy}, or ${ask}`;
+  if (buy) return `Buy ${buy}`;
+  return ask.charAt(0).toUpperCase() + ask.slice(1);
+}
+
 export default function BookingsPanel({
   bookings,
   setBookings,
@@ -45,6 +57,9 @@ export default function BookingsPanel({
   slug,
   packages,
   gear,
+  autoAsk,
+  businessName,
+  siteUrl,
   timeWindows,
   paysOnline,
   onSchedule,
@@ -59,7 +74,11 @@ export default function BookingsPanel({
   slug: string;
   packages: ToteBusinessPackage[];
   /** What they own: dollies (null: not counted) and extras */
-  gear: { dollies: number | null; extras: ToteExtra[] };
+  gear: Owned;
+  /** Early-pickup emails go out on their own */
+  autoAsk: boolean;
+  businessName: string;
+  siteUrl: string;
   timeWindows: string[];
   paysOnline: boolean;
   /** Open Settings > Days you work */
@@ -116,6 +135,19 @@ export default function BookingsPanel({
     () => new Map(bookings.filter((b) => b.status === "requested" || b.status === "confirmed").map((b) => [b.id, gearShort(b, bookings, gear)] as const).filter(([, s]) => s.length)),
     [bookings, gear.dollies, gear.extras],
   );
+  // Whose pickup is close enough to cover what a booking is short on
+  const early = useMemo(
+    () => new Map(bookings.filter((b) => b.status === "requested" || b.status === "confirmed").map((b) => [b.id, earlyPickups(b, bookings, gear)] as const).filter(([, e]) => e.pickups.length)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [bookings, gear.totes, gear.dollies, gear.extras],
+  );
+  const askEarly = async (b: ToteBusinessBooking) => {
+    setError("");
+    const res = await askForEarlyPickup(b.id).catch(() => ({ ok: false as const, error: "Something went wrong. Try again." }));
+    if (!res.ok) return setError(res.error);
+    setBookings((l) => l.map((x) => (x.id === b.id ? { ...x, early_pickup_asked_at: res.askedAt } : x)));
+    setToast(`We emailed ${b.customer_name.split(" ")[0]}. You'll hear if they're ready.`);
+  };
   const openCount = bookings.filter(isOpen).length;
   const past = useMemo(
     () => bookings.filter((b) => !isOpen(b)).sort((a, b) => (b.delivery_date ?? b.created_at).localeCompare(a.delivery_date ?? a.created_at)),
@@ -199,6 +231,11 @@ export default function BookingsPanel({
             paysOnline={paysOnline}
             shorts={needsOk(open) ? shortsFor(open, use) : null}
             buy={open.delivery_date ? gearNote(toBuy.get(open.id) ?? [], weekDay(open.delivery_date)) : ""}
+            early={
+              early.has(open.id) ? (
+                <EarlyPickups found={early.get(open.id)!} dropoff={open.delivery_date!} auto={autoAsk} today={today} businessName={businessName} siteUrl={siteUrl} onAsk={askEarly} onOpen={(id) => onPage(id)} />
+              ) : null
+            }
             scanning={scan.addonActive}
             loaded={scan.counts[open.id] ?? 0}
             onApprove={() => approve(open)}
@@ -252,7 +289,7 @@ export default function BookingsPanel({
                   <ul className={list}>
                     {week
                       .find((w) => w.d === day)
-                      ?.trips.map(({ b, stop }) => <BookingRow key={b.id + stop.kind} b={b} stop={stop} buy={gearText(toBuy.get(b.id) ?? [])} onOpen={() => pick(b)} address />)}
+                      ?.trips.map(({ b, stop }) => <BookingRow key={b.id + stop.kind} b={b} stop={stop} short={shortLine(gearText(toBuy.get(b.id) ?? []), early.get(b.id))} onOpen={() => pick(b)} address />)}
                   </ul>
                   {!week.find((w) => w.d === day)?.trips.length && <p className="rounded-2xl bg-slate-900 px-3.5 py-4 text-sm text-slate-400">No drop-offs or pickups.</p>}
                 </section>
@@ -281,7 +318,7 @@ export default function BookingsPanel({
                             b={b}
                             stop={nextStop(b)}
                             group={g.id}
-                            buy={gearText(toBuy.get(b.id) ?? [])}
+                            short={shortLine(gearText(toBuy.get(b.id) ?? []), early.get(b.id))}
                             shorts={g.id === "ok" ? shortsFor(b, use) : null}
                             dated={g.id !== "today" && g.id !== "tomorrow"}
                             address={g.id === "overdue" || g.id === "today" || g.id === "tomorrow"}
@@ -440,7 +477,7 @@ function BookingRow({
   stop,
   group,
   shorts,
-  buy,
+  short,
   dated = false,
   address = false,
   onOpen,
@@ -449,8 +486,8 @@ function BookingRow({
   stop: Stop | null;
   group?: AgendaGroupId;
   shorts?: string[] | null;
-  /** Gear to buy for it: "1 more hand truck" */
-  buy?: string;
+  /** What to do about gear it's short on (shortLine) */
+  short?: string;
   /** Show the date (the heading doesn't say it) */
   dated?: boolean;
   /** Show the street */
@@ -477,7 +514,7 @@ function BookingRow({
           <span className="block truncate font-bold">{b.customer_name}</span>
           <span className="block truncate text-sm text-slate-300">{what}</span>
           {extra && <span className={`block text-sm ${shorts?.length || packed ? "text-amber-300" : shorts ? "text-emerald-300" : "truncate text-slate-400"}`}>{extra}</span>}
-          {buy && <span className="block text-sm text-amber-300">Buy {buy}</span>}
+          {short && <span className="block text-sm text-amber-300">{short}</span>}
         </span>
         <span className="shrink-0 text-right text-sm tabular-nums">
           {dated && stop?.date && <span className={`block ${group === "overdue" ? "font-semibold text-amber-300" : "text-slate-300"}`}>{weekDay(stop.date)}</span>}

@@ -134,12 +134,15 @@ function bookingButton(biz: BizRow, b: BookingRow): string {
   return button(page, "View your rental") + signed;
 }
 
-/** To the owner, on top: what to buy for this booking (lib/tote-gear) */
-const buyNote = (note?: string) =>
+type GearNote = { note: string; early: string };
+/** To the owner, on top: what to buy, or who could be ready early for this booking (lib/tote-gear) */
+const buyNote = (gear?: GearNote | null) =>
+  gear ? yellowBox(gear.note) + (gear.early ? `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">${escapeHtml(`${gear.early} Open the booking to ask if they're ready early.`)}</p>` : "") : "";
+const yellowBox = (note: string) =>
   note ? `<p style="margin:0 0 16px;padding:12px 14px;border-radius:10px;background-color:#facc15;color:#1e293b;font-size:15px;font-weight:700;">${escapeHtml(note)}</p>` : "";
 
 /** `buy`: for the owner only, what they need to buy for it. */
-export async function emailNewBooking(biz: BizRow, b: BookingRow, buy?: string) {
+export async function emailNewBooking(biz: BizRow, b: BookingRow, buy?: GearNote | null) {
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
   const { getAppUrl } = await import("@/lib/url-helper");
   const rows: [string, string][] = [
@@ -249,7 +252,7 @@ export async function emailMoveDetailsReminder(biz: BizRow & { slug: string }, b
 }
 
 /** The customer added (or changed) their move details: tell the business, and confirm to the customer. */
-export async function emailMoveDetails(biz: BizRow, b: BookingRow, updated: boolean, buy?: string) {
+export async function emailMoveDetails(biz: BizRow, b: BookingRow, updated: boolean, buy?: GearNote | null) {
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
   const { getAppUrl } = await import("@/lib/url-helper");
   const rows: [string, string][] = [
@@ -353,6 +356,26 @@ export async function emailPickupRequested(biz: BizRow, b: BookingRow & { access
   });
 }
 
+/** To a customer who has their totes: are you ready early? Keeping them until the pickup day is fine. */
+export async function emailEarlyPickup(biz: BizRow & { slug: string }, b: BookingRow & { access_token: string }) {
+  const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
+  const day = b.pickup_date ? fmtDate(b.pickup_date) : "your pickup day";
+  await sendTransactionalEmail({
+    to: b.customer_email,
+    toName: b.customer_name,
+    senderName: biz.name,
+    replyTo: biz.contact_email ?? undefined,
+    subject: `Done with your totes early? — ${biz.name}`,
+    html: brandShell(biz, emailShell)(
+      "Done with your totes early?",
+      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${escapeHtml(b.customer_name.split(" ")[0])}, if you're finished with your ${b.tote_count} totes, <strong>${escapeHtml(biz.name)}</strong> can pick them up sooner. Open your rental and tap “My totes are ready for pickup”, and they'll be in touch.</p>
+      ${button(bookingPageUrl(biz.slug, b.access_token, biz.custom_domain), "Open your rental")}
+      <p style="margin:16px 0 0;color:#e2e8f0;font-size:15px;">Still using them? Nothing to do. Your pickup stays ${day}.</p>
+      ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
+    ),
+  });
+}
+
 /** To the customer: how did we do? One tap to a star rating. */
 export async function emailReviewRequest(biz: BizRow & { slug: string }, b: BookingRow & { access_token: string }) {
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
@@ -402,7 +425,7 @@ const steps = (items: string[]) =>
  * A customer asked for dates when the business was short on totes. The
  * request came through anyway: the owner decides (and can add totes).
  */
-export async function emailNeedsApproval(biz: BizRow, b: BookingRow, totesShort: number, buy?: string) {
+export async function emailNeedsApproval(biz: BizRow, b: BookingRow, totesShort: number, buy?: GearNote | null) {
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
   const { getAppUrl } = await import("@/lib/url-helper");
   const first = escapeHtml(b.customer_name.split(" ")[0]);

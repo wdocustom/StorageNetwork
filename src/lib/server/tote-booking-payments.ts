@@ -139,7 +139,7 @@ export async function finalizeToteBookingPayment(sessionId: string, stripeAccoun
         contact_phone: string | null;
       },
       { ...(booking as Parameters<typeof emailNewBooking>[1]), paid: true },
-      gear?.note,
+      gear,
     ).catch((err: unknown) => console.error("[ToteBookingPayments] emails failed:", err));
   }
   await pushToToteOwner(booking.business_id as string, "booking", {
@@ -150,7 +150,7 @@ export async function finalizeToteBookingPayment(sessionId: string, stripeAccoun
       days: booking.duration_days as number,
       // What the customer actually paid (after any discount)
       paidCents: session.amount_total ?? (booking.price_cents as number),
-      buy: gear?.short,
+      buy: gear?.short || undefined,
     }),
     url: "/rentals/dashboard?tab=bookings",
     tag: `tote-booking-${booking.access_token as string}`,

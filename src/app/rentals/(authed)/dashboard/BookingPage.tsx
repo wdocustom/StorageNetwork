@@ -35,6 +35,7 @@ export default function BookingPage({
   paysOnline,
   shorts,
   buy,
+  early,
   scanning,
   loaded,
   onApprove,
@@ -52,6 +53,8 @@ export default function BookingPage({
   shorts: string[] | null;
   /** Dollies or extras to buy for it, as a sentence; empty when they have enough */
   buy: string;
+  /** Customers who could be ready early instead */
+  early: React.ReactNode;
   /** Tote manager on: totes are scanned out before delivery */
   scanning: boolean;
   loaded: number;
@@ -150,6 +153,7 @@ export default function BookingPage({
       )}
 
       {buy && <p className="rounded-2xl bg-amber-400/10 p-4 text-sm font-bold text-amber-100 ring-1 ring-amber-400/30">{buy}</p>}
+      {early}
 
       {/* When and where */}
       {stops ? (

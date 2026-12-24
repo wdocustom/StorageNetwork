@@ -23,7 +23,7 @@ import { recordBusinessStep } from "@/lib/server/rentals-funnel";
 import { cookies, headers } from "next/headers";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getClientIp } from "@/lib/request-meta";
-import { gearToBuy } from "@/lib/server/tote-gear";
+import { askEarlyPickup, gearToBuy } from "@/lib/server/tote-gear";
 import { normalizeExtras, priceBooking, readExtras, type ToteExtra } from "@/lib/tote-extras";
 import { defaultFaqs, normalizeFaqs, readFaqs, socialUrl, storefrontFaqs, type Faq } from "@/lib/tote-storefront-info";
 import { CODE_RE, cleanCode, discountCents, discountLabel, discountProblem, normalizeWindows, type ToteDiscount } from "@/lib/tote-discounts";
@@ -105,6 +105,8 @@ export interface ToteBusiness {
   rental_tote_stock: number | null;
   /** Dollies it can rent out at once; null: not tracked */
   rental_dolly_stock: number | null;
+  /** Email customers about an early pickup on its own when a nearby booking is short */
+  auto_early_pickup?: boolean;
   status: "draft" | "live";
   subscription_status: string;
   billing: ToteBilling;
@@ -216,6 +218,8 @@ export interface ToteBusinessBooking {
   created_at: string;
   /** When it was picked up / cancelled */
   returned_at?: string | null;
+  /** When we emailed them to ask if they're ready early */
+  early_pickup_asked_at?: string | null;
   cancelled_at?: string | null;
   /** Asked for dates when the business was short on totes: waits for the owner's OK */
   needs_approval_at?: string | null;
@@ -229,7 +233,7 @@ export interface ToteBusinessBooking {
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const BUSINESS_COLUMNS =
-  "merch, distance_fees, paydown_percent, id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, rental_tote_stock, rental_dolly_stock, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan, max_marketing_status, max_only, look, custom_domain";
+  "merch, distance_fees, paydown_percent, id, plan, website_url, name, slug, tagline, logo_url, brand_color, contact_email, contact_phone, city, state, service_zips, home_zip, service_radius_miles, payments_enabled, gift_tote_stock, gift_capacity, min_notice_days, rental_tote_stock, rental_dolly_stock, auto_early_pickup, status, subscription_status, billing, realtor_gifts_opt_in, show_reviews, legal_name, legal_county, agreement_terms, agreement_updated_at, created_at, extras, time_windows, instagram_url, facebook_url, google_url, faqs, faq_defaults, intro_ends_at, billing_changed_at, blueprint_claimed_at, closed_weekdays, installer_rate, installer_rate_from, network_id, network_location, network_cut_type, network_cut_value, network_covers_plan, max_marketing_status, max_only, look, custom_domain";
 const PACKAGE_COLUMNS = "id, name, description, tote_count, dolly_count, pricing_tiers, active, features, featured";
 
 async function limit(action: string, n: number, window: "1 h" | "60 s", identify: "ip" | "user-or-ip"): Promise<string | null> {
@@ -1035,7 +1039,7 @@ export async function listMyBookings(): Promise<ToteBusinessBooking[]> {
   const { data } = await db()
     .from("tote_business_bookings")
     .select(
-      "id, package_name, tote_count, dolly_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, status, payment_status, platform_fee_cents, pickup_requested_at, access_token, agreement_signed_name, agreement_signed_at, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents, created_at, returned_at, cancelled_at, needs_approval_at, approved_at, entered_by_owner, pay_requested_at",
+      "id, package_name, tote_count, dolly_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, status, payment_status, platform_fee_cents, pickup_requested_at, access_token, agreement_signed_name, agreement_signed_at, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents, created_at, returned_at, cancelled_at, needs_approval_at, approved_at, entered_by_owner, pay_requested_at, early_pickup_asked_at",
     )
     .eq("business_id", id)
     // A checkout the customer never finished isn't a booking.
@@ -1713,10 +1717,10 @@ export async function requestToteBooking(input: {
       delivery_date: input.deliveryDate,
       pickup_date: dates.pickupDate,
       access_token: inserted.access_token as string,
-    }, totesShort, gear?.note).catch((err: unknown) => console.error("[ToteBusiness] approval emails failed:", err));
+    }, totesShort, gear).catch((err: unknown) => console.error("[ToteBusiness] approval emails failed:", err));
     await pushToToteOwner(biz.id as string, "booking", {
       title: `Needs your OK: ${row.customer_name}`,
-      body: `${row.package_name}, ${row.tote_count} totes from ${fmtShortDate(input.deliveryDate)}. You're ${totesShort} ${totesShort === 1 ? "tote" : "totes"} short those days.${gear ? ` ${gear.short}.` : ""}`,
+      body: `${row.package_name}, ${row.tote_count} totes from ${fmtShortDate(input.deliveryDate)}. You're ${totesShort} ${totesShort === 1 ? "tote" : "totes"} short those days.${gear?.short ? ` ${gear.short}.` : ""}${gear?.early ? " Someone could be ready early." : ""}`,
       url: "/rentals/dashboard?tab=bookings",
       tag: `tote-booking-${inserted.id as string}`,
     });
@@ -1786,11 +1790,11 @@ export async function requestToteBooking(input: {
   }
 
   const gear = await gearToBuy(biz.id as string, inserted.id as string);
-  await emailNewBooking({ ...biz, name: displayName(biz) }, { ...row, delivery_date: input.deliveryDate, pickup_date: dates.pickupDate, access_token: inserted.access_token as string }, gear?.note).catch((err: unknown) =>
+  await emailNewBooking({ ...biz, name: displayName(biz) }, { ...row, delivery_date: input.deliveryDate, pickup_date: dates.pickupDate, access_token: inserted.access_token as string }, gear).catch((err: unknown) =>
     console.error("[ToteBusiness] booking emails failed:", err),
   );
   await pushToToteOwner(biz.id as string, "booking", {
-    ...bookingPush({ name: row.customer_name, packageName: row.package_name, totes: row.tote_count, days: row.duration_days, paidCents: null, buy: gear?.short }),
+    ...bookingPush({ name: row.customer_name, packageName: row.package_name, totes: row.tote_count, days: row.duration_days, paidCents: null, buy: gear?.short || undefined }),
     url: "/rentals/dashboard?tab=bookings",
     tag: `tote-booking-${inserted.id as string}`,
   });
@@ -1874,8 +1878,26 @@ async function payLinkAvailable(biz: Record<string, unknown>, totalCents: number
   return { payOnline: !!(stripe && account) };
 }
 
+/** Email a customer to ask if they're ready for an early pickup (their totes would cover another booking). */
+export async function askForEarlyPickup(bookingId: string): Promise<Result<{ askedAt: string }>> {
+  const id = await myBusinessId();
+  if (!id) return { ok: false, error: "Sign in to your rental business account." };
+  const tooMany = await limit("tote-early-pickup", 60, "1 h", "user-or-ip");
+  if (tooMany) return { ok: false, error: tooMany };
+  return askEarlyPickup(id, bookingId);
+}
+
+/** Settings: ask on its own, or only when the owner taps. */
+export async function setAutoEarlyPickup(on: boolean): Promise<Result<{ business: ToteBusiness }>> {
+  const id = await myBusinessId();
+  if (!id) return { ok: false, error: "Sign in to your rental business account." };
+  const { data, error } = await db().from("tote_businesses").update({ auto_early_pickup: on === true, updated_at: new Date().toISOString() }).eq("id", id).select(BUSINESS_COLUMNS).single();
+  if (error || !data) return { ok: false, error: "Couldn't save. Please try again." };
+  return { ok: true, business: data as ToteBusiness };
+}
+
 const LIST_COLUMNS =
-  "id, package_name, tote_count, dolly_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, status, payment_status, platform_fee_cents, pickup_requested_at, access_token, agreement_signed_name, agreement_signed_at, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents, created_at, returned_at, cancelled_at, needs_approval_at, approved_at, entered_by_owner, pay_requested_at";
+  "id, package_name, tote_count, dolly_count, duration_days, price_cents, customer_name, customer_email, customer_phone, delivery_address, delivery_zip, delivery_date, pickup_date, notes, status, payment_status, platform_fee_cents, pickup_requested_at, access_token, agreement_signed_name, agreement_signed_at, extras, pickup_address, pickup_zip, delivery_window, pickup_window, discount_code, discount_cents, created_at, returned_at, cancelled_at, needs_approval_at, approved_at, entered_by_owner, pay_requested_at, early_pickup_asked_at";
 
 /**
  * The owner books a rental themselves (a customer on the phone). It goes

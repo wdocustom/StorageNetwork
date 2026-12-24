@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gearNote, gearShort, type GearBooking } from "./tote-gear";
+import { earlyPickups, gearNote, gearShort, type GearBooking } from "./tote-gear";
 import { normalizeExtras, readExtras } from "./tote-extras";
 
 const extras = readExtras([
@@ -47,5 +47,37 @@ describe("extra stock", () => {
     expect(n(0)).toMatchObject({ ok: true, extras: [{ stock: 0 }] });
     for (const v of ["", null, undefined]) expect(readExtras([{ name: "X", price_cents: 1, stock: v }])[0]).not.toHaveProperty("stock");
     expect(n(-1).ok).toBe(false);
+  });
+});
+
+describe("earlyPickups", () => {
+  const own = { totes: 100, dollies: 3, extras };
+  const find = (x: GearBooking, all: GearBooking[]) => {
+    const { pickups, left } = earlyPickups(x, all, own);
+    return { who: pickups.map((p) => [p.booking.id, p.frees, p.sameDay]), left };
+  };
+  const me = b("9", "10", "20", { tote_count: 60 });
+
+  it("finds the pickup that frees enough totes, the same day or up to 3 days after", () => {
+    for (const [day, same] of [["10", true], ["13", false]] as const)
+      expect(find(me, [b("1", "01", day, { tote_count: 50 })])).toEqual({ who: [["1", "50 totes", same]], left: [] });
+    expect(find(me, [b("1", "01", "14", { tote_count: 50 })]).who).toEqual([]);
+  });
+  it("names no one when there's enough", () => {
+    expect(find(me, [b("1", "01", "10", { tote_count: 40 })]).who).toEqual([]);
+  });
+  it("asks as few people as it takes, soonest first, and says what's still missing", () => {
+    const all = [b("1", "01", "12", { tote_count: 50 }), b("2", "01", "10", { tote_count: 50 })];
+    expect(find(me, all).who.map((w) => w[0])).toEqual(["2", "1"]);
+    expect(find(b("9", "10", "20", { tote_count: 20 }), all).who.map((w) => w[0])).toEqual(["2"]);
+    expect(find(b("9", "10", "20", { tote_count: 60, dolly_count: 5 }), all).left).toEqual([{ one: "dolly", many: "dollies", qty: 2 }]);
+  });
+  it("skips pickups that don't have what's short", () => {
+    const all = [b("1", "01", "10", { tote_count: 5 }), b("2", "01", "11", truck)];
+    expect(find(b("9", "10", "20", { tote_count: 5, ...truck }), all)).toEqual({ who: [["2", "1 hand truck", false]], left: [] });
+  });
+  it("gives a request waiting on an OK the last claim", () => {
+    const later = b("9", "01", "10", { tote_count: 60 });
+    expect(find({ ...me, id: "1", created_at: "2026-11-01T00:00:00Z", needs_approval_at: "x" }, [later]).who).toHaveLength(1);
   });
 });

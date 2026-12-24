@@ -293,7 +293,7 @@ export async function saveMoveDetails(slug: string, token: string, input: MoveDe
     },
     { ...(b as unknown as Parameters<typeof emailMoveDetails>[1]), ...checked.row, paid: b.payment_status === "paid" },
     updated,
-    gear?.note,
+    gear,
   ).catch((err: unknown) => console.error("[ToteReviews] move details email failed:", err));
   await pushToToteOwner(biz.id as string, "details", {
     ...detailsPush({
@@ -302,7 +302,7 @@ export async function saveMoveDetails(slug: string, token: string, input: MoveDe
       date: checked.row.delivery_date,
       window: checked.row.delivery_window,
       address: checked.row.delivery_address,
-      buy: gear?.short,
+      buy: gear?.short || undefined,
     }),
     url: "/rentals/dashboard?tab=bookings",
     tag: `tote-details-${b.id as string}`,
