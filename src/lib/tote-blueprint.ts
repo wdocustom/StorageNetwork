@@ -50,7 +50,8 @@ export interface BlueprintFacts {
   realtorGifts: boolean;
 }
 
-export type DashTab = "bookings" | "packages" | "totes" | "reviews" | "gifts" | "business";
+/** Home has the Go live button */
+export type DashTab = "home" | "bookings" | "packages" | "totes" | "reviews" | "gifts" | "business";
 
 export interface BlueprintStep {
   id: string;
@@ -62,7 +63,7 @@ export interface BlueprintStep {
   /** Checks itself off from the dashboard */
   auto?: keyof BlueprintFacts;
   /** Where in the dashboard to do it */
-  go?: { tab: DashTab; label: string };
+  go?: { tab: DashTab; /** The page inside it */ to?: string; label: string };
   /** A small calculator inside the step */
   tool?: "payback";
   /** Where to learn more or get it done. `{city}` and `{state}` fill in from the owner's place. */
@@ -127,7 +128,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         why: "A tight area means more moves per drive and fewer empty miles.",
         how: ["Start with the ZIP codes you can reach in about 30 minutes.", "Grow it once your days are full."],
         auto: "serviceArea",
-        go: { tab: "business", label: "Set service area" },
+        go: { tab: "business", to: "service-area", label: "Set service area" },
       },
       {
         id: "bm-fleet",
@@ -275,7 +276,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         why: "An extra week or a dolly costs you almost nothing and adds to every order.",
         how: ["Start with an extra week, 10 more totes and a dolly."],
         auto: "extras",
-        go: { tab: "packages", label: "Add extras" },
+        go: { tab: "packages", to: "extras", label: "Add extras" },
       },
       {
         id: "pr-room",
@@ -283,7 +284,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         why: "A discount code ends when you want it to. A low price is hard to raise.",
         how: ["Create a launch code like OPENING20 with an end date.", "Keep your listed prices where you want them long term."],
         auto: "discountCode",
-        go: { tab: "packages", label: "Create a code" },
+        go: { tab: "packages", to: "codes", label: "Create a code" },
       },
     ],
   },
@@ -300,7 +301,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         why: "The agreement customers sign should name the business that's protected.",
         how: ["Use the exact LLC name from your state filing.", "Add the county where disputes would go."],
         auto: "legalName",
-        go: { tab: "business", label: "Open agreement" },
+        go: { tab: "business", to: "agreement", label: "Open agreement" },
       },
       {
         id: "ag-terms",
@@ -308,7 +309,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         why: "Late, damaged and missing totes happen. Decide the rules before they do.",
         how: ["Set the extra week, damaged and missing tote fees.", "Pick how far ahead a cancellation gets a full refund."],
         auto: "agreementSaved",
-        go: { tab: "business", label: "Set terms" },
+        go: { tab: "business", to: "agreement", label: "Set terms" },
       },
       {
         id: "ag-payments",
@@ -316,7 +317,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         why: "Paid at booking means no chasing, and a card on file for late fees.",
         how: ["Connect Stripe in Settings, under Card payments. Money goes to your own account."],
         auto: "cardPayments",
-        go: { tab: "business", label: "Turn on payments" },
+        go: { tab: "business", to: "payments", label: "Turn on payments" },
       },
       {
         id: "ag-damage",
@@ -339,7 +340,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         why: "Your totes, labels and site should look like one business.",
         how: ["Tap your avatar on the dashboard to upload a logo."],
         auto: "brand",
-        go: { tab: "business", label: "Edit brand" },
+        go: { tab: "business", to: "design", label: "Edit brand" },
       },
       {
         id: "ls-windows",
@@ -347,7 +348,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         why: "Customers plan their day around you. Windows make that easy.",
         how: ["Offer two or three windows you can always hit, like 8–11 AM and 2–5 PM."],
         auto: "timeWindows",
-        go: { tab: "packages", label: "Set times" },
+        go: { tab: "packages", to: "times", label: "Set times" },
       },
       {
         id: "ls-faq",
@@ -355,7 +356,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         why: "Answering questions on the page means more people book without calling.",
         how: ["Add your Instagram and Google links.", "Add anything people ask you often."],
         auto: "faqOrLinks",
-        go: { tab: "business", label: "Add links" },
+        go: { tab: "business", to: "storefront", label: "Add links" },
       },
       {
         id: "ls-live",
@@ -363,7 +364,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         why: "Your site starts taking bookings.",
         how: ["Finish your setup checklist, then go live from the dashboard."],
         auto: "live",
-        go: { tab: "bookings", label: "Go live" },
+        go: { tab: "home", label: "Go to the Go live button" },
       },
       {
         id: "ls-first",
@@ -422,7 +423,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         why: "It's where people search “tote rental near me” and read reviews.",
         how: ["Create or claim your profile on Google.", "Add the review link to your booking site."],
         auto: "googleProfile",
-        go: { tab: "business", label: "Add Google link" },
+        go: { tab: "business", to: "storefront", label: "Add Google link" },
         links: [{ label: "Google Business Profile", url: "https://business.google.com/us/business-profile/" }, { label: "Add or claim your profile (Google help)", url: "https://support.google.com/business/answer/2911778?hl=en" }],
       },
       {
@@ -431,7 +432,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         why: "Stacked totes and happy moves are made for photos.",
         how: ["Post every delivery (with permission).", "Add your handle to your booking site."],
         auto: "instagram",
-        go: { tab: "business", label: "Add Instagram" },
+        go: { tab: "business", to: "storefront", label: "Add Instagram" },
         links: [{ label: "Free Nextdoor business page", url: "https://business.nextdoor.com/en-us/small-business" }],
       },
       {
@@ -478,7 +479,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         why: "A code per partner shows exactly who sends you business.",
         how: ["Make codes like SMITHREALTY10.", "Check each code's uses, and thank your top partners."],
         auto: "partnerCodes",
-        go: { tab: "packages", label: "Create codes" },
+        go: { tab: "packages", to: "codes", label: "Create codes" },
       },
       {
         id: "rp-visit",
@@ -514,7 +515,7 @@ export const BLUEPRINT: BlueprintLevel[] = [
         title: "Offer a semester-length rental",
         why: "Students heading home for the summer need totes for longer.",
         how: ["Add an extra that adds weeks, priced for the whole summer."],
-        go: { tab: "packages", label: "Add an extra" },
+        go: { tab: "packages", to: "extras", label: "Add an extra" },
       },
       {
         id: "cp-employers",
@@ -621,14 +622,13 @@ export const BLUEPRINT: BlueprintLevel[] = [
         title: "Grow your service area",
         why: "More ZIP codes, more moves, once your days are full.",
         how: ["Add the next ring of ZIP codes.", "Or start a second city site."],
-        go: { tab: "business", label: "Grow service area" },
+        go: { tab: "business", to: "service-area", label: "Grow service area" },
       },
     ],
   },
 ];
 
 export const BLUEPRINT_STEPS = BLUEPRINT.flatMap((l) => l.steps);
-export const STEP_XP = 100;
 
 /**
  * Which steps are done: checked by the owner, or seen by the dashboard. With
@@ -641,6 +641,9 @@ export function doneSteps(checked: string[], facts: BlueprintFacts | null): Set<
   }
   return done;
 }
+
+/** Steps still to do, in order: the first is what's next. */
+export const stepsLeft = (done: Set<string>): BlueprintStep[] => BLUEPRINT_STEPS.filter((s) => !done.has(s.id));
 
 /** The rank before finishing any level. */
 export const STARTING_RANK = "Empty Tote";

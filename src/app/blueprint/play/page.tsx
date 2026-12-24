@@ -34,7 +34,7 @@ export default async function BlueprintPlayPage({ searchParams }: { searchParams
           </Link>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-8">
+      <main className="mx-auto max-w-5xl px-4 py-5">
         <BlueprintPanel lid="#FFC42E" />
       </main>
     </div>

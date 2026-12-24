@@ -16,11 +16,14 @@ function ToteGlyph({ x, y, filled, lid, drop }: { x: number; y: number; filled: 
     );
   }
   return (
-    <g transform={`translate(${x} ${y})`} className={drop ? "bp-drop" : undefined} aria-hidden>
+    <g transform={`translate(${x} ${y})`} aria-hidden>
+      {/* The drop moves an inner group: a CSS transform would replace the one that places the tote */}
+      <g className={drop ? "bp-drop" : undefined}>
       <path d="M6 10 H38 L35 33 H9 Z" fill="#3B4A60" />
       <path d="M10 14 H34 M10.5 19 H33.5" stroke="#2A374A" strokeWidth="1.5" />
       <rect x="3" y="4" width="38" height="7" rx="2" fill={lid} />
       <rect x="18" y="22" width="8" height="3" rx="1.5" fill="#1E293B" />
+      </g>
     </g>
   );
 }

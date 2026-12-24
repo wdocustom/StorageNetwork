@@ -30,11 +30,12 @@ import QrLightbox from "@/components/qr/QrLightbox";
 import { ToteStacks } from "@/components/totes/ToteArt";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import TotesPanel from "./TotesPanel";
+import GiftsPanel from "./GiftsPanel";
 import ReviewsPanel from "./ReviewsPanel";
 import BlueprintPanel from "./BlueprintPanel";
 import LaunchCallCard from "./LaunchCallCard";
 import BookingsPanel from "./BookingsPanel";
-import { AreaBar, localToday, weekDay } from "./area-ui";
+import { localToday, weekDay } from "./area-ui";
 import { bookingsTile, type TileLine } from "@/lib/tote-agenda";
 import { followUps, type SalesGlance } from "@/lib/tote-sales";
 import { PushPrompt } from "@/components/dashboard/PushNotifications";
@@ -58,7 +59,6 @@ import {
   openToteBusinessBillingPortal,
   setToteBusinessLive,
   getMyCityPages,
-  setToteBusinessGiftSettings,
   setToteBusinessPlan,
   setTotePaydownPercent,
   getTotePaydown,
@@ -85,7 +85,6 @@ import {
   introCents,
   type ToteBusinessPlan,
 } from "@/lib/tote-business";
-import { listInstallerToteJobs, markGiftDelivered, markGiftReturned, type InstallerToteJob } from "@/app/actions/realtor-gift-fulfillment";
 
 const input =
   "w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-500 focus:border-yellow-400";
@@ -109,17 +108,6 @@ const readPage = (): string | null => {
   } catch {
     return null;
   }
-};
-
-const AREA_TITLE: Record<Area, string> = {
-  bookings: "Bookings",
-  pricing: "Pricing",
-  totes: "Totes",
-  settings: "Settings",
-  sales: "Sales",
-  reviews: "Reviews",
-  gifts: "Gifts",
-  blueprint: "Blueprint",
 };
 
 const nice = (d: string) =>
@@ -601,20 +589,27 @@ export default function RentalsDashboard({
             onBooking={(id) => go("bookings", id)}
             onStock={() => go("settings", "stock")}
           />
+        ) : area === "reviews" ? (
+          <ReviewsPanel
+            name={displayName(biz)}
+            siteUrl={siteUrl}
+            bookings={bookings}
+            googleLinked={!!biz.google_url}
+            onGoogle={() => go("settings", "storefront")}
+            onBooking={(id) => go("bookings", id)}
+            onHome={goHome}
+          />
+        ) : area === "gifts" ? (
+          <GiftsPanel biz={biz} setBiz={setBiz} page={page.id} onPage={openPage} onBack={closePage} onHome={goHome} onSettings={(to) => go("settings", to)} onPlan={() => go("settings", "billing")} />
         ) : (
-          <div>
-            <AreaBar back="Home" onBack={goHome} />
-            <h1 className="mb-4 text-2xl font-black">{AREA_TITLE[area]}</h1>
-
-            {area === "reviews" && <ReviewsPanel slug={biz.slug} />}
-            {area === "blueprint" && (
-              <BlueprintPanel
-                lid={lid}
-                onGo={(tab) => go(tab === "packages" ? "pricing" : tab === "business" ? "settings" : (tab as Area))}
-              />
-            )}
-            {area === "gifts" && <GiftsPanel biz={biz} setBiz={setBiz} />}
-          </div>
+          <BlueprintPanel
+            lid={lid}
+            page={page.id}
+            onPage={openPage}
+            onBack={closePage}
+            onHome={goHome}
+            onGo={({ tab, to }) => go(tab === "home" ? null : tab === "packages" ? "pricing" : tab === "business" ? "settings" : tab, to)}
+          />
         )}
 
         {/* Stays around, out of sight, while it holds changes they haven't saved */}
@@ -1067,161 +1062,3 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
 }
 
 // ── Realtor closing-gift jobs ────────────────────────────────────────────
-
-const when = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "To be scheduled";
-
-function GiftsPanel({ biz, setBiz }: { biz: ToteBusiness; setBiz: (b: ToteBusiness) => void }) {
-  const [f, setF] = useState({ optIn: biz.realtor_gifts_opt_in, stock: String(biz.gift_tote_stock), capacity: String(biz.gift_capacity) });
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [jobs, setJobs] = useState<InstallerToteJob[] | null>(null);
-  const [jobBusy, setJobBusy] = useState<string | null>(null);
-  const [jobError, setJobError] = useState("");
-
-  useEffect(() => {
-    listInstallerToteJobs()
-      .then(setJobs)
-      .catch(() => setJobs([]));
-  }, []);
-
-  const save = async (optIn = f.optIn) => {
-    setBusy(true);
-    setMsg(null);
-    const res = await setToteBusinessGiftSettings({ optIn, stock: Number(f.stock), capacity: Number(f.capacity) }).catch(() => ({
-      ok: false as const,
-      error: "Something went wrong.",
-    }));
-    setBusy(false);
-    if (!res.ok) {
-      setMsg({ ok: false, text: res.error });
-      return;
-    }
-    setBiz(res.business);
-    setF((x) => ({ ...x, optIn: res.business.realtor_gifts_opt_in }));
-    setMsg({ ok: true, text: res.business.realtor_gifts_opt_in ? "You're in the realtor gift pool." : "Saved." });
-  };
-
-  const flip = async (job: InstallerToteJob, to: "delivered" | "returned") => {
-    setJobBusy(job.id);
-    setJobError("");
-    const res = await (to === "delivered" ? markGiftDelivered(job.id) : markGiftReturned(job.id)).catch(() => ({ ok: false, error: "Something went wrong." }));
-    setJobBusy(null);
-    if (!res.ok) setJobError(res.error ?? "Couldn't update the job.");
-    else setJobs((all) => (all ?? []).map((j) => (j.id === job.id ? { ...j, status: to } : j)));
-  };
-
-  const subscribed = billingAllowsLive(biz);
-  const open = (jobs ?? []).filter((j) => j.status === "assigned" || j.status === "delivered");
-  const done = (jobs ?? []).filter((j) => j.status === "returned");
-
-  return (
-    <div className="space-y-4">
-      <section className={card}>
-        <div className="mb-2 flex items-center gap-2">
-          <Gift className="h-4 w-4 text-yellow-400" />
-          <h2 className="text-sm font-bold uppercase tracking-wider text-white">Realtor closing gifts</h2>
-          {biz.realtor_gifts_opt_in && <span className="ml-auto rounded-full bg-emerald-400/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">In the pool</span>}
-        </div>
-        <p className="text-sm text-slate-400">
-          Realtors on Storage Network send clients tote rentals as closing gifts. Gifts in your service area come to you, priced from your own packages
-          (and your delivery charges): drop the totes off, pick them up, and you&apos;re paid your full price to your Stripe account when they&apos;re
-          returned. The totes you set aside here come back to your gift count after each job.
-        </p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <label>
-            <span className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-400">Totes available for gift jobs</span>
-            <input className={input} inputMode="numeric" value={f.stock} onChange={(e) => setF((x) => ({ ...x, stock: e.target.value.replace(/\D/g, "") }))} />
-          </label>
-          <label>
-            <span className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-400">Gift jobs at once (max)</span>
-            <input className={input} inputMode="numeric" value={f.capacity} onChange={(e) => setF((x) => ({ ...x, capacity: e.target.value.replace(/\D/g, "") }))} />
-          </label>
-        </div>
-        {!subscribed && <p className="mt-3 text-sm text-amber-300">Gift jobs start once your monthly plan is active.</p>}
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          {biz.realtor_gifts_opt_in ? (
-            <>
-              <button type="button" onClick={() => save(true)} disabled={busy} className="flex items-center gap-2 rounded-lg bg-yellow-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-yellow-300 disabled:opacity-60">
-                {busy && <Loader2 className="h-4 w-4 animate-spin" />} Save
-              </button>
-              <button type="button" onClick={() => save(false)} disabled={busy} className="rounded-lg bg-slate-800 px-4 py-2.5 text-sm font-semibold text-slate-300 hover:bg-slate-700 disabled:opacity-60">
-                Stop taking gift jobs
-              </button>
-            </>
-          ) : (
-            <button type="button" onClick={() => save(true)} disabled={busy} className="flex items-center gap-2 rounded-lg bg-yellow-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-yellow-300 disabled:opacity-60">
-              {busy && <Loader2 className="h-4 w-4 animate-spin" />} Take gift jobs
-            </button>
-          )}
-          {msg && <p className={`text-sm ${msg.ok ? "text-emerald-400" : "text-red-400"}`} role={msg.ok ? "status" : "alert"}>{msg.text}</p>}
-        </div>
-      </section>
-
-      {jobError && <p className="text-sm text-red-400" role="alert">{jobError}</p>}
-      {jobs === null ? (
-        <Loader2 className="mx-auto h-5 w-5 animate-spin text-slate-500" />
-      ) : jobs.length === 0 ? (
-        <div className={`${card} text-center text-sm text-slate-400`}>No gift jobs yet. New ones show up here and in your email.</div>
-      ) : (
-        <>
-          {open.length > 0 && (
-            <ul className="space-y-3">
-              {open.map((j) => (
-                <li key={j.id} className={card}>
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-extrabold">{j.recipient_name}</p>
-                        <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${j.status === "assigned" ? "bg-sky-400/15 text-sky-300" : "bg-emerald-400/15 text-emerald-300"}`}>
-                          {j.status === "assigned" ? "to deliver" : "to pick up"}
-                        </span>
-                        {j.pickup_early_requested_at && j.status === "delivered" && (
-                          <span className="rounded-full bg-yellow-400/15 px-2 py-0.5 text-xs font-bold text-yellow-300">ready early</span>
-                        )}
-                      </div>
-                      <p className="mt-0.5 text-sm text-slate-300">
-                        {j.package_name} · {j.tote_count} totes · {j.duration_days} days · you earn {formatCents(j.payout_cents)}
-                      </p>
-                      <p className="mt-1 text-sm">
-                        {j.status === "assigned" ? "Drop-off" : "Pickup"}{" "}
-                        <strong>{when(j.status === "assigned" ? j.delivery_window_start : j.pickup_window_start)}</strong>
-                      </p>
-                      {j.delivery_address && <p className="mt-1 text-sm text-slate-400">{j.delivery_address}</p>}
-                    </div>
-                    <button
-                      type="button"
-                      disabled={jobBusy === j.id}
-                      onClick={() => flip(j, j.status === "assigned" ? "delivered" : "returned")}
-                      className="flex items-center gap-1.5 self-start rounded-lg bg-yellow-400 px-3 py-2 text-sm font-bold text-slate-950 hover:bg-yellow-300 disabled:opacity-60"
-                    >
-                      {jobBusy === j.id && <Loader2 className="h-4 w-4 animate-spin" />}
-                      {j.status === "assigned" ? "Mark delivered" : "Mark picked up"}
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-          {done.length > 0 && (
-            <div className={card}>
-              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">Completed</p>
-              <ul className="divide-y divide-slate-800 text-sm">
-                {done.map((j) => (
-                  <li key={j.id} className="flex items-center justify-between py-2">
-                    <span>
-                      {j.recipient_name} · {j.tote_count} totes
-                    </span>
-                    <span className={j.paid_at ? "text-emerald-300" : "text-slate-400"}>
-                      {formatCents(j.payout_cents)} {j.paid_at ? "paid" : "pending"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
