@@ -7,29 +7,30 @@ import { buildQueuedPacks } from "@/lib/server/tote-prospects";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
+/** A sketch or a pack takes 10 to 18 seconds */
+const START_WITHIN_MS = 8_000;
+
 // POST /api/cron/prospect-packs: hourly, builds free lead packs for the tote
-// rental businesses Grokbot reported (platform outreach, 4 a run), so each
+// rental businesses Grokbot reported (platform outreach, 3 a run), so each
 // link is ready before Grokbot offers it.
 export async function POST(req: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret || req.headers.get("authorization") !== `Bearer ${cronSecret}`) {
     return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   }
-  const built = await buildQueuedPacks(4);
-  // Then one more kind of work, never two: reading websites and drawing in the
-  // same run went over the server's memory (128 MB, half of it the app).
-  // Even hours read what signup fills in, odd hours draw site looks; when one
-  // has nothing to do, the other gets the hour.
-  const read = () => backfillPackDetails(6).catch((e) => (console.error("[Cron] pack details:", e), 0));
-  const draw = () => backfillLooks(5).catch((e) => (console.error("[Cron] site looks:", e), 0));
+  // The hourly jobs pass the server's memory limit early on, and it's stopped
+  // about 30 seconds later, whatever is running. So: short runs. Nothing new
+  // starts late, and what's left waits for the next hour.
+  const started = Date.now();
+  const early = () => Date.now() - started < START_WITHIN_MS;
+  const built = await buildQueuedPacks(3);
+  // Then what a pack shows of their website, and sketches of their site. They take turns going first.
   let details = 0;
   let looks = 0;
-  if (packWork(new Date().getUTCHours()) === "looks") {
-    looks = await draw();
-    if (!looks) details = await read();
-  } else {
-    details = await read();
-    if (!details) looks = await draw();
+  for (const work of packWork(new Date().getUTCHours())) {
+    if (!early()) break;
+    if (work === "looks") looks = await backfillLooks(3).catch((e) => (console.error("[Cron] site looks:", e), 0));
+    else details = await backfillPackDetails(6, early).catch((e) => (console.error("[Cron] pack details:", e), 0));
   }
   const result = { ...built, details, looks };
   console.log("[Cron] Prospect packs:", result);

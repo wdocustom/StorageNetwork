@@ -160,7 +160,8 @@ export async function buildQueuedPacks(limit = 4): Promise<{ built: number; skip
   const { data } = await db()
     .from("tote_prospects")
     .select("*")
-    .in("status", ["queued", "failed"])
+    // "building" for an hour: that run was cut off partway
+    .or(`status.in.(queued,failed),and(status.eq.building,updated_at.lt.${new Date(Date.now() - 50 * 60_000).toISOString()})`)
     .lt("attempts", MAX_ATTEMPTS)
     .is("declined_at", null)
     .order("created_at", { ascending: true })
@@ -168,10 +169,8 @@ export async function buildQueuedPacks(limit = 4): Promise<{ built: number; skip
   const rows = (data ?? []) as Row[];
   const ours = rows.length ? await ourBusinesses() : [];
   const tally = { built: 0, skipped: 0, failed: 0 };
-  // Two at a time: each pack is about six quick model calls and a website check per lead
-  for (let i = 0; i < rows.length; i += 2) {
-    await Promise.all(rows.slice(i, i + 2).map(async (p) => tally[await buildOne(p, ours)]++));
-  }
+  // Together, to finish within the run: each pack is about six quick model calls and a website check per lead
+  await Promise.all(rows.map(async (p) => tally[await buildOne(p, ours)]++));
   return tally;
 }
 
