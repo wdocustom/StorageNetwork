@@ -1,5 +1,5 @@
 import { sendTransactionalEmail, type SendEmailResult } from "./core";
-import { ctaButton, checkList, imageSlot, marketingHeaders, marketingShell, marketingTextFooter, paragraph } from "./marketingLayout";
+import { ctaButton, checkList, imageSlot, marketingHeaders, marketingShell, marketingTextFooter, offersUnsubscribe, paragraph } from "./marketingLayout";
 import { getAppUrl } from "@/lib/url-helper";
 import { CONTACT_EMAIL, miniOwnerOffer } from "@/lib/plan-library";
 import { TOTE_PLAN_MINI, formatPlanPrice } from "@/lib/tote-plans";
@@ -66,7 +66,7 @@ export function buildMiniUpsellEmail(d: MiniUpsellData, variant = 0): { subject:
   const footer = {
     reason: "You're getting this because you bought build plans at storage-network.app.",
     stillGet: "You'll still get your plan links and receipts.",
-    sendId: d.sendId,
+    unsubscribe: offersUnsubscribe(d.sendId),
   };
 
   const quote = d.quote

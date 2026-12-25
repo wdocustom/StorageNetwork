@@ -4,7 +4,7 @@ import { getServiceClient } from "@/lib/supabase-server";
 import { cookies } from "next/headers";
 import zipcodes from "@/lib/zipcodes";
 import { slugify } from "@/lib/utils";
-import { sendInstallerOnboardingEmail } from "@/lib/email";
+import { sendSeriesTo } from "@/lib/server/installer-series";
 import { assignTerritoryCluster } from "@/app/actions/territory";
 import { getBlockedEmailDomain } from "@/lib/disposable-emails";
 import { parsePostalCode, INVALID_POSTAL_MESSAGE } from "@/lib/geo/postal";
@@ -487,15 +487,9 @@ export async function onboardInstaller(
       }
     }
 
-    // 3. Send welcome email (Email 1: "Get Paid" Hook) + set onboarding step
-    const displayName = businessName.trim() || firstName || name.trim();
-    await sendInstallerOnboardingEmail(email.trim().toLowerCase(), {
-      name: displayName,
-      isPro: isTrialActivated,
-    }).catch((err) => {
-      // Don't fail onboarding if email fails
-      console.error("[Onboard] Welcome email failed:", err);
-    });
+    // 3. Send the welcome email (the installer series starts here). A failed
+    // email doesn't fail onboarding.
+    await sendSeriesTo(supabase, "welcome", userId, email.trim().toLowerCase());
 
     // Mark onboarding step 1 (welcome email sent) for drip sequence
     try {

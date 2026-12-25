@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase-server";
-import { sendInstallerTourEmail } from "@/lib/emails/installerTourTemplates";
-import { getAppUrl } from "@/lib/url-helper";
+import { sendSeriesEmail } from "@/lib/emails/installerSeries";
+import { SERIES_COLUMNS, seriesData, type SeriesProfile } from "@/lib/server/installer-series";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -9,10 +9,11 @@ export const maxDuration = 60;
 // ═══════════════════════════════════════════════════════════════════════════
 // /api/cron/installer-tour — daily
 //
-// The two network-tour emails each new installer gets after onboarding
-// (onboarding emails run days 0–7):
-//   day 10 → "Make every job bigger"      (installer_tour_step 0 → 1)
-//   day 14 → "Keep customers coming back" (installer_tour_step 1 → 2)
+// Days 10 and 14 of the installer series (src/lib/emails/installerSeries.ts;
+// days 0 to 7 are onboarding-drip.ts). What they get depends on whether
+// they've booked a job yet:
+//   day 10 → "bigger" (has a job) or "prices"   (installer_tour_step 0 → 1)
+//   day 14 → "repeat" (has a job) or "help"     (installer_tour_step 1 → 2)
 // Day 18 is the last one, tote rentals (/api/cron/tote-rentals-addon-announcement).
 //
 // Installers only (storefront slug or service ZIP), not suspended, not
@@ -35,7 +36,7 @@ export async function POST(req: NextRequest) {
   todayStart.setUTCHours(0, 0, 0, 0);
   const { data: installers, error } = await db
     .from("profiles")
-    .select("id, email, first_name, created_at, installer_tour_step")
+    .select(`${SERIES_COLUMNS}, created_at, installer_tour_step`)
     .or("slug.not.is.null,service_zip.not.is.null")
     .or("is_suspended.is.null,is_suspended.eq.false")
     .or("weekly_digest_opted_out.is.null,weekly_digest_opted_out.eq.false")
@@ -49,19 +50,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: error?.message }, { status: 500 });
   }
 
-  const appUrl = getAppUrl();
   let sent = 0;
   const errors: string[] = [];
-  for (const p of installers) {
-    const current = (p.installer_tour_step as number) ?? 0;
+  for (const p of installers as unknown as (SeriesProfile & { created_at: string; installer_tour_step: number | null })[]) {
+    const current = p.installer_tour_step ?? 0;
     const step = (current + 1) as 1 | 2;
-    const days = (Date.now() - new Date(p.created_at as string).getTime()) / DAY_MS;
+    const days = (Date.now() - new Date(p.created_at).getTime()) / DAY_MS;
     if (days < STEP_DAYS[step - 1]) continue;
 
-    const res = await sendInstallerTourEmail(step, p.email as string, {
-      firstName: (p.first_name as string | null) ?? null,
-      unsubscribeUrl: `${appUrl}/api/unsubscribe-digest?id=${p.id}`,
-    }).catch((e: unknown) => ({ success: false, error: e instanceof Error ? e.message : String(e) }));
+    const res = await seriesData(db, p)
+      .then((d) => sendSeriesEmail(step === 1 ? (d.jobsBooked ? "bigger" : "prices") : d.jobsBooked ? "repeat" : "help", p.email, d))
+      .catch((e: unknown) => ({ success: false, error: e instanceof Error ? e.message : String(e) }));
     if (res.success) {
       sent++;
       await db

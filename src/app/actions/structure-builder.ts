@@ -7,7 +7,7 @@ import { getBlockedEmailDomain } from "@/lib/disposable-emails";
 import { parsePostalCode, INVALID_POSTAL_MESSAGE } from "@/lib/geo/postal";
 import { currencyForCountry } from "@/lib/geo/currency";
 import { sameCountryRadius } from "@/lib/geo/territory-tiers";
-import { sendInstallerOnboardingEmail } from "@/lib/email";
+import { sendSeriesTo } from "@/lib/server/installer-series";
 import { assignTerritoryCluster } from "@/app/actions/territory";
 import { isInstaller } from "@/lib/account-home";
 
@@ -127,10 +127,6 @@ export async function joinToteRackNetwork(): Promise<Result<{ redirectUrl: strin
   }
 
   const to = (p.email as string | null) ?? user.email ?? null;
-  if (to) {
-    await sendInstallerOnboardingEmail(to, { name: (p.business_name as string | null)?.trim() || (p.first_name as string | null) || "there", isPro: false }).catch((err) =>
-      console.error("[StructureBuilder] tote rack welcome email failed:", err),
-    );
-  }
+  if (to) await sendSeriesTo(db, "welcome", user.id, to);
   return { ok: true, redirectUrl: "/dashboard?racks=1" };
 }

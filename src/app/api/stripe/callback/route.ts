@@ -4,7 +4,7 @@ import { timingSafeEqual } from "crypto";
 import { createClient } from "@supabase/supabase-js";
 import Stripe from "stripe";
 import { stripeConfig } from "@/lib/stripe/http";
-import { sendInstallerWelcome } from "@/lib/email";
+import { sendSeriesTo } from "@/lib/server/installer-series";
 import { getAppUrl } from "@/lib/url-helper";
 import { syncInstallerLocaleFromAccount } from "@/lib/stripe/account-locale";
 
@@ -77,7 +77,7 @@ export async function GET(request: NextRequest) {
     // 2. Find the installer profile by stripe_account_id
     const { data: profile } = await supabase
       .from("profiles")
-      .select("id, first_name, last_name, business_name")
+      .select("id")
       .eq("stripe_account_id", accountId)
       .single();
 
@@ -98,15 +98,8 @@ export async function GET(request: NextRequest) {
     //     direct charge is presented in the currency it settles in.
     await syncInstallerLocaleFromAccount(supabase, profile.id, account);
 
-    // 4. Send welcome email
-    const installerName = [profile.first_name, profile.last_name]
-      .filter(Boolean)
-      .join(" ") || profile.business_name || "Partner";
-
-    const installerEmail = account.email;
-    if (installerEmail) {
-      await sendInstallerWelcome(installerName, installerEmail);
-    }
+    // 4. Tell them deposits can reach them now, and what's next
+    await sendSeriesTo(supabase, "connected", profile.id, account.email || undefined);
 
     // 5. Burn the CSRF state cookie now that the binding is complete.
     cookieStore.delete(STRIPE_OAUTH_STATE_COOKIE);
