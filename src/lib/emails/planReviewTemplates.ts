@@ -1,5 +1,6 @@
 import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { masterEmailLayout } from "./components/masterEmailLayout";
+import { promoFooter, unsubscribeHeaders } from "./marketingLayout";
 import { getAppUrl } from "@/lib/url-helper";
 import { CONTACT_EMAIL } from "@/lib/plan-library";
 import { FRIEND_DISCOUNT_CENTS, friendPath } from "@/lib/plan-friend";
@@ -19,6 +20,7 @@ export function planReviewUrl(accessToken: string): string {
 
 export interface PlanReviewRequestData {
   accessToken: string;
+  unsubscribeUrl: string;
   designName: string;
   customerName?: string | null;
   reminder?: boolean;
@@ -105,6 +107,12 @@ export function planReviewRequestHtml(data: PlanReviewRequestData): string {
       Something not right with your plans? Reply to this email or write to
       <a href="mailto:${CONTACT_EMAIL}" style="color:#facc15;">${CONTACT_EMAIL}</a> and we&rsquo;ll help.
     </p>
+    ${promoFooter({
+      reason: "You're getting this because you bought build plans at storage-network.app.",
+      unsubscribeUrl: data.unsubscribeUrl,
+      label: "Unsubscribe from review requests and offers",
+      stillGet: "You'll still get your plan links and receipts.",
+    })}
   `;
   return masterEmailLayout("How did your build go?", body);
 }
@@ -118,6 +126,7 @@ export async function sendPlanReviewRequestEmail(email: string, data: PlanReview
         ? `How did your ${data.designName} turn out?`
         : `How did your ${data.designName} build go?`,
     html: planReviewRequestHtml(data),
+    headers: unsubscribeHeaders(data.unsubscribeUrl),
   });
 }
 

@@ -1,7 +1,7 @@
+import { mailingLine } from "./marketingLayout";
 import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 import { getAppUrl } from "@/lib/url-helper";
-import { siteConfig } from "@/config/site";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Affiliate Program — Email Templates
@@ -308,7 +308,7 @@ export async function sendAffiliateAgreementAcceptedAdminAlert(
 //   • Reply-To: referring installer's real email — replies go straight to
 //     them, not to the storage-network inbox.
 //   • One clear CTA. Three short value bullets. No multi-step nurture.
-//   • CAN-SPAM compliant footer: physical address + unsubscribe link.
+//   • Footer: unsubscribe link, plus the mailing address once one is set.
 //
 // The body is intentionally short. B2B cold email peaks in conversion
 // around ~100–150 words of body. Anything longer reads like a sales deck.
@@ -384,7 +384,7 @@ export async function sendAffiliateColdInviteEmail(input: {
         for Storage Network. <a href="${unsubUrl}" style="color:#facc15;text-decoration:underline;">Don&rsquo;t want these?</a>
       </p>
       <p style="margin:0;color:#555;font-size:11px;">
-        Storage Network &middot; ${escapeHtml(siteConfig.mailingAddress)}
+        ${mailingLine(" &middot; ")}
       </p>
     </div>
     `

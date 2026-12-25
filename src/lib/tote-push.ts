@@ -37,7 +37,7 @@ const money = (cents: number) => `$${(cents / 100).toFixed(cents % 100 ? 2 : 0)}
 export const pushDay = (d: string) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const when = (date: string, window: string | null | undefined) => `${pushDay(date)}${window ? `, ${window}` : ""}`;
-/** The street only: "3858 Arbor St" from "3858 Arbor St, 68105" */
+/** The street only: "100 Sample St" from "100 Sample St, 68105" */
 const street = (a: string | null | undefined) => (a ?? "").split(",")[0].trim();
 const join = (parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
 

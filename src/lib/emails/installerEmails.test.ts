@@ -1,5 +1,4 @@
 import { existsSync } from "fs";
-import { siteConfig } from "@/config/site";
 import { escapeHtml } from "@/utils/escapeHtml";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -47,7 +46,7 @@ it("signs every scheduled installer email, and never mentions AI or referral pay
   await digest();
   await digest(QUIET);
   await sendInstallerWinbackEmail({ email: to, displayName: name, away: "3 months", pageViews: 1, leadsReceived: 0, keepUrl: "https://x.co", unsubscribeUrl: "https://x.co/u" });
-  await sendInstallerWinbackFinalEmail({ email: to, displayName: name, pauseOn: "January 4", keepUrl: "https://x.co" });
+  await sendInstallerWinbackFinalEmail({ email: to, displayName: name, pauseOn: "January 4", keepUrl: "https://x.co", unsubscribeUrl: "https://x.co/u" });
   expect(sent).toHaveLength(STEPS.length + 5);
   for (const e of sent) {
     expect(e.html, e.subject).toContain("Robin<br>Founder, Storage Network");
@@ -92,7 +91,7 @@ it("tells them deposits can't reach them until Stripe is connected, only while t
 it("every series email meets the marketing standards", () => {
   for (const step of STEPS) {
     const e = buildSeriesEmail(step, { profileId: "p1", name: "<b>Pat", slug: "sample" });
-    expect(e.html, step).toContain(siteConfig.mailingAddress);
+    expect(e.html, step).not.toMatch(/Omaha/);
     expect(e.html).toContain("/api/unsubscribe-digest?id=p1");
     expect(e.text).toContain("/api/unsubscribe-digest?id=p1");
     expect(e.html).not.toContain("<b>Pat");

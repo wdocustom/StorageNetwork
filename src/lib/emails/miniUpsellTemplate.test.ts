@@ -29,10 +29,10 @@ describe("Mini plans upsell email", () => {
     }
   });
 
-  it("has the unsubscribe link and mailing address in both versions", () => {
+  it("has the unsubscribe link, and no address, in both versions", () => {
     for (const body of [html, text]) {
       expect(body).toContain(`/api/unsubscribe-marketing?token=${data.sendId}`);
-      expect(body).toContain("Omaha, NE");
+      expect(body).not.toMatch(/Omaha/);
     }
   });
 

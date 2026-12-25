@@ -99,7 +99,10 @@ booking updates and other service emails keep their own rules.
 - Cloudflare Email Sending only, through `sendTransactionalEmail` in
   `src/lib/emails/core.ts`. No Resend or any other email provider.
 - Include a plain-text version, an unsubscribe link, `List-Unsubscribe` and
-  `List-Unsubscribe-Post` headers, and `siteConfig.mailingAddress`.
+  `List-Unsubscribe-Post` headers, and the mailing address line
+  (`mailingLine`). The address comes only from the `MAILING_ADDRESS` Worker
+  secret, because this repo is public; never put it in code or tests. It's
+  unset for now, at the user's request.
 - Check opt-outs (`customer_marketing_optouts`; for installers also
   `weekly_digest_opted_out`) right before sending. Opening an unsubscribe
   link must not unsubscribe anyone; only the button (POST) does.

@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendPlanReviewRequestEmail, type PlanReviewRequestData } from "@/lib/emails/planReviewTemplates";
+import { marketingUnsubscribeUrl } from "@/lib/emails/marketingLayout";
 import { LADDER_JIG_PLAN_ID } from "@/lib/ladder-jig";
 import { TOTE_PLAN_ID, TOTE_PLAN_MINI, parseTotePlanDesign, totePlanName } from "@/lib/tote-plans";
 
@@ -38,7 +39,7 @@ const REMINDER_PENDING_DAYS = 10;
 
 export interface ReviewJigRecipient {
   email: string;
-  data: PlanReviewRequestData;
+  data: Omit<PlanReviewRequestData, "unsubscribeUrl">;
 }
 
 /**
@@ -121,9 +122,10 @@ export async function processReviewForJig(
   const result: ReviewJigResult = { eligible: recipients.length, sent: 0, errors: [] };
   for (const r of recipients) {
     // Claim first: a concurrent run can't email the same person twice.
-    const { error: claimError } = await db.from("plan_buyer_campaigns").insert({ email: r.email, campaign: REVIEW_JIG_CAMPAIGN });
+    const sendId = crypto.randomUUID();
+    const { error: claimError } = await db.from("plan_buyer_campaigns").insert({ id: sendId, email: r.email, campaign: REVIEW_JIG_CAMPAIGN });
     if (claimError) continue;
-    const sent = await send(r.email, r.data).catch((err) => ({ success: false, error: err instanceof Error ? err.message : String(err) }));
+    const sent = await send(r.email, { ...r.data, unsubscribeUrl: marketingUnsubscribeUrl(sendId) }).catch((err) => ({ success: false, error: err instanceof Error ? err.message : String(err) }));
     if (sent.success) result.sent++;
     else {
       // Release the claim so the next run retries.

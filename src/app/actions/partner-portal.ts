@@ -13,6 +13,8 @@ import {
   type PartnerDiscountType,
 } from "@/lib/referral-partners";
 import { partnerStripe, refreshPartnerAccount, releaseHeldCommissions } from "@/lib/server/referral-partners";
+import { marketingUnsubscribeUrl } from "@/lib/emails/marketingLayout";
+import { optedOutEmails } from "@/lib/server/marketing-optouts";
 import { sendClientReferralEmail, sendPartnerPortalInviteEmail } from "@/lib/emails/referralPartnerTemplates";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 
@@ -299,11 +301,16 @@ export async function sendClientReferral(input: { partnerId: string; email: stri
   ]);
   if ((today ?? 0) >= CLIENT_EMAILS_PER_DAY) return { ok: false, error: `You can send ${CLIENT_EMAILS_PER_DAY} a day. Try again tomorrow.` };
   if ((dup ?? 0) > 0) return { ok: false, error: "You already sent this person your link in the last 30 days." };
+  const optedOut = await optedOutEmails(db(), [to]).catch(() => null);
+  if (!optedOut) return { ok: false, error: "The email didn't send. Try again." };
+  if (optedOut.has(to)) return { ok: false, error: "This person asked not to get emails like this. Send them your link yourself instead." };
 
   const { data: inst } = await db().from("profiles").select("business_name, first_name").eq("id", partner.installer_id).maybeSingle();
   const name = input.name?.trim().slice(0, 80) || null;
   const note = input.note?.trim().slice(0, 600) || null;
+  const id = crypto.randomUUID();
   const res = await sendClientReferralEmail(to, {
+    unsubscribeUrl: marketingUnsubscribeUrl(id, "partner"),
     clientName: name,
     partnerName: partner.name as string,
     partnerEmail: me.email,
@@ -313,6 +320,6 @@ export async function sendClientReferral(input: { partnerId: string; email: stri
     note,
   });
   if (!res.success) return { ok: false, error: "The email didn't send. Try again." };
-  await db().from("referral_partner_emails").insert({ partner_id: partner.id, recipient_email: to, recipient_name: name });
+  await db().from("referral_partner_emails").insert({ id, partner_id: partner.id, recipient_email: to, recipient_name: name });
   return { ok: true };
 }

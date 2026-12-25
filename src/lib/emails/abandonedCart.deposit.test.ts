@@ -10,7 +10,7 @@ vi.mock("./core", () => ({
 
 const { sendAbandonedCartEmail } = await import("./customerTemplates");
 
-const base = { customerName: "Dan Smith", resumeUrl: "https://x/pay/1", installerName: "WDO Custom" };
+const base = { customerName: "Dan Smith", resumeUrl: "https://x/pay/1", unsubscribeUrl: "https://x/u", installerName: "WDO Custom" };
 
 describe("abandoned-cart email deposit wording", () => {
   beforeEach(() => {

@@ -299,7 +299,7 @@ async function runWinbackStep(
       "en-US",
       { month: "long", day: "numeric", timeZone: "UTC" }
     );
-    const result = await sendInstallerWinbackFinalEmail({ email: installer.email, displayName, pauseOn, keepUrl });
+    const result = await sendInstallerWinbackFinalEmail({ email: installer.email, displayName, pauseOn, keepUrl, unsubscribeUrl: `${appUrl}/api/unsubscribe-digest?id=${installer.id}` });
     if (!result.success) {
       errors.push(`${installer.email}: ${result.error}`);
       return;

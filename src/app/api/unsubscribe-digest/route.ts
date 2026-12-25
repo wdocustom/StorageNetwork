@@ -65,7 +65,8 @@ export async function POST(req: NextRequest) {
   const supabase = getServiceClient();
   await supabase
     .from("profiles")
-    .update({ weekly_digest_opted_out: true })
+    // Their own choice now, not our win-back pause: signing in won't turn it back on
+    .update({ weekly_digest_opted_out: true, winback_paused_at: null })
     .eq("id", id);
 
   return new NextResponse(successPage(), {

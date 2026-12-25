@@ -224,6 +224,10 @@ async function sendWaitlistActivationEmail(
     const { sendTransactionalEmail } = await import("@/lib/email");
     const { masterEmailLayout } = await import("@/lib/emails/components/masterEmailLayout");
     const { getAppUrl } = await import("@/lib/url-helper");
+    const { marketingUnsubscribeUrl, promoFooter, unsubscribeHeaders } = await import("@/lib/emails/marketingLayout");
+    const { optedOutEmails } = await import("@/lib/server/marketing-optouts");
+    if ((await optedOutEmails(getServiceClient(), [signal.customer_email])).size) return false;
+    const unsubscribeUrl = marketingUnsubscribeUrl(signal.id, "waitlist");
 
     // `from=network` marks the customer as platform-acquired, which is what
     // charges the 15% network fee instead of the 3% direct rate. A waitlisted
@@ -317,9 +321,12 @@ async function sendWaitlistActivationEmail(
         </tr>
       </table>
 
-      <p style="margin:0;color:#555;font-size:12px;text-align:center;">
-        You're receiving this because you joined the waitlist at storage-network.app.
-      </p>
+      ${promoFooter({
+        reason: "You're getting this because you joined the waitlist at storage-network.app.",
+        unsubscribeUrl,
+        label: "Unsubscribe",
+        stillGet: "You'll still get emails about anything you order.",
+      })}
       `,
     );
 
@@ -328,6 +335,7 @@ async function sendWaitlistActivationEmail(
       toName: signal.customer_name || undefined,
       subject: subjectLine,
       html: emailHtml,
+      headers: unsubscribeHeaders(unsubscribeUrl),
       // Money renders as CA$ for Canadian installers' jobs.
       currency: await currencyForInstaller(signal.source_installer_id ?? installerId),
     });
