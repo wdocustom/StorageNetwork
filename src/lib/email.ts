@@ -32,11 +32,6 @@ export {
 export {
   sendNewBookingAlert,
   sendPaymentReceivedAlert,
-  sendInstallerOnboardingEmail,
-  sendOnboardingEmail2_QRCode,
-  sendOnboardingEmail3_FirstSale,
-  sendOnboardingEmail4_FirstJobs,
-  sendInstallerWelcome,
   sendProWelcomeEmail,
   sendProRenewalReceipt,
   sendSubscriptionPaymentFailed,

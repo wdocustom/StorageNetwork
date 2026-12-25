@@ -18,12 +18,11 @@ export function marketingUnsubscribeUrl(sendId: string): string {
 }
 
 /** One-click unsubscribe (RFC 8058): the endpoint takes the POST directly. */
-export function marketingHeaders(sendId: string): Record<string, string> {
-  return {
-    "List-Unsubscribe": `<${marketingUnsubscribeUrl(sendId)}>`,
-    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-  };
+export function unsubscribeHeaders(url: string): Record<string, string> {
+  return { "List-Unsubscribe": `<${url}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
 }
+
+export const marketingHeaders = (sendId: string) => unsubscribeHeaders(marketingUnsubscribeUrl(sendId));
 
 export const paragraph = (html: string) =>
   `<p style="margin:0 0 18px;color:#e5e5e5;font-size:16px;line-height:1.65;">${html}</p>`;
@@ -71,8 +70,11 @@ export interface MarketingShell {
   reason: string;
   /** What unsubscribing leaves alone (plain) */
   stillGet: string;
-  sendId: string;
+  unsubscribe: { url: string; label: string };
 }
+
+/** Plan buyers' unsubscribe link, by send. */
+export const offersUnsubscribe = (sendId: string) => ({ url: marketingUnsubscribeUrl(sendId), label: "Unsubscribe from offers" });
 
 export function marketingShell(o: MarketingShell): string {
   const base = getAppUrl();
@@ -98,7 +100,7 @@ export function marketingShell(o: MarketingShell): string {
 <tr><td style="padding:0 20px 12px;">${o.bodyHtml}</td></tr>
 <tr><td align="center" style="padding:24px 20px 40px;border-top:1px solid #262626;">
 <p style="margin:0 0 8px;color:#a3a3a3;font-size:12px;line-height:1.6;">${escapeHtml(o.reason)}</p>
-<p style="margin:0 0 8px;color:#a3a3a3;font-size:12px;line-height:1.6;"><a href="${marketingUnsubscribeUrl(o.sendId)}" style="color:${YELLOW};text-decoration:underline;">Unsubscribe from offers</a>. ${escapeHtml(o.stillGet)}</p>
+<p style="margin:0 0 8px;color:#a3a3a3;font-size:12px;line-height:1.6;"><a href="${escapeHtml(o.unsubscribe.url)}" style="color:${YELLOW};text-decoration:underline;">${escapeHtml(o.unsubscribe.label)}</a>. ${escapeHtml(o.stillGet)}</p>
 <p style="margin:0;color:#a3a3a3;font-size:12px;line-height:1.6;">Storage Network &middot; ${escapeHtml(siteConfig.mailingAddress)}</p>
 </td></tr>
 </table>
@@ -108,6 +110,6 @@ export function marketingShell(o: MarketingShell): string {
 }
 
 /** The same footer for the plain-text version. */
-export function marketingTextFooter(o: Pick<MarketingShell, "reason" | "stillGet" | "sendId">): string {
-  return `--\n${o.reason}\nUnsubscribe from offers: ${marketingUnsubscribeUrl(o.sendId)}\n${o.stillGet}\nStorage Network, ${siteConfig.mailingAddress}`;
+export function marketingTextFooter(o: Pick<MarketingShell, "reason" | "stillGet" | "unsubscribe">): string {
+  return `--\n${o.reason}\n${o.unsubscribe.label}: ${o.unsubscribe.url}\n${o.stillGet}\nStorage Network, ${siteConfig.mailingAddress}`;
 }

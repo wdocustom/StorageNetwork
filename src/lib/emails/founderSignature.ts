@@ -21,3 +21,9 @@ export function founderFrom(): { senderName?: string; replyTo: string } {
   const name = marketingSenderName();
   return { ...(name && { senderName: `${name} at Storage Network` }), replyTo: CONTACT_EMAIL };
 }
+
+/** The same sign-off for a plain-text version. */
+export function founderSignatureText(): string {
+  const name = marketingSenderName();
+  return name ? `${name}\nFounder, Storage Network` : "The Storage Network team";
+}
