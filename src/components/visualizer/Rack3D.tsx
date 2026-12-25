@@ -32,7 +32,7 @@ import { PAINT_COLORS } from "@/types/viewModels";
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { SectionAddon } from "@/types/viewModels";
-import { RAIL_2X4_CENTERS, RAIL_2X4_H, RAIL_2X4_PITCH, RAIL_2X4_W, railCenterFromBottom, rails2x4Bay, upright2x4Length } from "@/lib/rails2x4";
+import { RAIL_2X4_CENTERS, RAIL_2X4_H, RAIL_2X4_PITCH, RAIL_2X4_W, railCenterFromBottom, rails2x4Bay, rails2x4Depth, upright2x4Length } from "@/lib/rails2x4";
 import { MINI, miniDepth, miniFrameHeight, miniOpening, miniPlateLength, miniUpright } from "@/lib/mini-rack";
 
 type ToteType = "HDX" | "GM";
@@ -115,6 +115,8 @@ export interface StackedModule3D {
   rolling: boolean;
   hasWheels: boolean;
   hasTop: boolean;
+  /** Plywood over part of the module, inches from its left end (peaked racks) */
+  tops?: { from: number; to: number }[];
   /** Totes turned 90°: 20" deep, bays follow the tote brand (@/lib/rails2x4) */
   sideways?: boolean;
   /** Mini Tote Rack module (@/lib/mini-rack): 2×3 frame, plywood rails */
@@ -1209,6 +1211,16 @@ function StackedModulesAssembly({ modules, toteType, toteColor, hasTotes }: {
                 use2x4Rails={!m.mini}
               />
             </group>
+            {m.tops?.map((t) => (
+              <mesh
+                key={t.from}
+                position={[mw / 2 - (t.from + t.to) / 2, mh / 2 + PLY_TOP_H / 2, 0]}
+                geometry={lumberGeometry([t.to - t.from, PLY_TOP_H, m.mini ? miniDepth(m.sideways === true) : rails2x4Depth(m.sideways)], 0, 0.06)}
+                material={PLYTOP_MATS}
+                castShadow
+                receiveShadow
+              />
+            ))}
           </group>
         );
       })}

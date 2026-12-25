@@ -114,8 +114,12 @@ import {
   totePlanName,
   type TotePlanDesign,
   type TotePlanTier,
+  type RackSize,
   type TotePlanUnit,
   unitLetter,
+  unitSizeName,
+  unitToteCount,
+  withoutStack,
 } from "@/lib/tote-plans";
 
 
@@ -129,6 +133,14 @@ type Wall = { w: number; h: number };
 /** A row of racks fit under a sloped ceiling: `sections.length` units of the
  *  design, from `start`. Their options change together, and the row refits. */
 type Slope = { form: SlopedWallForm; sections: CeilingSection[]; start: number };
+
+/** The one rack that fits, what's stacked on it, and where it stands. */
+function oneRackText(s: CeilingSection): string {
+  const place = s.x > 0 ? ` Start it ${toFraction(s.x)}" from the left end of the wall.` : "";
+  if (!s.stack) return `One rack fits: ${s.cols} wide × ${s.rows} tall.${s.x > 0 ? place : ""}`;
+  const totes = unitToteCount(s);
+  return `One rack, ${totes} totes: ${sectionsLabel([s])}, with every column lined up.${place || " Start it at the left end of the wall."}`;
+}
 
 function WallFit({
   unit,
@@ -212,7 +224,7 @@ function WallFit({
               <SlopedCeilingPreview wall={slopedWallFromForm(slope.form)} sections={slope.sections} />
               <p className="text-lg leading-snug text-[#C3CEDD]" aria-live="polite">
                 {slope.sections.length === 1
-                  ? `One rack fits: ${slope.sections[0].cols} wide × ${slope.sections[0].rows} tall.`
+                  ? oneRackText(slope.sections[0])
                   : `${slope.sections.length} racks side by side follow your ceiling: ${sectionsLabel(slope.sections)}.`}
               </p>
             </>
@@ -256,6 +268,9 @@ function WallFit({
 
 function moduleNote(unit: TotePlanUnit): string | null {
   const mini = isMiniUnit(unit);
+  if (unit.stack) {
+    return `Built as ${unit.stack.length + 1} levels that step in toward the peak, with every upright standing on the upright below it. Your plan walks you through each piece.`;
+  }
   const widths = splitWidth(unit.cols, unit.sideways, mini);
   const tiers = splitHeight(unit.rows, mini);
   if (widths.length === 1 && tiers.length === 1) return null;
@@ -548,7 +563,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   const inSlope = (i: number) => !!slope && i >= slope.start && i < slope.start + slope.sections.length;
 
   /** Swap `count` racks from `start` for these; walls of the racks after them move along. */
-  const swapRacks = (units: TotePlanUnit[], start: number, count: number, sizes: { cols: number; rows: number }[]) => {
+  const swapRacks = (units: TotePlanUnit[], start: number, count: number, sizes: RackSize[]) => {
     setDesign({ units: replacePlanUnits(units, start, count, sizes) });
     setWalls((ws) =>
       Object.fromEntries(
@@ -598,7 +613,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
       const toteType = patch.toteType as TotePlanToteType;
       const mini = isMiniUnit({ toteType });
       const maxRows = mini ? TOTE_PLAN_LIMITS.maxRowsMini : TOTE_PLAN_LIMITS.maxRows;
-      const units = design.units.map(({ bestseller: _b, ...u }, i) =>
+      const units = design.units.map(({ bestseller: _b, stack: _s, ...u }, i) =>
         refit(i, { ...u, toteType, rows: Math.min(u.rows, maxRows), hasWheels: mini ? false : u.hasWheels }),
       );
       setDesign({ units });
@@ -609,7 +624,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
       // Sized by hand: it's no longer fit to a wall.
       if (inSlope(unitIndex)) setSlope(null);
       setWalls(({ [unitIndex]: _gone, ...rest }) => rest);
-      setDesign((d) => ({ units: normalizeBestsellers(d.units.map((u, i) => (i === unitIndex ? { ...u, ...patch } : u))) }));
+      setDesign((d) => ({ units: normalizeBestsellers(d.units.map((u, i) => (i === unitIndex ? { ...withoutStack(u), ...patch } : u))) }));
       return;
     }
     if (slope && inSlope(unitIndex)) {
@@ -625,7 +640,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   const refit = (i: number, u: TotePlanUnit): TotePlanUnit => {
     const wall = walls[i];
     const size = wall && fitTotePlanToWall(wall.w, wall.h, u);
-    return size ? { ...u, ...size } : u;
+    return size ? { ...withoutStack(u), ...size } : u;
   };
   const fitToWall = (wall: Wall, size: { cols: number; rows: number }) => {
     lastEditAt.current = Date.now();
@@ -640,13 +655,13 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
       return;
     }
     setWalls((ws) => ({ ...ws, [unitIndex]: wall }));
-    setDesign((d) => ({ units: normalizeBestsellers(d.units.map((u, i) => (i === unitIndex ? { ...u, ...size } : u))) }));
+    setDesign((d) => ({ units: normalizeBestsellers(d.units.map((u, i) => (i === unitIndex ? { ...withoutStack(u), ...size } : u))) }));
   };
   const addUnit = () => {
     lastEditAt.current = Date.now();
     trackPlanEvent("add_unit");
     setDesign((d) => {
-      const { bestseller: _copied, ...last } = d.units[d.units.length - 1] ?? DEFAULT_TOTE_PLAN_UNIT;
+      const { bestseller: _copied, stack: _levels, ...last } = d.units[d.units.length - 1] ?? DEFAULT_TOTE_PLAN_UNIT;
       return { units: [...d.units, last] };
     });
     setSelected(design.units.length);
@@ -961,7 +976,7 @@ function PlansDesigner({ proof }: { proof: DesignerProof }) {
   const dollars = (n: number) => `$${Math.round(n).toLocaleString()}`;
 
   /** "4×4 rack" / "3 racks": what the bar is selling */
-  const rackLabel = multi ? `${design.units.length} racks` : `${unit.cols}×${unit.rows}${isMiniUnit(unit) ? " mini" : ""} rack`;
+  const rackLabel = multi ? `${design.units.length} racks` : `${unitSizeName(unit)}${isMiniUnit(unit) ? " mini" : ""} rack`;
 
   return (
     // One raised panel: the rack on top (beside the controls on desktop),

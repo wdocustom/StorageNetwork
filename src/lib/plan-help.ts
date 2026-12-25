@@ -8,6 +8,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { CompleteDIYPlan } from "@/app/actions/generate-plan";
+import { unitTotalRows } from "@/lib/tote-plans";
 
 export type PlanHelpRole = "buyer" | "ai" | "owner";
 export type PlanHelpStatus = "ai" | "waiting_owner" | "owner_replied" | "closed";
@@ -74,7 +75,7 @@ export function planContextText(plan: CompleteDIYPlan): string {
   );
   for (const u of plan.units) {
     lines.push(
-      `Unit ${u.letter}: ${u.label} (${u.cols} across × ${u.rows} high), ${u.toteType} totes${u.sideways ? ", sideways" : ""}${u.hasWheels ? ", on casters" : ""}${u.hasTop ? ", plywood top" : ""}.`,
+      `Unit ${u.letter}: ${u.label} (${u.cols} across × ${unitTotalRows(u)} high), ${u.toteType} totes${u.sideways ? ", sideways" : ""}${u.hasWheels ? ", on casters" : ""}${u.hasTop ? ", plywood top" : ""}.`,
     );
   }
   lines.push("", "SHOPPING LIST:");

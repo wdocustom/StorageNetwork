@@ -28,7 +28,7 @@
 // Client-safe: no server imports.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { CEILING_CLEARANCE_IN, ceilingProfile, fitUnderCeiling, type CeilingSection, type SlopedWall } from "@/lib/sloped-ceiling";
+import { CEILING_CLEARANCE_IN, ceilingProfile, fitUnderCeiling, fitUnderPeak, type CeilingSection, type SlopedWall } from "@/lib/sloped-ceiling";
 import { BESTSELLER_PRESETS } from "@/lib/presets";
 import {
   RAIL_2X4_BAY,
@@ -417,6 +417,41 @@ export interface TotePlanUnit {
   sideways?: boolean;
   /** Bestseller preset id when this unit is part of one (see normalizeBestsellers) */
   bestseller?: string;
+  /**
+   * Upper levels stacked on the cols × rows rack, bottom to top, stepping in
+   * under a peaked ceiling. Each covers whole columns of the level below, so
+   * uprights stand on uprights. Omitted (not empty) on ordinary racks.
+   */
+  stack?: TotePlanLevel[];
+}
+
+export interface TotePlanLevel {
+  cols: number;
+  rows: number;
+  /** Columns of the bottom rack to the left of this level */
+  offset: number;
+}
+
+/** Every level of a unit, bottom rack first. */
+export function unitLevels(unit: Pick<TotePlanUnit, "cols" | "rows" | "stack">): TotePlanLevel[] {
+  return [{ cols: unit.cols, rows: unit.rows, offset: 0 }, ...(unit.stack ?? [])];
+}
+
+/** Totes a unit holds, upper levels included. */
+export function unitToteCount(unit: Pick<TotePlanUnit, "cols" | "rows" | "stack">): number {
+  return unitLevels(unit).reduce((s, l) => s + l.cols * l.rows, 0);
+}
+
+/** Totes from the floor to the top of a unit. */
+export function unitTotalRows(unit: Pick<TotePlanUnit, "cols" | "rows" | "stack">): number {
+  return unitLevels(unit).reduce((s, l) => s + l.rows, 0);
+}
+
+/** The same rack without its upper levels (its size changed, so they may no longer fit). */
+export function withoutStack(unit: TotePlanUnit): TotePlanUnit {
+  if (!unit.stack) return unit;
+  const { stack: _stack, ...rest } = unit;
+  return rest;
 }
 
 export interface TotePlanDesign {
@@ -451,6 +486,26 @@ function cleanName(raw: unknown): string | undefined {
   return name || undefined;
 }
 
+/** Validate untrusted upper levels: each within the one below, the whole rack within the height limit. */
+function parseStack(raw: unknown, cols: number, rows: number, mini: boolean): TotePlanLevel[] | null {
+  const maxRows = mini ? TOTE_PLAN_LIMITS.maxRowsMini : TOTE_PLAN_LIMITS.maxRows;
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > maxRows) return null;
+  const levels: TotePlanLevel[] = [];
+  let below = { cols, offset: 0 };
+  let total = rows;
+  for (const l of raw as Record<string, unknown>[]) {
+    const level = { cols: Number(l?.cols), rows: Number(l?.rows), offset: Number(l?.offset) };
+    if (!Object.values(level).every(Number.isInteger)) return null;
+    if (level.cols < 1 || level.rows < 1 || level.rows > moduleMaxRows(mini)) return null;
+    if (level.offset < below.offset || level.offset + level.cols > below.offset + below.cols) return null;
+    total += level.rows;
+    if (total > maxRows) return null;
+    levels.push(level);
+    below = level;
+  }
+  return levels;
+}
+
 /** Validate one untrusted unit. Mini and 2×4-rail installer units aren't modeled. */
 export function parseTotePlanUnit(raw: unknown): TotePlanUnit | null {
   if (!raw || typeof raw !== "object") return null;
@@ -477,7 +532,11 @@ export function parseTotePlanUnit(raw: unknown): TotePlanUnit | null {
     hasTop: c.hasTop === true,
   };
   if (c.sideways === true || c.orientation === "sideways") unit.sideways = true;
-  if (!mini && typeof c.bestseller === "string" && c.bestseller in BESTSELLER_CODES) unit.bestseller = c.bestseller;
+  if (c.stack !== undefined) {
+    const stack = parseStack(c.stack, cols, rows, mini);
+    if (!stack) return null;
+    unit.stack = stack;
+  } else if (!mini && typeof c.bestseller === "string" && c.bestseller in BESTSELLER_CODES) unit.bestseller = c.bestseller;
   return unit;
 }
 
@@ -519,7 +578,7 @@ export function bestsellerInstances(units: TotePlanUnit[]): BestsellerInstance[]
       i + n <= units.length &&
       preset.units.every((pu, k) => {
         const u = units[i + k];
-        return u.bestseller === id && u.cols === pu.cols && u.rows === pu.rows && !u.sideways;
+        return u.bestseller === id && u.cols === pu.cols && u.rows === pu.rows && !u.sideways && !u.stack;
       });
     if (matches) {
       out.push({ presetId: id!, start: i, count: n });
@@ -576,12 +635,14 @@ export function parseTotePlanDesign(raw: unknown): TotePlanDesign | null {
 }
 
 // ── Compact string form (URLs, Stripe metadata) ──────────────────────────
-// Unit token: <H|G|M><cols>x<rows>[w][t][s][_<bestseller code>]
+// Unit token: <H|G|M><cols>x<rows>[w][t][s][_<bestseller code>][_<level>…]
+//             level = <cols>x<rows>a<columns to its left>, bottom to top
 //             e.g. "H4x4wt", "G2x6", "H2x4t_ij", "H3x4wts" (s = sideways),
-//             "M4x4t" (Mini Tote Rack)
+//             "M4x4t" (Mini Tote Rack), "H5x7t_3x1a1_1x1a2" (5×7 with a 3×1
+//             then a 1×1 stacked on it)
 // Design:     tokens joined by "."      e.g. "H2x4t_ij.H2x2t_ij.H2x4t_ij"
 
-const UNIT_TOKEN = /^([HGM])(\d{1,2})x(\d{1,2})(w?)(t?)(s?)(?:_([a-z]{2,3}))?$/;
+const UNIT_TOKEN = /^([HGM])(\d{1,2})x(\d{1,2})(w?)(t?)(s?)(?:_([a-z]{2,3}))?((?:_\d{1,2}x\d{1,2}a\d{1,2})*)$/;
 const TOTE_LETTER: Record<TotePlanToteType, string> = { HDX: "H", GM: "G", MINI: "M" };
 const TOTE_BY_LETTER: Record<string, TotePlanToteType> = { H: "HDX", G: "GM", M: MINI_TOTE_TYPE };
 
@@ -590,7 +651,8 @@ export function encodeTotePlanDesign(design: TotePlanDesign): string {
     .map(
       (u) =>
         `${TOTE_LETTER[u.toteType]}${u.cols}x${u.rows}${u.hasWheels ? "w" : ""}${u.hasTop ? "t" : ""}${u.sideways ? "s" : ""}` +
-        (u.bestseller && BESTSELLER_CODES[u.bestseller] ? `_${BESTSELLER_CODES[u.bestseller]}` : ""),
+        (u.bestseller && BESTSELLER_CODES[u.bestseller] ? `_${BESTSELLER_CODES[u.bestseller]}` : "") +
+        (u.stack ?? []).map((l) => `_${l.cols}x${l.rows}a${l.offset}`).join(""),
     )
     .join(".");
 }
@@ -611,6 +673,14 @@ export function decodeTotePlanDesign(value: string | null | undefined, name?: st
       hasTop: m[5] === "t",
       ...(m[6] === "s" ? { sideways: true } : {}),
       ...(m[7] && BESTSELLER_BY_CODE[m[7]] ? { bestseller: BESTSELLER_BY_CODE[m[7]] } : {}),
+      ...(m[8]
+        ? {
+            stack: m[8].slice(1).split("_").map((level) => {
+              const [cols, rows, offset] = level.split(/[xa]/).map(Number);
+              return { cols, rows, offset };
+            }),
+          }
+        : {}),
     });
   }
   return parseTotePlanDesign({ units, name: name ?? undefined });
@@ -746,9 +816,98 @@ export function unitOuterSize(unit: TotePlanUnit): { widthIn: number; heightIn: 
   return {
     widthIn: splitWidth(unit.cols, unit.sideways, mini).reduce((s, c) => s + moduleWidthIn(c, unit.sideways, mini, unit.toteType), 0),
     heightIn:
-      splitHeight(unit.rows, mini).reduce((s, r) => s + moduleFrameHeightIn(r, mini), 0) + (unit.hasWheels ? CASTER_IN : 0),
+      unitTiers(unit).reduce((s, t) => s + moduleFrameHeightIn(t.rows, mini), 0) + (unit.hasWheels ? CASTER_IN : 0),
     depthIn: unitDepthIn(unit.sideways, mini),
   };
+}
+
+type UnitShape = Pick<TotePlanUnit, "cols" | "rows" | "sideways" | "toteType" | "stack">;
+
+/** One module of a tier: `startCol` counts columns from the unit's left end. */
+export interface TierModule {
+  startCol: number;
+  cols: number;
+}
+
+/** A unit's tiers from the floor up. Upper levels split at the bottom rack's own seams. */
+export function unitTiers(unit: UnitShape): { level: number; rows: number; modules: TierModule[] }[] {
+  const mini = isMiniUnit(unit);
+  let start = 0;
+  const base = splitWidth(unit.cols, unit.sideways, mini).map((cols) => {
+    const m = { startCol: start, cols };
+    start += cols;
+    return m;
+  });
+  return unitLevels(unit).flatMap((l, level) => {
+    const end = l.offset + l.cols;
+    const modules = base
+      .map((m) => {
+        const from = Math.max(m.startCol, l.offset);
+        return { startCol: from, cols: Math.min(m.startCol + m.cols, end) - from };
+      })
+      .filter((m) => m.cols > 0);
+    return splitHeight(l.rows, mini).map((rows) => ({ level, rows, modules }));
+  });
+}
+
+/** Outside edges of every column (its two uprights included), inches from the unit's left end. */
+export function unitColumnEdges(unit: Omit<UnitShape, "rows" | "stack">): { left: number; right: number }[] {
+  const mini = isMiniUnit(unit);
+  const width = (cols: number) => moduleWidthIn(cols, unit.sideways, mini, unit.toteType);
+  const edges: { left: number; right: number }[] = [];
+  let x = 0;
+  for (const cols of splitWidth(unit.cols, unit.sideways, mini)) {
+    for (let c = 0; c < cols; c++) edges.push({ left: x + width(c) - POST_IN, right: x + width(c + 1) });
+    x += width(cols);
+  }
+  return edges;
+}
+
+/**
+ * The open surfaces on top of a unit, inches from its left end and the floor:
+ * the whole top of an ordinary rack; under upper levels, what each leaves
+ * uncovered. This is where a plywood top goes.
+ */
+export function unitTopSurfaces(unit: TotePlanUnit): { x: number; w: number; y: number; level: number }[] {
+  const mini = isMiniUnit(unit);
+  const edges = unitColumnEdges(unit);
+  const span = (l: TotePlanLevel) => ({ from: edges[l.offset].left, to: edges[l.offset + l.cols - 1].right });
+  const levels = unitLevels(unit);
+  let y = unit.hasWheels ? CASTER_IN : 0;
+  return levels.flatMap((l, i) => {
+    y += splitHeight(l.rows, mini).reduce((s, r) => s + moduleFrameHeightIn(r, mini), 0);
+    const { from, to } = span(l);
+    const next = levels[i + 1] ? span(levels[i + 1]) : null;
+    const open = next ? [[from, next.from], [next.to, to]] : [[from, to]];
+    return open.filter(([a, b]) => b - a > 0.01).map(([a, b]) => ({ x: a, w: b - a, y, level: i }));
+  });
+}
+
+/**
+ * Plywood pieces for a unit's top, left to right, one entry per piece.
+ * `piecesFor` says how many pieces a surface this wide is cut into. Upper
+ * levels leave ledges, and each ledge gets its own piece.
+ */
+export function unitTopPieces(unit: TotePlanUnit, piecesFor: (widthIn: number) => number): { x: number; w: number; level: number }[] {
+  if (!unit.hasTop) return [];
+  return unitTopSurfaces(unit).flatMap((t) => {
+    const n = piecesFor(t.w);
+    return Array.from({ length: n }, (_, i) => ({ x: t.x + (i * t.w) / n, w: t.w / n, level: t.level }));
+  });
+}
+
+/**
+ * Where a tier goes on the tier below, when it's an upper level that steps
+ * in: how far its left end sits from the left end of the tier below. Null
+ * when the two are the same width and simply line up.
+ */
+export function tierInsetIn(unit: UnitShape, tier: number): number | null {
+  const tiers = unitTiers(unit);
+  const levels = unitLevels(unit);
+  const [below, here] = [levels[tiers[tier - 1].level], levels[tiers[tier].level]];
+  if (below.cols === here.cols) return null;
+  const edges = unitColumnEdges(unit);
+  return edges[here.offset].left - edges[below.offset].left;
 }
 
 // ── Casters ──────────────────────────────────────────────────────────────
@@ -818,7 +977,7 @@ type FitOptions = Pick<TotePlanUnit, "toteType" | "hasWheels" | "sideways"> & Pa
 
 /** Overall size of a unit as it has to fit in a space: worktop included. */
 function fitSize(options: FitOptions, cols: number, rows: number): { widthIn: number; heightIn: number } {
-  const { widthIn, heightIn } = unitOuterSize({ ...options, hasTop: false, cols, rows });
+  const { widthIn, heightIn } = unitOuterSize({ ...options, hasTop: false, cols, rows, stack: undefined });
   return { widthIn, heightIn: heightIn + (options.hasTop ? WORKTOP_IN : 0) };
 }
 
@@ -844,7 +1003,11 @@ export function fitTotePlanToWall(
   return { cols, rows };
 }
 
-/** Racks that step down with a sloped ceiling, left to right, at most `maxUnits` of them. */
+/**
+ * Racks that step down with a sloped ceiling, left to right, at most
+ * `maxUnits` of them. Under a peak it's one rack with levels stacked toward
+ * the peak, every column lined up.
+ */
 export function fitTotePlanToSlope(
   wall: SlopedWall,
   options: FitOptions,
@@ -852,6 +1015,20 @@ export function fitTotePlanToSlope(
 ): { sections: CeilingSection[] } | { error: string } {
   const profile = ceilingProfile(wall);
   if ("error" in profile) return profile;
+  if (wall.shape === "peak") {
+    const { sideways, toteType } = options;
+    const mini = isMiniUnit(options);
+    const rack = fitUnderPeak(profile.points, {
+      maxCols: TOTE_PLAN_LIMITS.maxCols,
+      maxRows: maxPlanRows(toteType),
+      maxLevelRows: moduleMaxRows(mini),
+      columnsOf: (cols) => unitColumnEdges({ cols, sideways, toteType }),
+      heightOf: (rows) => fitSize({ ...options, hasTop: false }, 1, rows).heightIn,
+      levelHeightOf: (rows) => moduleFrameHeightIn(rows, mini),
+      topIn: options.hasTop ? WORKTOP_IN : 0,
+    });
+    return rack ? { sections: [rack] } : { error: "That space is too small for even one tote." };
+  }
   const sections = fitUnderCeiling(profile.points, {
     maxCols: TOTE_PLAN_LIMITS.maxCols,
     maxRows: maxPlanRows(options.toteType),
@@ -862,17 +1039,25 @@ export function fitTotePlanToSlope(
   return sections.length > 0 ? { sections } : { error: "That space is too small for even one tote." };
 }
 
+/** A rack's size, with any levels stacked on it */
+export type RackSize = Pick<TotePlanUnit, "cols" | "rows" | "stack">;
+
 /** The design's units with `count` of them, from `start`, replaced by racks of these sizes. */
 export function replacePlanUnits(
   units: TotePlanUnit[],
   start: number,
   count: number,
-  sizes: { cols: number; rows: number }[],
+  sizes: RackSize[],
 ): TotePlanUnit[] {
-  const { bestseller: _own, ...options } = units[start];
+  const { bestseller: _own, stack: _levels, ...options } = units[start];
   return normalizeBestsellers([
     ...units.slice(0, start),
-    ...sizes.map(({ cols, rows }) => ({ ...options, cols, rows })),
+    ...sizes.map(({ cols, rows, stack }) => ({
+      ...options,
+      cols,
+      rows,
+      ...(stack ? { stack: stack.map((l) => ({ cols: l.cols, rows: l.rows, offset: l.offset })) } : {}),
+    })),
     ...units.slice(start + count),
   ]);
 }
@@ -929,6 +1114,8 @@ export interface PlanModule {
   unitIndex: number;
   widthIndex: number;
   widthCount: number;
+  /** Columns of the unit to the left of this module */
+  startCol: number;
   tierIndex: number;
   tierCount: number;
   cols: number;
@@ -980,15 +1167,13 @@ export function designModules(design: TotePlanDesign): DesignModules {
   const letterByKey = new Map<string, string>();
 
   design.units.forEach((unit, unitIndex) => {
-    const mini = isMiniUnit(unit);
-    const widths = splitWidth(unit.cols, unit.sideways, mini);
-    const tiers = splitHeight(unit.rows, mini);
-    const single = widths.length === 1 && tiers.length === 1;
+    const tiers = unitTiers(unit);
+    const single = tiers.length === 1 && tiers[0].modules.length === 1;
     const letter = unitLetter(unitIndex);
     let moduleNumber = 0;
     // Build order matches the engine: bottom tier first, left to right.
-    tiers.forEach((rows, tierIndex) => {
-      widths.forEach((cols, widthIndex) => {
+    tiers.forEach(({ rows, modules: tierModules }, tierIndex) => {
+      tierModules.forEach(({ cols, startCol }, widthIndex) => {
         const spec = {
           cols,
           rows,
@@ -996,7 +1181,7 @@ export function designModules(design: TotePlanDesign): DesignModules {
           sideways: unit.sideways === true,
           // A one-module-wide unit gets its 4 casters while its bottom module
           // is laid down; wider units get theirs after the modules are joined.
-          hasWheels: unit.hasWheels && tierIndex === 0 && widths.length === 1,
+          hasWheels: unit.hasWheels && tierIndex === 0 && tierModules.length === 1,
           hasTop: unit.hasTop && single,
         };
         const k = typeKey(spec);
@@ -1015,7 +1200,8 @@ export function designModules(design: TotePlanDesign): DesignModules {
           name,
           unitIndex,
           widthIndex,
-          widthCount: widths.length,
+          widthCount: tierModules.length,
+          startCol,
           tierIndex,
           tierCount: tiers.length,
           ...spec,
@@ -1034,7 +1220,13 @@ export function designModules(design: TotePlanDesign): DesignModules {
 // ═══════════════════════════════════════════════════════════════════════════
 
 export function totePlanUnitLabel(unit: TotePlanUnit): string {
-  return `${unit.cols}×${unit.rows}${unit.sideways ? " sideways" : ""}`;
+  const levels = unit.stack ? ` with ${unit.stack.map((l) => `${l.cols}×${l.rows}`).join(" + ")} on top` : "";
+  return `${unit.cols}×${unit.rows}${unit.sideways ? " sideways" : ""}${levels}`;
+}
+
+/** "4×4", or "5×9 peaked" (widest × tallest) for a rack with upper levels */
+export function unitSizeName(unit: Pick<TotePlanUnit, "cols" | "rows" | "stack">): string {
+  return `${unit.cols}×${unitTotalRows(unit)}${unit.stack ? " peaked" : ""}`;
 }
 
 export function totePlanName(design: TotePlanDesign): string {
@@ -1042,7 +1234,7 @@ export function totePlanName(design: TotePlanDesign): string {
   const product = isMiniDesign(design) ? MINI.name : "Tote Organizer";
   if (design.units.length === 1) {
     const u = design.units[0];
-    return `${u.cols}×${u.rows}${u.sideways ? " Sideways" : ""} ${product}`;
+    return `${u.cols}×${unitTotalRows(u)}${u.stack ? " Peaked" : ""}${u.sideways ? " Sideways" : ""} ${product}`;
   }
   return `${design.units.length}-Unit ${product} System`;
 }
@@ -1061,17 +1253,17 @@ const TOTE_TYPE_LABEL: Record<TotePlanToteType, string> = {
  * 27-gal brand); a multi-unit system lists each unit.
  */
 export function totePlanPurchaseLabel(design: TotePlanDesign): string {
-  const totes = design.units.reduce((s, u) => s + u.cols * u.rows, 0);
+  const totes = design.units.reduce((s, u) => s + unitToteCount(u), 0);
   const brands = [...new Set(design.units.map((u) => TOTE_TYPE_LABEL[u.toteType] ?? u.toteType))].join(" + ");
-  const units = design.units.length > 1 ? ` (${design.units.map(totePlanUnitLabel).join(" + ")})` : "";
+  const units = design.units.length > 1 || design.units[0]?.stack ? ` (${design.units.map(totePlanUnitLabel).join(" + ")})` : "";
   return `${totePlanName(design)}${units} · ${brands} · ${totes} totes`;
 }
 
 export function totePlanSummary(design: TotePlanDesign): string {
-  const totes = design.units.reduce((s, u) => s + u.cols * u.rows, 0);
+  const totes = design.units.reduce((s, u) => s + unitToteCount(u), 0);
   const brands = new Set(design.units.map((u) => u.toteType));
   const parts: string[] = [
-    design.units.length > 1
+    design.units.length > 1 || design.units[0]?.stack
       ? `${design.units.map(totePlanUnitLabel).join(" + ")} · ${totes} totes`
       : `${totes} totes`,
     // One universal 21" bay fits HDX, Greenmade and most other 27-gallon totes
@@ -1246,6 +1438,8 @@ export interface LayoutUnit {
   hasTop: boolean;
   /** Front to back: 30" standard, 20" sideways */
   depthIn: number;
+  /** Open surfaces on top, inches from the left end of the design and the floor (unitTopSurfaces) */
+  tops: { x: number; w: number; y: number }[];
   /** Caster pair centerlines, inches from the left end of the design */
   casters: number[];
   /** Mini Tote Rack unit (2×3 frame, plywood rails, 6.5 qt totes) */
@@ -1268,18 +1462,13 @@ export function designLayout(design: TotePlanDesign, unitGapIn = 8): DesignLayou
 
   design.units.forEach((unit, unitIndex) => {
     const mini = isMiniUnit(unit);
-    const widths = splitWidth(unit.cols, unit.sideways, mini);
-    const tiers = splitHeight(unit.rows, mini);
+    const tiers = unitTiers(unit);
+    const columns = unitColumnEdges(unit);
     const base = unit.hasWheels ? CASTER_IN : 0;
-    const colX: number[] = [];
-    widths.reduce((x, c, i) => {
-      colX[i] = x;
-      return x + moduleWidthIn(c, unit.sideways, mini, unit.toteType);
-    }, unitX);
     const tierY: number[] = [];
-    tiers.reduce((y, r, i) => {
+    tiers.reduce((y, t, i) => {
       tierY[i] = y;
-      return y + moduleFrameHeightIn(r, mini);
+      return y + moduleFrameHeightIn(t.rows, mini);
     }, base);
 
     for (const m of modules.filter((mm) => mm.unitIndex === unitIndex)) {
@@ -1291,7 +1480,7 @@ export function designLayout(design: TotePlanDesign, unitGapIn = 8): DesignLayou
         cols: m.cols,
         rows: m.rows,
         sideways: m.sideways,
-        x: colX[m.widthIndex],
+        x: unitX + columns[m.startCol].left,
         y: tierY[m.tierIndex],
         w: moduleWidthIn(m.cols, m.sideways, mini, m.toteType),
         h: moduleFrameHeightIn(m.rows, mini),
@@ -1306,6 +1495,7 @@ export function designLayout(design: TotePlanDesign, unitGapIn = 8): DesignLayou
       hasWheels: unit.hasWheels,
       hasTop: unit.hasTop,
       depthIn: size.depthIn,
+      tops: unitTopSurfaces(unit).map(({ x, w, y }) => ({ x: unitX + x, w, y })),
       casters: casterPositions(unit).map((c) => unitX + c),
       ...(mini ? { mini: true } : {}),
     });

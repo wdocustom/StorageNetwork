@@ -40,7 +40,16 @@ export function planModules3D(design: TotePlanDesign): StackedModule3D[] {
       rows: m.rows,
       rolling: unit.hasWheels,
       hasWheels: unit.hasWheels && y === 0,
-      hasTop: unit.hasTop && m.y === topY,
+      hasTop: unit.hasTop && !unit.stack && m.y === topY,
+      // Peaked rack: plywood only where no level stands on this module
+      ...(unit.hasTop && unit.stack
+        ? {
+            tops: layout.units[m.unitIndex].tops
+              .filter((t) => Math.abs(t.y - (m.y + m.h)) < 0.01)
+              .map((t) => ({ from: Math.max(t.x, m.x) - m.x, to: Math.min(t.x + t.w, m.x + m.w) - m.x }))
+              .filter((t) => t.to - t.from > 0.01),
+          }
+        : {}),
       sideways: m.sideways,
       toteType: unit.toteType,
       ...(isMiniUnit(unit) ? { mini: true } : {}),
