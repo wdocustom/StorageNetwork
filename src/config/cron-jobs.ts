@@ -19,7 +19,10 @@ export const CRON_JOBS: CronJob[] = [
   { path: "/api/cron/onboarding-drip", schedule: "0 10 * * *" },
   { path: "/api/cron/prewarm", schedule: "0 0 * * *" },
   { path: "/api/cron/cleanout-upsell", schedule: "0 8 * * *" },
-  { path: "/api/cron/smart-inventory-announcement", schedule: "0 15 * * *" },
+  // Smart Inventory offer to tote plan buyers, three weeks in or the day after
+  // their review, once each. Sends only while "upsell_inventory" is in
+  // MARKETING_CAMPAIGNS_ON.
+  { path: "/api/cron/inventory-upsell", schedule: "0 15 * * *" },
   { path: "/api/cron/design-lead-comeback", schedule: "0 15 * * *" },
   { path: "/api/cron/send-contractor-agreements", schedule: "0 19 * * *" },
   { path: "/api/cron/weekly-digest", schedule: "0 9 * * 1" },
@@ -46,6 +49,10 @@ export const CRON_JOBS: CronJob[] = [
   { path: "/api/cron/review-for-jig", schedule: "20 * * * *" },
   // Moving guides: write/refresh/retire SEO guides, route waiting leads.
   { path: "/api/cron/moving-guides", schedule: "20 * * * *" },
+  // Mini plans offer to tote plan buyers from day 10, once each. Hourly, so it
+  // lands around the time of day they bought. Sends only while "upsell_mini"
+  // is in MARKETING_CAMPAIGNS_ON.
+  { path: "/api/cron/mini-upsell", schedule: "20 * * * *" },
   { path: "/api/cron/plan-check-ins", schedule: "0 16 * * *" },
   // Referral partner payouts: pays cuts whose deposit has cleared (3+ days).
   { path: "/api/cron/referral-payouts", schedule: "0 16 * * *" },

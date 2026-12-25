@@ -5,6 +5,7 @@
 
 import type { UnitConfig } from "@/hooks/configurator/types";
 import { studioItemKind, studioSystemSize, type StudioItemKind } from "@/lib/studio";
+import { levelsOn, stackSizeLabel } from "@/lib/stacked-units";
 
 const OTHER_LABEL: Partial<Record<StudioItemKind, string>> = {
   shelving: "open shelving",
@@ -30,9 +31,9 @@ export default function StudioDimensions({ items, repricing }: { items: UnitConf
     if (others.length > 0) return <span className="font-bold text-gray-900">{others.join(" + ")}</span>;
     return <>{repricing ? "Calculating…" : "Add a unit to see it here"}</>;
   }
-  const parts = racks.flatMap((it) =>
-    Array.from({ length: it.quantity || 1 }, () =>
-      it.presetUnits?.length ? it.presetUnits.map((u) => `${u.cols}×${u.rows}`).join(" + ") : `${it.cols}×${it.rows}`,
+  const parts = racks.flatMap((it, i) =>
+    it.onTop ? [] : Array.from({ length: it.quantity || 1 }, () =>
+      it.presetUnits?.length ? it.presetUnits.map((u) => `${u.cols}×${u.rows}`).join(" + ") : stackSizeLabel(it, levelsOn(racks, i)),
     ),
   );
   const depth = Math.max(...racks.map((it) => it.depth || 0));

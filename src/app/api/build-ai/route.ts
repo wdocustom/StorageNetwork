@@ -216,6 +216,7 @@ export async function POST(req: NextRequest) {
 
     // Normalize and resolve each unit
     const resolvedUnits: ParsedUnit[] = [];
+    const fitNotes: string[] = [];
     for (const unit of parsed.units) {
       // Normalize preset ID (handle typos)
       const presetId = normalizePresetId(unit.presetId);
@@ -312,6 +313,11 @@ export async function POST(req: NextRequest) {
           });
           continue;
         }
+        // Nothing fits that wall: say so instead of adding an empty unit
+        if ("error" in calcResult) {
+          fitNotes.push(calcResult.error);
+          continue;
+        }
       }
 
       resolvedUnits.push({
@@ -321,7 +327,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    return NextResponse.json({ units: resolvedUnits, notes: parsed.notes || undefined });
+    return NextResponse.json({ units: resolvedUnits, notes: [parsed.notes, ...fitNotes].filter(Boolean).join(" ") || undefined });
   } catch (err) {
     const message = describeAIError(err);
     console.error("[BuildAI] Error processing input:", input, "→", message);

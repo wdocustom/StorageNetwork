@@ -11,9 +11,9 @@ describe("tote push messages", () => {
   });
 
   it("gives the drop-off day, window and street", () => {
-    expect(detailsPush({ name: "Jane Doe", updated: false, date: "2026-12-10", window: "8–11 AM", address: "3858 Arbor St, 68105" })).toEqual({
+    expect(detailsPush({ name: "Jane Doe", updated: false, date: "2026-12-10", window: "8–11 AM", address: "100 Sample St, 68105" })).toEqual({
       title: "Tote drop-off set: Jane Doe",
-      body: "Drop-off Thu, Dec 10, 8–11 AM · 3858 Arbor St · Confirm it",
+      body: "Drop-off Thu, Dec 10, 8–11 AM · 100 Sample St · Confirm it",
     });
     expect(detailsPush({ name: "Jane Doe", updated: true, date: "2026-12-10", address: null }).title).toBe("Tote move changed: Jane Doe");
   });

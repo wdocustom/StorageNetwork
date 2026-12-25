@@ -4,6 +4,8 @@ import { getAppUrl } from "@/lib/url-helper";
 import { maskEmail, maskPhone, maskName } from "@/lib/mask";
 import { getDepositLabel } from "@/app/actions/fee-engine";
 import { pushToEmail } from "@/lib/server/push";
+import { founderFrom, founderSignature } from "./founderSignature";
+import { escapeHtml } from "@/utils/escapeHtml";
 import { computeBookingTakeHome, type BookingTakeHomeInput } from "./bookingTakeHome";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -282,258 +284,6 @@ export async function sendBankDebitAlert(data: {
 }
 
 
-/**
- * Email 1 — Day 0 (Instant)
- * Subject: Welcome to the Network. Let's get your first job booked.
- * Angle: Don't talk about features. Talk about money.
- */
-export async function sendInstallerOnboardingEmail(
-  email: string,
-  data: {
-    name: string;
-    isPro?: boolean;
-  }
-): Promise<SendEmailResult> {
-  const dashboardUrl = `${getAppUrl()}/dashboard`;
-  const profileUrl = `${getAppUrl()}/dashboard/profile`;
-
-  void dashboardUrl;
-
-  const html = masterEmailLayout(
-    "Welcome to the Network",
-    `
-    <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Welcome aboard, ${data.name}.</p>
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
-      You now have a Custom 3D Designer that closes the sale before you swing a hammer, Automated Cut Lists with zero math required, and Auto-Routed Leads that arrive pre-sold &mdash; deposit already paid.
-    </p>
-
-    ${eyebrow("First 3 jobs")}
-    <div style="border-top:1px solid #222;border-bottom:1px solid #222;padding:24px 0;text-align:center;margin:0 0 28px;">
-      <p style="margin:0 0 4px;color:#facc15;font-size:36px;font-weight:900;line-height:1;">$0 Platform Fees</p>
-      <p style="margin:0;color:#a3a3a3;font-size:13px;">on your first three completed installs.</p>
-    </div>
-
-    ${eyebrow("What you unlock today")}
-    <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Custom 3D Designer that converts visitors to deposits.</td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Automated Cut Lists &mdash; framing, totes, hardware, calculated.</td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Instant Stripe Payouts straight to your bank.</td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Auto-Routed leads matched to your service area.</td></tr>
-    </table>
-
-    <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:32px;text-align:center;margin:0 0 24px;">
-      <p style="margin:0 0 6px;color:#facc15;font-size:18px;font-weight:800;">One Setup Step Left</p>
-      <p style="margin:0 0 20px;color:#a3a3a3;font-size:13px;line-height:1.6;">Connect your Stripe account so we can route the <strong style="color:#ffffff;">deposit</strong> on every quote directly into your bank. You can set your deposit rate in your profile any time.</p>
-      ${ctaButton(profileUrl, "Connect Stripe & Activate")}
-    </div>
-
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
-      Questions? Reply to this email &mdash; we read every one.
-    </p>
-    `
-  );
-
-  return sendTransactionalEmail({
-    to: email,
-    toName: data.name,
-    subject: "Welcome to the Network — let's book your first job",
-    html,
-  });
-}
-
-/**
- * Email 2 — Day 2
- * Subject: Your custom QR code is ready.
- * Angle: Get the software into the physical world.
- */
-export async function sendOnboardingEmail2_QRCode(
-  email: string,
-  data: { name: string; slug?: string | null }
-): Promise<SendEmailResult> {
-  const dashboardUrl = `${getAppUrl()}/dashboard`;
-  const portfolioUrl = data.slug
-    ? `${getAppUrl()}/p/${data.slug}`
-    : `${getAppUrl()}/dashboard/profile`;
-
-  const html = masterEmailLayout(
-    "Your Custom QR Code is Ready",
-    `
-    <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hey ${data.name},</p>
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
-      Your public portfolio is live. Homeowners can now Design Their Own unit and book directly &mdash; pre-sold by the time the lead lands in your inbox.
-    </p>
-
-    ${data.slug ? `
-      ${eyebrow("Your Public Portfolio")}
-      <p style="margin:0 0 28px;color:#facc15;font-size:16px;font-weight:700;word-break:break-all;border-bottom:1px solid #222;padding-bottom:18px;">${portfolioUrl}</p>
-    ` : ""}
-
-    ${eyebrow("Pro tip")}
-    <p style="margin:0 0 28px;color:#ffffff;font-size:14px;line-height:1.7;">
-      Your custom QR code is in the dashboard. Stick it on your <strong style="color:#facc15;">truck</strong>, your <strong style="color:#facc15;">business cards</strong>, and the bottom of every <strong style="color:#facc15;">invoice</strong>. Every scan is an inbound, pre-sold lead.
-    </p>
-
-    <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:32px;text-align:center;margin:0 0 24px;">
-      <p style="margin:0 0 6px;color:#facc15;font-size:18px;font-weight:800;">Download Your QR Code</p>
-      <p style="margin:0 0 20px;color:#a3a3a3;font-size:13px;">High-res PNG, ready to print on anything.</p>
-      ${ctaButton(dashboardUrl, "Open Dashboard")}
-    </div>
-
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
-      Questions? Just reply to this email.
-    </p>
-    `
-  );
-
-  return sendTransactionalEmail({
-    to: email,
-    toName: data.name,
-    subject: "Your custom QR code is ready",
-    html,
-  });
-}
-
-/**
- * Email 3 — Day 4
- * Subject: Copy & paste this to get your first custom storage lead.
- * Angle: Do the marketing work for them.
- */
-export async function sendOnboardingEmail3_FirstSale(
-  email: string,
-  data: { name: string; slug?: string | null }
-): Promise<SendEmailResult> {
-  const dashboardUrl = `${getAppUrl()}/dashboard`;
-  const portfolioUrl = data.slug
-    ? `${getAppUrl()}/p/${data.slug}`
-    : "[Your Link — set up in Dashboard]";
-
-  const html = masterEmailLayout(
-    "First Sale Playbook",
-    `
-    <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hey ${data.name},</p>
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
-      Fastest path to your first pre-sold lead: drop this script in Facebook Marketplace or your local community group. The Custom 3D Designer does the rest.
-    </p>
-
-    ${eyebrow("Copy + paste")}
-    <div style="border-top:1px solid #222;border-bottom:1px solid #222;padding:20px 0;margin:0 0 28px;">
-      <p style="margin:0;color:#ffffff;font-size:15px;line-height:1.8;font-style:italic;">
-        &ldquo;Hey neighbors &mdash; I&rsquo;m doing custom Heavy-Duty Tote Systems this month. They hold 1,000+ lbs and are built to your exact wall dimensions. Design your own and get instant pricing: ${data.slug ? portfolioUrl : "[Your Link]"}&rdquo;
-      </p>
-    </div>
-
-    ${eyebrow("Where to post")}
-    <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Facebook Marketplace &mdash; "Home Services" category.</td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Nextdoor &mdash; your neighborhood group.</td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Local Facebook groups (HOA, buy/sell, garage life).</td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Craigslist &mdash; "Services Offered."</td></tr>
-    </table>
-
-    <div style="text-align:center;margin:0 0 24px;">
-      ${ctaButton(dashboardUrl, "Open Dashboard to Copy Link")}
-    </div>
-
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
-      Questions? Just reply to this email.
-    </p>
-    `
-  );
-
-  return sendTransactionalEmail({
-    to: email,
-    toName: data.name,
-    subject: "Copy + paste this to get your first lead",
-    html,
-  });
-}
-
-/**
- * Email 4 — Day 7
- * Subject: Don't let your free jobs go to waste.
- * Angle: Remind them of the 3-Job Trial scarcity.
- */
-export async function sendOnboardingEmail4_Scarcity(
-  email: string,
-  data: { name: string; jobsCompleted?: number }
-): Promise<SendEmailResult> {
-  const dashboardUrl = `${getAppUrl()}/dashboard`;
-  const jobsLeft = Math.max(0, 3 - (data.jobsCompleted || 0));
-
-  const html = masterEmailLayout(
-    "Don't Let Your Free Jobs Expire",
-    `
-    <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hey ${data.name},</p>
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
-      Quick reminder: your first three completed installs are <strong style="color:#facc15;">platform-fee-free</strong>. That&rsquo;s the Custom 3D Designer, Automated Cut Lists, Auto-Routed Leads, and Instant Stripe Payouts &mdash; all on us.
-    </p>
-
-    ${eyebrow("Trial Status")}
-    <div style="border-top:1px solid #222;border-bottom:1px solid #222;padding:24px 0;text-align:center;margin:0 0 28px;">
-      <p style="margin:0 0 4px;color:#facc15;font-size:48px;font-weight:900;line-height:1;">${jobsLeft}</p>
-      <p style="margin:0;color:#a3a3a3;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:1.5px;">${jobsLeft === 1 ? "Free Job Remaining" : "Free Jobs Remaining"}</p>
-    </div>
-
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:14px;line-height:1.7;">
-      Got a quote sitting in drafts? Send the link today &mdash; even one Pre-Sold Job inside the trial pays for the next year of platform usage.
-    </p>
-
-    <div style="text-align:center;margin:0 0 24px;">
-      ${ctaButton(dashboardUrl, "Open Dashboard")}
-    </div>
-
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
-      Questions? Just reply to this email.
-    </p>
-    `
-  );
-
-  return sendTransactionalEmail({
-    to: email,
-    toName: data.name,
-    subject: `${jobsLeft} free job${jobsLeft === 1 ? "" : "s"} remaining — don't let them expire`,
-    html,
-  });
-}
-
-export async function sendInstallerWelcome(
-  name: string,
-  email: string
-): Promise<SendEmailResult> {
-  const dashboardUrl = `${getAppUrl()}/dashboard`;
-  const html = masterEmailLayout(
-    "You're Live",
-    `
-    <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${name},</p>
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
-      Your installer account is <strong style="color:#facc15;">active</strong>. Stripe is connected, the dashboard is wired, and Auto-Routed Leads are queued to fire the moment one matches your service area.
-    </p>
-
-    ${eyebrow("How it works from here")}
-    <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Pre-Sold Jobs (deposit cleared) land in your dashboard automatically.</td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Every Job Ticket includes the Automated Cut List &mdash; zero math required.</td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Collect the balance on-site with one tap &mdash; Instant Stripe Payout to your bank.</td></tr>
-    </table>
-
-    <div style="text-align:center;margin:0 0 24px;">
-      ${ctaButton(dashboardUrl, "Open Dashboard")}
-    </div>
-
-    <p style="margin:0;color:#555;font-size:13px;text-align:center;">
-      Questions? Reply to this email anytime.
-    </p>
-    `
-  );
-
-  return sendTransactionalEmail({
-    to: email,
-    toName: name,
-    subject: "You're live on the Storage Network — let's get you booked",
-    html,
-  });
-}
-
 export async function sendProWelcomeEmail(
   email: string,
   data: {
@@ -554,7 +304,7 @@ export async function sendProWelcomeEmail(
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Welcome to Pro, ${data.name}.</p>
     <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
-      You&rsquo;ve unlocked the operating system built specifically for what you build. No more DM hunting, no more paper sketches, no more lost out-of-area leads. Everything below is live right now.
+      You&rsquo;ve unlocked the operating system built specifically for what you build. No more DM hunting, no more paper sketches. Everything below is live right now.
     </p>
 
     ${eyebrow("What's now active")}
@@ -577,12 +327,6 @@ export async function sendProWelcomeEmail(
           <p style="margin:4px 0 0;color:#a3a3a3;">Stripe takes ${depositLabel ? `the <strong style="color:#ffffff;">${depositLabel}</strong> deposit` : "the deposit"} before you ever drive out. Goodbye no-shows.</p>
         </td>
       </tr>
-      <tr>
-        <td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;vertical-align:top;">
-          <p style="margin:0;color:#facc15;font-weight:700;">Network Referral Income</p>
-          <p style="margin:4px 0 0;color:#a3a3a3;">Out-of-area leads pay you a 30% referral cut. Passive income from jobs you can&rsquo;t drive to.</p>
-        </td>
-      </tr>
     </table>
 
     ${eyebrow("Your Partner Link")}
@@ -590,9 +334,11 @@ export async function sendProWelcomeEmail(
 
     <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:32px;text-align:center;margin:0 0 24px;">
       <p style="margin:0 0 6px;color:#facc15;font-size:18px;font-weight:800;">Open the Command Center</p>
-      <p style="margin:0 0 20px;color:#a3a3a3;font-size:13px;">Job Tickets, Cut Lists, AI Asset Forge, leaderboard &mdash; all in one place.</p>
+      <p style="margin:0 0 20px;color:#a3a3a3;font-size:13px;">Job tickets, cut lists and quotes, all in one place.</p>
       ${ctaButton(dashboardUrl, "Open Dashboard")}
     </div>
+
+    ${founderSignature()}
 
     <p style="margin:0;color:#555;font-size:12px;text-align:center;">
       Post your link, text it, or stick it on the truck. Watch the inbound roll in.
@@ -605,6 +351,7 @@ export async function sendProWelcomeEmail(
     toName: data.name,
     subject: "Pro tools activated \u2014 let's book some jobs",
     html,
+    ...founderFrom(),
   });
 }
 
@@ -901,59 +648,6 @@ export function buildCustomerInquiryTemplate(data: CustomerInquiryData): string 
   );
 }
 
-export async function sendReferralHandoffEmail(
-  email: string,
-  data: {
-    referrerName: string;
-    customerCity?: string | null;
-    customerState?: string | null;
-    customerZip?: string | null;
-    localInstallerName?: string | null;
-    estimatedBounty?: number | null;
-  },
-  /** "usd" | "cad" — money in this email renders as CA$ for CAD jobs. */
-  currency?: string
-): Promise<SendEmailResult> {
-  const location = [data.customerCity, data.customerState].filter(Boolean).join(", ")
-    || (data.customerZip ? `ZIP ${data.customerZip}` : "another area");
-
-  const bountyDisplay = data.estimatedBounty
-    ? `$${data.estimatedBounty.toFixed(2)}`
-    : "30% of deposit";
-
-  const html = masterEmailLayout(
-    "Network Referral",
-    `
-    <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hey ${data.referrerName},</p>
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
-      Your branded link just generated an out-of-area lead in <strong style="color:#ffffff;">${location}</strong>${data.localInstallerName ? `. We&rsquo;ve handed them off to <strong style="color:#ffffff;">${data.localInstallerName}</strong>` : ""}. You&rsquo;re owed a referral cut.
-    </p>
-
-    ${eyebrow("Your Cut")}
-    <div style="border-top:1px solid #222;border-bottom:1px solid #222;padding:24px 0;text-align:center;margin:0 0 28px;">
-      <p style="margin:0;color:#facc15;font-size:36px;font-weight:900;line-height:1;">${bountyDisplay}</p>
-      <p style="margin:8px 0 0;color:#a3a3a3;font-size:13px;">30% of the deposit, minimum $15. Paid out to your Stripe once the customer books.</p>
-    </div>
-
-    <div style="text-align:center;margin:0 0 24px;">
-      ${ctaButton(`${getAppUrl()}/dashboard/referrals`, "View My Referrals")}
-    </div>
-
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
-      Keep sharing your link &mdash; every out-of-area booking pays you again.
-    </p>
-    `
-  );
-
-  return sendTransactionalEmail({
-    to: email,
-    toName: data.referrerName,
-    subject: `Network referral in ${location} — ${bountyDisplay} owed`,
-    html,
-    currency,
-  });
-}
-
 export async function sendBountyPaidEmail(
   email: string,
   data: {
@@ -983,10 +677,6 @@ export async function sendBountyPaidEmail(
     <div style="text-align:center;margin:0 0 24px;">
       ${ctaButton(`${getAppUrl()}/dashboard/referrals`, "View My Referrals")}
     </div>
-
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
-      Keep sharing your link &mdash; every out-of-area booking pays you 30% of the deposit.
-    </p>
     `
   );
 

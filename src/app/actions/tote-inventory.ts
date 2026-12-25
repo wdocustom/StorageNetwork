@@ -1046,14 +1046,14 @@ export async function emailRackLink(input: {
     <p style="margin:0 0 16px;color:#e2e8f0;font-size:16px;">Hi ${safeName},</p>
     <p style="margin:0 0 24px;color:#94a3b8;font-size:15px;">
       Your storage rack <strong style="color:#facc15;">${rack.label}</strong> (${rack.cols}&times;${rack.rows}) now has a digital inventory tracker.
-      Use it to catalog what&rsquo;s in each tote &mdash; snap a photo and our AI will identify the contents automatically.
+      Use it to catalog what&rsquo;s in each tote &mdash; snap a photo and we&rsquo;ll list the contents for you.
     </p>
 
     <!-- Feature Highlights -->
     <div style="background-color:#0f172a;border:1px solid #334155;border-radius:12px;padding:20px;margin-bottom:24px;">
       <table style="width:100%;font-size:14px;color:#cbd5e1;">
         <tr>
-          <td style="padding:8px 0;color:#facc15;font-weight:700;">&#128247; AI Photo Scan</td>
+          <td style="padding:8px 0;color:#facc15;font-weight:700;">&#128247; Photo Scan</td>
           <td style="padding:8px 0;color:#94a3b8;text-align:right;">Snap a photo, we identify contents</td>
         </tr>
         <tr style="border-top:1px solid #1e293b;">

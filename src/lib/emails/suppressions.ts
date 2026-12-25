@@ -5,7 +5,7 @@ import { getServiceClient } from "@/lib/supabase-server";
 //
 // Addresses that bounced, or whose mailbox is gone. Every send checks here
 // first, so a dead address never reaches Cloudflare (where each bounce
-// counts against the domain's sending reputation) or the Resend fallback.
+// counts against the domain's sending reputation).
 //
 // A lookup that fails lets the email through: a database hiccup shouldn't
 // stop a customer's receipt. To add an address:

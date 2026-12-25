@@ -55,4 +55,14 @@ describe("priceDesignForInstaller", () => {
     expect(disabled!.totes).toBe(false);
     expect(disabled!.total).toBe(without!.total);
   });
+
+  it("prices every level of a peaked rack, one line each", async () => {
+    const quote = await priceDesignForInstaller(decodeTotePlanDesign("H5x7t_3x1a1_1x1a2")!, undefined, false);
+    expect(quote?.units.map((u) => [u.desc, u.hasTop])).toEqual([
+      ["Standard: 5W × 7H", true],
+      ["Standard: 3W × 1H (stacked on the rack before it)", false],
+      ["Standard: 1W × 1H (stacked on the rack before it)", false],
+    ]);
+    expect(quote!.total).toBeCloseTo(quote!.units.reduce((sum, u) => sum + u.price, 0), 2);
+  });
 });

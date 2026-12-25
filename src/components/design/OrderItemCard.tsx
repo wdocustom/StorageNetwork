@@ -7,6 +7,7 @@ import type { UnitConfig, ConfiguratorSidebarProps } from "./configurator-types"
 import type { AddonPricing, PaintColorId } from "@/types/viewModels";
 import { PAINT_COLORS } from "@/types/viewModels";
 import { OVERHEAD_GRID_PRESETS } from "@/lib/overhead-storage";
+import { seamWidthIn } from "@/lib/module-split";
 import { unitLetter } from "@/lib/tote-plans";
 import { CurrencySymbol } from "@/components/currency/CurrencyContext";
 
@@ -70,8 +71,9 @@ export default function OrderItemCard({
     if (item.unitType === "mini") {
       topSheets = 1;
     } else {
-      if (item.totalW > 192) topSheets = 3;
-      else if (item.totalW > 96) topSheets = 2;
+      const topW = item.totalW - seamWidthIn(item.cols, item.orientation); // as the calculator prices it
+      if (topW > 192) topSheets = 3;
+      else if (topW > 96) topSheets = 2;
       else topSheets = 1;
     }
     addOnItems.push({ label: "Plywood Top", price: topSheets * topUnitPrice });
@@ -105,9 +107,10 @@ export default function OrderItemCard({
   const paintLabel = (colorId: PaintColorId) => PAINT_COLORS.find((c) => c.id === colorId)?.label ?? colorId;
   const paintFramePrice = ap?.paint_frame_price ?? addonDefaults?.paint_frame_price ?? 0;
   const paintDoorsPanelsPrice = ap?.paint_doors_panels_price ?? addonDefaults?.paint_doors_panels_price ?? 0;
-  if (item.paintFrameColor) addOnItems.push({ label: `Paint Frame: ${paintLabel(item.paintFrameColor)}`, price: paintFramePrice });
-  if (item.paintDoorColor) addOnItems.push({ label: `Paint Doors: ${paintLabel(item.paintDoorColor)}`, price: paintDoorsPanelsPrice });
-  if (item.paintSidePanelColor) addOnItems.push({ label: `Paint Side Panels: ${paintLabel(item.paintSidePanelColor)}`, price: paintDoorsPanelsPrice });
+  // Paint and quantity belong to the rack a stacked level stands on
+  if (!item.onTop && item.paintFrameColor) addOnItems.push({ label: `Paint Frame: ${paintLabel(item.paintFrameColor)}`, price: paintFramePrice });
+  if (!item.onTop && item.paintDoorColor) addOnItems.push({ label: `Paint Doors: ${paintLabel(item.paintDoorColor)}`, price: paintDoorsPanelsPrice });
+  if (!item.onTop && item.paintSidePanelColor) addOnItems.push({ label: `Paint Side Panels: ${paintLabel(item.paintSidePanelColor)}`, price: paintDoorsPanelsPrice });
 
   // Indoor delivery fee
   if (item.indoorDelivery && item.indoorDeliveryFee) {
@@ -156,7 +159,7 @@ export default function OrderItemCard({
         </div>
         <div className="flex items-center gap-2 shrink-0 ml-3">
           {/* Quantity controls */}
-          {onQuantityChange && (
+          {onQuantityChange && !item.onTop && (
             <div className="flex items-center gap-0.5">
               <button
                 type="button"

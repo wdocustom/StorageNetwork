@@ -4,6 +4,8 @@ import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { getChatModel, hasChatProvider, generateTextWithFallback } from "@/lib/ai-provider";
 import { sendTransactionalEmail } from "@/lib/emails/core";
+import { installerUnsubscribeUrl } from "@/lib/emails/installerSeries";
+import { promoFooter, unsubscribeHeaders } from "@/lib/emails/marketingLayout";
 import { masterEmailLayout } from "@/lib/emails/components/masterEmailLayout";
 import { getAppUrl } from "@/lib/url-helper";
 import { slugify } from "@/lib/utils";
@@ -129,7 +131,7 @@ function describeStatus(p: InstallerContextRow): string {
 
 const DRAFT_SYSTEM = `You write short, personal outreach emails from the founder of Storage Network to garage-storage installers who signed up for the platform but aren't actively using it.
 
-About Storage Network (storage-network.app): a platform for independent installers who build heavy-duty garage tote racks and storage. Installers get a branded booking link with a Custom 3D Designer homeowners use to design and pay a deposit online, Automated Cut Lists for every build, the AI Asset Forge for marketing graphics, auto-routed leads from the network, and instant Stripe payouts. Pro unlocks the branded page (their logo + custom pricing).
+About Storage Network (storage-network.app): a platform for independent installers who build heavy-duty garage tote racks and storage. Installers get a branded booking link with a Custom 3D Designer homeowners use to design and pay a deposit online, Automated Cut Lists for every build, the Asset Forge for marketing graphics, auto-routed leads from the network, and instant Stripe payouts. Pro unlocks the branded page (their logo + custom pricing).
 
 Rules:
 - Sound like a real person writing one-to-one: warm, direct, plain language. No hype, no emojis, no hashtags, no bullet-point walls.
@@ -223,14 +225,20 @@ export interface OutreachSendResult {
   error?: string;
 }
 
-function buildOutreachHtml(subject: string, body: string, includeDashboardButton: boolean, signOff: string): string {
+function buildOutreachHtml(subject: string, body: string, includeDashboardButton: boolean, signOff: string, unsubscribeUrl: string): string {
   const cta = includeDashboardButton
     ? `<div style="text-align:center;margin:28px 0;">
         <a href="${getAppUrl()}/dashboard" style="display:inline-block;background-color:#facc15;color:#000000;padding:14px 32px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:15px;">Open my dashboard</a>
       </div>`
     : "";
   const signature = `<p style="margin:24px 0 28px;color:#a3a3a3;font-size:14px;line-height:1.7;">${escapeHtml(signOff)}<br>Storage Network<br><span style="color:#737373;font-size:12px;">Just hit reply — this comes straight to me.</span></p>`;
-  return masterEmailLayout(escapeHtml(subject), `${outreachTextToHtml(body)}${cta}${signature}`);
+  const footer = promoFooter({
+    reason: "You're getting this because you have an installer account at storage-network.app.",
+    unsubscribeUrl,
+    label: "Unsubscribe from these emails",
+    stillGet: "You'll still get emails about your leads, jobs and payments.",
+  });
+  return masterEmailLayout(escapeHtml(subject), `${outreachTextToHtml(body)}${cta}${signature}${footer}`);
 }
 
 export async function sendOutreachEmails(input: {
@@ -257,7 +265,7 @@ export async function sendOutreachEmails(input: {
 
     const { data: rows, error } = await db()
       .from("profiles")
-      .select("id, email, first_name, last_name, business_name, city, state")
+      .select("id, email, first_name, last_name, business_name, city, state, weekly_digest_opted_out, winback_paused_at")
       .in("id", ids);
     if (error) return { success: false, error: error.message };
 
@@ -273,6 +281,11 @@ export async function sendOutreachEmails(input: {
         results.push({ installerId: id, ok: false, error: "No email on file" });
         continue;
       }
+      // Unsubscribed themselves (a win-back pause is ours, not their choice)
+      if (r.weekly_digest_opted_out && !r.winback_paused_at) {
+        results.push({ installerId: id, ok: false, error: "Unsubscribed from emails like this" });
+        continue;
+      }
       if (i > 0) await new Promise((res) => setTimeout(res, SEND_DELAY_MS));
 
       const personalSubject = applyMergeTags(subject, r);
@@ -280,7 +293,8 @@ export async function sendOutreachEmails(input: {
       const res = await sendTransactionalEmail({
         to: r.email,
         subject: personalSubject,
-        html: buildOutreachHtml(personalSubject, personalBody, input.includeDashboardButton, signOff),
+        html: buildOutreachHtml(personalSubject, personalBody, input.includeDashboardButton, signOff, installerUnsubscribeUrl(id)),
+        headers: unsubscribeHeaders(installerUnsubscribeUrl(id)),
         senderName,
         ...(admin.email && { replyTo: admin.email }),
       });

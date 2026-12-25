@@ -8,7 +8,7 @@ export type DrawerType = "bestseller" | "shelving" | "overhead" | "raisedBed" | 
 /** Everything that isn't a tote rack. Products switched off in Settings aren't listed. */
 export default function OtherProducts({ pricing, onOpen }: { pricing?: InstallerPricing; onOpen: (d: DrawerType) => void }) {
   const rows: [DrawerType, LucideIcon, string, string, boolean?][] = [
-    ["other", PenLine, "Something else", "Name it, set the price"],
+    ["other", PenLine, "Something else", "Your own item"],
     ["bestseller", Trophy, "Bestsellers", "Ready-made layouts"],
     ["shelving", Rows3, "Open shelving", "Tall or short", pricing?.open_shelving_enabled === true],
     ["overhead", ArrowUpFromLine, "Overhead storage", "Ceiling grids", pricing?.overhead_storage_enabled === true],

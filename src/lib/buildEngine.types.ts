@@ -36,6 +36,8 @@ export interface QuoteUnit {
   indoorDeliveryFee?: number;
   /** When true, this unit uses 2x4 ripped rail construction instead of plywood strips */
   use2x4Rails?: boolean;
+  /** When set, this rack stands on the one before it (@/lib/stacked-units) */
+  onTop?: import("@/lib/stacked-units").OnTop;
   /** When set, this unit is an open shelving unit — routed to shelving cut plan handler */
   shelvingConfigId?: string;
   /** When set, this unit is an overhead ceiling storage unit — routed to overhead handler */

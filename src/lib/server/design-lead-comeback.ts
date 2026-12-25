@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAppUrl } from "@/lib/url-helper";
+import { optedOutEmails } from "@/lib/server/marketing-optouts";
 import { sendDesignComebackEmail, type DesignComebackEmail } from "@/lib/emails/designComebackTemplates";
 import {
   TOTE_PLAN_ID,
@@ -32,7 +33,7 @@ export const DESIGN_COMEBACK_LAUNCH = "2026-11-19T00:30:00Z";
 export interface ComebackRecipient {
   email: string;
   offer: string;
-  email_data: DesignComebackEmail;
+  email_data: Omit<DesignComebackEmail, "sendId">;
 }
 
 interface LeadRow {
@@ -55,6 +56,7 @@ export async function comebackRecipients(db: SupabaseClient, now = Date.now()): 
   for (const r of [leads, buyers, already]) if (r.error) throw new Error(r.error.message);
 
   const skip = new Set<string>([...(buyers.data ?? []), ...(already.data ?? [])].map((r) => String(r.email).toLowerCase()));
+  for (const e of await optedOutEmails(db, (leads.data ?? []).map((l) => l.email))) skip.add(e);
   const byEmail = new Map<string, LeadRow[]>();
   for (const l of (leads.data ?? []) as LeadRow[]) {
     const email = String(l.email ?? "").trim().toLowerCase();
@@ -99,9 +101,10 @@ export async function processDesignLeadComeback(
   const result: ComebackResult = { eligible: recipients.length, sent: 0, errors: [] };
   for (const r of recipients) {
     // Claim first: a concurrent run can't email the same person twice.
-    const { error: claimError } = await db.from("plan_buyer_campaigns").insert({ email: r.email, campaign: DESIGN_COMEBACK_CAMPAIGN });
+    const sendId = crypto.randomUUID();
+    const { error: claimError } = await db.from("plan_buyer_campaigns").insert({ id: sendId, email: r.email, campaign: DESIGN_COMEBACK_CAMPAIGN });
     if (claimError) continue;
-    const sent = await send(r.email, r.email_data).catch((err) => ({ success: false, error: err instanceof Error ? err.message : String(err) }));
+    const sent = await send(r.email, { ...r.email_data, sendId }).catch((err) => ({ success: false, error: err instanceof Error ? err.message : String(err) }));
     if (sent.success) result.sent++;
     else {
       // Release the claim so the next run retries.

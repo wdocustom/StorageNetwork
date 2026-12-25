@@ -1,9 +1,10 @@
 "use client";
 
+import { levelsOn, parseOnTop, withoutLine, type OnTop } from "@/lib/stacked-units";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { getSessionUser, getSupabaseBrowserClient } from "@/lib/supabase-browser";
-import { calculateBuild, calculateCompoundBuild, calculateShelvingUnit, calculateOverheadStorageUnit, type CompoundBuildResult } from "@/app/actions/calculator";
+import { fitSlopedCeiling, calculateBuild, calculateCompoundBuild, calculateShelvingUnit, calculateOverheadStorageUnit, type CompoundBuildResult } from "@/app/actions/calculator";
 import { BESTSELLER_PRESETS } from "@/lib/presets";
 import { SHELVING_CONFIGS } from "@/lib/shelving";
 import { OVERHEAD_GRID_PRESETS } from "@/lib/overhead-storage";
@@ -46,7 +47,8 @@ import QuoteItems, { quoteLines } from "@/components/build/QuoteItems";
 import QuoteCustomer, { type QuoteCustomerFields, type ZipCheckStatus } from "@/components/build/QuoteCustomer";
 import QuoteDone from "@/components/build/QuoteDone";
 import YouKeep from "@/components/build/YouKeep";
-import type { BuildResultData, Rack, UnitConfig as BuildUnitConfig, UnitOption } from "@/components/build/types";
+import { slopedWallFromForm } from "@/lib/sloped-ceiling";
+import type { BuildResultData, Rack, SlopeFit, UnitConfig as BuildUnitConfig, UnitOption } from "@/components/build/types";
 import { isRackUnit, optionPriceDelta, slotsOf } from "@/components/build/unitOptions";
 import BlueprintCanvas from "@/components/visualizer/BlueprintCanvas";
 import Link from "next/link";
@@ -76,6 +78,7 @@ const START_RACK: Rack = {
   rows: 2,
   wallW: "",
   wallH: "",
+  slope: null,
   toteType: "HDX",
   orientation: "standard",
   unitType: "standard",
@@ -92,7 +95,10 @@ const inches = (v: string) => {
 };
 /** Everything about a rack its price and size depend on */
 const rackKey = (r: Rack) =>
-  JSON.stringify([r.mode === "size" ? [r.cols, r.rows] : [inches(r.wallW), inches(r.wallH)], r.mode, r.toteType, r.orientation, r.unitType, r.hasTotes, r.hasWheels, r.hasTop]);
+  JSON.stringify([r.mode === "size" ? [r.cols, r.rows] : (r.slope ?? [inches(r.wallW), inches(r.wallH)]), r.mode, r.toteType, r.orientation, r.unitType, r.hasTotes, r.hasWheels, r.hasTop]);
+
+/** Every measurement a sloped wall needs has been typed */
+const slopeReady = (f: NonNullable<Rack["slope"]>) => [f.width, f.left, ...(f.shape === "front-back" ? [] : [f.right]), ...(f.shape === "peak" ? [f.peak] : [])].every((v) => v.trim() !== "");
 
 // Use the shared UnitConfig type (kept in sync across build components)
 type UnitConfig = BuildUnitConfig;
@@ -140,6 +146,7 @@ function Quote() {
   // which version of the rack they're for)
   const [rack, setRack] = useState<Rack>(START_RACK);
   const [result, setResult] = useState<(BuildResultData & { key: string }) | null>(null);
+  const [slopeFit, setSlopeFit] = useState<(SlopeFit & { key: string }) | null>(null);
   const [calcError, setCalcError] = useState("");
   const [added, setAdded] = useState("");
 
@@ -468,6 +475,7 @@ function Quote() {
         paintSidePanelColor: q.paintSidePanelColor,
         indoorDelivery: q.indoorDelivery,
         indoorDeliveryFee: q.indoorDeliveryFee,
+        onTop: parseOnTop(q.onTop),
         slots: slotsOf(q),
       }));
       setUnits(loadedUnits);
@@ -771,13 +779,68 @@ function Quote() {
     setActiveDrawer(null);
   }
 
+  /** The racks that fit under a sloped ceiling, priced and ready for the quote */
+  async function fitSlope(form: NonNullable<Rack["slope"]>): Promise<SlopeFit | { error: string }> {
+    const wall = slopedWallFromForm(form);
+    const { toteType, unitType, hasTotes, hasWheels } = rack;
+    const top = unitType === "mini" || rack.hasTop;
+    const orientation = unitType === "standard" ? rack.orientation : "standard";
+    const fit = await fitSlopedCeiling({ wall, toteModel: toteType, unitType, orientation, hasWheels, hasTop: top, use2x4Rails: installerPricing?.use_2x4_rails === true });
+    if (!fit.success) return { error: fit.error };
+    // Levels stacked under a peak are racks of their own, without wheels or a top
+    const racks = fit.sections.flatMap((s): { cols: number; rows: number; onTop?: OnTop }[] => [s, ...(s.stack ?? []).map((l) => ({ cols: l.cols, rows: l.rows, onTop: { col: l.offset, addsIn: l.heightIn } }))]);
+    const priced = await Promise.all(
+      racks.map((s) =>
+        calculateBuild({
+          cols: s.cols,
+          rows: s.rows,
+          toteModel: toteType,
+          unitType,
+          orientation,
+          addOns: { totes: hasTotes, wheels: hasWheels && !s.onTop, top: top && !s.onTop },
+          mode: "manual",
+          installerPricing,
+        }),
+      ),
+    );
+    const id = Date.now();
+    const fitted: UnitConfig[] = [];
+    for (const [i, res] of priced.entries()) {
+      if (!res.success) return { error: res.error };
+      const { onTop } = racks[i];
+      fitted.push({
+        id: `unit-${id}-${i}`,
+        cols: res.cols,
+        rows: res.rows,
+        toteType,
+        unitType: res.config.unitType,
+        orientation: res.config.orientation,
+        hasTotes,
+        hasWheels: hasWheels && !onTop,
+        hasTop: unitType === "mini" || (top && !onTop),
+        price: res.price,
+        totalW: res.dimensions.totalW,
+        totalH: res.dimensions.totalH,
+        depth: res.dimensions.depth,
+        slots: res.config.slots,
+        ...(onTop ? { onTop, desc: `${res.cols} Wide × ${res.rows} High (stacked on the rack before it)` } : {}),
+      });
+    }
+    return { wall, sections: fit.sections, units: fitted };
+  }
+
   // ── The rack's price and size, as they change it ───────────────────────
   const key = rackKey(rack);
   useEffect(() => {
     if (loading) return;
     const wall = rack.mode === "wall";
+    const slope = wall ? rack.slope : null;
     setCalcError("");
-    if (wall && !(inches(rack.wallW) && inches(rack.wallH))) {
+    if (!slope) setSlopeFit(null);
+    if (slope) {
+      setResult(null);
+      if (!slopeReady(slope)) return setSlopeFit(null);
+    } else if (wall && !(inches(rack.wallW) && inches(rack.wallH))) {
       setResult(null);
       return;
     }
@@ -785,6 +848,15 @@ function Quote() {
     const timer = setTimeout(
       async () => {
         try {
+          if (slope) {
+            const fit = await fitSlope(slope);
+            if (stale) return;
+            if ("error" in fit) {
+              setSlopeFit(null);
+              setCalcError(fit.error);
+            } else setSlopeFit({ ...fit, key });
+            return;
+          }
           const res = await calculateBuild({
             ...(wall ? { wallWidth: inches(rack.wallW), wallHeight: inches(rack.wallH) } : { cols: rack.cols, rows: rack.rows }),
             toteModel: rack.toteType,
@@ -815,6 +887,7 @@ function Quote() {
         } catch {
           if (stale) return;
           setResult(null);
+          setSlopeFit(null);
           setCalcError("Couldn't get the price. Check your connection and change the size to try again.");
         }
       },
@@ -829,6 +902,15 @@ function Quote() {
   }, [key, loading, installerPricing]);
 
   function handleAddRack() {
+    if (slopeFit) {
+      if (slopeFit.key !== key) return;
+      // One wall, one trip inside: the indoor fee goes on the first rack only
+      const indoor = rack.indoor && indoorDeliveryConfig?.enabled ? { indoorDelivery: true, indoorDeliveryFee: indoorDeliveryConfig.fee } : {};
+      const id = Date.now();
+      setUnits((prev) => [...prev, ...slopeFit.units.map((u, i) => ({ ...u, id: `unit-${id}-${i}`, ...(i === 0 ? indoor : {}) }))]);
+      setRack((r) => ({ ...r, indoor: false }));
+      return;
+    }
     if (!result || result.key !== key) return;
     setUnits((prev) => [
       ...prev,
@@ -860,7 +942,8 @@ function Quote() {
       if (target?.presetGroup) {
         return prev.filter((u) => u.presetGroup !== target.presetGroup);
       }
-      return prev.filter((u) => u.id !== unitId);
+      // Levels stacked on a rack go with it
+      return withoutLine(prev, prev.findIndex((u) => u.id === unitId));
     });
   }
 
@@ -913,6 +996,9 @@ function Quote() {
       setOptionBusy(null);
     }
   }
+
+  /** Totes go in every level stacked on a rack; wheels and a top only on the rack itself */
+  const optionTargets = (id: string, option: UnitOption) => [id, ...(option === "totes" ? levelsOn(units, units.findIndex((u) => u.id === id)).map((u) => u.id) : [])];
 
   function handleUndoUnitOption(unitId: string, option: UnitOption) {
     const flag = option === "top" ? "hasTop" : option === "wheels" ? "hasWheels" : "hasTotes";
@@ -985,6 +1071,7 @@ function Quote() {
       shelvingConfigId: u.shelvingConfigId,
       overheadGridPresetId: u.overheadGridPresetId,
       addons: u.addons,
+      onTop: u.onTop,
       use2x4Rails: installerPricing?.use_2x4_rails === true,
     }));
     calculateMaterialCostServer(configs, materialPrices, installerInventory).then(setAggregateMaterials).catch(() => {});
@@ -1012,6 +1099,7 @@ function Quote() {
       shelvingConfigId: u.shelvingConfigId,
       overheadGridPresetId: u.overheadGridPresetId,
       addons: u.addons,
+      onTop: u.onTop,
       paintFrameColor: u.paintFrameColor,
       paintDoorColor: u.paintDoorColor,
       paintSidePanelColor: u.paintSidePanelColor,
@@ -1089,6 +1177,7 @@ function Quote() {
         chairId: u.chairId,
         chairFinish: u.chairFinish,
         addons: u.addons,
+        ...(u.onTop ? { onTop: u.onTop } : {}),
         paintFrameColor: u.paintFrameColor,
         paintDoorColor: u.paintDoorColor,
         paintSidePanelColor: u.paintSidePanelColor,
@@ -1290,8 +1379,8 @@ function Quote() {
       onRemove={handleRemoveUnit}
       indoorFee={indoorDeliveryConfig?.enabled ? indoorDeliveryConfig.fee : undefined}
       onIndoor={(idx, on) => setUnits((prev) => prev.map((p, i) => (i === idx ? { ...p, indoorDelivery: on, indoorDeliveryFee: indoorDeliveryConfig?.fee } : p)))}
-      onAddOption={editingLeadId ? handleAddUnitOption : undefined}
-      onUndoOption={handleUndoUnitOption}
+      onAddOption={editingLeadId ? async (id, o) => { for (const t of optionTargets(id, o)) await handleAddUnitOption(t, o); } : undefined}
+      onUndoOption={(id, o) => optionTargets(id, o).forEach((t) => handleUndoUnitOption(t, o))}
       optionBusy={optionBusy}
     />
   );
@@ -1337,7 +1426,7 @@ function Quote() {
               {quoteError && <div className="mt-3">{problem}</div>}
             </section>
           )}
-          <RackBuilder rack={rack} onChange={(f) => setRack((r) => ({ ...r, ...f }))} result={result} pending={!!result && result.key !== key} error={calcError} pricing={installerPricing} indoor={indoorDeliveryConfig} editing={!!editingLeadId} onAdd={handleAddRack} />
+          <RackBuilder rack={rack} onChange={(f) => setRack((r) => ({ ...r, ...f }))} result={result} slope={slopeFit} pending={(!!result && result.key !== key) || (!!slopeFit && slopeFit.key !== key)} error={calcError} pricing={installerPricing} indoor={indoorDeliveryConfig} editing={!!editingLeadId} onAdd={handleAddRack} />
           <OtherProducts pricing={installerPricing} onOpen={setActiveDrawer} />
         </main>
       ) : (
@@ -1502,8 +1591,8 @@ function Quote() {
           : undefined;
         const groupUnits = u.presetGroup
           ? units.filter((g) => g.presetGroup === u.presetGroup)
-          : null;
-        const presetUnits = groupUnits && groupUnits.length > 1
+          : [u, ...levelsOn(units, units.indexOf(u))];
+        const presetUnits = groupUnits.length > 1
           ? groupUnits.map((g) => ({
               cols: g.cols,
               rows: g.rows,
@@ -1511,6 +1600,7 @@ function Quote() {
               totalH: g.totalH ?? 60,
               hasTop: g.hasTop,
               hasWheels: g.hasWheels,
+              onTop: g.onTop,
             }))
           : undefined;
         return (

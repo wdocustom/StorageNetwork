@@ -27,7 +27,6 @@ import { LADDER_JIG_PLAN_ID } from "@/lib/ladder-jig";
 import type { SendEmailResult } from "@/lib/emails/core";
 import { sameEmail, whereEmail } from "@/lib/server/plan-buyer";
 import { grantDiyInventory } from "@/lib/server/diy-inventory";
-import { queueSmartInventoryFollowUp } from "@/lib/server/smart-inventory-follow-up";
 import {
   TOTE_PLAN_ID,
   TOTE_PLAN_MINI,
@@ -166,9 +165,6 @@ export async function fulfilPlanSession(session: Stripe.Checkout.Session): Promi
     await grantDiyInventory(email, session.id, 0).catch((err) =>
       console.error("[PlanFulfilment] Smart Inventory grant failed:", session.id, err)
     );
-  } else if (isTote && !isMini) {
-    // The purchase email doesn't pitch Smart Inventory: a follow-up does, 4–5 days on.
-    await queueSmartInventoryFollowUp(email, row.access_token);
   }
   // Awaited: a send left running after the response can be dropped by the
   // serverless runtime, and email_sent must only be true when it went out.

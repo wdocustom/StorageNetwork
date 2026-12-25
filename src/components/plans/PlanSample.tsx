@@ -61,7 +61,7 @@ const SAMPLES: Record<SampleKind, { title: string; slides: Slide[] }> = {
         src: "/plan-samples/inventory-tote.jpg",
         width: 720,
         height: 1203,
-        caption: "Tap a tote: snap a photo and AI lists what's inside, or add items by hand.",
+        caption: "Tap a tote: snap a photo and it lists what's inside, or add items by hand.",
       },
       {
         src: "/plan-samples/inventory-hub.jpg",

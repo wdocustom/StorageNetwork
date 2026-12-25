@@ -19,7 +19,7 @@ describe("repeat-order email", () => {
     const { html } = buildRepeatOrderEmail(input);
     expect(html).toContain(`/api/unsubscribe-marketing?token=${input.sendId}`);
     expect(html).toContain("not affected");
-    expect(html).toContain("3858 Arbor St., Omaha, NE 68105");
+    expect(html).not.toMatch(/Omaha/);
     expect(html).not.toContain("Williams Way");
   });
 

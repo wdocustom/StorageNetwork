@@ -6,6 +6,7 @@
 
 import { MINI_TOTE_TYPE } from "@/lib/mini-rack";
 import { SKILL_LEVELS } from "@/lib/reviews";
+import { unitSizeName } from "@/lib/tote-plans";
 
 export type PlanReviewProduct = "tote" | "mini";
 
@@ -27,6 +28,7 @@ interface UnitLike {
   hasWheels?: boolean;
   hasTop?: boolean;
   sideways?: boolean;
+  stack?: { cols: number; rows: number }[];
 }
 
 /** What they built, from their design: "4×4 rolling rack with a top", "3-unit system". */
@@ -38,7 +40,7 @@ export function planBuildSummary(design: { units: UnitLike[] } | null | undefine
   const u = units[0];
   const extras = [u.hasTop ? "a top" : null].filter(Boolean);
   return [
-    `${u.cols}×${u.rows}`,
+    unitSizeName(u as Parameters<typeof unitSizeName>[0]),
     u.sideways ? "sideways" : null,
     u.hasWheels ? "rolling" : null,
     mini ? "mini rack" : "rack",

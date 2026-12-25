@@ -1,22 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { calculateBuild, calculateCompoundBuild } from "@/app/actions/calculator";
+import { calculateBuild, calculateCompoundBuild, fitSlopedCeiling } from "@/app/actions/calculator";
 import { BESTSELLER_PRESETS, type BestsellerPreset } from "@/lib/presets";
 import {
   DEFAULT_TOTE_UNIT,
+  applyCeilingSections,
   normalizeToteUnit,
   presetOfItem,
   presetOrderItem,
   presetTotesChoice,
-  pruneAddons,
+  setItemQuantity,
   studioItemKind,
   studioPaintCost,
   toteOptionsOf,
   toteUnitDesc,
   toteUnitSignature,
+  updateItemExtras,
+  updateToteItem,
   type StudioPaintPrices,
   type StudioRules,
   type ToteUnitOptions,
 } from "@/lib/studio";
+import type { CeilingSection, SlopedWall } from "@/lib/sloped-ceiling";
+import { floorIndex, withoutLine } from "@/lib/stacked-units";
 import type { PaintColorId, SectionAddon } from "@/types/viewModels";
 import type { DesignPageViewModel } from "@/types/viewModels";
 import type { UnitConfig } from "./types";
@@ -65,7 +70,9 @@ function presetKey(item: UnitConfig, preset: BestsellerPreset): string {
 }
 
 export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPrices, initialConfig }: UseStudioParams) {
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [selected, setActiveIndex] = useState(0);
+  // A level stacked on a rack is edited through that rack
+  const activeIndex = floorIndex(orderItems, selected);
   const [addingPreset, setAddingPreset] = useState<string | null>(null);
 
   // Prices are cached per (options, installer rates); new rates start over.
@@ -122,7 +129,7 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
           ) return item;
           changed = true;
           const o = { ...toteOptionsOf(item), cols: hit.cols, rows: hit.rows };
-          return { ...item, ...hit, price, desc: toteUnitDesc(o) };
+          return { ...item, ...hit, price, desc: toteUnitDesc(o, item.onTop) };
         }
         if (kind === "bestseller") {
           const preset = presetOfItem(item);
@@ -199,11 +206,16 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
 
   // ── Selection follows the cart ─────────────────────────────────────────
   const prevLength = useRef(orderItems.length);
+  // A sloped fit grows the order in place; the selection stays on its first rack
+  const selectAfterFit = useRef<number | null>(null);
   useEffect(() => {
-    if (orderItems.length > prevLength.current) setActiveIndex(orderItems.length - 1);
+    if (selectAfterFit.current !== null) {
+      setActiveIndex(selectAfterFit.current);
+      selectAfterFit.current = null;
+    } else if (orderItems.length > prevLength.current) setActiveIndex(orderItems.length - 1);
     else if (activeIndex > orderItems.length - 1) setActiveIndex(Math.max(0, orderItems.length - 1));
     prevLength.current = orderItems.length;
-  }, [orderItems.length, activeIndex]);
+  }, [orderItems, activeIndex]);
 
   // ── Actions ─────────────────────────────────────────────────────────────
   const toteLine = useCallback((options: ToteUnitOptions): UnitConfig => {
@@ -214,13 +226,7 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
   /** Change the selected tote unit's options; its price follows. */
   const updateTote = useCallback(
     (index: number, patch: Partial<ToteUnitOptions>) => {
-      setOrderItems((prev) =>
-        prev.map((item, i) => {
-          if (i !== index || studioItemKind(item) !== "tote") return item;
-          const o = normalizeToteUnit({ ...toteOptionsOf(item), ...patch }, rulesRef.current);
-          return { ...item, ...o, addons: pruneAddons(item.addons, o.cols, o.rows), desc: toteUnitDesc(o) };
-        }),
-      );
+      setOrderItems((prev) => updateToteItem(prev, index, patch, rulesRef.current));
     },
     [setOrderItems],
   );
@@ -228,13 +234,7 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
   /** Organizers / paint on a tote unit — organizers re-price, paint adds to the line. */
   const updateExtras = useCallback(
     (index: number, extras: StudioUnitExtras) => {
-      setOrderItems((prev) =>
-        prev.map((item, i) => {
-          if (i !== index || studioItemKind(item) !== "tote") return item;
-          const next = { ...item, ...extras };
-          return { ...next, addons: pruneAddons(next.addons, next.cols, next.rows) };
-        }),
-      );
+      setOrderItems((prev) => updateItemExtras(prev, index, extras));
     },
     [setOrderItems],
   );
@@ -257,7 +257,7 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
   /** A new tote unit like the last one on the map (or the default). */
   const addToteUnit = useCallback(() => {
     setOrderItems((prev) => {
-      const last = [...prev].reverse().find((it) => studioItemKind(it) === "tote");
+      const last = [...prev].reverse().find((it) => studioItemKind(it) === "tote" && !it.onTop);
       return [...prev, toteLine(last ? toteOptionsOf(last) : DEFAULT_TOTE_UNIT)];
     });
   }, [setOrderItems, toteLine]);
@@ -294,7 +294,7 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
 
   const removeItem = useCallback(
     (index: number) => {
-      setOrderItems((prev) => prev.filter((_, i) => i !== index));
+      setOrderItems((prev) => withoutLine(prev, index));
       setActiveIndex((a) => (a >= index ? Math.max(0, a - 1) : a));
     },
     [setOrderItems],
@@ -302,16 +302,18 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
 
   const setQuantity = useCallback(
     (index: number, quantity: number) => {
-      setOrderItems((prev) => prev.map((item, i) => (i === index ? { ...item, quantity: Math.max(1, Math.round(quantity) || 1) } : item)));
+      setOrderItems((prev) => setItemQuantity(prev, index, quantity));
     },
     [setOrderItems],
   );
 
   /** Biggest unit with the selected unit's options that fits the wall. */
   const fitToWall = useCallback(
-    async (index: number, widthIn: number, heightIn: number): Promise<{ cols: number; rows: number } | null> => {
+    async (index: number, widthIn: number, heightIn: number): Promise<{ cols: number; rows: number } | { error: string }> => {
       const item = orderItems[index];
-      if (!item || studioItemKind(item) !== "tote" || !(widthIn > 0) || !(heightIn > 0)) return null;
+      if (!item || studioItemKind(item) !== "tote" || !(widthIn > 0) || !(heightIn > 0)) {
+        return { error: "Enter the wall's width and height in inches." };
+      }
       const o = toteOptionsOf(item);
       try {
         const res = await calculateBuild({
@@ -325,14 +327,48 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
           mode: "wallFit",
           installerPricing: pricing,
         });
-        if (!res.success) return null;
-        updateTote(index, { cols: res.cols, rows: res.rows });
+        if (!res.success) return { error: res.error };
+        if (item.ceilingGroup) {
+          // A flat ceiling after all: one rack in place of the stepped row
+          const next = applyCeilingSections(orderItems, index, [res], rulesRef.current, "");
+          selectAfterFit.current = next.index;
+          setOrderItems(next.items);
+        } else updateTote(index, { cols: res.cols, rows: res.rows });
         return { cols: res.cols, rows: res.rows };
       } catch {
-        return null;
+        return { error: "Something went wrong. Please try again." };
       }
     },
-    [orderItems, pricing, updateTote],
+    [orderItems, pricing, setOrderItems, updateTote],
+  );
+
+  /** Racks that step down with a sloped ceiling, in place of the selected unit. */
+  const fitToSlope = useCallback(
+    async (index: number, wall: SlopedWall): Promise<{ sections: CeilingSection[] } | { error: string }> => {
+      const failed = { error: "Something went wrong. Please try again." };
+      const item = orderItems[index];
+      if (!item || studioItemKind(item) !== "tote") return failed;
+      const o = toteOptionsOf(item);
+      try {
+        const res = await fitSlopedCeiling({
+          wall,
+          toteModel: o.toteType,
+          unitType: o.unitType,
+          orientation: o.orientation,
+          hasWheels: o.hasWheels,
+          hasTop: o.hasTop,
+          use2x4Rails: rulesRef.current.use2x4Rails,
+        });
+        if (!res.success) return { error: res.error };
+        const next = applyCeilingSections(orderItems, index, res.sections, rulesRef.current, `slope-${Date.now()}`);
+        selectAfterFit.current = next.index;
+        setOrderItems(next.items);
+        return { sections: res.sections };
+      } catch {
+        return failed;
+      }
+    },
+    [orderItems, setOrderItems],
   );
 
   // ── First unit: from the link (single unit / bestseller) or the default.
@@ -380,5 +416,6 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
     removeItem,
     setQuantity,
     fitToWall,
+    fitToSlope,
   };
 }

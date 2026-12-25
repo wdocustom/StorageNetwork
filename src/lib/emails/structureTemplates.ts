@@ -1,6 +1,7 @@
 import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 import { escapeHtml } from "./giftTemplates";
+import { promoFooter, unsubscribeHeaders } from "./marketingLayout";
 import { getAppUrl } from "@/lib/url-helper";
 import { libraryHref } from "@/lib/plan-library";
 import { DESIGNER_ADDON, dollars } from "@/lib/structures/designer-offer";
@@ -248,6 +249,7 @@ export async function sendBuildInviteEmail(
     headline: string;
     message: string | null;
     token: string;
+    unsubscribeUrl: string;
     reminder?: boolean;
   },
 ): Promise<SendEmailResult> {
@@ -285,6 +287,11 @@ export async function sendBuildInviteEmail(
     <p style="margin:0;color:#555;font-size:12px;text-align:center;">
       ${who} sent you this from Storage Network. Reply to reach them directly. Not interested? Ignore this email and we won&rsquo;t send another${data.reminder ? "" : " after one reminder"}.
     </p>
+    ${promoFooter({
+      reason: `${data.homeownerName} gave us your email so we could send you their design.`,
+      unsubscribeUrl: data.unsubscribeUrl,
+      label: "Don't let anyone send me these",
+    })}
     `,
   );
   return sendTransactionalEmail({
@@ -292,6 +299,7 @@ export async function sendBuildInviteEmail(
     ...(data.builderName ? { toName: data.builderName } : {}),
     subject: data.reminder ? `${data.homeownerName}'s ${kind} design is still waiting for you` : `${data.homeownerName} wants you to build their ${kind}`,
     html,
+    headers: unsubscribeHeaders(data.unsubscribeUrl),
     replyTo: data.homeownerEmail,
   });
 }

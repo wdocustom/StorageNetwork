@@ -5,6 +5,7 @@
 // storefront (see src/lib/tote-business.ts and migration 171).
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { isInstaller } from "@/lib/account-home";
 import type { PlanBill } from "@/lib/plan-bill";
 import { BILL_COLUMNS, planBill, type BillRow } from "@/lib/server/plan-bill";
 import { dressSample, lookFor, type SiteLook } from "@/lib/site-look";
@@ -53,6 +54,7 @@ import {
   TOTE_BUSINESS_ROOT_DOMAIN,
   displayName,
   introEndsFrom,
+  PLAN_FIRST,
   subscriptionAllowsLive,
   maxIncludesPlan,
   toteManagerOn,
@@ -277,11 +279,15 @@ export async function checkToteBusinessSlug(slug: string): Promise<{ ok: boolean
  * (skip the account fields) and already running a business (go to the
  * dashboard).
  */
-export async function getJoinState(): Promise<{ signedIn: boolean; hasBusiness: boolean }> {
+export async function getJoinState(): Promise<{ signedIn: boolean; hasBusiness: boolean; installer: boolean }> {
   const user = await getAuthenticatedUser().catch(() => null);
-  if (!user) return { signedIn: false, hasBusiness: false };
-  const { data } = await db().from("tote_businesses").select("id").eq("owner_id", user.id).maybeSingle();
-  return { signedIn: true, hasBusiness: !!data };
+  if (!user) return { signedIn: false, hasBusiness: false, installer: false };
+  const [{ data }, { data: profile }] = await Promise.all([
+    db().from("tote_businesses").select("id").eq("owner_id", user.id).maybeSingle(),
+    db().from("profiles").select("slug, service_zip").eq("id", user.id).maybeSingle(),
+  ]);
+  // Installers have their own way in, at the installer rate (/dashboard/tote-rentals)
+  return { signedIn: true, hasBusiness: !!data, installer: !!profile && isInstaller(profile) };
 }
 
 /** What a lead pack fills in at signup (/rentals/join?pack=<token>); null when it can't be used. */
@@ -503,6 +509,8 @@ export async function unlockInstallerToteRentals(): Promise<Result<{ url: string
         realtor_gifts_opt_in: true,
         gift_tote_stock: Math.max(0, Number(profile?.tote_fulfillment_stock ?? 0)),
         gift_capacity: Math.min(100, Math.max(1, Number(profile?.tote_fulfillment_capacity ?? 3))),
+        // Setup emails, like any new rental business (days 1, 3 and 7 until it goes live)
+        setup_email_step: 0,
       })
       .select(columns)
       .single();
@@ -514,6 +522,18 @@ export async function unlockInstallerToteRentals(): Promise<Result<{ url: string
     await claimServiceZips(biz.id as string, slug, zipsInRadius(area.homeZip, area.radius)).catch((e) => console.error("[ToteBusiness] zip claim failed:", e));
     await supabase.from("profiles").update({ is_tote_business: true }).eq("id", user.id);
     await seedStarterPackages(biz.id as string);
+    await recordBusinessStep(biz.id as string, "business_created", { source: "installer", detail: "own_brand" });
+    if (biz.contact_email) {
+      await emailToteBusinessWelcome(biz.contact_email as string, {
+        name,
+        slug,
+        plan: "own_brand",
+        city: place?.city ?? null,
+        ownerFirstName: (profile?.first_name as string | null) ?? null,
+        previewUrl: storefrontPreviewUrl(await appUrl(), { id: biz.id as string, slug }),
+        installer: true,
+      }).catch((err: unknown) => console.error("[ToteBusiness] welcome email failed:", err));
+    }
   }
   if (!biz) return { ok: false, error: "We couldn't set up your tote rentals. Please try again." };
   return { ok: true, url: "/rentals/dashboard" };
@@ -629,7 +649,7 @@ export async function setToteBusinessLive(live: boolean): Promise<Result<{ statu
     const { data: biz } = await db().from("tote_businesses").select("contact_email, subscription_status").eq("id", id).single();
     if (!biz) return { ok: false, error: "Sign in to your rental business account." };
     if (!subscriptionAllowsLive((biz.subscription_status as string) ?? "none")) {
-      return { ok: false, error: "Start your monthly plan to go live." };
+      return { ok: false, error: PLAN_FIRST };
     }
     if (!biz?.contact_email) return { ok: false, error: "Add a contact email first: booking requests go there." };
     const { count } = await db()
@@ -2183,8 +2203,8 @@ export async function getMaxMarketingState(): Promise<MaxMarketingState> {
   };
 }
 
-/** "Unlock" on the MAX Marketing card: Stripe Checkout for the subscription. */
-export async function startMaxMarketing(plan: "monthly" | "annual"): Promise<Result<{ url: string }>> {
+/** Stripe Checkout for MAX with Marketing. goLive: from the Go live button, so the site opens once it's paid. */
+export async function startMaxMarketing(plan: "monthly" | "annual", goLive = false): Promise<Result<{ url: string }>> {
   if (plan !== "monthly" && plan !== "annual") return { ok: false, error: "Pick a plan." };
   const user = await getAuthenticatedUser();
   if (!user) return { ok: false, error: "Sign in to your rental business account." };
@@ -2240,10 +2260,11 @@ export async function startMaxMarketing(plan: "monthly" | "annual"): Promise<Res
     ...(coupon ? { discounts: [{ coupon: coupon.id }] } : { allow_promotion_codes: true }),
     metadata: { type: "tote_business_subscription", toteBusinessId: biz.id as string, addon: "max_marketing" },
     subscription_data: { metadata: { toteBusinessId: biz.id as string, addon: "max_marketing" } },
-    success_url: `${base}/rentals/dashboard?max=success`,
-    cancel_url: `${base}/rentals/dashboard?max=open`,
+    success_url: `${base}/rentals/dashboard?${goLive ? "billing=success&golive=1" : "max=success"}`,
+    cancel_url: `${base}/rentals/dashboard?${goLive ? "billing=cancelled" : "max=open"}`,
   });
   if (!session.url) return { ok: false, error: "Couldn't open checkout." };
+  await recordBusinessStep(biz.id as string, "max_checkout", { detail: plan });
   return { ok: true, url: session.url };
 }
 
@@ -2360,7 +2381,7 @@ export async function getTotePaydown(): Promise<{ nextChargeCents: number; cover
 
 /** Stripe Checkout for the monthly subscription on the business's plan. */
 
-export async function startToteBusinessSubscription(): Promise<Result<{ url: string }>> {
+export async function startToteBusinessSubscription(goLive = false): Promise<Result<{ url: string }>> {
   const user = await getAuthenticatedUser();
   if (!user) return { ok: false, error: "Sign in to your rental business account." };
   const { data: biz } = await db()
@@ -2371,11 +2392,11 @@ export async function startToteBusinessSubscription(): Promise<Result<{ url: str
   if (!biz) return { ok: false, error: "Sign in to your rental business account." };
   if (biz.network_covers_plan) return { ok: false, error: "Your network pays your plan." };
   if (maxIncludesPlan(biz)) return { ok: false, error: "MAX with Marketing includes your plan." };
-  return subscriptionCheckout(biz, user.email ?? null);
+  return subscriptionCheckout(biz, user.email ?? null, goLive === true);
 }
 
 /** Stripe Checkout for a business's monthly plan (or the installer rate). */
-async function subscriptionCheckout(biz: Record<string, unknown>, userEmail: string | null): Promise<Result<{ url: string }>> {
+async function subscriptionCheckout(biz: Record<string, unknown>, userEmail: string | null, goLive: boolean): Promise<Result<{ url: string }>> {
   const stripe = getStripe();
   if (!stripe) return { ok: false, error: "Billing isn't set up yet. Please contact support." };
   if (subscriptionAllowsLive(biz.subscription_status as string)) return { ok: false, error: "Your subscription is already active." };
@@ -2407,10 +2428,11 @@ async function subscriptionCheckout(biz: Record<string, unknown>, userEmail: str
     ...(coupon ? { discounts: [{ coupon }] } : {}),
     metadata: { type: "tote_business_subscription", toteBusinessId: biz.id as string, plan: biz.plan as string, ...(installer ? { rate: "installer" } : {}) },
     subscription_data: { metadata: { toteBusinessId: biz.id as string, plan: biz.plan as string, ...(installer ? { rate: "installer" } : {}) } },
-    success_url: `${base}/rentals/dashboard?billing=success${installer ? "&tab=gifts" : ""}`,
+    success_url: `${base}/rentals/dashboard?billing=success${goLive ? "&golive=1" : ""}`,
     cancel_url: `${base}/rentals/dashboard?billing=cancelled`,
   });
   if (!session.url) return { ok: false, error: "Couldn't open checkout. Please try again." };
+  await recordBusinessStep(biz.id as string, "plan_checkout", { detail: installer ? "installer" : (biz.plan as string) });
   return { ok: true, url: session.url };
 }
 

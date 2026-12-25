@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAppUrl } from "@/lib/url-helper";
+import { optedOutEmails } from "@/lib/server/marketing-optouts";
 import { sendDesignSaleEmail, type DesignSaleEmail } from "@/lib/emails/designSaleTemplates";
 import {
   TOTE_PLAN_FLASH_SALE,
@@ -25,7 +26,7 @@ export const DESIGN_SALE_CAMPAIGN = `design_lead_sale_${TOTE_PLAN_FLASH_SALE.cod
 
 export interface DesignSaleRecipient {
   email: string;
-  email_data: DesignSaleEmail;
+  email_data: Omit<DesignSaleEmail, "sendId">;
 }
 
 interface LeadRow {
@@ -45,6 +46,7 @@ export async function designSaleRecipients(db: SupabaseClient): Promise<DesignSa
   for (const r of [leads, buyers, already]) if (r.error) throw new Error(r.error.message);
 
   const skip = new Set<string>([...(buyers.data ?? []), ...(already.data ?? [])].map((r) => String(r.email).toLowerCase()));
+  for (const e of await optedOutEmails(db, (leads.data ?? []).map((l) => l.email))) skip.add(e);
   const out = new Map<string, DesignSaleRecipient>();
   // Newest first: the first design that still opens is the one they get.
   for (const l of (leads.data ?? []) as LeadRow[]) {
@@ -78,9 +80,10 @@ export async function processDesignLeadSale(
   const result: DesignSaleResult = { saleOn: true, eligible: recipients.length, sent: 0, errors: [] };
   for (const r of recipients) {
     // Claim first: a concurrent run can't email the same person twice.
-    const { error: claimError } = await db.from("plan_buyer_campaigns").insert({ email: r.email, campaign: DESIGN_SALE_CAMPAIGN });
+    const sendId = crypto.randomUUID();
+    const { error: claimError } = await db.from("plan_buyer_campaigns").insert({ id: sendId, email: r.email, campaign: DESIGN_SALE_CAMPAIGN });
     if (claimError) continue;
-    const sent = await send(r.email, r.email_data).catch((err) => ({ success: false, error: err instanceof Error ? err.message : String(err) }));
+    const sent = await send(r.email, { ...r.email_data, sendId }).catch((err) => ({ success: false, error: err instanceof Error ? err.message : String(err) }));
     if (sent.success) result.sent++;
     else {
       // Release the claim so the next run retries (while the sale lasts).

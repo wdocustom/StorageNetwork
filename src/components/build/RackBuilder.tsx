@@ -10,8 +10,10 @@ import type { IndoorDeliveryConfig } from "@/app/actions/delivery-fee";
 import type { InstallerPricing } from "@/types/viewModels";
 import { rails2x4Bay } from "@/lib/rails2x4";
 import { toFraction } from "@/lib/utils";
+import { SlopedCeilingPreview, SlopedWallFields } from "@/components/design/SlopedCeiling";
+import { CEILING_CLEARANCE_IN, EMPTY_SLOPED_WALL, sectionsLabel } from "@/lib/sloped-ceiling";
 import RackDrawing from "./RackDrawing";
-import type { BuildResultData, Rack } from "./types";
+import type { BuildResultData, Rack, SlopeFit } from "./types";
 
 /** The sizes quoted most, wide by high */
 const COMMON: [number, number][] = [
@@ -30,6 +32,7 @@ export default function RackBuilder({
   rack,
   onChange,
   result,
+  slope,
   pending,
   error,
   pricing,
@@ -40,6 +43,8 @@ export default function RackBuilder({
   rack: Rack;
   onChange: (r: Partial<Rack>) => void;
   result: BuildResultData | null;
+  /** The racks under a sloped ceiling, in place of `result` */
+  slope: SlopeFit | null;
   /** The price on screen isn't for this rack yet */
   pending: boolean;
   error: string;
@@ -54,6 +59,8 @@ export default function RackBuilder({
   const maxHigh = rails ? 6 : mini ? 4 : 20;
   const bySize = rack.mode === "size";
   const picksBrand = !mini && (!rails || rack.orientation === "sideways");
+  const ready = !!(result || slope);
+  const price = slope ? slope.units.reduce((n, u) => n + (u.price || 0), 0) : (result?.price ?? 0);
   const depth = result ? `, ${toFraction(result.depth)}″ deep` : "";
   const moreNow = mini ? "Mini, 6.5 quart totes" : `${rack.toteType === "GM" ? "Wide totes" : rails ? "Any 27 gallon tote" : "Standard totes"}${rack.orientation === "sideways" ? ", sideways" : ""}${depth}`;
 
@@ -68,8 +75,16 @@ export default function RackBuilder({
         </button>
       </div>
 
-      <div className={`mt-2 transition-opacity ${pending && result ? "opacity-60" : ""}`}>
-        {result ? (
+      <div className={`mt-2 transition-opacity ${pending && ready ? "opacity-60" : ""}`}>
+        {slope ? (
+          <>
+            <SlopedCeilingPreview wall={slope.wall} sections={slope.sections} />
+            <p className="mt-2 text-center text-sm text-slate-300">
+              <span className="block font-bold text-white">{sectionsLabel(slope.sections)}</span>
+              {slope.sections.length === 1 ? "One rack" : `${slope.sections.length} racks, left to right`}, holds {slope.units.reduce((n, u) => n + (u.slots || 0), 0)}
+            </p>
+          </>
+        ) : result ? (
           <>
             <RackDrawing cols={result.cols} rows={result.rows} width={result.totalW} height={result.totalH} totes={rack.hasTotes} wheels={rack.hasWheels} top={rack.hasTop || mini} toteType={rack.toteType} />
             <p className="mt-2 text-center text-sm text-slate-300">
@@ -78,7 +93,7 @@ export default function RackBuilder({
             </p>
           </>
         ) : (
-          <div className="flex h-44 items-center justify-center px-6 text-center text-sm text-slate-400 sm:h-56">{bySize ? <Loader2 className="h-5 w-5 animate-spin" aria-label="Pricing" /> : "Enter the wall's size to see the biggest rack that fits."}</div>
+          <div className="flex h-44 items-center justify-center px-6 text-center text-sm text-slate-400 sm:h-56">{bySize ? <Loader2 className="h-5 w-5 animate-spin" aria-label="Pricing" /> : rack.slope ? "Enter the wall's measurements to see the racks that fit under the slope." : "Enter the wall's size to see the biggest rack that fits."}</div>
         )}
       </div>
 
@@ -100,13 +115,27 @@ export default function RackBuilder({
           </div>
         </>
       ) : (
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          {(["wallW", "wallH"] as const).map((k) => (
-            <label key={k} className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-slate-300">Wall {k === "wallW" ? "width" : "height"} (inches)</span>
-              <input type="number" inputMode="decimal" min={1} placeholder={k === "wallW" ? "120" : "96"} value={rack[k]} onChange={(e) => onChange({ [k]: e.target.value })} className={field} />
-            </label>
-          ))}
+        <div className="mt-4 space-y-3">
+          <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Ceiling">
+            {[false, true].map((sloped) => (
+              <button key={String(sloped)} type="button" aria-pressed={!!rack.slope === sloped} onClick={() => onChange({ slope: sloped ? (rack.slope ?? { ...EMPTY_SLOPED_WALL, width: rack.wallW }) : null })} className={`min-h-11 rounded-lg text-sm font-bold ${!!rack.slope === sloped ? picked : unpicked}`}>
+                {sloped ? "Sloped ceiling" : "Flat ceiling"}
+              </button>
+            ))}
+          </div>
+          {rack.slope ? (
+            <SlopedWallFields form={rack.slope} onChange={(slope) => onChange({ slope })} large />
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              {(["wallW", "wallH"] as const).map((k) => (
+                <label key={k} className="block">
+                  <span className="mb-1.5 block text-sm font-semibold text-slate-300">Wall {k === "wallW" ? "width" : "height"} (inches)</span>
+                  <input type="number" inputMode="decimal" min={1} placeholder={k === "wallW" ? "120" : "96"} value={rack[k]} onChange={(e) => onChange({ [k]: e.target.value })} className={field} />
+                </label>
+              ))}
+              <p className="col-span-2 text-sm text-slate-400">Racks stop at least {CEILING_CLEARANCE_IN}″ below the height you enter.</p>
+            </div>
+          )}
         </div>
       )}
 
@@ -181,19 +210,19 @@ export default function RackBuilder({
       <button
         type="button"
         onClick={onAdd}
-        disabled={!result || pending}
+        disabled={!ready || pending}
         className="mt-3 flex min-h-14 w-full items-center justify-between gap-3 rounded-xl bg-yellow-400 px-5 font-extrabold text-slate-950 transition hover:bg-yellow-300 active:scale-[0.99] disabled:bg-slate-800 disabled:text-slate-400"
       >
         <span className="flex items-center gap-2">
           <Plus className="h-5 w-5" aria-hidden /> {editing ? "Add to this quote" : "Add to quote"}
         </span>
         <span className="text-xl font-black tabular-nums" aria-live="polite">
-          {result && !pending ? (
+          {ready && !pending ? (
             <>
               <CurrencySymbol />
-              {(result.price + (rack.indoor && indoor?.enabled ? indoor.fee : 0)).toLocaleString()}
+              {(price + (rack.indoor && indoor?.enabled ? indoor.fee : 0)).toLocaleString()}
             </>
-          ) : result || (bySize && !error) ? (
+          ) : ready || (bySize && !error) ? (
             <Loader2 className="h-5 w-5 animate-spin" aria-label="Pricing" />
           ) : null}
         </span>

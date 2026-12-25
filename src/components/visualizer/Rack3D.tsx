@@ -1,5 +1,6 @@
 "use client";
 
+import { seamWidthIn } from "@/lib/module-split";
 import { useMemo, useRef, useEffect } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { OrbitControls, ContactShadows, useGLTF } from "@react-three/drei";
@@ -32,7 +33,7 @@ import { PAINT_COLORS } from "@/types/viewModels";
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { SectionAddon } from "@/types/viewModels";
-import { RAIL_2X4_CENTERS, RAIL_2X4_H, RAIL_2X4_PITCH, RAIL_2X4_W, railCenterFromBottom, rails2x4Bay, upright2x4Length } from "@/lib/rails2x4";
+import { RAIL_2X4_CENTERS, RAIL_2X4_H, RAIL_2X4_PITCH, RAIL_2X4_W, railCenterFromBottom, rails2x4Bay, rails2x4Depth, upright2x4Length } from "@/lib/rails2x4";
 import { MINI, miniDepth, miniFrameHeight, miniOpening, miniPlateLength, miniUpright } from "@/lib/mini-rack";
 
 type ToteType = "HDX" | "GM";
@@ -90,6 +91,10 @@ interface MultiUnit3DItem {
   drawerSlideRows?: number;
   /** Column indices that have drawer slides (e.g. [0, 3]) */
   drawerSlideColumns?: number[];
+  /** Racks fitted under one sloped ceiling share this id and stand together */
+  ceilingGroup?: string;
+  /** Stands on the item before it (@/lib/stacked-units) */
+  onTop?: { col: number };
 }
 
 /** Overhead ceiling tote rail config for 3D rendering */
@@ -113,6 +118,8 @@ export interface StackedModule3D {
   rolling: boolean;
   hasWheels: boolean;
   hasTop: boolean;
+  /** Plywood over part of the module, inches from its left end (peaked racks) */
+  tops?: { from: number; to: number }[];
   /** Totes turned 90°: 20" deep, bays follow the tote brand (@/lib/rails2x4) */
   sideways?: boolean;
   /** Mini Tote Rack module (@/lib/mini-rack): 2×3 frame, plywood rails */
@@ -1207,6 +1214,16 @@ function StackedModulesAssembly({ modules, toteType, toteColor, hasTotes }: {
                 use2x4Rails={!m.mini}
               />
             </group>
+            {m.tops?.map((t) => (
+              <mesh
+                key={t.from}
+                position={[mw / 2 - (t.from + t.to) / 2, mh / 2 + PLY_TOP_H / 2, 0]}
+                geometry={lumberGeometry([t.to - t.from, PLY_TOP_H, m.mini ? miniDepth(m.sideways === true) : rails2x4Depth(m.sideways)], 0, 0.06)}
+                material={PLYTOP_MATS}
+                castShadow
+                receiveShadow
+              />
+            ))}
           </group>
         );
       })}
@@ -2142,12 +2159,58 @@ function computeItemOverallH(item: MultiUnit3DItem): number {
   return frameH + lift;
 }
 
+/** Space between a unit and the one before it, in inches. */
+function multiUnitGap(items: MultiUnit3DItem[], i: number): number {
+  if (i === 0) return 0;
+  const group = items[i].ceilingGroup;
+  return group && group === items[i - 1].ceilingGroup ? 1 : 6;
+}
+
+/** Width a unit is drawn at: racks show single uprights where modules meet. */
+function drawnWidth(item: MultiUnit3DItem): number {
+  const rack = !item.presetUnits?.length && !item.shelvingConfig && !item.overheadConfig && !item.raisedBedConfig && !item.chairConfig;
+  return item.totalW - (rack ? seamWidthIn(item.cols, item.orientation) : 0);
+}
+
+/** All units side by side, gaps included, in inches. */
+function multiUnitWidth(items: MultiUnit3DItem[]): number {
+  return items.reduce((sum, it, i) => (it.onTop ? sum : sum + drawnWidth(it) + multiUnitGap(items, i)), 0);
+}
+
+/**
+ * Where each unit goes, in inches: left edge from the left end of the row and
+ * height of its bottom above the floor. A level stacked on a rack starts at
+ * one of that rack's uprights, so their columns line up.
+ */
+function multiUnitPlaces(items: MultiUnit3DItem[]): { x: number; bottom: number; h: number }[] {
+  let end = 0;
+  let base = { x: 0, item: items[0] };
+  let top = 0;
+  return items.map((item, i) => {
+    const h = computeItemOverallH(item);
+    if (item.onTop) {
+      // One column, from the two widths: they differ by whole columns
+      const pitch = base.item.cols > item.cols ? (drawnWidth(base.item) - drawnWidth(item)) / (base.item.cols - item.cols) : 0;
+      const bottom = top;
+      top += h;
+      return { x: base.x + item.onTop.col * pitch, bottom, h };
+    }
+    const x = end + multiUnitGap(items, i);
+    end = x + drawnWidth(item);
+    base = { x, item };
+    // A worktop on the rack below lifts what stands on it (a mini's is in its height)
+    top = h + (item.hasTop && item.unitType !== "mini" ? PLY_TOP_H : 0);
+    return { x, bottom: 0, h };
+  });
+}
+
 /** Multi-unit camera rig — positions camera to see all units */
 function MultiUnitCameraRig({ items }: { items: MultiUnit3DItem[] }) {
-  const totalW = items.reduce((sum, it) => sum + it.totalW, 0) + (items.length - 1) * 6; // 6" gap
-  const heights = items.map((it) => computeItemOverallH(it));
+  const totalW = multiUnitWidth(items);
+  const places = multiUnitPlaces(items);
+  const heights = places.map((p) => p.h);
   const hasOverhead = items.some((it) => !!it.overheadConfig);
-  const maxGroundH = Math.max(...items.map((it, i) => it.overheadConfig ? 0 : heights[i]), 1);
+  const maxGroundH = Math.max(...items.map((it, i) => it.overheadConfig ? 0 : places[i].bottom + heights[i]), 1);
   // If overhead present, total scene height includes ceiling gap + overhead assembly
   const overheadH = hasOverhead ? Math.max(...items.map((it, i) => it.overheadConfig ? heights[i] : 0)) : 0;
   const sceneH = hasOverhead ? maxGroundH + 24 + overheadH : maxGroundH;
@@ -2196,11 +2259,10 @@ function MultiUnitCameraRig({ items }: { items: MultiUnit3DItem[] }) {
 
 /** Multi-unit assembly — renders each visible unit side-by-side */
 function MultiUnitAssembly({ items, drawersOpen }: { items: MultiUnit3DItem[]; drawersOpen?: boolean }) {
-  const GAP = 6; // 6" gap between units
-
   // Compute height for each item and find the tallest ground-level unit
-  const heights = items.map((it) => computeItemOverallH(it));
-  const groundHeights = items.map((it, i) => it.overheadConfig ? 0 : heights[i]);
+  const places = multiUnitPlaces(items);
+  const heights = places.map((p) => p.h);
+  const groundHeights = items.map((it, i) => it.overheadConfig ? 0 : places[i].bottom + heights[i]);
   const maxGroundH = Math.max(...groundHeights, 1);
 
   // Ceiling height: tallest ground unit + 24" gap above it
@@ -2208,22 +2270,22 @@ function MultiUnitAssembly({ items, drawersOpen }: { items: MultiUnit3DItem[]; d
   const ceilingBaseY = maxGroundH + CEILING_GAP;
 
   // Calculate total width to center the group
-  const totalW = items.reduce((sum, it) => sum + it.totalW, 0) + (items.length - 1) * GAP;
-  let offsetX = -totalW / 2;
+  // The racks face -Z, so from the front +X is on the LEFT: the first unit
+  // starts there and the order reads left to right, as on the unit map.
+  const leftX = multiUnitWidth(items) / 2;
 
   return (
     <group>
       {items.map((item, i) => {
-        const x = (offsetX + item.totalW / 2) * S;
+        const x = (leftX - places[i].x - drawnWidth(item) / 2) * S;
         let y: number;
         if (item.overheadConfig) {
           // Overhead unit: position at ceiling level (above all ground units)
           y = (ceilingBaseY + heights[i] / 2) * S;
         } else {
-          // Ground units: align bottoms to the tallest ground unit
-          y = (heights[i] - maxGroundH) / 2 * S;
+          // Ground units: bottoms on one floor; stacked levels on the rack below
+          y = (places[i].bottom + (heights[i] - maxGroundH) / 2) * S;
         }
-        offsetX += item.totalW + GAP;
         return (
           <group key={i} position={[x, y, 0]}>
             {item.chairConfig ? (

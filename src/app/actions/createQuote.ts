@@ -5,7 +5,6 @@ import { siteConfig } from "@/config/site";
 import {
   sendTransactionalEmail,
   buildQuoteEmailTemplate,
-  sendReferralHandoffEmail,
   sendWaitlistCustomerConfirmation,
 } from "@/lib/email";
 import { validateServiceArea } from "@/app/actions/installer";
@@ -60,6 +59,8 @@ export interface QuoteUnit {
     row?: number;
     options?: Record<string, string>;
   }>;
+  /** When set, this rack stands on the one before it (@/lib/stacked-units) */
+  onTop?: import("@/lib/stacked-units").OnTop;
   /** When true, customer wants this item delivered inside the home */
   indoorDelivery?: boolean;
   /** The indoor delivery fee charged for this item (in dollars) */
@@ -751,37 +752,6 @@ export async function createQuote(
         console.error("[Quote] Email send failed:", emailResult.error);
       }
       emailSent = emailResult.success;
-    }
-
-    // ── 5. Notify referrer (fire-and-forget) ─────────────────────────────
-    if (referringInstallerId) {
-      (async () => {
-        try {
-          const { data: referrer } = await supabase
-            .from("profiles")
-            .select("email, business_name, first_name")
-            .eq("id", referringInstallerId)
-            .single();
-
-          if (referrer?.email) {
-            const estimatedBounty = Math.max(
-              roundMoney(depositAmount * 0.30),
-              15
-            );
-
-            await sendReferralHandoffEmail(referrer.email, {
-              referrerName: referrer.business_name || referrer.first_name || "Installer",
-              customerCity: delivery_address?.city || null,
-              customerState: delivery_address?.state || null,
-              customerZip: delivery_address?.zip || null,
-              localInstallerName: coveringInstallerName || null,
-              estimatedBounty,
-            }, await currencyForInstaller(effectiveInstallerId));
-          }
-        } catch (emailErr) {
-          console.error("[Quote] Referral handoff email failed (non-fatal):", emailErr);
-        }
-      })();
     }
 
     return {

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error: plain .mjs build script, no types
-import { escapeNonAscii } from "../../scripts/compact-worker.mjs";
+import { bundleEntry, escapeNonAscii } from "../../scripts/compact-worker.mjs";
 
 const run = (code: string) => new Function(`return ${code}`)();
 
@@ -39,4 +39,14 @@ describe("escapeNonAscii (scripts/compact-worker.mjs)", () => {
     const found = files.filter((f) => /String\.raw`[^`]*[^\x00-\x7f]/.test(readFileSync(`src/${f}`, "utf8")));
     expect(found).toEqual(["lib/measure-units.ts"]);
   });
+});
+
+// One special character left anywhere in the uploaded script doubles the
+// memory of the whole app, and puts every server over Cloudflare's 128 MB.
+it("the worker entry is plain ASCII, comments and all", async () => {
+  const out: string = await bundleEntry();
+  expect(out).toMatch(/^[\x00-\x7f]*$/);
+  expect(out).toContain('from"../.open-next/worker.js"');
+  expect(out).toContain("/api/cron/mini-upsell");
+  expect(readFileSync("wrangler.jsonc", "utf8")).toContain('"main": ".open-next/cloudflare-worker.mjs"');
 });

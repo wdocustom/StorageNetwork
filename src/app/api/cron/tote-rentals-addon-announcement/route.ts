@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase-server";
-import { sendToteRentalsAddonAnnouncementEmail } from "@/lib/emails/toteRentalsAddonTemplate";
-import { getAppUrl } from "@/lib/url-helper";
+import { sendSeriesEmail } from "@/lib/emails/installerSeries";
+import { SERIES_COLUMNS, hasWork, seriesData, type SeriesProfile } from "@/lib/server/installer-series";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -9,18 +9,15 @@ export const maxDuration = 60;
 // ═══════════════════════════════════════════════════════════════════════════
 // /api/cron/tote-rentals-addon-announcement
 //
-// One-time blast: tells every installer about tote rentals ($59/month
-// installer rate, free to set up and preview, More → Tote rentals).
+// The last email of the installer series (src/lib/emails/installerSeries.ts,
+// "rentals"): tote rentals at the installer rate. Daily, once per installer,
+// from day 18, and only after they've sent a quote or had a customer. Until
+// then a first job matters more than an add-on, so they wait.
 //
 // Recipients: installers (storefront slug or service ZIP) with an email,
-// not suspended, not unsubscribed (weekly_digest_opted_out, which the
-// unsubscribe link sets), and without a tote rental business already.
-// Each send stamps profiles.tote_rentals_addon_announcement_sent_at
-// (migration 189), so re-running only reaches whoever hasn't had it.
-//
-// The launch blast went to every installer on Dec 4, 2026. Since then it
-// runs daily and reaches new installers once they're 18 days in (after the
-// day 0–7 onboarding emails and the day 10/14 network tour), skipping anyone emailed an announcement today.
+// not suspended, not unsubscribed (weekly_digest_opted_out), without a tote
+// rental business, and not emailed a series email today. Each send stamps
+// profiles.tote_rentals_addon_announcement_sent_at (migration 189).
 // ═══════════════════════════════════════════════════════════════════════════
 
 export async function POST(req: NextRequest) {
@@ -36,7 +33,7 @@ export async function POST(req: NextRequest) {
   todayStart.setUTCHours(0, 0, 0, 0);
   const { data: installers, error } = await db
     .from("profiles")
-    .select("id, email, first_name")
+    .select(SERIES_COLUMNS)
     .or("slug.not.is.null,service_zip.not.is.null")
     .or("is_suspended.is.null,is_suspended.eq.false")
     .or("weekly_digest_opted_out.is.null,weekly_digest_opted_out.eq.false")
@@ -54,16 +51,15 @@ export async function POST(req: NextRequest) {
   const { data: owners } = await db.from("tote_businesses").select("owner_id");
   const hasBusiness = new Set((owners ?? []).map((o) => o.owner_id as string));
 
-  const appUrl = getAppUrl();
   let sent = 0;
   const errors: string[] = [];
-  for (const p of installers) {
-    if (hasBusiness.has(p.id as string)) continue;
-    const res = await sendToteRentalsAddonAnnouncementEmail(p.email as string, {
-      firstName: (p.first_name as string | null) ?? null,
-      toteRentalsUrl: `${appUrl}/dashboard/tote-rentals`,
-      unsubscribeUrl: `${appUrl}/api/unsubscribe-digest?id=${p.id}`,
-    }).catch((e: unknown) => ({ success: false, error: e instanceof Error ? e.message : String(e) }));
+  for (const p of installers as unknown as SeriesProfile[]) {
+    if (hasBusiness.has(p.id)) continue;
+    const res = await (async () => ((await hasWork(db, p.id)) ? sendSeriesEmail("rentals", p.email, await seriesData(db, p)) : null))().catch((e: unknown) => ({
+      success: false,
+      error: e instanceof Error ? e.message : String(e),
+    }));
+    if (!res) continue;
     if (res.success) {
       sent++;
       await db

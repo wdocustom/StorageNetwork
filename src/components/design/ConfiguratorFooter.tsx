@@ -1,5 +1,6 @@
 "use client";
 
+import { studioUnitCount } from "@/lib/studio";
 import { motion } from "framer-motion";
 import {
   Truck,
@@ -86,7 +87,7 @@ export default function ConfiguratorFooter({
           })()}
           {hasQuoteItems && (
             <div className="text-[10px] text-zinc-600">
-              {props.orderItems.reduce((sum, it) => sum + (it.quantity || 1), 0)} unit{props.orderItems.reduce((sum, it) => sum + (it.quantity || 1), 0) !== 1 ? "s" : ""}
+              {studioUnitCount(props.orderItems)} unit{studioUnitCount(props.orderItems) !== 1 ? "s" : ""}
             </div>
           )}
         </div>

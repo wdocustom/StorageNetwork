@@ -42,6 +42,8 @@ export interface QuoteUnit {
     options?: Record<string, string>;
   }>;
   quantity?: number;
+  /** When set, this rack stands on the one before it (@/lib/stacked-units) */
+  onTop?: import("@/lib/stacked-units").OnTop;
   /** When true, customer wants this item delivered inside the home */
   indoorDelivery?: boolean;
   /** The indoor delivery fee charged for this item (in dollars) */
@@ -479,47 +481,6 @@ export async function submitNetworkLead(input: SubmitQuoteInput): Promise<{
           }, await currencyForInstaller(input.installer_id)).catch((err) => console.error("[TrialCap] Customer email failed:", err));
         } catch (err) {
           console.error("[TrialCap] Email flow error:", err);
-        }
-      })();
-    }
-
-    // Network Referral Bounty: notify the referring installer about the handoff
-    if (referringInstallerId) {
-      (async () => {
-        try {
-          const { data: referrer } = await supabase
-            .from("profiles")
-            .select("email, business_name, first_name")
-            .eq("id", referringInstallerId)
-            .single();
-
-          if (referrer?.email) {
-            // Fetch the local installer name for the email
-            let localInstallerName: string | null = null;
-            if (input.installer_id) {
-              const { data: localInstaller } = await supabase
-                .from("profiles")
-                .select("business_name")
-                .eq("id", input.installer_id)
-                .single();
-              localInstallerName = localInstaller?.business_name || null;
-            }
-
-            // Estimate the bounty: 30% of actual deposit, min $15
-            const estimatedBounty = Math.max(roundMoney(depositAmount * 0.30), 15);
-
-            const { sendReferralHandoffEmail } = await import("@/lib/email");
-            await sendReferralHandoffEmail(referrer.email, {
-              referrerName: referrer.business_name || referrer.first_name || "Installer",
-              customerCity: input.address_city || null,
-              customerState: input.address_state || null,
-              customerZip: input.address_zip || null,
-              localInstallerName,
-              estimatedBounty,
-            }, await currencyForInstaller(input.installer_id));
-          }
-        } catch (emailErr) {
-          console.error("[Referral] Handoff email failed (non-fatal):", emailErr);
         }
       })();
     }

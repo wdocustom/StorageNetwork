@@ -23,6 +23,7 @@ const invite = (over: Partial<Parameters<typeof t.sendBuildInviteEmail>[1]> = {}
     headline: "Chicken coop, 4 × 8 ft",
     message: "Could you build this? <script>alert(1)</script>",
     token: TOKEN,
+    unsubscribeUrl: "https://x.test/u",
     ...over,
   });
 

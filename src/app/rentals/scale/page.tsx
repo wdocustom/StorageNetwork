@@ -209,7 +209,7 @@ export default function RentalsScalePage() {
             {FIRST} your first month. Then {MONTH}/month, or {YEAR}/year. Your Storage Network plan is included, so there&apos;s nothing else to pay.
           </p>
           <div className="mt-9 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
-            <Link href="/rentals/join" className={cta}>
+            <Link href="/rentals/join?plan=max" className={cta}>
               Start my business <ArrowRight className="h-5 w-5" />
             </Link>
             <Link href="/rentals/dashboard?max=open" className={ghost}>

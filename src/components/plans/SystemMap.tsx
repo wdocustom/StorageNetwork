@@ -105,9 +105,11 @@ export default function SystemMap({
       })}
 
       {layout.units.map((u) =>
-        u.hasTop ? (
-          <rect key={`top-${u.unitIndex}`} x={pad + u.x - 0.5} y={floor - u.h - 1.6} width={u.w + 1} height={1.6} fill="#d9b482" />
-        ) : null,
+        u.hasTop
+          ? u.tops.map((t) => (
+              <rect key={`top-${u.unitIndex}-${t.x}`} x={pad + t.x - 0.5} y={floor - t.y - 1.6} width={t.w + 1} height={1.6} fill="#d9b482" />
+            ))
+          : null,
       )}
 
       {onSelectUnit &&

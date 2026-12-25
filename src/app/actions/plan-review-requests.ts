@@ -14,6 +14,8 @@
 
 import { LADDER_JIG_PLAN_ID } from "@/lib/ladder-jig";
 import { getServiceClient } from "@/lib/supabase-server";
+import { marketingUnsubscribeUrl } from "@/lib/emails/marketingLayout";
+import { optedOutEmails } from "@/lib/server/marketing-optouts";
 import { sendPlanReviewRequestEmail } from "@/lib/emails/planReviewTemplates";
 import { TOTE_PLAN_ID, TOTE_PLAN_MINI, parseTotePlanDesign, totePlanName } from "@/lib/tote-plans";
 import { getOrCreateFriendCode } from "@/lib/server/plan-friend";
@@ -90,16 +92,19 @@ export async function processPlanReviewRequests(now = Date.now()): Promise<Revie
   // Only buyers who've opened their plans (see planUsage). A failed lookup
   // stops the run: never guess.
   let usage: Map<string, { opened: boolean }>;
+  let optedOut: Set<string>;
   try {
+    optedOut = await optedOutEmails(db, [...groups.keys()].map((k) => k.split("|")[0]));
     usage = await plansOpenedBy([...groups.entries()].map(([k, g]) => ({ email: k.split("|")[0], purchasedAt: g.newest.purchased_at })));
   } catch (err) {
-    result.errors.push(`Usage lookup failed: ${err instanceof Error ? err.message : String(err)}`);
+    result.errors.push(`Lookup failed: ${err instanceof Error ? err.message : String(err)}`);
     return result;
   }
 
   for (const [key, g] of groups) {
     if (done.has(key)) continue;
     const email = key.split("|")[0];
+    if (optedOut.has(email)) continue;
     if (!usage.get(email)?.opened) {
       result.notUsedYet++;
       continue;
@@ -130,6 +135,7 @@ export async function processPlanReviewRequests(now = Date.now()): Promise<Revie
     for (let attempt = 0; attempt < 3 && !sent; attempt++) {
       const r = await sendPlanReviewRequestEmail(email, {
         accessToken: row.access_token,
+        unsubscribeUrl: marketingUnsubscribeUrl(row.id, "purchase"),
         designName: design ? totePlanName(design) : "tote rack",
         customerName: row.customer_name,
         reminder: column === "review_reminder_sent_at",

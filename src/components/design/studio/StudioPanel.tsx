@@ -10,6 +10,7 @@
 // previews it); booking opens the configurator's own Book Install step.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { floorLines, floorNumber, levelsOn } from "@/lib/stacked-units";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarCheck, Clock, Layers, Loader2, Plus, Star } from "lucide-react";
 import type { ConfiguratorSidebarProps } from "@/components/design/configurator-types";
@@ -132,7 +133,7 @@ export default function StudioPanel({
               {items.length > 0 ? (
                 <>
                   <StudioMap items={items} activeIndex={studio.activeIndex} onSelect={studio.setActiveIndex} onAdd={openAdd} />
-                  {items.length > 1 && <p className="mt-2 text-center text-[10px] text-zinc-600">Tap a unit to edit it</p>}
+                  {floorLines(items).length > 1 && <p className="mt-2 text-center text-[10px] text-zinc-600">Tap a unit to edit it</p>}
                   {size && size.widthIn > 0 && (
                     <p className="mt-1 text-center font-mono text-[10px] text-zinc-500">
                       {toFraction(size.widthIn)}&quot; wide side by side · {toFraction(size.heightIn)}&quot; tallest
@@ -170,8 +171,9 @@ export default function StudioPanel({
             {active && (
               <StudioUnitEditor
                 item={active}
-                index={studio.activeIndex}
-                canRemove={items.length > 1}
+                levels={levelsOn(items, studio.activeIndex)}
+                index={floorNumber(items, studio.activeIndex)}
+                canRemove={floorLines(items).length > 1}
                 repricing={studio.repricing}
                 rules={rules}
                 prices={prices}
@@ -181,6 +183,7 @@ export default function StudioPanel({
                 onExtras={(extras) => studio.updateExtras(studio.activeIndex, extras)}
                 onIndoorDelivery={(on) => studio.setIndoorDelivery(studio.activeIndex, on, indoorFee ?? 0)}
                 onFitToWall={(w, h) => studio.fitToWall(studio.activeIndex, w, h)}
+                onFitToSlope={(wall) => studio.fitToSlope(studio.activeIndex, wall)}
                 onBestsellerTotes={(v) => studio.setBestsellerTotes(studio.activeIndex, v)}
                 onQuantity={(n) => studio.setQuantity(studio.activeIndex, n)}
                 onRemove={() => studio.removeItem(studio.activeIndex)}

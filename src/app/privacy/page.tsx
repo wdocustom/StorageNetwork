@@ -124,8 +124,8 @@ export default function PrivacyPage() {
               </li>
               <li>
                 <strong className="text-white">Service Providers:</strong> We use third-party
-                services for payment processing (Stripe), email delivery (Resend), and hosting
-                (Vercel). These providers only access data necessary to perform their services.
+                services for payment processing (Stripe), email delivery (Cloudflare), and hosting
+                (Cloudflare). These providers only access data necessary to perform their services.
               </li>
               <li>
                 <strong className="text-white">Legal Requirements:</strong> We may disclose

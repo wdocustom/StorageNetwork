@@ -11,6 +11,8 @@ export type Orientation = "standard" | "sideways";
 
 import type { InstallerPricing, SectionAddon, AddonPricing } from "@/types/viewModels";
 import { MINI, miniFrameHeight } from "@/lib/mini-rack";
+import { moduleColumnEdges, seamWidthIn } from "@/lib/module-split";
+import { CEILING_CLEARANCE_IN, ceilingProfile, fitUnderCeiling, fitUnderPeak, type CeilingSection, type SlopedWall } from "@/lib/sloped-ceiling";
 import { PLATFORM_BESTSELLER_DEFAULTS, PLATFORM_SHELVING_DEFAULTS, ADDON_PLATFORM_DEFAULTS } from "@/lib/server/pricing-constants";
 
 interface CalculateBuildInput {
@@ -241,6 +243,8 @@ const MINI_MAX_WIDTH = 96;       // Max 96" (8 ft) total width
 
 // ── Wheel Height ─────────────────────────────────────────────────────────
 const WHEEL_HEIGHT = 2.75;       // Industrial caster height for calculations
+const PLYWOOD_TOP_HEIGHT = 0.75; // Optional top on standard units sits above the frame
+const WALL_FIT_MAX_ROWS = 20;    // Same cap as sizing a unit by hand
 
 // ── Proprietary constants (legacy, kept for reference) ───────────────────
 const OPENING_HDX = 19.75;
@@ -260,6 +264,39 @@ function getOpening(model: ToteModel, unitType: UnitType, orientation: Orientati
     return SIDEWAYS_CONFIG.slotWidth;
   }
   return model === "HDX" ? OPENING_HDX : OPENING_GM;
+}
+
+/** Outside width as built: modules are their own frames, so uprights double up where two meet. */
+function unitWidth(config: UnitDimensionConfig, opening: number, cols: number, orientation: Orientation): number {
+  return cols * opening + (cols + 1) * config.postWidth + seamWidthIn(cols, orientation);
+}
+
+/** Height of a unit without wheels. Differs by construction type. */
+function unitFrameHeight(config: UnitDimensionConfig, unitType: UnitType, use2x4Rails: boolean, rows: number): number {
+  if (use2x4Rails) {
+    // 2x4 rail mode: bottom plate + upright + top plate. Upright = top rail
+    // + 2-1/2" (1–5 high) or a full 8' board (6 high).
+    // Example: 4×2 = 1.5 + 31-1/2 + 1.5 = 34-1/2" total
+    return config.plateHeight * 2 + upright2x4Length(rows);
+  }
+  if (unitType === "mini") {
+    // Mini: 2×3 bottom plate + upright (top rail + 2-1/2") + 2×3 top plate + 3/4" plywood top
+    return miniFrameHeight(rows) + 0.75;
+  }
+  // Standard: bottom plate + top plate + rails + top gap
+  return rows * config.verticalSpacing + config.plateHeight * 2 + config.topGap;
+}
+
+/** What stands on or under the frame: wheels, and a standard unit's optional plywood top. */
+function aboveFrameHeight(unitType: UnitType, use2x4Rails: boolean, wheels: boolean, top: boolean): number {
+  // A mini's top is already in its frame height
+  const separateTop = top && (unitType !== "mini" || use2x4Rails);
+  return (wheels ? WHEEL_HEIGHT : 0) + (separateTop ? PLYWOOD_TOP_HEIGHT : 0);
+}
+
+function maxRowsFor(unitType: UnitType, use2x4Rails: boolean, standardMax: number): number {
+  if (use2x4Rails) return RAILS_2X4_MAX_ROWS;
+  return unitType === "mini" ? MINI_MAX_TIERS : standardMax;
 }
 
 export async function calculateBuild(
@@ -292,43 +329,18 @@ export async function calculateBuild(
       ? Math.min(wallWidth, MINI_MAX_WIDTH)
       : wallWidth;
 
-    // If wheels are enabled, subtract wheel height from available wall height
-    const effectiveWallHeight = effectiveAddOns.wheels ? wallHeight - WHEEL_HEIGHT : wallHeight;
-
     // Wall fit calculation using config values
-    cols = Math.floor((effectiveWallWidth - config.postWidth) / (opening + config.postWidth));
+    cols = 0;
+    while (unitWidth(config, opening, cols + 1, orientation) <= effectiveWallWidth) cols++;
 
-    if (use2x4Rails) {
-      // 2x4 rails: count how many fixed rail positions fit in the wall height.
-      // Rail positions are from bottom of posts. Posts sit on plates.
-      // Total height = bottom plate + post height (railPos + topGap) + top plate
-      rows = 0;
-      for (let r = 1; r <= RAILS_2X4_MAX_ROWS; r++) {
-        const totalH2x4 = config.plateHeight * 2 + upright2x4Length(r);
-        if (totalH2x4 <= effectiveWallHeight) {
-          rows++;
-        } else {
-          break;
-        }
-      }
-    } else if (unitType === "mini") {
-      // Mini: as many rows as fit with both 2×3 plates and the plywood top
-      rows = 0;
-      while (miniFrameHeight(rows + 1) + 0.75 <= effectiveWallHeight && rows < MINI_MAX_TIERS) rows++;
-    } else {
-      // As many rows as fit under the wall height, measured like frameH below
-      rows = Math.floor((effectiveWallHeight - config.plateHeight * 2 - config.topGap) / config.verticalSpacing);
-    }
+    // As many rows as stand under the wall height at the size the rack is
+    // actually built (frame, wheels and plywood top), with room to spare above
+    const extraH = aboveFrameHeight(unitType, use2x4Rails, effectiveAddOns.wheels, effectiveAddOns.top) + CEILING_CLEARANCE_IN;
+    const maxRows = maxRowsFor(unitType, use2x4Rails, WALL_FIT_MAX_ROWS);
+    rows = 0;
+    while (rows < maxRows && unitFrameHeight(config, unitType, use2x4Rails, rows + 1) + extraH <= wallHeight) rows++;
 
-    if (cols < 1) cols = 1;
-    if (rows < 1) rows = 1;
-
-    // Apply max tier constraints
-    if (use2x4Rails && rows > RAILS_2X4_MAX_ROWS) {
-      rows = RAILS_2X4_MAX_ROWS;
-    } else if (unitType === "mini" && !use2x4Rails && rows > MINI_MAX_TIERS) {
-      rows = MINI_MAX_TIERS;
-    }
+    if (cols < 1 || rows < 1) return { success: false, error: "That wall is too small for even one tote." };
   } else {
     cols = input.cols ?? 1;
     rows = input.rows ?? 1;
@@ -346,24 +358,9 @@ export async function calculateBuild(
   }
 
   // ── Dimensions ─────────────────────────────────────────────────────────
-  const totalW = cols * opening + (cols + 1) * config.postWidth;
-
-  // Height calculation differs by construction type
-  let frameH: number;
-  if (use2x4Rails) {
-    // 2x4 rail mode: bottom plate + upright + top plate. Upright = top rail
-    // + 2-1/2" (1–5 high) or a full 8' board (6 high).
-    // Example: 4×2 = 1.5 + 31-1/2 + 1.5 = 34-1/2" total
-    frameH = config.plateHeight * 2 + upright2x4Length(rows);
-  } else if (unitType === "mini") {
-    // Mini: 2×3 bottom plate + upright (top rail + 2-1/2") + 2×3 top plate + 3/4" plywood top
-    frameH = miniFrameHeight(rows) + 0.75;
-  } else {
-    // Standard: bottom plate + top plate + rails + top gap
-    frameH = rows * config.verticalSpacing + config.plateHeight * 2 + config.topGap;
-  }
-
+  const totalW = unitWidth(config, opening, cols, orientation);
   // Total height includes wheel height if wheels are selected
+  const frameH = unitFrameHeight(config, unitType, use2x4Rails, rows);
   const totalH = effectiveAddOns.wheels ? frameH + WHEEL_HEIGHT : frameH;
 
   // ── Pricing ────────────────────────────────────────────────────────────
@@ -400,6 +397,8 @@ export async function calculateBuild(
 
   // Plywood top calculation
   let topSheets = 0;
+  // Priced on the width without doubled uprights, so prices don't move with them
+  const topW = totalW - seamWidthIn(cols, orientation);
   const effectiveHasTop = config.topIsMandatory || effectiveAddOns.top;
 
   if (effectiveHasTop) {
@@ -407,15 +406,15 @@ export async function calculateBuild(
       // Mini: calculate plywood for top + rails
       // Top: totalW x depth
       // Rails: 1" x depth for each rail (2 rails per bay per tier)
-      const topSqFt = (totalW * config.depth) / 144;
+      const topSqFt = (topW * config.depth) / 144;
       const railSqFt = (config.railWidth * config.depth * cols * rows * 2) / 144;
       const totalSqFt = topSqFt + railSqFt;
       // 4x8 sheet = 32 sq ft
       topSheets = Math.ceil(totalSqFt / 32);
     } else {
       // Standard: simple sheet calculation
-      if (totalW > 192) topSheets = 3;
-      else if (totalW > 96) topSheets = 2;
+      if (topW > 192) topSheets = 3;
+      else if (topW > 96) topSheets = 2;
       else topSheets = 1;
     }
     price += topSheets * effectiveTopPrice;
@@ -479,6 +478,80 @@ export async function calculateBuild(
       topSheets,
     },
   };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Sloped ceilings — a row of racks that steps down with the ceiling
+// ═══════════════════════════════════════════════════════════════════════════
+
+const SLOPED_MAX_COLS = 12;      // Per rack, same as the design studio
+const SLOPED_MAX_ROWS = 10;
+
+/**
+ * Racks that fit under a sloped ceiling, left to right as you face the wall.
+ * Under a peak it's one rack with levels stacked on it (CeilingSection.stack).
+ * Sizes only: each one is priced as a normal unit with calculateBuild.
+ */
+export async function fitSlopedCeiling(input: {
+  wall: SlopedWall;
+  toteModel: ToteModel;
+  unitType?: UnitType;
+  orientation?: Orientation;
+  hasWheels: boolean;
+  hasTop: boolean;
+  use2x4Rails?: boolean;
+}): Promise<{ success: true; sections: CeilingSection[] } | BuildError> {
+  const profile = ceilingProfile(input.wall);
+  if ("error" in profile) return { success: false, error: profile.error };
+
+  const unitType: UnitType = input.unitType ?? "standard";
+  const use2x4Rails = input.use2x4Rails === true;
+  const orientation: Orientation = unitType === "standard" ? (input.orientation ?? "standard") : "standard";
+  const config = getUnitConfig(unitType, orientation, use2x4Rails, input.toteModel);
+  const opening = getOpening(input.toteModel, unitType, orientation, use2x4Rails);
+  const mini = unitType === "mini" && !use2x4Rails;
+  const extraH = aboveFrameHeight(unitType, use2x4Rails, input.hasWheels, input.hasTop);
+
+  const maxCols = mini ? Math.floor((MINI_MAX_WIDTH - config.postWidth) / (opening + config.postWidth)) : SLOPED_MAX_COLS;
+  const maxRows = maxRowsFor(unitType, use2x4Rails, SLOPED_MAX_ROWS);
+  const row = () => fitUnderCeiling(profile.points, {
+    maxCols,
+    maxRows,
+    widthOf: (cols) => unitWidth(config, opening, cols, orientation),
+    heightOf: (rows) => unitFrameHeight(config, unitType, use2x4Rails, rows) + extraH,
+  });
+
+  let sections: CeilingSection[];
+  if (input.wall.shape === "peak") {
+    // One rack with levels stacked toward the peak, every column lined up.
+    // Casters and a worktop go on the bottom rack.
+    const tall = !mini && !use2x4Rails;
+    const rack = fitUnderPeak(profile.points, {
+      maxCols,
+      // A 2×4-rail rack stops at 6 because its uprights are one 8' board;
+      // levels stacked on it bring their own
+      maxRows: mini ? maxRows : SLOPED_MAX_ROWS,
+      maxBaseRows: maxRows,
+      maxLevelRows: Math.min(maxRows, RAILS_2X4_MAX_ROWS),
+      columnsOf: (cols) => moduleColumnEdges(cols, orientation, opening, config.postWidth),
+      // Over 6 high a plywood-rail rack is built in two frames, each with its own plates
+      heightOf: (rows) => unitFrameHeight(config, unitType, use2x4Rails, rows) + (tall && rows > RAILS_2X4_MAX_ROWS ? 0.5 : 0) + extraH,
+      // A stacked frame is exactly its uprights and plates
+      levelHeightOf: (rows) => (tall ? rows * config.verticalSpacing + config.plateHeight * 2 : unitFrameHeight(config, unitType, use2x4Rails, rows)),
+      topIn: 0,
+    });
+    sections = rack ? [rack] : [];
+    // On a wall wider than the widest rack, a row of racks can hold more
+    const widest = moduleColumnEdges(maxCols, orientation, opening, config.postWidth)[maxCols - 1].right;
+    if (!rack || input.wall.widthIn > widest) {
+      const totes = (s: CeilingSection[]) =>
+        s.reduce((n, r) => n + r.cols * r.rows + (r.stack ?? []).reduce((m, l) => m + l.cols * l.rows, 0), 0);
+      const side = row();
+      if (totes(side) > totes(sections)) sections = side;
+    }
+  } else sections = row();
+  if (sections.length === 0) return { success: false, error: "That space is too low or narrow for a rack." };
+  return { success: true, sections };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

@@ -209,7 +209,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           <div className="space-y-2">
             {/* Installers who also run a tote rental business */}
             <Suspense fallback={null}>
-              <ToteRentalsTile userId={user.id} />
+              <ToteRentalsTile userId={user.id} offer={!settingUp} />
             </Suspense>
             {/* Open the shed and coop designer, or the offer to add it */}
             {profile && (

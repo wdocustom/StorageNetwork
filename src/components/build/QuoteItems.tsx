@@ -4,6 +4,7 @@
 
 import { Loader2, Plus, X } from "lucide-react";
 import { CurrencySymbol } from "@/components/currency/CurrencyContext";
+import { levelsOn, stackSizeLabel } from "@/lib/stacked-units";
 import type { UnitConfig, UnitOption } from "./types";
 import { isRackUnit } from "./unitOptions";
 
@@ -28,7 +29,7 @@ const withList = (u: { totes?: boolean; wheels?: boolean; top?: boolean }) => {
   return has.length ? `With ${has.length > 1 ? `${has.slice(0, -1).join(", ")} and ${has.at(-1)}` : has[0]}` : "Frame only";
 };
 
-/** A bestseller is several racks but one line */
+/** A bestseller, or a rack with levels stacked on it, is several racks but one line */
 export function quoteLines(units: UnitConfig[]): QuoteLine[] {
   const lines: QuoteLine[] = [];
   const seen = new Set<string>();
@@ -48,6 +49,9 @@ export function quoteLines(units: UnitConfig[]): QuoteLine[] {
       });
       return;
     }
+    // Levels stacked on a rack are part of its line
+    if (u.onTop && index > 0) return;
+    const levels = levelsOn(units, index);
     const rack = isRackUnit(u);
     // A saved bestseller comes back as one rack with its own description
     const saved = rack && !!u.desc && /slots/.test(u.desc);
@@ -55,9 +59,9 @@ export function quoteLines(units: UnitConfig[]): QuoteLine[] {
       key: u.id,
       unit: u,
       index,
-      name: rack && !saved ? `${u.unitType === "mini" ? "Mini rack" : "Rack"}, ${u.cols} wide × ${u.rows} high` : (u.desc ?? "Item"),
+      name: levels.length ? `Rack, ${stackSizeLabel(u, levels)}` : rack && !saved ? `${u.unitType === "mini" ? "Mini rack" : "Rack"}, ${u.cols} wide × ${u.rows} high` : (u.desc ?? "Item"),
       note: rack ? withList({ totes: u.hasTotes, wheels: u.hasWheels, top: u.hasTop }) : u.overheadGridPresetId ? withList({ totes: u.hasTotes }) : u.quantity && u.quantity > 1 ? `${u.quantity} of them` : "",
-      price: (u.price || 0) + indoor,
+      price: (u.price || 0) + indoor + levels.reduce((s, l) => s + (l.price || 0), 0),
     });
   });
   return lines;
@@ -100,7 +104,8 @@ export default function QuoteItems({
             {onAddOption && isRackUnit(u) && (
               <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
                 {OPTIONS.map(([opt, label]) => {
-                  const added = u.addedOptions?.[opt];
+                  const parts = [u, ...levelsOn(units, index)];
+                  const added = u.addedOptions?.[opt] === undefined ? undefined : parts.reduce((s, p) => s + (p.addedOptions?.[opt] ?? 0), 0);
                   if (added !== undefined)
                     return (
                       <button key={opt} type="button" onClick={() => onUndoOption(u.id, opt)} aria-label={`Take off the added ${label.toLowerCase()}`} className="flex min-h-9 items-center gap-1.5 rounded-lg bg-emerald-400/15 px-3 text-sm font-semibold text-emerald-300">

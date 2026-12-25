@@ -15,9 +15,12 @@ export const siteConfig = {
     return getAppUrl();
   },
 
-  // Physical mailing address — required in the footer of marketing email
-  // (CAN-SPAM). Override with MAILING_ADDRESS in the environment if it changes.
-  mailingAddress: process.env.MAILING_ADDRESS || "3858 Arbor St., Omaha, NE 68105",
+  // Physical mailing address for the footer of marketing email
+  // (CAN-SPAM). Comes only from MAILING_ADDRESS in the environment: this repo is public.
+  // Empty leaves the line out.
+  get mailingAddress(): string {
+    return process.env.MAILING_ADDRESS?.trim() || "";
+  },
 
   // Support
   supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@storage-network.app",

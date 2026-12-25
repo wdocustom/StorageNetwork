@@ -18,6 +18,7 @@ import "server-only";
 
 import { braceLayout2x4, computeMaterials, getStepsForConfig, resolveTokens, type BuildConfig } from "@/components/visualizer/assemblySteps";
 import { toFraction } from "@/lib/utils";
+import { ledgeTopStep } from "@/lib/plan-ledge-top";
 import { productLinkFor } from "@/lib/plan-product-links";
 import {
   MINI,
@@ -41,8 +42,11 @@ import {
   moduleFrameHeightIn,
   moduleTypeTitle,
   moduleWidthIn,
-  splitHeight,
-  splitWidth,
+  tierInsetIn,
+  unitTiers,
+  unitToteCount,
+  unitTopPieces,
+  unitUprightXs,
   totePlanName,
   totePlanSummary,
   totePlanUnitLabel,
@@ -123,12 +127,21 @@ function topPiecesFor(widthIn: number): number {
   return Math.max(1, Math.ceil(widthIn / MINI.stock));
 }
 
+/** Where an upper level that steps in goes on the level below it. */
+function insetText(unit: PlanUnit, tier: number): string {
+  const inset = tierInsetIn(unit, tier);
+  if (inset === null) return "";
+  return inset < 0.01
+    ? "It's narrower than the level below: keep the left ends flush. "
+    : `It's narrower than the level below: its left end goes ${inches(inset)} in from the left end of that level. `;
+}
+
 function unitSteps(unit: PlanUnit): PlanAssemblyStep[] {
-  const widths = splitWidth(unit.cols, unit.sideways, true);
-  const tiers = splitHeight(unit.rows, true);
-  const singleModule = widths.length === 1 && tiers.length === 1;
+  const tiers = unitTiers(unit);
+  const singleModule = tiers.length === 1 && tiers[0].modules.length === 1;
   const depth = inches(unitDepthIn(unit.sideways, true));
-  const seams = widths.length - 1;
+  const seamsAt = (tier: number) => tiers[tier].modules.length - 1;
+  const seams = seamsAt(0);
   const steps: Omit<PlanAssemblyStep, "stepNumber">[] = [];
   const letters = (tier: number) => unit.modules.filter((m) => m.tierIndex === tier).map((m) => m.name).join(" + ");
   const joinScrew = { label: '#9 × 2-1/2" Star Drive', length: 2.5, description: "Through one 2×3 upright into the next. No pilot hole required." };
@@ -140,7 +153,7 @@ function unitSteps(unit: PlanUnit): PlanAssemblyStep[] {
       `Stand the ${tierLabel.toLowerCase()} modules (${letters(tier)}, left to right) in their final spot. ` +
       "Push them together so the touching uprights meet face to face, then line up the fronts and the top plates so they're flush. " +
       'Clamp each pair of touching uprights and drive #9 × 2-1/2" screws through one upright into the other — 3 per pair (near the top, middle and bottom), at the front and at the back.',
-    materials: [{ name: JOIN_SCREW, qty: String(seams * 2 * 3), detail: "3 per pair of touching uprights, front and back" }],
+    materials: [{ name: JOIN_SCREW, qty: String(seamsAt(tier) * 2 * 3), detail: "3 per pair of touching uprights, front and back" }],
     tools: [{ name: "Clamps", detail: "to pull uprights tight" }, { name: "Drill/Driver" }, { name: "T-25 Star Bit" }, { name: "Level" }],
     screwType: joinScrew,
     proTip: "Check that the fronts are flush and the tops are level before the first screw — shim under a low module rather than forcing it.",
@@ -149,12 +162,13 @@ function unitSteps(unit: PlanUnit): PlanAssemblyStep[] {
   if (seams > 0) steps.push(joinStep(0, tiers.length > 1 ? "Bottom-Tier" : "Side-by-Side"));
 
   for (let tier = 1; tier < tiers.length; tier++) {
-    const screws = widths.reduce((s, c) => s + Math.max(2, Math.ceil(moduleWidthIn(c, unit.sideways, true) / 12)) * 2, 0);
+    const screws = tiers[tier].modules.reduce((s, m) => s + Math.max(2, Math.ceil(moduleWidthIn(m.cols, unit.sideways, true) / 12)) * 2, 0);
     steps.push({
       id: `stack-tier-${tier + 1}`,
       title: tiers.length > 2 ? `Stack Tier ${tier + 1}` : "Stack the Upper Tier",
       instruction:
         `With a helper, lift each upper module (${letters(tier)}) onto the module directly below it. ` +
+        insetText(unit, tier) +
         "Line the uprights up with the uprights underneath and keep the fronts flush. " +
         'Drive #9 × 2-1/2" screws down through the upper module\'s bottom plate into the top plate below, about every 12" along the front and back plates.',
       materials: [{ name: JOIN_SCREW, qty: String(screws), detail: 'about every 12" along front and back plates' }],
@@ -162,12 +176,14 @@ function unitSteps(unit: PlanUnit): PlanAssemblyStep[] {
       screwType: { ...joinScrew, description: "Through the upper 2×3 bottom plate into the 2×3 top plate below." },
       proTip: "Never lift a module overhead alone. Screw the bottom tier to the wall studs first (see the anchoring step) so it can't tip while you stack.",
     });
-    if (seams > 0) steps.push(joinStep(tier, tiers.length > 2 ? `Tier ${tier + 1}` : "Upper-Tier"));
+    if (seamsAt(tier) > 0) steps.push(joinStep(tier, tiers.length > 2 ? `Tier ${tier + 1}` : "Upper-Tier"));
   }
 
-  if (unit.hasTop && !singleModule) {
+  if (unit.hasTop && unit.stack) {
+    steps.push(ledgeTopStep(unit, topPiecesFor, depth, "2×3"));
+  } else if (unit.hasTop && !singleModule) {
     const pieces = topPiecesFor(unit.widthIn);
-    const postCount = widths.reduce((s, c) => s + c + 1, 0);
+    const postCount = unitUprightXs(unit).length;
     steps.push({
       id: "attach-unit-top",
       title: "Attach the Plywood Top",
@@ -241,6 +257,7 @@ export async function generateMiniPlan(design: TotePlanDesign): Promise<Complete
       label: totePlanUnitLabel(u),
       cols: u.cols,
       rows: u.rows,
+      ...(u.stack ? { stack: u.stack } : {}),
       toteType: u.toteType,
       sideways: u.sideways === true,
       hasWheels: false,
@@ -278,7 +295,7 @@ export async function generateMiniPlan(design: TotePlanDesign): Promise<Complete
     })
     .filter((g) => g.rails > 0);
   const topPieces = units.flatMap((u) =>
-    u.hasTop ? Array.from({ length: topPiecesFor(u.widthIn) }, () => ({ w: u.widthIn / topPiecesFor(u.widthIn), d: unitDepthIn(u.sideways, true) })) : [],
+    unitTopPieces(u, topPiecesFor).map((p) => ({ w: p.w, d: unitDepthIn(u.sideways, true) })),
   );
   const plywood = planMiniPlywood(
     pieceGroups.map((g) => ({ length: g.pieceLength, count: g.rails + g.braces })),
@@ -307,7 +324,7 @@ export async function generateMiniPlan(design: TotePlanDesign): Promise<Complete
       );
     return moduleTypes.reduce((s, t) => s + fromSteps(t.steps, t.count), 0) + units.reduce((s, u) => s + fromSteps(u.assemblySteps, 1), 0);
   };
-  const toteCount = design.units.reduce((s, u) => s + u.cols * u.rows, 0);
+  const toteCount = design.units.reduce((s, u) => s + unitToteCount(u), 0);
   const railCount = railGroups.reduce((s, g) => s + g.rails, 0);
   const braceCount = railGroups.reduce((s, g) => s + g.braces, 0);
 

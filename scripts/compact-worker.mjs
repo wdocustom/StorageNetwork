@@ -12,6 +12,11 @@
 // 128 MB a Worker may use. Servers then ran out of room after a page or two
 // and were replaced, so visitors kept waiting on a cold start.
 //
+// One is enough, wherever it is: from Dec 22 to 25 a dash in a comment in
+// src/config/cron-jobs.ts kept the whole app at double size, so every server
+// ran at ~132 MB. So our own entry file is bundled here too, without its
+// comments, and wrangler gets nothing but plain characters.
+//
 // \u2014 means the same as — in regular expressions, strings and templates.
 //
 // Don't turn on wrangler's "minify" to save more: measured on this app, it
@@ -19,7 +24,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
 
 const FILES = [
   ".open-next/server-functions/default/handler.mjs",
@@ -38,7 +44,22 @@ export function escapeNonAscii(source) {
   });
 }
 
-function main() {
+/** cloudflare/worker.ts and what it imports from src/, as plain ASCII. The app itself stays an import. */
+export async function bundleEntry() {
+  const { outputFiles } = await build({
+    entryPoints: [fileURLToPath(new URL("../cloudflare/worker.ts", import.meta.url))],
+    bundle: true,
+    write: false,
+    format: "esm",
+    platform: "neutral",
+    target: "esnext",
+    minifyWhitespace: true, // drops comments
+    external: ["../.open-next/worker.js"],
+  });
+  return escapeNonAscii(outputFiles[0].text);
+}
+
+async function main() {
   for (const file of FILES) {
     if (!existsSync(file)) {
       console.error(`[compact-worker] ${file} is missing. Run "npx opennextjs-cloudflare build" first.`);
@@ -49,6 +70,8 @@ function main() {
     if (after !== before) writeFileSync(file, after);
     console.log(`[compact-worker] ${file}: ${after === before ? "already ASCII" : "escaped to ASCII"}`);
   }
+  // Next to .open-next/worker.js, which it imports as ../.open-next/worker.js
+  writeFileSync(".open-next/cloudflare-worker.mjs", await bundleEntry());
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

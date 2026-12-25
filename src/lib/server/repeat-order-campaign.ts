@@ -1,5 +1,6 @@
 import { getServiceClient } from "@/lib/supabase-server";
 import { isDisposableEmail } from "@/lib/disposable-emails";
+import type { UnsubscribeSource } from "@/lib/emails/marketingLayout";
 import { sendRepeatOrderEmail } from "@/lib/emails/marketingTemplates";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -19,7 +20,7 @@ import { sendRepeatOrderEmail } from "@/lib/emails/marketingTemplates";
 export const REPEAT_ORDER_CAMPAIGN_KEY = "repeat-order-2026-10";
 const CAMPAIGN_NAME = "Repeat order — past customers";
 const ATTRIBUTION_DAYS = 60;
-const SEND_DELAY_MS = 600; // stay under Resend's per-second rate limit
+const SEND_DELAY_MS = 600; // stay under the email sending rate limit
 const PAGE = 1000;
 
 export interface CandidateLead {
@@ -324,25 +325,46 @@ export async function runRepeatOrderCampaign(opts: {
   return result;
 }
 
+/** Where each kind of unsubscribe id keeps its email (UnsubscribeSource in marketingLayout.ts). */
+const OPT_OUT_SOURCES: Record<UnsubscribeSource, { table: string; column: string }> = {
+  lead: { table: "leads", column: "customer_email" },
+  purchase: { table: "public_plan_purchases", column: "email" },
+  waitlist: { table: "demand_signals", column: "customer_email" },
+  partner: { table: "referral_partner_emails", column: "recipient_email" },
+  invite: { table: "structure_build_requests", column: "builder_email" },
+};
+
+async function optOutEmail(id: string, source: string | null | undefined): Promise<{ email: string; sendId: string | null } | null> {
+  const db = getServiceClient();
+  if (source) {
+    if (!Object.hasOwn(OPT_OUT_SOURCES, source)) return null;
+    const { table, column } = OPT_OUT_SOURCES[source as UnsubscribeSource];
+    const { data } = await db.from(table).select(column).eq("id", id).maybeSingle();
+    const email = (data as Record<string, unknown> | null)?.[column];
+    return email ? { email: String(email), sendId: null } : null;
+  }
+  const { data: send } = await db.from("marketing_email_sends").select("id, email").eq("id", id).maybeSingle();
+  if (send) return { email: send.email as string, sendId: send.id as string };
+  // Marketing emails to plan buyers keep their send in plan_buyer_campaigns
+  const { data: planSend } = await db.from("plan_buyer_campaigns").select("email").eq("id", id).maybeSingle();
+  return planSend ? { email: planSend.email as string, sendId: null } : null;
+}
+
 /** Opt an email out of promotional email. Idempotent. Returns the email. */
 export async function optOutBySendId(
-  sendId: string
+  sendId: string,
+  source?: string | null
 ): Promise<{ success: boolean; email?: string; error?: string }> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sendId)) {
     return { success: false, error: "This unsubscribe link is invalid." };
   }
-  const db = getServiceClient();
-  const { data: send } = await db
-    .from("marketing_email_sends")
-    .select("id, email")
-    .eq("id", sendId)
-    .maybeSingle();
-  if (!send) return { success: false, error: "This unsubscribe link is invalid or expired." };
+  const found = await optOutEmail(sendId, source);
+  if (!found) return { success: false, error: "This unsubscribe link is invalid or expired." };
 
-  const email = (send.email as string).toLowerCase();
-  const { error } = await db
+  const email = found.email.trim().toLowerCase();
+  const { error } = await getServiceClient()
     .from("customer_marketing_optouts")
-    .upsert({ email, source_send_id: send.id }, { onConflict: "email", ignoreDuplicates: true });
+    .upsert({ email, source_send_id: found.sendId }, { onConflict: "email", ignoreDuplicates: true });
   if (error) return { success: false, error: "Could not process your request. Please try again." };
   return { success: true, email };
 }

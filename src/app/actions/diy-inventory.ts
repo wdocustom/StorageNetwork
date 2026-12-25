@@ -22,7 +22,7 @@ import { checkPlanDevice } from "@/lib/server/plan-device";
 import { grantDiyInventory, hasDiyInventory } from "@/lib/server/diy-inventory";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 import { DIY_INVENTORY, DIY_RACK_LIMITS } from "@/lib/diy-inventory";
-import { TOTE_PLAN_ID, parseTotePlanDesign, TOTE_RACKS_PATH } from "@/lib/tote-plans";
+import { TOTE_PLAN_ID, parseTotePlanDesign, TOTE_RACKS_PATH, unitLevels } from "@/lib/tote-plans";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { checkDIYPlanAccess } from "@/app/actions/diy-plan-checkout";
 
@@ -193,7 +193,10 @@ export async function getDiyInventory(key: DiyInventoryKey): Promise<DiyInventor
     for (const p of (plansRes.data ?? []).sort((a, b) => String(a.purchased_at).localeCompare(String(b.purchased_at)))) {
       const design = parseTotePlanDesign(p.build_config);
       if (!design) continue;
-      for (const u of design.units) {
+      // Each level of a peaked rack is a rack of its own here
+      for (const u of design.units.flatMap((unit) =>
+        unitLevels(unit).map((l, i) => ({ ...unit, cols: l.cols, rows: l.rows, hasWheels: unit.hasWheels && i === 0 })),
+      )) {
         const k = `${u.cols}x${u.rows}`;
         seen.set(k, (seen.get(k) ?? 0) + 1);
         if ((seen.get(k) ?? 0) <= (have.get(k) ?? 0)) continue;

@@ -155,6 +155,9 @@ export function titleCase(s: string): string {
   return s.trim().toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase());
 }
 
+/** setToteBusinessLive's answer while there's no paid plan yet (right after checkout, Stripe may still be telling us) */
+export const PLAN_FIRST = "Start your monthly plan to go live.";
+
 /** What customers see as the business's name: "Storage Network Dallas" on a city site. */
 export function displayName(b: { plan: ToteBusinessPlan; name: string; city: string | null }): string {
   return b.plan === "network" ? `Storage Network${b.city ? ` ${titleCase(b.city)}` : ""}` : b.name;

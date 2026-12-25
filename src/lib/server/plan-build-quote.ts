@@ -3,7 +3,7 @@ import "server-only";
 import { calculateBuild, calculateCompoundBuild } from "@/app/actions/calculator";
 import { expandPresetUnits } from "@/lib/buildEngine.types";
 import { BESTSELLER_PRESETS } from "@/lib/presets";
-import { bestsellerInstances, isMiniUnit, type TotePlanDesign } from "@/lib/tote-plans";
+import { bestsellerInstances, isMiniUnit, moduleFrameHeightIn, unitLevels, withoutStack, type TotePlanDesign } from "@/lib/tote-plans";
 import type { InstallerPricing } from "@/types/viewModels";
 import type { QuoteUnit } from "@/app/actions/submit-lead";
 
@@ -42,6 +42,19 @@ export async function priceDesignForInstaller(
   const instances = bestsellerInstances(design.units).filter((i) => !bestsellerDisabled(pricing, i.presetId));
   const items: (QuoteUnit & Record<string, unknown>)[] = [];
 
+  // Installers price rectangles, so each level of a peaked rack is a line of
+  // its own. The bottom rack's worktop already covers the whole footprint.
+  const lines = design.units.map((u) =>
+    unitLevels(u).map((l, level) => ({
+      ...withoutStack(u),
+      cols: l.cols,
+      rows: l.rows,
+      hasWheels: u.hasWheels && level === 0,
+      hasTop: u.hasTop && level === 0,
+      onTop: level > 0 ? { col: l.offset, addsIn: moduleFrameHeightIn(l.rows, isMiniUnit(u)) } : undefined,
+    })),
+  );
+
   let i = 0;
   while (i < design.units.length) {
     const inst = instances.find((x) => x.start === i);
@@ -79,36 +92,38 @@ export async function priceDesignForInstaller(
       continue;
     }
 
-    const u = design.units[i];
-    const mini = isMiniUnit(u);
-    const res = await calculateBuild({
-      cols: u.cols,
-      rows: u.rows,
-      toteModel: u.toteType === "GM" ? "GM" : "HDX",
-      unitType: mini ? "mini" : "standard",
-      orientation: u.sideways ? "sideways" : "standard",
-      addOns: { totes, wheels: u.hasWheels, top: u.hasTop },
-      mode: "manual",
-      installerPricing: pricing,
-    });
-    if (!res.success) return null;
-    items.push({
-      cols: res.cols,
-      rows: res.rows,
-      toteType: u.toteType === "GM" ? "GM" : "HDX",
-      toteColor: "black",
-      unitType: mini ? "mini" : "standard",
-      orientation: u.sideways ? "sideways" : "standard",
-      hasTotes: res.config.hasTotes,
-      hasWheels: res.config.hasWheels,
-      hasTop: res.config.hasTop,
-      price: res.price,
-      totalW: res.dimensions.totalW,
-      totalH: res.dimensions.totalH,
-      depth: res.dimensions.depth,
-      desc: mini ? `Mini: ${res.cols}W × ${res.rows}H` : `${u.sideways ? "Standard (Sideways)" : "Standard"}: ${res.cols}W × ${res.rows}H`,
-      addons: [],
-    });
+    for (const u of lines[i]) {
+      const mini = isMiniUnit(u);
+      const res = await calculateBuild({
+        cols: u.cols,
+        rows: u.rows,
+        toteModel: u.toteType === "GM" ? "GM" : "HDX",
+        unitType: mini ? "mini" : "standard",
+        orientation: u.sideways ? "sideways" : "standard",
+        addOns: { totes, wheels: u.hasWheels, top: u.hasTop },
+        mode: "manual",
+        installerPricing: pricing,
+      });
+      if (!res.success) return null;
+      items.push({
+        cols: res.cols,
+        rows: res.rows,
+        toteType: u.toteType === "GM" ? "GM" : "HDX",
+        toteColor: "black",
+        unitType: mini ? "mini" : "standard",
+        orientation: u.sideways ? "sideways" : "standard",
+        hasTotes: res.config.hasTotes,
+        hasWheels: res.config.hasWheels,
+        hasTop: res.config.hasTop,
+        price: res.price,
+        totalW: res.dimensions.totalW,
+        totalH: res.dimensions.totalH,
+        depth: res.dimensions.depth,
+        desc: `${mini ? "Mini" : u.sideways ? "Standard (Sideways)" : "Standard"}: ${res.cols}W × ${res.rows}H${u.onTop ? " (stacked on the rack before it)" : ""}`,
+        addons: [],
+        ...(u.onTop ? { onTop: u.onTop } : {}),
+      });
+    }
     i += 1;
   }
 

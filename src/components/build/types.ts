@@ -1,3 +1,4 @@
+import type { CeilingSection, SlopedWall, SlopedWallForm } from "@/lib/sloped-ceiling";
 import type { RaisedBedConfig } from "@/lib/raised-beds";
 import type { SectionAddon, PaintColorId } from "@/types/viewModels";
 
@@ -43,6 +44,8 @@ export interface UnitConfig {
   paintSidePanelColor?: PaintColorId | null;
   indoorDelivery?: boolean;
   indoorDeliveryFee?: number;
+  /** This rack stands on the one before it (@/lib/stacked-units) */
+  onTop?: import("@/lib/stacked-units").OnTop;
   /**
    * Options added to this unit while editing a saved quote, with the price
    * each one added — so the installer can undo it exactly. Client-only.
@@ -71,6 +74,8 @@ export interface Rack {
   /** Inches, as typed */
   wallW: string;
   wallH: string;
+  /** The wall under a sloped ceiling, as typed; null when it's flat */
+  slope: SlopedWallForm | null;
   toteType: ToteType;
   orientation: "standard" | "sideways";
   unitType: UnitTypeOption;
@@ -78,4 +83,11 @@ export interface Rack {
   hasWheels: boolean;
   hasTop: boolean;
   indoor: boolean;
+}
+
+/** Racks that fit under a sloped ceiling, left to right, each one priced */
+export interface SlopeFit {
+  wall: SlopedWall;
+  sections: CeilingSection[];
+  units: UnitConfig[];
 }

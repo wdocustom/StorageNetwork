@@ -1,12 +1,11 @@
 "use client";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// MAX Marketing: a locked add-on at the bottom of the dashboard home.
-// The tile reads as locked (muted, dashed) with just enough motion to be
-// tempting; tapping it opens the pitch: we go out and find your customers
+// MAX Marketing: an add-on on the dashboard home, right under the tiles once
+// they're live. Tapping it opens the pitch: we go out and find your customers
 // in local conversations, among realtors, movers and property managers, on
 // moving-supply pages and by email, and send them to you.
-// "Unlock" ($249/mo, or annual at 10 months) opens Stripe Checkout for the
+// "Start" ($249/mo, or annual at 10 months) opens Stripe Checkout for the
 // subscription; the webhook flips max_marketing_status and emails the team.
 // MAX with Marketing includes the Storage Network plan: the business's own
 // monthly plan stops when it starts (tote-business-billing maxPlanHandover).
@@ -14,7 +13,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, BookOpenText, Check, Loader2, Lock, Mail, Megaphone, MessageCircle, Store, Unlock, Users, X } from "lucide-react";
+import { AlertTriangle, BookOpenText, Check, Loader2, Mail, Megaphone, MessageCircle, Store, Users, X } from "lucide-react";
 
 const MONTHLY = 249;
 const ANNUAL = MONTHLY * 10;
@@ -54,12 +53,32 @@ const POINTS: { icon: React.ReactNode; title: string; body: string; live?: boole
   },
 ];
 
-export default function MaxMarketing({ name, initialStatus }: { name: string; initialStatus?: string | null }) {
-  const [open, setOpen] = useState(false);
+export default function MaxMarketing({
+  name,
+  initialStatus,
+  open,
+  setOpen,
+  live,
+  quiet,
+  payingCents,
+  onGoLive,
+}: {
+  name: string;
+  initialStatus?: string | null;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  /** Their booking site is public */
+  live: boolean;
+  /** Live with nothing booked ahead */
+  quiet: boolean;
+  /** Their own monthly plan today, which MAX replaces (null: none, or it isn't a flat price) */
+  payingCents: number | null;
+  onGoLive: () => void;
+}) {
   // Start from the status the dashboard already loaded, so an active tile
   // never flashes "Locked" while the full state is fetched.
   const [st, setSt] = useState<MaxMarketingState>({ status: (initialStatus as MaxMarketingState["status"]) ?? "none", plan: null });
-  const [plan, setPlan] = useState<"monthly" | "annual">("annual");
+  const [plan, setPlan] = useState<"monthly" | "annual">("monthly");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Back from Stripe: the webhook may land a moment after the redirect.
@@ -76,8 +95,6 @@ export default function MaxMarketing({ name, initialStatus }: { name: string; in
     if (back) {
       setOpen(true);
       if (back === "success") setJustPaid(true);
-      // Picked MAX at signup, where the price shown was monthly
-      if (back === "monthly") setPlan("monthly");
       q.delete("max");
       const rest = q.toString();
       window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : ""));
@@ -94,7 +111,7 @@ export default function MaxMarketing({ name, initialStatus }: { name: string; in
         .catch(() => {});
     load();
     return () => clearTimeout(timer);
-  }, []);
+  }, [setOpen]);
   useEffect(() => {
     if (!open) return;
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -105,7 +122,7 @@ export default function MaxMarketing({ name, initialStatus }: { name: string; in
       document.removeEventListener("keydown", esc);
       document.body.style.overflow = prev;
     };
-  }, [open]);
+  }, [open, setOpen]);
 
   const go = async (fn: () => Promise<{ ok: true; url: string } | { ok: false; error: string }>) => {
     setBusy(true);
@@ -128,7 +145,7 @@ export default function MaxMarketing({ name, initialStatus }: { name: string; in
         className={`group relative mt-1 flex w-full items-center overflow-hidden rounded-2xl border text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400 ${
           on ? "gap-3 border-slate-800 bg-slate-900/60 px-3.5 py-3 hover:border-yellow-400/60" : "gap-4 border-dashed p-4 border-slate-700 bg-slate-900/40 hover:border-yellow-400/50 hover:bg-slate-900/70"
         }`}
-        aria-label={on ? "MAX with Marketing is on. See details." : "MAX with Marketing, locked. See what it does."}
+        aria-label={on ? "MAX with Marketing is on. See details." : "MAX with Marketing. See what it does."}
       >
         {!on && <span
           className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-yellow-300/[0.07] to-transparent motion-safe:animate-[maxshine_4.5s_ease-in-out_infinite]"
@@ -138,7 +155,7 @@ export default function MaxMarketing({ name, initialStatus }: { name: string; in
           <Megaphone className={on ? "h-5 w-5" : "h-6 w-6"} />
         </span>
         <span className="relative min-w-0 flex-1">
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className={`tracking-tight ${on ? "font-bold text-white" : "text-lg font-black"} ${on ? "" : "text-slate-200"}`}>
               MAX with <span className={on ? "" : "text-yellow-300/80"}>Marketing</span>
             </span>
@@ -151,13 +168,13 @@ export default function MaxMarketing({ name, initialStatus }: { name: string; in
                 <AlertTriangle className="h-3 w-3" /> Payment failed
               </span>
             ) : (
-              <span className="flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-400">
-                <Lock className="h-3 w-3" /> Locked
+              <span className="whitespace-nowrap rounded-full bg-slate-800 px-2 py-0.5 text-xs font-bold text-slate-200">
+                {halfOff ? `${usd(FIRST_MONTH)} first month` : "Add-on"}
               </span>
             )}
           </span>
-          <span className={`mt-0.5 block text-sm ${on ? "text-slate-400" : "text-slate-500"}`}>
-            {on ? "We're out finding your customers." : "Your lead generator, outreach manager and sales team, on autopilot."}
+          <span className={`mt-0.5 block text-sm ${on ? "text-slate-400" : "text-slate-300"}`}>
+            {on ? "We're out finding your customers." : quiet ? "Nothing booked ahead? We'll look for customers in your area and send them to you." : "We find customers in your area and send them to your booking site."}
           </span>
         </span>
         <span className="relative hidden shrink-0 items-center -space-x-2 opacity-60 sm:flex" aria-hidden>
@@ -186,9 +203,11 @@ export default function MaxMarketing({ name, initialStatus }: { name: string; in
               >
                 <X className="h-5 w-5" />
               </button>
-              <span className="absolute left-4 top-4 flex items-center gap-1.5 rounded-full bg-yellow-400 px-3 py-1 text-xs font-black uppercase tracking-wider text-slate-950 shadow-lg">
-                {on ? <Check className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />} {on ? "Active" : "Locked"}
-              </span>
+              {on && (
+                <span className="absolute left-4 top-4 flex items-center gap-1.5 rounded-full bg-yellow-400 px-3 py-1 text-xs font-black uppercase tracking-wider text-slate-950 shadow-lg">
+                  <Check className="h-3.5 w-3.5" /> Active
+                </span>
+              )}
             </div>
 
             <div className="-mt-8 px-5 pb-6 sm:px-7">
@@ -238,6 +257,14 @@ export default function MaxMarketing({ name, initialStatus }: { name: string; in
                     {on ? "MAX with Marketing is on" : "Payment received. Turning it on…"}
                   </p>
                   <p className="mt-1 text-sm text-emerald-200/80">Our team will reach out to kick off your campaigns.</p>
+                  {!live && (
+                    <>
+                      <p className="mt-3 font-semibold text-white">One step left: open your site, so the customers we find can book.</p>
+                      <button type="button" onClick={onGoLive} className="mt-2 min-h-11 rounded-lg bg-yellow-400 px-6 font-bold text-slate-950 hover:bg-yellow-300">
+                        Go live
+                      </button>
+                    </>
+                  )}
                   {on && <MyBillLine />}
                   {on && (
                     <button type="button" onClick={() => go(openToteBusinessBillingPortal)} disabled={busy} className="mt-2 text-sm font-semibold text-slate-300 underline underline-offset-4 hover:text-white">
@@ -259,7 +286,9 @@ export default function MaxMarketing({ name, initialStatus }: { name: string; in
                   <p className="mt-4 rounded-xl bg-emerald-400/10 px-4 py-2.5 text-center text-sm font-bold text-emerald-300 ring-1 ring-emerald-400/25">
                     {st.networkCovered
                       ? "Your network keeps paying your plan. This adds MAX with Marketing."
-                      : "Includes your Storage Network plan. Your current monthly plan stops (unused days credited)."}
+                      : payingCents
+                        ? `Replaces your ${usd(payingCents / 100)}/month plan, so it's ${usd(MONTHLY - payingCents / 100)} more a month. Unused days are credited.`
+                        : "Includes your Storage Network plan. There's no separate monthly plan to pay."}
                     {halfOff ? (agreed > 1 ? ` Half off your first ${agreed} months on monthly: ${usd(FIRST_MONTH)}/month.` : ` First month half off on monthly: ${usd(FIRST_MONTH)}.`) : ""}
                   </p>
                   <div className="mt-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Billing">
@@ -298,8 +327,8 @@ export default function MaxMarketing({ name, initialStatus }: { name: string; in
                     disabled={busy}
                     className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 px-4 text-base font-black text-slate-950 shadow-lg shadow-yellow-400/20 hover:bg-yellow-300 disabled:opacity-60"
                   >
-                    {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Unlock className="h-5 w-5" />}
-                    {firstHalf ? `Start · ${usd(FIRST_MONTH)} ${agreed > 1 ? "a month" : "first month"}` : `Unlock · ${priceLabel(plan)}`}
+                    {busy && <Loader2 className="h-5 w-5 animate-spin" />}
+                    {firstHalf ? `Start · ${usd(FIRST_MONTH)} ${agreed > 1 ? "a month" : "first month"}` : `Start · ${priceLabel(plan)}`}
                   </button>
                   <p className="mt-2 text-center text-xs text-slate-500">
                     {firstHalf ? `Then ${priceLabel(plan)}. ` : ""}Secure checkout by Stripe. Cancel any time from Manage billing.
