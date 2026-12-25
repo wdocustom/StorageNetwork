@@ -1,5 +1,6 @@
 "use client";
 
+import { levelsOn } from "@/lib/stacked-units";
 import { Component, Suspense, lazy, useState, useEffect } from "react";
 import type { ReactNode, ErrorInfo } from "react";
 import { Loader2 } from "lucide-react";
@@ -69,6 +70,8 @@ export interface VisualizerSubUnit {
   totalH: number;
   hasTop: boolean;
   hasWheels: boolean;
+  /** Stands on the sub-unit before it (@/lib/stacked-units) */
+  onTop?: { col: number };
 }
 
 /** Open shelving config for 3D rendering */
@@ -152,6 +155,7 @@ export interface MultiUnitItem {
   drawerSlideRows?: number;
   drawerSlideColumns?: number[];
   ceilingGroup?: string;
+  onTop?: { col: number; addsIn: number };
   visible: boolean;
   desc: string;
 }
@@ -191,7 +195,11 @@ export default function RackVisualizer(props: RackVisualizerProps) {
   const bp2dHasTop = activeMultiUnit ? activeMultiUnit.hasTop : props.hasTop;
   const bp2dTotalW = activeMultiUnit ? activeMultiUnit.totalW : props.totalW;
   const bp2dTotalH = activeMultiUnit ? activeMultiUnit.totalH : props.totalH;
-  const bp2dPresetUnits = activeMultiUnit?.presetUnits ?? props.presetUnits;
+  // A rack with levels stacked on it is drawn with them
+  const shown = props.multiUnitItems?.filter((u) => u.visible) ?? [];
+  const bp2dLevels = activeMultiUnit ? levelsOn(shown, shown.indexOf(activeMultiUnit)) : [];
+  const bp2dPresetUnits: VisualizerSubUnit[] | undefined =
+    activeMultiUnit && bp2dLevels.length > 0 ? [activeMultiUnit, ...bp2dLevels] : activeMultiUnit?.presetUnits ?? props.presetUnits;
   const bp2dAddons = activeMultiUnit?.addons ?? props.addons;
 
   return (
@@ -416,6 +424,7 @@ export default function RackVisualizer(props: RackVisualizerProps) {
                         drawerSlideRows: u.drawerSlideRows,
                         drawerSlideColumns: u.drawerSlideColumns,
                         ceilingGroup: u.ceilingGroup,
+                        onTop: u.onTop,
                       }))
                     : undefined
                 }

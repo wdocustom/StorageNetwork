@@ -3,7 +3,7 @@ import "server-only";
 import { calculateBuild, calculateCompoundBuild } from "@/app/actions/calculator";
 import { expandPresetUnits } from "@/lib/buildEngine.types";
 import { BESTSELLER_PRESETS } from "@/lib/presets";
-import { bestsellerInstances, isMiniUnit, unitLevels, withoutStack, type TotePlanDesign } from "@/lib/tote-plans";
+import { bestsellerInstances, isMiniUnit, moduleFrameHeightIn, unitLevels, withoutStack, type TotePlanDesign } from "@/lib/tote-plans";
 import type { InstallerPricing } from "@/types/viewModels";
 import type { QuoteUnit } from "@/app/actions/submit-lead";
 
@@ -51,7 +51,7 @@ export async function priceDesignForInstaller(
       rows: l.rows,
       hasWheels: u.hasWheels && level === 0,
       hasTop: u.hasTop && level === 0,
-      upper: level > 0,
+      onTop: level > 0 ? { col: l.offset, addsIn: moduleFrameHeightIn(l.rows, isMiniUnit(u)) } : undefined,
     })),
   );
 
@@ -119,8 +119,9 @@ export async function priceDesignForInstaller(
         totalW: res.dimensions.totalW,
         totalH: res.dimensions.totalH,
         depth: res.dimensions.depth,
-        desc: `${mini ? "Mini" : u.sideways ? "Standard (Sideways)" : "Standard"}: ${res.cols}W × ${res.rows}H${u.upper ? " (stacked on the rack before it)" : ""}`,
+        desc: `${mini ? "Mini" : u.sideways ? "Standard (Sideways)" : "Standard"}: ${res.cols}W × ${res.rows}H${u.onTop ? " (stacked on the rack before it)" : ""}`,
         addons: [],
+        ...(u.onTop ? { onTop: u.onTop } : {}),
       });
     }
     i += 1;

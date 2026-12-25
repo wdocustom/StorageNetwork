@@ -223,6 +223,8 @@ export function fitUnderPeak(
     maxCols: number;
     /** Most totes from the floor to the top, all levels together */
     maxRows: number;
+    /** Most totes tall the bottom rack may be (default: maxRows) */
+    maxBaseRows?: number;
     /** Most totes tall one upper level may be */
     maxLevelRows: number;
     /** Outside edges of each column of a rack this many totes wide, from its left end */
@@ -237,7 +239,7 @@ export function fitUnderPeak(
 ): CeilingSection | null {
   type Level = { from: number; to: number; rows: number };
   const wallW = points[points.length - 1].x;
-  const baseH = Array.from({ length: rack.maxRows }, (_, i) => rack.heightOf(i + 1));
+  const baseH = Array.from({ length: Math.min(rack.maxBaseRows ?? rack.maxRows, rack.maxRows) }, (_, i) => rack.heightOf(i + 1));
   const levelH = Array.from({ length: Math.min(rack.maxLevelRows, rack.maxRows) }, (_, i) => rack.levelHeightOf(i + 1));
   let best: { score: number; x: number; cols: number; rows: number; levels: Level[] } | null = null;
 
@@ -269,7 +271,7 @@ export function fitUnderPeak(
         memo.set(key, top);
         return top;
       };
-      for (let rows = 1; rows <= rack.maxRows; rows++) {
+      for (let rows = 1; rows <= baseH.length; rows++) {
         const h = baseH[rows - 1];
         if (left[0] < h || right[cols - 1] < h) break;
         const upper = above(h, rack.maxRows - rows);

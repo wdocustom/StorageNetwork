@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { parseOnTop } from "@/lib/stacked-units";
 import {
   checkAvailability,
   rerouteToLocalInstaller,
@@ -256,6 +257,7 @@ export function useServiceArea({
             totalH: typeof u.totalH === "number" ? u.totalH : 0,
             depth: typeof u.depth === "number" ? u.depth : 0,
             desc: typeof u.desc === "string" ? u.desc : `${u.cols}×${u.rows}`,
+            onTop: parseOnTop(u.onTop),
           } as UnitConfig;
         })
         .filter((u): u is UnitConfig => u !== null);

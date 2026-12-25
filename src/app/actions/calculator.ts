@@ -11,7 +11,8 @@ export type Orientation = "standard" | "sideways";
 
 import type { InstallerPricing, SectionAddon, AddonPricing } from "@/types/viewModels";
 import { MINI, miniFrameHeight } from "@/lib/mini-rack";
-import { CEILING_CLEARANCE_IN, ceilingProfile, fitUnderCeiling, type CeilingSection, type SlopedWall } from "@/lib/sloped-ceiling";
+import { moduleColumnEdges } from "@/lib/module-split";
+import { CEILING_CLEARANCE_IN, ceilingProfile, fitUnderCeiling, fitUnderPeak, type CeilingSection, type SlopedWall } from "@/lib/sloped-ceiling";
 import { PLATFORM_BESTSELLER_DEFAULTS, PLATFORM_SHELVING_DEFAULTS, ADDON_PLATFORM_DEFAULTS } from "@/lib/server/pricing-constants";
 
 interface CalculateBuildInput {
@@ -484,6 +485,7 @@ const SLOPED_MAX_ROWS = 10;
 
 /**
  * Racks that fit under a sloped ceiling, left to right as you face the wall.
+ * Under a peak it's one rack with levels stacked on it (CeilingSection.stack).
  * Sizes only: each one is priced as a normal unit with calculateBuild.
  */
 export async function fitSlopedCeiling(input: {
@@ -506,12 +508,44 @@ export async function fitSlopedCeiling(input: {
   const mini = unitType === "mini" && !use2x4Rails;
   const extraH = aboveFrameHeight(unitType, use2x4Rails, input.hasWheels, input.hasTop);
 
-  const sections = fitUnderCeiling(profile.points, {
-    maxCols: mini ? Math.floor((MINI_MAX_WIDTH - config.postWidth) / (opening + config.postWidth)) : SLOPED_MAX_COLS,
-    maxRows: maxRowsFor(unitType, use2x4Rails, SLOPED_MAX_ROWS),
+  const maxCols = mini ? Math.floor((MINI_MAX_WIDTH - config.postWidth) / (opening + config.postWidth)) : SLOPED_MAX_COLS;
+  const maxRows = maxRowsFor(unitType, use2x4Rails, SLOPED_MAX_ROWS);
+  const row = () => fitUnderCeiling(profile.points, {
+    maxCols,
+    maxRows,
     widthOf: (cols) => unitWidth(config, opening, cols),
     heightOf: (rows) => unitFrameHeight(config, unitType, use2x4Rails, rows) + extraH,
   });
+
+  let sections: CeilingSection[];
+  if (input.wall.shape === "peak") {
+    // One rack with levels stacked toward the peak, every column lined up.
+    // Casters and a worktop go on the bottom rack.
+    const tall = !mini && !use2x4Rails;
+    const rack = fitUnderPeak(profile.points, {
+      maxCols,
+      // A 2×4-rail rack stops at 6 because its uprights are one 8' board;
+      // levels stacked on it bring their own
+      maxRows: mini ? maxRows : SLOPED_MAX_ROWS,
+      maxBaseRows: maxRows,
+      maxLevelRows: Math.min(maxRows, RAILS_2X4_MAX_ROWS),
+      columnsOf: (cols) => moduleColumnEdges(cols, orientation, opening, config.postWidth),
+      // Over 6 high a plywood-rail rack is built in two frames, each with its own plates
+      heightOf: (rows) => unitFrameHeight(config, unitType, use2x4Rails, rows) + (tall && rows > RAILS_2X4_MAX_ROWS ? 0.5 : 0) + extraH,
+      // A stacked frame is exactly its uprights and plates
+      levelHeightOf: (rows) => (tall ? rows * config.verticalSpacing + config.plateHeight * 2 : unitFrameHeight(config, unitType, use2x4Rails, rows)),
+      topIn: 0,
+    });
+    sections = rack ? [rack] : [];
+    // On a wall wider than the widest rack, a row of racks can hold more
+    const widest = moduleColumnEdges(maxCols, orientation, opening, config.postWidth)[maxCols - 1].right;
+    if (!rack || input.wall.widthIn > widest) {
+      const totes = (s: CeilingSection[]) =>
+        s.reduce((n, r) => n + r.cols * r.rows + (r.stack ?? []).reduce((m, l) => m + l.cols * l.rows, 0), 0);
+      const side = row();
+      if (totes(side) > totes(sections)) sections = side;
+    }
+  } else sections = row();
   if (sections.length === 0) return { success: false, error: "That space is too low or narrow for a rack." };
   return { success: true, sections };
 }

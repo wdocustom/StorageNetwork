@@ -28,9 +28,12 @@ describe("fitSlopedCeiling", () => {
 
   it("is tallest in the middle under a peak", async () => {
     const s = await fit({ shape: "peak", widthIn: 240, leftIn: 40, rightIn: 40, peakIn: 110 });
-    const top = Math.max(...s.map((u) => u.rows));
-    expect(s[0].rows).toBeLessThan(top);
-    expect(s[s.length - 1].rows).toBeLessThan(top);
+    expect(s).toHaveLength(1);
+    // Levels step in from both sides, over whole columns
+    const [first, ...rest] = s[0].stack!;
+    expect(first.offset).toBeGreaterThan(0);
+    expect(first.offset + first.cols).toBeLessThan(s[0].cols);
+    expect(rest.length).toBeGreaterThan(0);
   });
 
   it("is one rack when the slope runs front to back", async () => {
@@ -85,7 +88,10 @@ describe("fitSlopedCeiling", () => {
             installerPricing: { use_2x4_rails: "use2x4Rails" in r } as never,
           });
           if (!built.success) throw new Error(built.error);
-          expect([built.cols, built.rows, built.dimensions.totalW]).toEqual([s.cols, s.rows, s.widthIn]);
+          expect([built.cols, built.rows]).toEqual([s.cols, s.rows]);
+          // Under a peak the width counts the doubled uprights between modules
+          if (wall.shape === "peak") expect(s.widthIn).toBeGreaterThanOrEqual(built.dimensions.totalW);
+          else expect(built.dimensions.totalW).toBe(s.widthIn);
           expect(s.x).toBeGreaterThanOrEqual(0);
           expect(s.x + s.widthIn).toBeLessThanOrEqual(wall.widthIn);
           const headroom = Math.min(ceilingAt(profile.points, s.x), ceilingAt(profile.points, s.x + s.widthIn));

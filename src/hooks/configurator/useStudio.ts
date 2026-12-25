@@ -8,17 +8,20 @@ import {
   presetOfItem,
   presetOrderItem,
   presetTotesChoice,
-  pruneAddons,
+  setItemQuantity,
   studioItemKind,
   studioPaintCost,
   toteOptionsOf,
   toteUnitDesc,
   toteUnitSignature,
+  updateItemExtras,
+  updateToteItem,
   type StudioPaintPrices,
   type StudioRules,
   type ToteUnitOptions,
 } from "@/lib/studio";
 import type { CeilingSection, SlopedWall } from "@/lib/sloped-ceiling";
+import { floorIndex, withoutLine } from "@/lib/stacked-units";
 import type { PaintColorId, SectionAddon } from "@/types/viewModels";
 import type { DesignPageViewModel } from "@/types/viewModels";
 import type { UnitConfig } from "./types";
@@ -67,7 +70,9 @@ function presetKey(item: UnitConfig, preset: BestsellerPreset): string {
 }
 
 export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPrices, initialConfig }: UseStudioParams) {
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [selected, setActiveIndex] = useState(0);
+  // A level stacked on a rack is edited through that rack
+  const activeIndex = floorIndex(orderItems, selected);
   const [addingPreset, setAddingPreset] = useState<string | null>(null);
 
   // Prices are cached per (options, installer rates); new rates start over.
@@ -124,7 +129,7 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
           ) return item;
           changed = true;
           const o = { ...toteOptionsOf(item), cols: hit.cols, rows: hit.rows };
-          return { ...item, ...hit, price, desc: toteUnitDesc(o) };
+          return { ...item, ...hit, price, desc: toteUnitDesc(o, item.onTop) };
         }
         if (kind === "bestseller") {
           const preset = presetOfItem(item);
@@ -221,13 +226,7 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
   /** Change the selected tote unit's options; its price follows. */
   const updateTote = useCallback(
     (index: number, patch: Partial<ToteUnitOptions>) => {
-      setOrderItems((prev) =>
-        prev.map((item, i) => {
-          if (i !== index || studioItemKind(item) !== "tote") return item;
-          const o = normalizeToteUnit({ ...toteOptionsOf(item), ...patch }, rulesRef.current);
-          return { ...item, ...o, addons: pruneAddons(item.addons, o.cols, o.rows), desc: toteUnitDesc(o) };
-        }),
-      );
+      setOrderItems((prev) => updateToteItem(prev, index, patch, rulesRef.current));
     },
     [setOrderItems],
   );
@@ -235,13 +234,7 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
   /** Organizers / paint on a tote unit — organizers re-price, paint adds to the line. */
   const updateExtras = useCallback(
     (index: number, extras: StudioUnitExtras) => {
-      setOrderItems((prev) =>
-        prev.map((item, i) => {
-          if (i !== index || studioItemKind(item) !== "tote") return item;
-          const next = { ...item, ...extras };
-          return { ...next, addons: pruneAddons(next.addons, next.cols, next.rows) };
-        }),
-      );
+      setOrderItems((prev) => updateItemExtras(prev, index, extras));
     },
     [setOrderItems],
   );
@@ -264,7 +257,7 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
   /** A new tote unit like the last one on the map (or the default). */
   const addToteUnit = useCallback(() => {
     setOrderItems((prev) => {
-      const last = [...prev].reverse().find((it) => studioItemKind(it) === "tote");
+      const last = [...prev].reverse().find((it) => studioItemKind(it) === "tote" && !it.onTop);
       return [...prev, toteLine(last ? toteOptionsOf(last) : DEFAULT_TOTE_UNIT)];
     });
   }, [setOrderItems, toteLine]);
@@ -301,7 +294,7 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
 
   const removeItem = useCallback(
     (index: number) => {
-      setOrderItems((prev) => prev.filter((_, i) => i !== index));
+      setOrderItems((prev) => withoutLine(prev, index));
       setActiveIndex((a) => (a >= index ? Math.max(0, a - 1) : a));
     },
     [setOrderItems],
@@ -309,7 +302,7 @@ export function useStudio({ orderItems, setOrderItems, pricing, rules, paintPric
 
   const setQuantity = useCallback(
     (index: number, quantity: number) => {
-      setOrderItems((prev) => prev.map((item, i) => (i === index ? { ...item, quantity: Math.max(1, Math.round(quantity) || 1) } : item)));
+      setOrderItems((prev) => setItemQuantity(prev, index, quantity));
     },
     [setOrderItems],
   );

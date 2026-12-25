@@ -27,7 +27,7 @@ import {
   type StudioRules,
   type ToteUnitOptions,
 } from "@/lib/studio";
-import { CEILING_CLEARANCE_IN, EMPTY_SLOPED_WALL, slopedWallFromForm, type CeilingSection, type SlopedWall } from "@/lib/sloped-ceiling";
+import { CEILING_CLEARANCE_IN, EMPTY_SLOPED_WALL, sectionsLabel, slopedWallFromForm, type CeilingSection, type SlopedWall } from "@/lib/sloped-ceiling";
 import { unitLetter } from "@/lib/tote-plans";
 import { useCurrency } from "@/components/currency/CurrencyContext";
 
@@ -94,7 +94,9 @@ function SlopeFit({ onFit }: { onFit: FitToSlope }) {
           <SlopedCeilingPreview wall={fitted.wall} sections={fitted.sections} />
           <p className="text-[11px] leading-snug text-zinc-400">
             {fitted.sections.length === 1
-              ? `One rack fits: ${fitted.sections[0].cols} wide × ${fitted.sections[0].rows} tall.`
+              ? fitted.sections[0].stack?.length
+                ? `One rack, ${sectionsLabel(fitted.sections)}, fills up toward the peak with every column lined up.`
+                : `One rack fits: ${fitted.sections[0].cols} wide × ${fitted.sections[0].rows} tall.`
               : `${fitted.sections.length} racks side by side follow your ceiling. Each one is its own unit in your design.`}{" "}
             If you change the totes, casters or top, fit again.
           </p>
@@ -238,6 +240,7 @@ function MoreOptions({ offered, chosen, children }: { offered: string[]; chosen:
 
 export default function StudioUnitEditor({
   item,
+  levels,
   index,
   canRemove,
   repricing,
@@ -256,6 +259,9 @@ export default function StudioUnitEditor({
   measureSlot,
 }: {
   item: UnitConfig;
+  /** Levels stacked on this rack under a peaked ceiling, bottom to top */
+  levels: UnitConfig[];
+  /** Position among the units on the floor (its letter) */
   index: number;
   canRemove: boolean;
   repricing: boolean;
@@ -279,7 +285,7 @@ export default function StudioUnitEditor({
   const kind = studioItemKind(item);
   const letter = unitLetter(index);
   const qty = item.quantity || 1;
-  const lineTotal = item.price * qty;
+  const lineTotal = [item, ...levels].reduce((s, it) => s + it.price, 0) * qty;
 
   // Rarer choices live under "More options": what this installer offers here,
   // and what's already picked (the summary, and it opens itself when any is)
@@ -313,6 +319,12 @@ export default function StudioUnitEditor({
             Unit <span className="text-yellow-400">{letter}</span>
             <span className="ml-1.5 font-semibold text-zinc-500">{item.desc}</span>
           </p>
+          {levels.length > 0 && (
+            <p className="mt-0.5 text-[11px] text-zinc-400">
+              With {levels.map((l) => `${l.cols}×${l.rows}`).join(" + ")} stacked on top. Changing the size here takes{" "}
+              {levels.length === 1 ? "that level" : "those levels"} off.
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-3">
           <span className="text-sm font-black text-white">

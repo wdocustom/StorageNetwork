@@ -1,5 +1,6 @@
 "use client";
 
+import { floorLines } from "@/lib/stacked-units";
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -140,7 +141,7 @@ export default function CartBar(props: CartBarProps) {
   const itemCount = (() => {
     const groups = new Set<string>();
     let count = 0;
-    for (const u of units) {
+    for (const u of floorLines(units)) {
       if (u.presetGroup) {
         if (!groups.has(u.presetGroup)) {
           groups.add(u.presetGroup);
@@ -274,7 +275,7 @@ export default function CartBar(props: CartBarProps) {
                 {units.length > 0 && (
                   <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-3">
                     <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-blue-400">
-                      {units.length} unit{units.length > 1 ? "s" : ""} in quote
+                      {floorLines(units).length} unit{floorLines(units).length > 1 ? "s" : ""} in quote
                     </p>
                     <CartLineItems
                       units={units}

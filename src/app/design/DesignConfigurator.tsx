@@ -9,7 +9,7 @@ import { uploadBuildSnapshot } from "@/utils/uploadImage";
 import { submitWaitlistRequest } from "@/app/actions/installer";
 import { calculateBuild, calculateCompoundBuild } from "@/app/actions/calculator";
 import { BESTSELLER_PRESETS } from "@/lib/presets";
-import { DEFAULT_TOTE_UNIT, type StudioRules } from "@/lib/studio";
+import { DEFAULT_TOTE_UNIT, studioUnitCount, type StudioRules } from "@/lib/studio";
 import { expandPresetUnits } from "@/lib/buildEngine.types";
 import RackVisualizer from "@/components/visualizer/RackVisualizer";
 import type { MultiUnitItem } from "@/components/visualizer/RackVisualizer";
@@ -810,7 +810,7 @@ export default function DesignConfigurator({
           schedulingEnabled={installer.data?.routing.schedulingEnabled ?? true}
           hasWheels={cart.anyHasWheels}
           totalCols={cart.maxCols}
-          unitCount={cart.orderItems.reduce((sum, it) => sum + (it.quantity || 1), 0)}
+          unitCount={studioUnitCount(cart.orderItems)}
           initialAddress={{
             line1: booking.streetAddress || undefined,
             city: booking.city || undefined,

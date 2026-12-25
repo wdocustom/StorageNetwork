@@ -219,7 +219,7 @@ export async function calculateMaterialCostServer(
 
     const effectiveHasTotes = hasTotes;
 
-    const widthModules = splitModuleWidths(totalCols, unitType === "standard" ? orientation : "standard");
+    const widthModules = splitModuleWidths(totalCols, unitType === "standard" ? orientation : "standard", unit.onTop?.col);
 
     const heightTiers = splitHeightTiers(totalRows, unitType, is2x4Rails);
 

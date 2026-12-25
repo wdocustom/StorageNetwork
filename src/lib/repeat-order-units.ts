@@ -41,6 +41,7 @@ export function extractPastUnits(quoteData: unknown): PastUnit[] {
     const hasAddons = Array.isArray(raw.addons) && raw.addons.length > 0;
     const unusual =
       hasAddons ||
+      !!raw.onTop || // a level stacked on the rack before it
       !!raw.shelvingConfigId ||
       !!raw.overheadGridPresetId ||
       (raw.unitType && raw.unitType !== "standard") ||

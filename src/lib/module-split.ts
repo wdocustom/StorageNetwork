@@ -17,15 +17,44 @@ export function maxModuleCols(orientation?: string | null): number {
   return orientation === "sideways" ? MAX_MODULE_COLS_SIDEWAYS : MAX_MODULE_COLS;
 }
 
-/** Width split: greedy full modules, remainder last. */
-export function splitModuleWidths(cols: number, orientation?: string | null): number[] {
+/**
+ * Width split: greedy full modules, remainder last. A level stacked on a rack
+ * passes the column it starts at, so it splits at the seams of the rack below
+ * and its uprights land on uprights.
+ */
+export function splitModuleWidths(cols: number, orientation?: string | null, startCol = 0): number[] {
   const max = maxModuleCols(orientation);
   const mods: number[] = [];
   let remaining = cols;
+  const toSeam = max - (startCol % max);
+  if (toSeam < max && remaining > toSeam) {
+    mods.push(toSeam);
+    remaining -= toSeam;
+  }
   while (remaining > max) {
     mods.push(max);
     remaining -= max;
   }
   if (remaining > 0) mods.push(remaining);
   return mods;
+}
+
+/** Outside edges of every column of a rack, from its left end. Modules are
+ *  their own frames, so uprights double up where two of them meet. */
+export function moduleColumnEdges(
+  cols: number,
+  orientation: string | null | undefined,
+  opening: number,
+  postW: number,
+): { left: number; right: number }[] {
+  const edges: { left: number; right: number }[] = [];
+  let x = 0;
+  for (const modCols of splitModuleWidths(cols, orientation)) {
+    for (let c = 0; c < modCols; c++) {
+      const left = x + c * (opening + postW);
+      edges.push({ left, right: left + opening + 2 * postW });
+    }
+    x += modCols * opening + (modCols + 1) * postW;
+  }
+  return edges;
 }

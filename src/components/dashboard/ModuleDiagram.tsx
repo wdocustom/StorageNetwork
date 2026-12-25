@@ -1,6 +1,6 @@
 "use client";
 
-import { splitModuleWidths } from "@/lib/module-split";
+import { moduleColumnEdges, splitModuleWidths } from "@/lib/module-split";
 import { useCallback, useMemo } from "react";
 import type { CutPlanModule } from "@/lib/buildEngine.types";
 import { RAIL_2X4_ABOVE_TOP, RAIL_2X4_MAX_ROWS, RAIL_2X4_TOPS, rails2x4Bay, upright2x4Length } from "@/lib/rails2x4";
@@ -73,7 +73,7 @@ const RAILS_2X4_POSITIONS = RAIL_2X4_TOPS;
 const RAILS_2X4_MAX_ROWS = RAIL_2X4_MAX_ROWS;
 
 interface ModuleDiagramProps {
-  units: { cols: number; rows: number; toteType?: "HDX" | "GM"; orientation?: string }[];
+  units: { cols: number; rows: number; toteType?: "HDX" | "GM"; orientation?: string; onTop?: { col: number } }[];
   cutPlanModules: CutPlanModule[];
   scrollIdPrefix?: string;
   use2x4Rails?: boolean;
@@ -109,6 +109,11 @@ export default function ModuleDiagram({
     let cpIdx = 0;
     let unitOffsetX = 0;
     let maxUnitH = 0;
+    // The floor-standing rack the next stacked level stands on: its left edge,
+    // its own size and the height reached so far
+    let standing = { x: 0, cols: 0, h: 0 };
+    const lifts: number[] = []; // per unit: how far its bottom is off the floor
+    const heights: number[] = [];
 
     for (let ui = 0; ui < units.length; ui++) {
       const unit = units[ui];
@@ -122,7 +127,7 @@ export default function ModuleDiagram({
       const effectiveRows = use2x4Rails ? Math.min(unit.rows, RAILS_2X4_MAX_ROWS) : unit.rows;
 
       // Width split
-      const widthMods = splitModuleWidths(unit.cols, unit.orientation);
+      const widthMods = splitModuleWidths(unit.cols, unit.orientation, unit.onTop?.col);
 
       // Height split
       const heightTiers: number[] = [];
@@ -139,7 +144,15 @@ export default function ModuleDiagram({
       } else {
         unitH = unit.rows * TIER_HEIGHT + PLATE_H * 2 + TOP_GAP;
       }
-      if (unitH > maxUnitH) maxUnitH = unitH;
+      const stacked = !!unit.onTop && ui > 0;
+      const edge = stacked ? moduleColumnEdges(standing.cols, unit.orientation, opening, GAP)[unit.onTop!.col] : undefined;
+      const unitX = stacked ? standing.x + (edge?.left ?? 0) : unitOffsetX;
+      const lift = stacked ? standing.h : 0;
+      lifts.push(lift);
+      heights.push(unitH);
+      if (lift + unitH > maxUnitH) maxUnitH = lift + unitH;
+      const reached = lift + unitH - (use2x4Rails ? 0 : TOP_GAP); // the next level stands on the frame itself
+      standing = stacked ? { ...standing, h: reached } : { x: unitX, cols: unit.cols, h: reached };
 
       let modColOffset = 0;
 
@@ -169,7 +182,7 @@ export default function ModuleDiagram({
           }
 
           raw.push({
-            x: unitOffsetX + modColOffset,
+            x: unitX + modColOffset,
             y,
             w: modW,
             h,
@@ -185,7 +198,7 @@ export default function ModuleDiagram({
         }
         modColOffset += modW;
       }
-      unitOffsetX += (unit.cols * opening + (unit.cols + 1) * GAP) + 4;
+      if (!stacked) unitOffsetX = unitX + modColOffset + 4;
     }
 
     // Second pass: assign build order — unit by unit, bottom tiers first
@@ -203,6 +216,8 @@ export default function ModuleDiagram({
       const buildIdx = sorted.findIndex((s) => s.cpIdx === r.cpIdx);
       return {
         ...r,
+        // Every rack stands on the same floor, stacked levels on the rack below
+        y: r.y + maxUnitH - lifts[r.unitIdx] - heights[r.unitIdx],
         buildOrder: buildIdx + 1,
         colorIdx: buildIdx % MODULE_COLORS.length,
       };

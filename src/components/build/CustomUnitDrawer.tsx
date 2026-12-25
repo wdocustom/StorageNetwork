@@ -484,7 +484,7 @@ export default function CustomUnitDrawer({
             <div>
               <p className="text-base font-black text-white">{sectionsLabel(slopeBuild.sections)}</p>
               <p className="text-xs text-stone-500">
-                {slopeBuild.racks.length === 1 ? "1 rack" : `${slopeBuild.racks.length} racks, left to right`} ·{" "}
+                {slopeBuild.sections.length === 1 ? "1 rack" : `${slopeBuild.sections.length} racks, left to right`} ·{" "}
                 {slopeBuild.racks.reduce((n, r) => n + r.slots, 0)} slots
               </p>
             </div>

@@ -9,6 +9,7 @@
 import { Armchair, Plus, Sprout, Warehouse, Rows3 } from "lucide-react";
 import type { UnitConfig } from "@/hooks/configurator/types";
 import { studioItemKind } from "@/lib/studio";
+import { floorNumber, levelsOn } from "@/lib/stacked-units";
 import { unitLetter } from "@/lib/tote-plans";
 
 const BAY_ASPECT = 21 / 16;
@@ -39,10 +40,16 @@ export default function StudioMap({
     const k = studioItemKind(it);
     return k === "tote" || k === "bestseller";
   });
-  const maxRows = Math.max(1, ...racks.flatMap((it) => blocksOf(it).map((b) => b.rows)));
+  const maxRows = Math.max(
+    1,
+    ...racks.flatMap((it, i) =>
+      it.onTop ? [] : blocksOf(it).map((b) => b.rows + levelsOn(racks, i).reduce((s, l) => s + l.rows, 0)),
+    ),
+  );
   let tier = Math.min(14, MAX_TILE_H / maxRows);
   const widthAt = (t: number) =>
     items.reduce((s, it) => {
+      if (it.onTop) return s;
       const k = studioItemKind(it);
       if (k !== "tote" && k !== "bestseller") return s + 40 + GAP;
       return s + blocksOf(it).reduce((w, b) => w + b.cols * t * BAY_ASPECT + 2, 0) + GAP;
@@ -53,9 +60,11 @@ export default function StudioMap({
   return (
     <div className="flex items-end justify-center gap-2 overflow-x-auto pb-1">
       {items.map((item, i) => {
+        if (item.onTop) return null; // drawn on the rack it stands on
+        const levels = levelsOn(items, i);
         const active = i === activeIndex;
         const kind = studioItemKind(item);
-        const letter = unitLetter(i);
+        const letter = unitLetter(floorNumber(items, i));
         const qty = item.quantity || 1;
         const tone = active
           ? "border-yellow-400 bg-yellow-400 text-zinc-900"
@@ -66,10 +75,22 @@ export default function StudioMap({
             type="button"
             onClick={() => onSelect(i)}
             aria-pressed={active}
-            aria-label={`Unit ${letter}: ${item.desc}`}
+            aria-label={`Unit ${letter}: ${item.desc}${levels.length > 0 ? ` with ${levels.length} ${levels.length === 1 ? "level" : "levels"} on top` : ""}`}
             className="relative flex shrink-0 flex-col items-center gap-1"
           >
-            {kind === "tote" || kind === "bestseller" ? (
+            {kind === "tote" && levels.length > 0 ? (
+              <div className="flex flex-col-reverse items-start">
+                {[item, ...levels].map((l, j) => (
+                  <div
+                    key={j}
+                    className={`flex items-center justify-center rounded-sm border-2 transition-colors ${tone}`}
+                    style={{ width: l.cols * tier * BAY_ASPECT, height: l.rows * tier, marginLeft: (l.onTop?.col ?? 0) * tier * BAY_ASPECT }}
+                  >
+                    {j === 0 && <span className="text-sm font-black leading-none">{letter}</span>}
+                  </div>
+                ))}
+              </div>
+            ) : kind === "tote" || kind === "bestseller" ? (
               <div className="flex items-end gap-0.5">
                 {blocksOf(item).map((b, j) => (
                   <div

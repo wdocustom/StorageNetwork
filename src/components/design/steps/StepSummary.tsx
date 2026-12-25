@@ -1,5 +1,6 @@
 "use client";
 
+import { floorNumber } from "@/lib/stacked-units";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ShoppingCart,
@@ -63,7 +64,7 @@ export default function StepSummary({
               <OrderItemCard
                 key={index}
                 item={item}
-                index={index}
+                index={floorNumber(props.orderItems, index)}
                 onRemove={() => props.onRemoveUnit(index)}
                 onQuantityChange={(qty) => props.onQuantityChange(index, qty)}
                 pricing={props.pricing}
