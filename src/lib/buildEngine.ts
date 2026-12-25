@@ -358,7 +358,7 @@ export function generateBuildManifest(quoteData: QuoteUnit[], customDepositRate?
     const effectiveHasTotes = hasTotes;
 
     // ── Auto-Split Logic: WIDTH (4 cols per module, 2 sideways — see module-split) ─
-    const widthModules = splitModuleWidths(totalCols, unitType === "standard" ? orientation : "standard");
+    const widthModules = splitModuleWidths(totalCols, unitType === "standard" ? orientation : "standard", unit.onTop?.col);
 
     // ── Auto-Split Logic: HEIGHT (max rows per tier to fit 8ft stock) ─
     // 2x4 rail mode: max 6 rows, always single tier (posts fit within 8ft —

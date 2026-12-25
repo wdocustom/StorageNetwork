@@ -42,6 +42,8 @@ export interface QuoteUnit {
     options?: Record<string, string>;
   }>;
   quantity?: number;
+  /** When set, this rack stands on the one before it (@/lib/stacked-units) */
+  onTop?: import("@/lib/stacked-units").OnTop;
   /** When true, customer wants this item delivered inside the home */
   indoorDelivery?: boolean;
   /** The indoor delivery fee charged for this item (in dollars) */

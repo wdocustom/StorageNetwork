@@ -14,6 +14,7 @@ import type { ToteColor, ToteType, UnitConfig } from "@/hooks/configurator/types
 import type { SectionAddon } from "@/types/viewModels";
 import { BESTSELLER_PRESETS, type BestsellerPreset } from "@/lib/presets";
 import type { CeilingSection } from "@/lib/sloped-ceiling";
+import { floorIndex, floorLines, levelsOn, type OnTop } from "@/lib/stacked-units";
 
 /** What the installer offers — drives which options a tote unit can take. */
 export interface StudioRules {
@@ -120,11 +121,11 @@ export function toteUnitSignature(item: UnitConfig): string {
 }
 
 /** Cart line description — identical to the configurator's "Add to quote". */
-export function toteUnitDesc(o: ToteUnitOptions): string {
+export function toteUnitDesc(o: ToteUnitOptions, onTop?: OnTop): string {
   let label = o.unitType === "mini" ? "Mini" : "Standard";
   if (o.unitType === "standard" && o.orientation === "sideways") label = "Standard (Sideways)";
   const clear = o.hasTotes && o.toteType === "HDX" && o.unitType === "standard" && o.toteColor === "clear";
-  return `${label}: ${o.cols}W × ${o.rows}H${clear ? " (Clear Totes)" : ""}`;
+  return `${label}: ${o.cols}W × ${o.rows}H${clear ? " (Clear Totes)" : ""}${onTop ? " (stacked on the rack before it)" : ""}`;
 }
 
 /** The bestseller a cart item came from (cart lines carry its name, not its id). */
@@ -174,7 +175,8 @@ export function presetOrderItem(preset: BestsellerPreset, build: CompoundBuildRe
 
 /** Units in the order, counting quantities. */
 export function studioUnitCount(items: UnitConfig[]): number {
-  return items.reduce((s, it) => s + (it.quantity || 1), 0);
+  // Levels stacked on a rack are part of it
+  return floorLines(items).reduce((s, it) => s + (it.quantity || 1), 0);
 }
 
 /**
@@ -191,10 +193,15 @@ export function studioSystemSize(items: UnitConfig[]): { widthIn: number; height
   let widthIn = 0;
   let heightIn = 0;
   let slots = 0;
+  let standing = 0; // height so far of the rack the levels stand on
   for (const it of racks) {
     const qty = it.quantity || 1;
-    widthIn += (it.totalW || 0) * qty;
-    heightIn = Math.max(heightIn, it.totalH || 0);
+    if (it.onTop) standing += it.onTop.addsIn;
+    else {
+      standing = it.totalH || 0;
+      widthIn += (it.totalW || 0) * qty;
+    }
+    heightIn = Math.max(heightIn, standing);
     slots += (it.presetUnits ? it.presetUnits.reduce((s, su) => s + su.cols * su.rows, 0) : it.cols * it.rows) * qty;
   }
   return { widthIn, heightIn, slots };
@@ -212,9 +219,11 @@ export interface StudioPaintPrices {
  * card already lists these exact amounts under the unit.
  */
 export function studioPaintCost(
-  item: Pick<UnitConfig, "paintFrameColor" | "paintDoorColor" | "paintSidePanelColor">,
+  item: Pick<UnitConfig, "paintFrameColor" | "paintDoorColor" | "paintSidePanelColor" | "onTop">,
   prices: StudioPaintPrices,
 ): number {
+  // Paint is priced per rack, and levels are part of the rack they stand on
+  if (item.onTop) return 0;
   return (item.paintFrameColor ? prices.frame : 0) + (item.paintDoorColor ? prices.doorsPanels : 0) + (item.paintSidePanelColor ? prices.doorsPanels : 0);
 }
 
@@ -229,12 +238,14 @@ export function pruneAddons(addons: SectionAddon[] | undefined, cols: number, ro
  * Put a sloped-ceiling fit into the order: the unit at `index` becomes one
  * rack per section, left to right, with that unit's options. Racks from an
  * earlier fit of the same wall are replaced, so fitting again never piles up.
+ * Levels stacked on a rack follow it as their own lines (`onTop`), without
+ * casters or a worktop.
  * Returns the order and where the first rack landed.
  */
 export function applyCeilingSections(
   items: UnitConfig[],
   index: number,
-  sections: Pick<CeilingSection, "cols" | "rows">[],
+  sections: Pick<CeilingSection, "cols" | "rows" | "stack">[],
   rules: StudioRules,
   groupId: string,
 ): { items: UnitConfig[]; index: number } {
@@ -243,27 +254,82 @@ export function applyCeilingSections(
   const oldGroup = source.ceilingGroup;
   const inFit = (it: UnitConfig, i: number) => i === index || (!!oldGroup && it.ceilingGroup === oldGroup);
   const first = items.findIndex(inFit);
-  const racks = sections.map((s, i): UnitConfig => {
-    const o = normalizeToteUnit({ ...toteOptionsOf(source), cols: s.cols, rows: s.rows }, rules);
-    const { indoorDelivery, indoorDeliveryFee, ceilingGroup: _g, ...rest } = source;
+  const lines = sections.flatMap((s, i): { cols: number; rows: number; i: number; onTop?: OnTop }[] => [
+    { cols: s.cols, rows: s.rows, i },
+    ...(s.stack ?? []).map((l) => ({ cols: l.cols, rows: l.rows, i, onTop: { col: l.offset, addsIn: l.heightIn } })),
+  ]);
+  const racks = lines.map(({ i, onTop, ...size }): UnitConfig => {
+    const from = toteOptionsOf(source);
+    const o = normalizeToteUnit({ ...from, ...size, ...(onTop ? { hasWheels: false, hasTop: false } : {}) }, rules);
+    const { indoorDelivery, indoorDeliveryFee, ceilingGroup: _g, onTop: _t, ...rest } = source;
     return {
       ...rest,
       ...o,
       quantity: 1,
-      desc: toteUnitDesc(o),
+      desc: toteUnitDesc(o, onTop),
       // Bays changed, so per-bay add-ons can't carry over; doors go on every
       // rack and end panels on the two outside ends
       addons: (source.addons ?? []).filter(
         (a) =>
           a.target === "doors_on" ||
-          (a.target === "left" && i === 0) ||
-          (a.target === "right" && i === sections.length - 1),
+          (!onTop && a.target === "left" && i === 0) ||
+          (!onTop && a.target === "right" && i === sections.length - 1),
       ),
       // One wall, one trip inside: the fee stays on the first rack only
-      ...(indoorDelivery && i === 0 ? { indoorDelivery, indoorDeliveryFee } : {}),
-      ...(sections.length > 1 ? { ceilingGroup: groupId } : {}),
+      ...(indoorDelivery && i === 0 && !onTop ? { indoorDelivery, indoorDeliveryFee } : {}),
+      ...(lines.length > 1 ? { ceilingGroup: groupId } : {}),
+      ...(onTop ? { onTop } : {}),
     };
   });
   const rest = items.filter((it, i) => !inFit(it, i));
   return { items: [...rest.slice(0, first), ...racks, ...rest.slice(first)], index: first };
+}
+
+/**
+ * Change a tote rack's options. Levels stacked on it follow its totes; a new
+ * size, unit type or tote direction takes them off, since they were fitted to
+ * the old rack.
+ */
+export function updateToteItem(items: UnitConfig[], index: number, patch: Partial<ToteUnitOptions>, rules: StudioRules): UnitConfig[] {
+  const at = floorIndex(items, index);
+  const item = items[at];
+  if (!item || studioItemKind(item) !== "tote") return items;
+  const o = normalizeToteUnit({ ...toteOptionsOf(item), ...patch }, rules);
+  const next: UnitConfig = { ...item, ...o, addons: pruneAddons(item.addons, o.cols, o.rows), desc: toteUnitDesc(o) };
+  const levels = levelsOn(items, at);
+  const resized =
+    o.cols !== item.cols || o.rows !== item.rows || o.unitType !== item.unitType || o.orientation !== item.orientation;
+  const kept = resized
+    ? []
+    : levels.map((l): UnitConfig => {
+        const lo = { ...toteOptionsOf(l), toteType: o.toteType, toteColor: o.toteColor, hasTotes: o.hasTotes };
+        return { ...l, ...lo, desc: toteUnitDesc(lo, l.onTop) };
+      });
+  return [...items.slice(0, at), next, ...kept, ...items.slice(at + 1 + levels.length)];
+}
+
+/** Add-ons and paint for a rack: levels on it take its paint, and doors when every column has one. */
+export function updateItemExtras(
+  items: UnitConfig[],
+  index: number,
+  extras: Partial<Pick<UnitConfig, "addons" | "paintFrameColor" | "paintDoorColor" | "paintSidePanelColor">>,
+): UnitConfig[] {
+  const at = floorIndex(items, index);
+  const item = items[at];
+  if (!item || studioItemKind(item) !== "tote") return items;
+  const last = at + levelsOn(items, at).length;
+  return items.map((it, i) => {
+    if (i < at || i > last) return it;
+    const next = { ...it, ...extras };
+    const addons = i === at ? next.addons : (next.addons ?? []).filter((a) => a.target === "doors_on");
+    return { ...next, addons: pruneAddons(addons, next.cols, next.rows) };
+  });
+}
+
+/** Order more or fewer of a rack; its levels come with every one. */
+export function setItemQuantity(items: UnitConfig[], index: number, quantity: number): UnitConfig[] {
+  const at = floorIndex(items, index);
+  const last = at + levelsOn(items, at).length;
+  const n = Math.max(1, Math.round(quantity) || 1);
+  return items.map((it, i) => (i >= at && i <= last ? { ...it, quantity: n } : it));
 }

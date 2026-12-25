@@ -3,6 +3,8 @@ import { calculateBuild, type UnitType, type Orientation } from "@/app/actions/c
 import { SHELVING_CONFIGS } from "@/lib/shelving";
 import { OVERHEAD_GRID_PRESETS } from "@/lib/overhead-storage";
 import { RAISED_BED_SIZES } from "@/lib/raised-beds";
+import { expandQuantities, parseOnTop, withoutLine } from "@/lib/stacked-units";
+import { setItemQuantity } from "@/lib/studio";
 import type { DesignPageViewModel } from "@/types/viewModels";
 import type { UnitConfig, ToteType, ToteColor } from "./types";
 
@@ -62,6 +64,7 @@ function buildMultiUnitItem(item: UnitConfig) {
     drawerSlideRows: item.drawerSlideRows,
     drawerSlideColumns: item.drawerSlideColumns,
     ceilingGroup: item.ceilingGroup,
+    onTop: item.onTop,
     visible: true,
     desc: item.desc,
   };
@@ -97,6 +100,7 @@ export function useOrderCart({ initialConfig, pricing }: UseOrderCartParams) {
             installerPricing: pricing,
           });
           if ("price" in result) {
+            const onTop = parseOnTop(u.onTop);
             const colorLabel = u.hasTotes !== false && u.toteColor === "clear" ? " (Clear Totes)" : "";
             setOrderItems((prev) => [...prev, {
               cols: result.cols, rows: result.rows,
@@ -107,8 +111,9 @@ export function useOrderCart({ initialConfig, pricing }: UseOrderCartParams) {
               hasTotes: u.hasTotes !== false, hasWheels: !!u.hasWheels, hasTop: !!u.hasTop,
               price: result.price,
               totalW: result.dimensions.totalW, totalH: result.dimensions.totalH, depth: result.dimensions.depth,
-              desc: `Standard: ${result.cols}W × ${result.rows}H${colorLabel}`,
+              desc: `Standard: ${result.cols}W × ${result.rows}H${colorLabel}${onTop ? " (stacked on the rack before it)" : ""}`,
               addons: [],
+              ...(onTop ? { onTop } : {}),
             }]);
           }
         }
@@ -120,20 +125,18 @@ export function useOrderCart({ initialConfig, pricing }: UseOrderCartParams) {
   // Every unit in the order, quantities expanded, for the whole-system 3D
   const multiUnitItems = useMemo(() => {
     if (orderItems.length === 0) return undefined;
-    return orderItems.flatMap((item) => Array.from({ length: item.quantity || 1 }, () => buildMultiUnitItem(item)));
+    return expandQuantities(orderItems).map(buildMultiUnitItem);
   }, [orderItems]);
 
   const anyHasWheels = useMemo(() => orderItems.some((it) => it.hasWheels), [orderItems]);
   const maxCols = useMemo(() => orderItems.reduce((max, it) => Math.max(max, it.cols), 0), [orderItems]);
 
   const handleRemoveUnit = useCallback((index: number) => {
-    setOrderItems((prev) => prev.filter((_, i) => i !== index));
+    setOrderItems((prev) => withoutLine(prev, index));
   }, []);
 
   const handleQuantityChange = useCallback((index: number, quantity: number) => {
-    setOrderItems((prev) =>
-      prev.map((item, i) => (i === index ? { ...item, quantity } : item)),
-    );
+    setOrderItems((prev) => setItemQuantity(prev, index, quantity));
   }, []);
 
   return {

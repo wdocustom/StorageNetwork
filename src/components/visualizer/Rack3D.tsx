@@ -92,6 +92,8 @@ interface MultiUnit3DItem {
   drawerSlideColumns?: number[];
   /** Racks fitted under one sloped ceiling share this id and stand together */
   ceilingGroup?: string;
+  /** Stands on the item before it (@/lib/stacked-units) */
+  onTop?: { col: number };
 }
 
 /** Overhead ceiling tote rail config for 3D rendering */
@@ -2165,15 +2167,43 @@ function multiUnitGap(items: MultiUnit3DItem[], i: number): number {
 
 /** All units side by side, gaps included, in inches. */
 function multiUnitWidth(items: MultiUnit3DItem[]): number {
-  return items.reduce((sum, it, i) => sum + it.totalW + multiUnitGap(items, i), 0);
+  return items.reduce((sum, it, i) => (it.onTop ? sum : sum + it.totalW + multiUnitGap(items, i)), 0);
+}
+
+/**
+ * Where each unit goes, in inches: left edge from the left end of the row and
+ * height of its bottom above the floor. A level stacked on a rack starts at
+ * one of that rack's uprights, so their columns line up.
+ */
+function multiUnitPlaces(items: MultiUnit3DItem[]): { x: number; bottom: number; h: number }[] {
+  let end = 0;
+  let base = { x: 0, item: items[0] };
+  let top = 0;
+  return items.map((item, i) => {
+    const h = computeItemOverallH(item);
+    if (item.onTop) {
+      // One column, from the two widths: they differ by whole columns
+      const pitch = base.item.cols > item.cols ? (base.item.totalW - item.totalW) / (base.item.cols - item.cols) : 0;
+      const bottom = top;
+      top += h;
+      return { x: base.x + item.onTop.col * pitch, bottom, h };
+    }
+    const x = end + multiUnitGap(items, i);
+    end = x + item.totalW;
+    base = { x, item };
+    // A worktop on the rack below lifts what stands on it (a mini's is in its height)
+    top = h + (item.hasTop && item.unitType !== "mini" ? PLY_TOP_H : 0);
+    return { x, bottom: 0, h };
+  });
 }
 
 /** Multi-unit camera rig — positions camera to see all units */
 function MultiUnitCameraRig({ items }: { items: MultiUnit3DItem[] }) {
   const totalW = multiUnitWidth(items);
-  const heights = items.map((it) => computeItemOverallH(it));
+  const places = multiUnitPlaces(items);
+  const heights = places.map((p) => p.h);
   const hasOverhead = items.some((it) => !!it.overheadConfig);
-  const maxGroundH = Math.max(...items.map((it, i) => it.overheadConfig ? 0 : heights[i]), 1);
+  const maxGroundH = Math.max(...items.map((it, i) => it.overheadConfig ? 0 : places[i].bottom + heights[i]), 1);
   // If overhead present, total scene height includes ceiling gap + overhead assembly
   const overheadH = hasOverhead ? Math.max(...items.map((it, i) => it.overheadConfig ? heights[i] : 0)) : 0;
   const sceneH = hasOverhead ? maxGroundH + 24 + overheadH : maxGroundH;
@@ -2223,8 +2253,9 @@ function MultiUnitCameraRig({ items }: { items: MultiUnit3DItem[] }) {
 /** Multi-unit assembly — renders each visible unit side-by-side */
 function MultiUnitAssembly({ items, drawersOpen }: { items: MultiUnit3DItem[]; drawersOpen?: boolean }) {
   // Compute height for each item and find the tallest ground-level unit
-  const heights = items.map((it) => computeItemOverallH(it));
-  const groundHeights = items.map((it, i) => it.overheadConfig ? 0 : heights[i]);
+  const places = multiUnitPlaces(items);
+  const heights = places.map((p) => p.h);
+  const groundHeights = items.map((it, i) => it.overheadConfig ? 0 : places[i].bottom + heights[i]);
   const maxGroundH = Math.max(...groundHeights, 1);
 
   // Ceiling height: tallest ground unit + 24" gap above it
@@ -2234,22 +2265,20 @@ function MultiUnitAssembly({ items, drawersOpen }: { items: MultiUnit3DItem[]; d
   // Calculate total width to center the group
   // The racks face -Z, so from the front +X is on the LEFT: the first unit
   // starts there and the order reads left to right, as on the unit map.
-  let offsetX = multiUnitWidth(items) / 2;
+  const leftX = multiUnitWidth(items) / 2;
 
   return (
     <group>
       {items.map((item, i) => {
-        offsetX -= multiUnitGap(items, i);
-        const x = (offsetX - item.totalW / 2) * S;
+        const x = (leftX - places[i].x - item.totalW / 2) * S;
         let y: number;
         if (item.overheadConfig) {
           // Overhead unit: position at ceiling level (above all ground units)
           y = (ceilingBaseY + heights[i] / 2) * S;
         } else {
-          // Ground units: align bottoms to the tallest ground unit
-          y = (heights[i] - maxGroundH) / 2 * S;
+          // Ground units: bottoms on one floor; stacked levels on the rack below
+          y = (places[i].bottom + (heights[i] - maxGroundH) / 2) * S;
         }
-        offsetX -= item.totalW;
         return (
           <group key={i} position={[x, y, 0]}>
             {item.chairConfig ? (

@@ -44,6 +44,8 @@ export interface UnitConfig {
   paintSidePanelColor?: PaintColorId | null;
   indoorDelivery?: boolean;
   indoorDeliveryFee?: number;
+  /** This rack stands on the one before it (@/lib/stacked-units) */
+  onTop?: import("@/lib/stacked-units").OnTop;
   /**
    * Options added to this unit while editing a saved quote, with the price
    * each one added — so the installer can undo it exactly. Client-only.

@@ -1308,6 +1308,8 @@ export interface PlanSourceItem {
   raisedBedConfig?: unknown;
   chairConfig?: unknown;
   chairId?: string | null;
+  /** Stands on the item before it (@/lib/stacked-units) */
+  onTop?: { col: number } | null;
   presetUnits?: Array<{ cols: number; rows: number; hasTop: boolean; hasWheels: boolean }> | null;
   desc?: string;
 }
@@ -1340,8 +1342,20 @@ export function designFromItems(items: PlanSourceItem[], name?: string): PlanTra
   const units: TotePlanUnit[] = [];
   let covered = 0;
   let skipped = 0;
+  let below = 0; // plan units the item before made: what a stacked level stands on
 
   for (const item of items) {
+    if (item.onTop) {
+      const level = { cols: Number(item.cols), rows: Number(item.rows), offset: item.onTop.col };
+      const racks = units.slice(units.length - below).map((u) => parseTotePlanUnit({ ...u, stack: [...(u.stack ?? []), level] }));
+      if (below === 0 || racks.some((u) => !u)) skipped++;
+      else {
+        units.splice(units.length - below, below, ...(racks as TotePlanUnit[]));
+        covered++;
+      }
+      continue;
+    }
+    below = 0;
     const isOtherProduct =
       !!item.shelvingConfigId ||
       !!item.overheadStorageConfig ||
@@ -1393,6 +1407,7 @@ export function designFromItems(items: PlanSourceItem[], name?: string): PlanTra
     }
     const quantity = Math.max(1, Math.min(TOTE_PLAN_LIMITS.maxUnits, Math.floor(item.quantity ?? 1)));
     for (let q = 0; q < quantity; q++) units.push(...(parsed as TotePlanUnit[]));
+    if (parsed.length === 1) below = quantity;
     covered++;
   }
 

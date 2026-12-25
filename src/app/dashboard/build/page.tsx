@@ -1,5 +1,6 @@
 "use client";
 
+import { levelsOn, parseOnTop, withoutLine, type OnTop } from "@/lib/stacked-units";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { getSessionUser, getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -489,6 +490,7 @@ export default function BuildConfiguratorPage() {
         paintSidePanelColor: q.paintSidePanelColor,
         indoorDelivery: q.indoorDelivery,
         indoorDeliveryFee: q.indoorDeliveryFee,
+        onTop: parseOnTop(q.onTop),
         slots: slotsOf(q),
       }));
       setUnits(loadedUnits);
@@ -811,15 +813,20 @@ export default function BuildConfiguratorPage() {
         setCalcError(fit.error);
         return;
       }
+      // Levels stacked under a peak are racks of their own, without casters or a worktop
+      const lines = fit.sections.flatMap((s): { cols: number; rows: number; onTop?: OnTop }[] => [
+        s,
+        ...(s.stack ?? []).map((l) => ({ cols: l.cols, rows: l.rows, onTop: { col: l.offset, addsIn: l.heightIn } })),
+      ]);
       const priced = await Promise.all(
-        fit.sections.map((s) =>
+        lines.map((s) =>
           calculateBuild({
             cols: s.cols,
             rows: s.rows,
             toteModel: toteType,
             unitType,
             orientation: rackOrientation,
-            addOns: { totes: hasTotes, wheels: hasWheels, top },
+            addOns: { totes: hasTotes, wheels: hasWheels && !s.onTop, top: top && !s.onTop },
             mode: "manual",
             installerPricing,
           })
@@ -853,8 +860,11 @@ export default function BuildConfiguratorPage() {
           id: `unit-${id}-${i}`,
           toteType,
           hasTotes,
-          hasWheels,
-          hasTop: top,
+          hasWheels: hasWheels && !lines[i].onTop,
+          hasTop: unitType === "mini" || (top && !lines[i].onTop),
+          ...(lines[i].onTop
+            ? { onTop: lines[i].onTop, desc: `${rack.cols} Wide × ${rack.rows} High (stacked on the rack before it)` }
+            : {}),
         })),
       });
     } catch {
@@ -1005,7 +1015,8 @@ export default function BuildConfiguratorPage() {
       if (target?.presetGroup) {
         return prev.filter((u) => u.presetGroup !== target.presetGroup);
       }
-      return prev.filter((u) => u.id !== unitId);
+      // Levels stacked on a rack go with it
+      return withoutLine(prev, prev.findIndex((u) => u.id === unitId));
     });
   }
 
@@ -1130,6 +1141,7 @@ export default function BuildConfiguratorPage() {
       shelvingConfigId: u.shelvingConfigId,
       overheadGridPresetId: u.overheadGridPresetId,
       addons: u.addons,
+      onTop: u.onTop,
       use2x4Rails: installerPricing?.use_2x4_rails === true,
     }));
     calculateMaterialCostServer(configs, materialPrices, installerInventory).then(setAggregateMaterials).catch(() => {});
@@ -1155,6 +1167,7 @@ export default function BuildConfiguratorPage() {
       shelvingConfigId: u.shelvingConfigId,
       overheadGridPresetId: u.overheadGridPresetId,
       addons: u.addons,
+      onTop: u.onTop,
       paintFrameColor: u.paintFrameColor,
       paintDoorColor: u.paintDoorColor,
       paintSidePanelColor: u.paintSidePanelColor,
@@ -1235,6 +1248,7 @@ export default function BuildConfiguratorPage() {
         chairId: u.chairId,
         chairFinish: u.chairFinish,
         addons: u.addons,
+        ...(u.onTop ? { onTop: u.onTop } : {}),
         paintFrameColor: u.paintFrameColor,
         paintDoorColor: u.paintDoorColor,
         paintSidePanelColor: u.paintSidePanelColor,
@@ -1911,8 +1925,8 @@ export default function BuildConfiguratorPage() {
           : undefined;
         const groupUnits = u.presetGroup
           ? units.filter((g) => g.presetGroup === u.presetGroup)
-          : null;
-        const presetUnits = groupUnits && groupUnits.length > 1
+          : [u, ...levelsOn(units, units.indexOf(u))];
+        const presetUnits = groupUnits.length > 1
           ? groupUnits.map((g) => ({
               cols: g.cols,
               rows: g.rows,
@@ -1920,6 +1934,7 @@ export default function BuildConfiguratorPage() {
               totalH: g.totalH ?? 60,
               hasTop: g.hasTop,
               hasWheels: g.hasWheels,
+              onTop: g.onTop,
             }))
           : undefined;
         return (

@@ -24,6 +24,8 @@ interface SubUnit {
   totalH: number;
   hasTop: boolean;
   hasWheels: boolean;
+  /** Stands on the sub-unit before it (@/lib/stacked-units) */
+  onTop?: { col: number };
 }
 
 /** Open shelving config for 2D rendering */
@@ -768,13 +770,18 @@ export default function BlueprintCanvas({
     if (presetUnits && presetUnits.length > 0) {
       // Calculate combined dimensions
       const GAP_BETWEEN = 1; // 1" gap between sub-units
-      const combinedW = presetUnits.reduce((sum, u) => sum + u.totalW, 0) + (presetUnits.length - 1) * GAP_BETWEEN;
-      const maxFrameH = Math.max(...presetUnits.map((u) => {
-        const uRows = u.rows;
-        return isMini
-          ? miniFrameHeight(uRows)
-          : (uRows * RENDER_TIER + RENDER_PLATE * 2 + RENDER_TOP_GAP);
-      }));
+      const onFloor = presetUnits.filter((u) => !u.onTop);
+      const combinedW = onFloor.reduce((sum, u) => sum + u.totalW, 0) + (onFloor.length - 1) * GAP_BETWEEN;
+      const frameH = (uRows: number) =>
+        isMini ? miniFrameHeight(uRows) : uRows * RENDER_TIER + RENDER_PLATE * 2 + RENDER_TOP_GAP;
+      // Bottom of each sub-unit above the floor: levels stand on what's before them
+      let standing = 0;
+      const bottoms = presetUnits.map((u) => {
+        const bottom = u.onTop ? standing : 0;
+        standing = bottom + frameH(u.rows);
+        return bottom;
+      });
+      const maxFrameH = Math.max(...presetUnits.map((u, i) => bottoms[i] + frameH(u.rows)));
       let visualH_in = maxFrameH;
       if (!isMini) visualH_in += 1; // top overhang
 
@@ -786,14 +793,19 @@ export default function BlueprintCanvas({
       let cursorX = (cW - totalPixelW) / 2;
       const baseTopOverhang = !isMini ? 1 * scale : 0;
 
-      for (const unit of presetUnits) {
-        const unitFrameH = isMini
-          ? miniFrameHeight(unit.rows)
-          : (unit.rows * RENDER_TIER + RENDER_PLATE * 2 + RENDER_TOP_GAP);
+      let base = { unit: presetUnits[0], x: cursorX };
+      for (const [i, unit] of presetUnits.entries()) {
         // Align bottoms: taller units start higher, shorter ones start lower
-        const yOffset = (maxFrameH - unitFrameH) * scale;
+        const yOffset = (maxFrameH - bottoms[i] - frameH(unit.rows)) * scale;
         const startY = (cH - visualPixelH) / 2 + baseTopOverhang + yOffset;
 
+        if (unit.onTop) {
+          // Whole columns over, so the uprights line up
+          const pitch = base.unit.cols > unit.cols ? (base.unit.totalW - unit.totalW) / (base.unit.cols - unit.cols) : 0;
+          drawSingleUnit(ctx, unit.cols, unit.rows, unit.totalW, false, unit.hasTop, base.x + unit.onTop.col * pitch * scale, startY, scale);
+          continue;
+        }
+        base = { unit, x: cursorX };
         drawSingleUnit(ctx, unit.cols, unit.rows, unit.totalW, unit.hasWheels, unit.hasTop, cursorX, startY, scale);
         cursorX += unit.totalW * scale + GAP_BETWEEN * scale;
       }

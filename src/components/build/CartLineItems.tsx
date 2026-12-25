@@ -3,6 +3,7 @@
 import { Star, Trash2, PenLine, ArrowUpFromLine, Plus, X, Loader2 } from "lucide-react";
 import type { UnitConfig, UnitOption } from "./types";
 import { isRackUnit } from "./unitOptions";
+import { floorNumber } from "@/lib/stacked-units";
 import { CurrencySymbol } from "@/components/currency/CurrencyContext";
 
 const OPTION_LABEL: Record<UnitOption, string> = { top: "Top", wheels: "Wheels", totes: "Totes" };
@@ -119,7 +120,7 @@ export default function CartLineItems({
                   unit.desc
                 ) : (
                   <>
-                    Unit {index + 1}: {unit.cols} × {unit.rows}
+                    {unit.onTop ? "Stacked on it" : `Unit ${floorNumber(units, index) + 1}`}: {unit.cols} × {unit.rows}
                   </>
                 )}
               </p>
@@ -156,7 +157,7 @@ export default function CartLineItems({
                   </>
                 )}
               </p>
-              {indoorDeliveryConfigFee !== undefined && onToggleIndoorDelivery && (
+              {indoorDeliveryConfigFee !== undefined && !unit.onTop && onToggleIndoorDelivery && (
                 <label className="mt-1 flex cursor-pointer items-center gap-1.5">
                   <input
                     type="checkbox"
@@ -173,7 +174,7 @@ export default function CartLineItems({
               )}
               {onAddOption && isRackUnit(unit) && (
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {(["top", "wheels", "totes"] as UnitOption[]).map((opt) => {
+                  {(unit.onTop ? (["totes"] as UnitOption[]) : (["top", "wheels", "totes"] as UnitOption[])).map((opt) => {
                     const added = unit.addedOptions?.[opt];
                     if (added !== undefined) {
                       return (

@@ -46,6 +46,8 @@ export interface MaterialConfig {
   presetUnits?: import("@/lib/buildEngine.types").PresetSubUnitConfig[];
   /** When true, uses ripped 2x4 rails instead of plywood strips */
   use2x4Rails?: boolean;
+  /** When set, this rack stands on the one before it (@/lib/stacked-units) */
+  onTop?: import("@/lib/stacked-units").OnTop;
 }
 
 export interface MaterialBreakdown {
