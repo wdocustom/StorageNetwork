@@ -11,12 +11,6 @@ const nextConfig = {
   // Never ship source maps to the browser in production
   productionBrowserSourceMaps: false,
 
-  // Load these from node_modules at runtime instead of compiling them into
-  // every server bundle layer. Resend (with its svix dependency) was being
-  // included twice, pushing the Cloudflare Worker close to its compressed
-  // size limit.
-  serverExternalPackages: ["resend", "svix"],
-
   experimental: {
     serverActions: {
       bodySizeLimit: "12mb",

@@ -137,14 +137,14 @@ export function tourComeBackHtml(data: InstallerTourData): string {
   const base = getAppUrl();
   return layout({
     title: "Keep customers coming back",
-    preheader: "Tote inventory QR codes, verified reviews, an AI design assistant, marketing images and referral pay.",
+    preheader: "Tote inventory QR codes, verified reviews, design help on your link, marketing images and referral pay.",
     kicker: "Getting the most from the network",
     headline: "Keep customers coming back.",
     lede: "The job doesn't end at the install. These keep your name in front of customers and bring in work you'd otherwise miss.",
     items: [
       {
         title: "Racks that remember what's in every tote",
-        body: "On a finished job, tap Create Inventory QR and stick the labels on the racks. Customers snap a photo of a tote and AI lists what's inside, with your link a scan away.",
+        body: "On a finished job, tap Create Inventory QR and stick the labels on the racks. Customers snap a photo of a tote and get a list of what's inside, with your link a scan away.",
         link: { href: `${base}/dashboard/leads`, label: "Open a finished job" },
       },
       {
@@ -153,13 +153,13 @@ export function tourComeBackHtml(data: InstallerTourData): string {
         link: { href: `${base}/dashboard/leads`, label: "Request reviews" },
       },
       {
-        title: "An AI assistant on your link",
+        title: "Design help on your link",
         body: "Customers who land on your branded link get help designing their system before they book, so they show up ready to buy.",
         link: { href: `${base}/dashboard/marketing`, label: "See your branded link" },
       },
       {
         title: "Marketing photos in seconds",
-        body: "The AI Asset Forge makes ad-ready images of garages and racks for Facebook, Marketplace and flyers. You earn credits as you complete jobs.",
+        body: "The Asset Forge makes ad-ready images of garages and racks for Facebook, Marketplace and flyers. You earn credits as you complete jobs.",
         link: { href: `${base}/dashboard/marketing`, label: "Open Marketing" },
       },
       {

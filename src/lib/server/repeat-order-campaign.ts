@@ -19,7 +19,7 @@ import { sendRepeatOrderEmail } from "@/lib/emails/marketingTemplates";
 export const REPEAT_ORDER_CAMPAIGN_KEY = "repeat-order-2026-10";
 const CAMPAIGN_NAME = "Repeat order — past customers";
 const ATTRIBUTION_DAYS = 60;
-const SEND_DELAY_MS = 600; // stay under Resend's per-second rate limit
+const SEND_DELAY_MS = 600; // stay under the email sending rate limit
 const PAGE = 1000;
 
 export interface CandidateLead {
@@ -337,12 +337,14 @@ export async function optOutBySendId(
     .select("id, email")
     .eq("id", sendId)
     .maybeSingle();
-  if (!send) return { success: false, error: "This unsubscribe link is invalid or expired." };
+  // Marketing emails to plan buyers keep their send in plan_buyer_campaigns
+  const { data: planSend } = send ? { data: null } : await db.from("plan_buyer_campaigns").select("email").eq("id", sendId).maybeSingle();
+  if (!send && !planSend) return { success: false, error: "This unsubscribe link is invalid or expired." };
 
-  const email = (send.email as string).toLowerCase();
+  const email = ((send ?? planSend)!.email as string).toLowerCase();
   const { error } = await db
     .from("customer_marketing_optouts")
-    .upsert({ email, source_send_id: send.id }, { onConflict: "email", ignoreDuplicates: true });
+    .upsert({ email, source_send_id: send?.id ?? null }, { onConflict: "email", ignoreDuplicates: true });
   if (error) return { success: false, error: "Could not process your request. Please try again." };
   return { success: true, email };
 }
