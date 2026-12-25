@@ -8,6 +8,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { sendTransactionalEmail, type SendEmailResult } from "./core";
+import { founderFrom, founderSignature } from "./founderSignature";
 import { getAppUrl } from "@/lib/url-helper";
 import { INSTALLER_TOTE_PRICE_CENTS, TOTE_BUSINESS_PLANS, formatCents } from "@/lib/tote-business";
 import { calcInstallerPayoutCents } from "@/lib/realtor-fulfillment-payout";
@@ -115,7 +116,9 @@ export function toteRentalsAddonEmailHtml(data: ToteRentalsAddonData): string {
 
     <tr><td style="padding:34px 0 0;text-align:center;">${button(data.toteRentalsUrl, "Open tote rentals")}</td></tr>
 
-    <tr><td style="padding:44px 0 0;text-align:center;border-top:0;">
+    <tr><td style="padding:36px 0 0;">${founderSignature(MUTED)}</td></tr>
+
+    <tr><td style="padding:20px 0 0;text-align:center;border-top:0;">
       <p style="margin:0;color:#5E6E85;font-size:12px;line-height:1.6;">
         Sent by <a href="${getAppUrl()}" style="color:#8FA0B8;text-decoration:none;font-weight:600;">Storage Network</a> to installers on the network.<br>
         <a href="${data.unsubscribeUrl}" style="color:#8FA0B8;text-decoration:underline;">Unsubscribe from these emails</a>
@@ -129,5 +132,5 @@ export function toteRentalsAddonEmailHtml(data: ToteRentalsAddonData): string {
 }
 
 export async function sendToteRentalsAddonAnnouncementEmail(email: string, data: ToteRentalsAddonData): Promise<SendEmailResult> {
-  return sendTransactionalEmail({ to: email, subject: TOTE_RENTALS_ADDON_SUBJECT, html: toteRentalsAddonEmailHtml(data) });
+  return sendTransactionalEmail({ to: email, subject: TOTE_RENTALS_ADDON_SUBJECT, html: toteRentalsAddonEmailHtml(data), ...founderFrom() });
 }

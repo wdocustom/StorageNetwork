@@ -4,7 +4,7 @@ import { getServiceClient } from "@/lib/supabase-server";
 import {
   sendOnboardingEmail2_QRCode,
   sendOnboardingEmail3_FirstSale,
-  sendOnboardingEmail4_Scarcity,
+  sendOnboardingEmail4_FirstJobs,
 } from "@/lib/email";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -16,7 +16,7 @@ import {
 // Step 1 = Welcome email (sent at signup)
 // Step 2 = QR Code email (Day 2)
 // Step 3 = First Sale Playbook (Day 4)
-// Step 4 = Scarcity Reminder (Day 7) — sequence complete
+// Step 4 = First Jobs (Day 7) — sequence complete
 //
 // Called by /api/cron/onboarding-drip
 // ═══════════════════════════════════════════════════════════════════════════
@@ -45,9 +45,12 @@ export async function processOnboardingDrip(): Promise<DripResult> {
 
     const { data: installers, error } = await db()
       .from("profiles")
-      .select("id, email, first_name, last_name, business_name, slug, onboarding_step, created_at")
+      .select("id, email, first_name, last_name, business_name, slug, onboarding_step, created_at, stripe_subscription_id")
       .lt("onboarding_step", 4)
       .neq("is_suspended", true)
+      // Installers only: a tote rental owner without an installer page gets
+      // the rental setup emails instead
+      .or("slug.not.is.null,service_zip.not.is.null")
       .or("is_realtor.is.null,is_realtor.eq.false,is_pro.eq.true")
       .lte("created_at", twoDaysAgo.toISOString())
       .limit(50); // Batch size to avoid rate limits
@@ -114,18 +117,21 @@ export async function processOnboardingDrip(): Promise<DripResult> {
           continue;
         }
 
-        // ── Step 3 → 4: Scarcity Reminder (Day 7+) ─────────────────
+        // ── Step 3 → 4: First Jobs (Day 7+)   ─────────────────
         if (currentStep === 3 && daysSinceSignup >= 7) {
-          // Count completed jobs for this installer
+          // Jobs that used up a fee-free slot, counted as checkout does
+          // (getCompletedJobCount in payments.ts)
           const { count: jobsCompleted } = await db()
             .from("leads")
             .select("id", { count: "exact", head: true })
             .eq("installer_id", installer.id)
-            .eq("status", "paid");
+            .eq("deposit_paid", true);
 
-          await sendOnboardingEmail4_Scarcity(installer.email, {
+          await sendOnboardingEmail4_FirstJobs(installer.email, {
             name: displayName,
+            slug: installer.slug,
             jobsCompleted: jobsCompleted ?? 0,
+            feeFreeJobs: !installer.stripe_subscription_id,
           });
 
           await db()
@@ -134,7 +140,7 @@ export async function processOnboardingDrip(): Promise<DripResult> {
             .eq("id", installer.id);
 
           result.sent++;
-          console.log(`[Onboarding Drip] Email 4 (Scarcity) sent to ${installer.email}`);
+          console.log(`[Onboarding Drip] Email 4 (First Jobs) sent to ${installer.email}`);
           continue;
         }
       } catch (emailErr) {

@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 // Email 1: Welcome (Day 0, sent at signup)
 // Email 2: QR Code (Day 2)
 // Email 3: First Sale Playbook (Day 4)
-// Email 4: Scarcity Reminder (Day 7)
+// Email 4: First Jobs (Day 7)
 // ═══════════════════════════════════════════════════════════════════════════
 
 export async function POST(req: NextRequest) {

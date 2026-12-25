@@ -4,6 +4,8 @@ import { getAppUrl } from "@/lib/url-helper";
 import { maskEmail, maskPhone, maskName } from "@/lib/mask";
 import { getDepositLabel } from "@/app/actions/fee-engine";
 import { pushToEmail } from "@/lib/server/push";
+import { founderFrom, founderSignature } from "./founderSignature";
+import { escapeHtml } from "@/utils/escapeHtml";
 import { computeBookingTakeHome, type BookingTakeHomeInput } from "./bookingTakeHome";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -327,6 +329,8 @@ export async function sendInstallerOnboardingEmail(
       ${ctaButton(profileUrl, "Connect Stripe & Activate")}
     </div>
 
+    ${founderSignature()}
+
     <p style="margin:0;color:#555;font-size:12px;text-align:center;">
       Questions? Reply to this email &mdash; we read every one.
     </p>
@@ -338,6 +342,7 @@ export async function sendInstallerOnboardingEmail(
     toName: data.name,
     subject: "Welcome to the Network — let's book your first job",
     html,
+    ...founderFrom(),
   });
 }
 
@@ -379,6 +384,8 @@ export async function sendOnboardingEmail2_QRCode(
       ${ctaButton(dashboardUrl, "Open Dashboard")}
     </div>
 
+    ${founderSignature()}
+
     <p style="margin:0;color:#555;font-size:12px;text-align:center;">
       Questions? Just reply to this email.
     </p>
@@ -390,6 +397,7 @@ export async function sendOnboardingEmail2_QRCode(
     toName: data.name,
     subject: "Your custom QR code is ready",
     html,
+    ...founderFrom(),
   });
 }
 
@@ -434,6 +442,8 @@ export async function sendOnboardingEmail3_FirstSale(
       ${ctaButton(dashboardUrl, "Open Dashboard to Copy Link")}
     </div>
 
+    ${founderSignature()}
+
     <p style="margin:0;color:#555;font-size:12px;text-align:center;">
       Questions? Just reply to this email.
     </p>
@@ -445,54 +455,64 @@ export async function sendOnboardingEmail3_FirstSale(
     toName: data.name,
     subject: "Copy + paste this to get your first lead",
     html,
+    ...founderFrom(),
   });
 }
 
 /**
  * Email 4 — Day 7
- * Subject: Don't let your free jobs go to waste.
- * Angle: Remind them of the 3-Job Trial scarcity.
+ * Angle: one quote this week. The first 3 jobs carry no platform fee
+ * (FREE_JOBS_LIMIT in payments.ts), and they don't expire.
  */
-export async function sendOnboardingEmail4_Scarcity(
+export async function sendOnboardingEmail4_FirstJobs(
   email: string,
-  data: { name: string; jobsCompleted?: number }
+  data: {
+    name: string;
+    slug?: string | null;
+    /** Jobs with a paid deposit, as checkout counts them */
+    jobsCompleted?: number;
+    /** False once they pay for Pro: checkout stops waiving the fee */
+    feeFreeJobs?: boolean;
+  }
 ): Promise<SendEmailResult> {
-  const dashboardUrl = `${getAppUrl()}/dashboard`;
-  const jobsLeft = Math.max(0, 3 - (data.jobsCompleted || 0));
+  const jobsDone = data.jobsCompleted || 0;
+  const jobsLeft = data.feeFreeJobs === false ? 0 : Math.max(0, 3 - jobsDone);
+  const buildUrl = `${getAppUrl()}/dashboard/build`;
+  const text = (t: string) => `<p style="margin:0 0 20px;color:#e5e5e5;font-size:16px;line-height:1.65;">${t}</p>`;
 
   const html = masterEmailLayout(
-    "Don't Let Your Free Jobs Expire",
+    jobsDone > 0 ? "Line Up Your Next Job" : "Get Your First Job Moving",
     `
-    <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hey ${data.name},</p>
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
-      Quick reminder: your first three completed installs are <strong style="color:#facc15;">platform-fee-free</strong>. That&rsquo;s the Custom 3D Designer, Automated Cut Lists, Auto-Routed Leads, and Instant Stripe Payouts &mdash; all on us.
-    </p>
+    ${text(`Hi ${escapeHtml(data.name)},`)}
+    ${text(
+      jobsDone > 0
+        ? "You've already booked work here. Nice start. The quickest way to the next one is another quote."
+        : "You've been set up for a week now. If you haven't landed a job yet, that's normal. The quickest way to get one moving is to send a single quote."
+    )}
+    ${text("Think of one person who has mentioned a messy garage: a neighbor, a past customer, a friend. Pick a rack size and send them a quote.")}
 
-    ${eyebrow("Trial Status")}
-    <div style="border-top:1px solid #222;border-bottom:1px solid #222;padding:24px 0;text-align:center;margin:0 0 28px;">
-      <p style="margin:0 0 4px;color:#facc15;font-size:48px;font-weight:900;line-height:1;">${jobsLeft}</p>
-      <p style="margin:0;color:#a3a3a3;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:1.5px;">${jobsLeft === 1 ? "Free Job Remaining" : "Free Jobs Remaining"}</p>
+    ${jobsLeft > 0 ? `
+    <div style="background-color:#111111;border:1px solid #2e2e2e;border-radius:12px;padding:24px 20px;margin:0 0 24px;">
+      <p style="margin:0 0 6px;color:#facc15;font-size:20px;font-weight:800;line-height:1.3;">No platform fee on your ${jobsDone > 0 ? "next" : "first"} ${jobsLeft === 1 ? "job" : `${jobsLeft} jobs`}</p>
+      <p style="margin:0;color:#e5e5e5;font-size:15px;line-height:1.6;">There's no deadline. ${jobsLeft === 1 ? "It's" : "They're"} yours whenever you book ${jobsLeft === 1 ? "it" : "them"}. Stripe's card processing fee still applies.</p>
+    </div>` : ""}
+
+    <div style="text-align:center;margin:0 0 28px;">
+      ${ctaButton(buildUrl, "Build a quote")}
     </div>
 
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:14px;line-height:1.7;">
-      Got a quote sitting in drafts? Send the link today &mdash; even one Pre-Sold Job inside the trial pays for the next year of platform usage.
-    </p>
-
-    <div style="text-align:center;margin:0 0 24px;">
-      ${ctaButton(dashboardUrl, "Open Dashboard")}
-    </div>
-
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
-      Questions? Just reply to this email.
-    </p>
+    ${data.slug ? text(`Rather let them design it themselves? Send them your page: <a href="${getAppUrl()}/p/${data.slug}" style="color:#facc15;">${getAppUrl().replace(/^https?:\/\//, "")}/p/${data.slug}</a>`) : ""}
+    ${text("Stuck on anything? Reply to this email and I'll help.")}
+    ${founderSignature()}
     `
   );
 
   return sendTransactionalEmail({
     to: email,
     toName: data.name,
-    subject: `${jobsLeft} free job${jobsLeft === 1 ? "" : "s"} remaining — don't let them expire`,
+    subject: jobsDone > 0 ? "Ready for your next job?" : "One quote could be your first job",
     html,
+    ...founderFrom(),
   });
 }
 
@@ -520,6 +540,8 @@ export async function sendInstallerWelcome(
       ${ctaButton(dashboardUrl, "Open Dashboard")}
     </div>
 
+    ${founderSignature()}
+
     <p style="margin:0;color:#555;font-size:13px;text-align:center;">
       Questions? Reply to this email anytime.
     </p>
@@ -531,6 +553,7 @@ export async function sendInstallerWelcome(
     toName: name,
     subject: "You're live on the Storage Network — let's get you booked",
     html,
+    ...founderFrom(),
   });
 }
 
@@ -554,7 +577,7 @@ export async function sendProWelcomeEmail(
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Welcome to Pro, ${data.name}.</p>
     <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
-      You&rsquo;ve unlocked the operating system built specifically for what you build. No more DM hunting, no more paper sketches, no more lost out-of-area leads. Everything below is live right now.
+      You&rsquo;ve unlocked the operating system built specifically for what you build. No more DM hunting, no more paper sketches. Everything below is live right now.
     </p>
 
     ${eyebrow("What's now active")}
@@ -577,12 +600,6 @@ export async function sendProWelcomeEmail(
           <p style="margin:4px 0 0;color:#a3a3a3;">Stripe takes ${depositLabel ? `the <strong style="color:#ffffff;">${depositLabel}</strong> deposit` : "the deposit"} before you ever drive out. Goodbye no-shows.</p>
         </td>
       </tr>
-      <tr>
-        <td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;vertical-align:top;">
-          <p style="margin:0;color:#facc15;font-weight:700;">Network Referral Income</p>
-          <p style="margin:4px 0 0;color:#a3a3a3;">Out-of-area leads pay you a 30% referral cut. Passive income from jobs you can&rsquo;t drive to.</p>
-        </td>
-      </tr>
     </table>
 
     ${eyebrow("Your Partner Link")}
@@ -590,9 +607,11 @@ export async function sendProWelcomeEmail(
 
     <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:32px;text-align:center;margin:0 0 24px;">
       <p style="margin:0 0 6px;color:#facc15;font-size:18px;font-weight:800;">Open the Command Center</p>
-      <p style="margin:0 0 20px;color:#a3a3a3;font-size:13px;">Job Tickets, Cut Lists, AI Asset Forge, leaderboard &mdash; all in one place.</p>
+      <p style="margin:0 0 20px;color:#a3a3a3;font-size:13px;">Job tickets, cut lists and marketing photos, all in one place.</p>
       ${ctaButton(dashboardUrl, "Open Dashboard")}
     </div>
+
+    ${founderSignature()}
 
     <p style="margin:0;color:#555;font-size:12px;text-align:center;">
       Post your link, text it, or stick it on the truck. Watch the inbound roll in.
@@ -605,6 +624,7 @@ export async function sendProWelcomeEmail(
     toName: data.name,
     subject: "Pro tools activated \u2014 let's book some jobs",
     html,
+    ...founderFrom(),
   });
 }
 
@@ -901,59 +921,6 @@ export function buildCustomerInquiryTemplate(data: CustomerInquiryData): string 
   );
 }
 
-export async function sendReferralHandoffEmail(
-  email: string,
-  data: {
-    referrerName: string;
-    customerCity?: string | null;
-    customerState?: string | null;
-    customerZip?: string | null;
-    localInstallerName?: string | null;
-    estimatedBounty?: number | null;
-  },
-  /** "usd" | "cad" — money in this email renders as CA$ for CAD jobs. */
-  currency?: string
-): Promise<SendEmailResult> {
-  const location = [data.customerCity, data.customerState].filter(Boolean).join(", ")
-    || (data.customerZip ? `ZIP ${data.customerZip}` : "another area");
-
-  const bountyDisplay = data.estimatedBounty
-    ? `$${data.estimatedBounty.toFixed(2)}`
-    : "30% of deposit";
-
-  const html = masterEmailLayout(
-    "Network Referral",
-    `
-    <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hey ${data.referrerName},</p>
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
-      Your branded link just generated an out-of-area lead in <strong style="color:#ffffff;">${location}</strong>${data.localInstallerName ? `. We&rsquo;ve handed them off to <strong style="color:#ffffff;">${data.localInstallerName}</strong>` : ""}. You&rsquo;re owed a referral cut.
-    </p>
-
-    ${eyebrow("Your Cut")}
-    <div style="border-top:1px solid #222;border-bottom:1px solid #222;padding:24px 0;text-align:center;margin:0 0 28px;">
-      <p style="margin:0;color:#facc15;font-size:36px;font-weight:900;line-height:1;">${bountyDisplay}</p>
-      <p style="margin:8px 0 0;color:#a3a3a3;font-size:13px;">30% of the deposit, minimum $15. Paid out to your Stripe once the customer books.</p>
-    </div>
-
-    <div style="text-align:center;margin:0 0 24px;">
-      ${ctaButton(`${getAppUrl()}/dashboard/referrals`, "View My Referrals")}
-    </div>
-
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
-      Keep sharing your link &mdash; every out-of-area booking pays you again.
-    </p>
-    `
-  );
-
-  return sendTransactionalEmail({
-    to: email,
-    toName: data.referrerName,
-    subject: `Network referral in ${location} — ${bountyDisplay} owed`,
-    html,
-    currency,
-  });
-}
-
 export async function sendBountyPaidEmail(
   email: string,
   data: {
@@ -983,10 +950,6 @@ export async function sendBountyPaidEmail(
     <div style="text-align:center;margin:0 0 24px;">
       ${ctaButton(`${getAppUrl()}/dashboard/referrals`, "View My Referrals")}
     </div>
-
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
-      Keep sharing your link &mdash; every out-of-area booking pays you 30% of the deposit.
-    </p>
     `
   );
 

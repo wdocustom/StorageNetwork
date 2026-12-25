@@ -129,7 +129,7 @@ function describeStatus(p: InstallerContextRow): string {
 
 const DRAFT_SYSTEM = `You write short, personal outreach emails from the founder of Storage Network to garage-storage installers who signed up for the platform but aren't actively using it.
 
-About Storage Network (storage-network.app): a platform for independent installers who build heavy-duty garage tote racks and storage. Installers get a branded booking link with a Custom 3D Designer homeowners use to design and pay a deposit online, Automated Cut Lists for every build, the AI Asset Forge for marketing graphics, auto-routed leads from the network, and instant Stripe payouts. Pro unlocks the branded page (their logo + custom pricing).
+About Storage Network (storage-network.app): a platform for independent installers who build heavy-duty garage tote racks and storage. Installers get a branded booking link with a Custom 3D Designer homeowners use to design and pay a deposit online, Automated Cut Lists for every build, the Asset Forge for marketing graphics, auto-routed leads from the network, and instant Stripe payouts. Pro unlocks the branded page (their logo + custom pricing).
 
 Rules:
 - Sound like a real person writing one-to-one: warm, direct, plain language. No hype, no emojis, no hashtags, no bullet-point walls.

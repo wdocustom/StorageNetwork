@@ -3,14 +3,14 @@
 //
 // Replaces the nine one-off launch announcements (Mar–Nov 2026: open
 // shelving + organizers, overhead storage, jig plans + material pricing,
-// referral bounty, customer tote inventory, reviews, AI design chat,
-// AI Asset Forge, feedback call) that kept dripping on every new installer
+// customer tote inventory, reviews, design chat, Asset Forge, feedback call) that kept dripping on every new installer
 // one a day. Same features, written as what the platform does, not as news.
 // The third and last email is tote rentals (toteRentalsAddonTemplate.ts).
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { getAppUrl } from "@/lib/url-helper";
+import { founderFrom, founderSignature } from "./founderSignature";
 import { LADDER_JIG_PRICE } from "@/lib/ladder-jig";
 
 export interface InstallerTourData {
@@ -76,6 +76,7 @@ function layout(opts: { title: string; preheader: string; kicker: string; headli
       <a href="${opts.cta.href}" style="display:inline-block;background:${YELLOW};color:${NAVY};padding:15px 32px;border-radius:12px;text-decoration:none;font-weight:800;font-size:16px;">${opts.cta.label}</a>
     </td></tr>
     ${opts.after ?? ""}
+    <tr><td style="padding:32px 0 0;">${founderSignature(MUTED)}</td></tr>
     <tr><td style="padding:40px 0 0;text-align:center;">
       <p style="margin:0;color:#5E6E85;font-size:12px;line-height:1.6;">
         Sent by <a href="${base}" style="color:#8FA0B8;text-decoration:none;font-weight:600;">Storage Network</a> to installers on the network.<br>
@@ -131,16 +132,16 @@ export function tourSellMoreHtml(data: InstallerTourData): string {
 
 // ── Day 14: keep customers coming back ─────────────────────────────────────
 
-export const TOUR_COME_BACK_SUBJECT = "Keep customers coming back (and get paid on leads you can't take)";
+export const TOUR_COME_BACK_SUBJECT = "Keep customers coming back";
 
 export function tourComeBackHtml(data: InstallerTourData): string {
   const base = getAppUrl();
   return layout({
     title: "Keep customers coming back",
-    preheader: "Tote inventory QR codes, verified reviews, design help on your link, marketing images and referral pay.",
+    preheader: "Tote inventory QR codes, verified reviews, design help on your link and marketing images.",
     kicker: "Getting the most from the network",
     headline: "Keep customers coming back.",
-    lede: "The job doesn't end at the install. These keep your name in front of customers and bring in work you'd otherwise miss.",
+    lede: "The job doesn't end at the install. These keep your name in front of customers and bring them back for the next rack.",
     items: [
       {
         title: "Racks that remember what's in every tote",
@@ -162,11 +163,6 @@ export function tourComeBackHtml(data: InstallerTourData): string {
         body: "The Asset Forge makes ad-ready images of garages and racks for Facebook, Marketplace and flyers. You earn credits as you complete jobs.",
         link: { href: `${base}/dashboard/marketing`, label: "Open Marketing" },
       },
-      {
-        title: "Get paid on leads outside your area",
-        body: "When someone uses your link from outside your service area, we route them to a local installer and you get a referral cut.",
-        link: { href: `${base}/dashboard/referrals`, label: "Open Referrals" },
-      },
     ],
     cta: { href: `${base}/dashboard`, label: "Open my dashboard" },
     after: `
@@ -180,6 +176,6 @@ export function tourComeBackHtml(data: InstallerTourData): string {
 
 export async function sendInstallerTourEmail(step: 1 | 2, email: string, data: InstallerTourData): Promise<SendEmailResult> {
   return step === 1
-    ? sendTransactionalEmail({ to: email, subject: TOUR_SELL_MORE_SUBJECT, html: tourSellMoreHtml(data) })
-    : sendTransactionalEmail({ to: email, subject: TOUR_COME_BACK_SUBJECT, html: tourComeBackHtml(data) });
+    ? sendTransactionalEmail({ to: email, subject: TOUR_SELL_MORE_SUBJECT, html: tourSellMoreHtml(data), ...founderFrom() })
+    : sendTransactionalEmail({ to: email, subject: TOUR_COME_BACK_SUBJECT, html: tourComeBackHtml(data), ...founderFrom() });
 }
