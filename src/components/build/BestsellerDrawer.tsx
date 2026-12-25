@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Plus, Check, Package, Star } from "lucide-react";
+import { Loader2, Plus, Check, Package, Trophy } from "lucide-react";
 import BottomDrawer from "./BottomDrawer";
 import { BESTSELLER_PRESETS } from "@/lib/presets";
 import type { CompoundBuildResult } from "@/app/actions/calculator";
@@ -41,11 +41,11 @@ export default function BestsellerDrawer({
       isOpen={isOpen}
       onClose={onClose}
       title="Bestsellers"
-      subtitle="Proven presets — fastest to quote"
-      icon={<Star className="h-4 w-4 text-yellow-400" />}
+      subtitle="Ready-made layouts"
+      icon={<Trophy className="h-4 w-4 text-yellow-400" />}
     >
-      <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-stone-600">
-        Quick Select — Bestsellers
+      <label className="mb-1 block text-xs font-bold text-slate-400">
+        Layout
       </label>
       <select
         value={selectedPreset}
@@ -53,7 +53,7 @@ export default function BestsellerDrawer({
           onSelectedPresetChange(e.target.value);
           onPresetHasTotesChange(true);
         }}
-        className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white focus:border-yellow-400 focus:outline-none"
+        className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-base text-white focus:border-yellow-400 focus:outline-none"
       >
         <option value="">Choose a bestseller…</option>
         {BESTSELLER_PRESETS.filter((p) => {
@@ -79,7 +79,7 @@ export default function BestsellerDrawer({
             </div>
           ) : activePresetObj?.totesDisabled ? (
             <div className="flex items-center gap-3 rounded-lg bg-slate-800 px-3 py-2.5 text-sm text-stone-400">
-              <Package className="h-4 w-4 text-stone-500" />
+              <Package className="h-4 w-4 text-slate-400" />
               Frame only — no totes
             </div>
           ) : (
@@ -95,7 +95,7 @@ export default function BestsellerDrawer({
           )}
 
           {presetLoading && (
-            <div className="flex items-center justify-center gap-2 py-3 text-sm text-stone-500">
+            <div className="flex items-center justify-center gap-2 py-3 text-sm text-slate-400">
               <Loader2 className="h-4 w-4 animate-spin" />
               Calculating…
             </div>
@@ -108,7 +108,7 @@ export default function BestsellerDrawer({
                   <p className="text-lg font-black text-white">
                     {presetResult.totalSlots} slots
                   </p>
-                  <p className="text-[10px] font-bold uppercase text-stone-500">
+                  <p className="text-xs font-bold text-slate-400">
                     {presetResult.subUnits.map((u) => `${u.cols}×${u.rows}`).join(" + ")}
                   </p>
                 </div>
@@ -116,14 +116,14 @@ export default function BestsellerDrawer({
                   <p className="text-lg font-black text-yellow-400">
                     <CurrencySymbol />{presetResult.totalPrice.toLocaleString()}
                   </p>
-                  <p className="text-[10px] font-bold uppercase text-stone-500">
+                  <p className="text-xs font-bold text-slate-400">
                     {presetResult.presetName}
                   </p>
                 </div>
               </div>
               <button
                 onClick={onAddPreset}
-                className={`mt-3 flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-bold uppercase tracking-wider transition-all ${
+                className={`mt-3 flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-bold transition-all ${
                   presetAdded
                     ? "bg-emerald-500 text-white"
                     : "bg-yellow-400 text-gray-950 hover:bg-yellow-300"
@@ -132,12 +132,12 @@ export default function BestsellerDrawer({
                 {presetAdded ? (
                   <>
                     <Check className="h-4 w-4" />
-                    Added to Quote
+                    Added
                   </>
                 ) : (
                   <>
                     <Plus className="h-4 w-4" />
-                    Add to Quote
+                    Add to quote
                   </>
                 )}
               </button>

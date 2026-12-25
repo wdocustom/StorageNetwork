@@ -2,21 +2,23 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { AlertCircle, ChevronRight, Settings } from "lucide-react";
+import { AlertCircle, BookOpen, CalendarOff, DollarSign, Eye, Package, Plus, Settings, type LucideIcon } from "lucide-react";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { currencySymbol } from "@/lib/geo/currency";
 import { getServiceClient } from "@/lib/supabase-server";
 import { loadToday } from "@/lib/server/dashboard-today";
-import { getInstallerLink } from "@/lib/utils";
+import { getAppUrl, getInstallerLink } from "@/lib/utils";
 import { todayInstallDateKey } from "@/utils/installDate";
 import SetupChecklist from "@/components/dashboard/SetupChecklist";
-import ActionNudge from "@/components/dashboard/ActionNudge";
 import LiveLeaderboard from "@/components/dashboard/LiveLeaderboard";
 import NetworkPassiveIncome from "@/components/dashboard/NetworkPassiveIncome";
 import PromoBanner from "@/components/dashboard/PromoBanner";
-import ProPill from "@/components/dashboard/ProPill";
 import TodayJobs from "@/components/dashboard/TodayJobs";
-import TodayInsights, { TodayInsightsSkeleton } from "@/components/dashboard/TodayInsights";
+import TodayQuotes from "@/components/dashboard/TodayQuotes";
+import ShareLink from "@/components/dashboard/ShareLink";
+import RackDrawing from "@/components/build/RackDrawing";
+import { listQuoteRequests } from "@/app/actions/quote-requests";
+import { loadProfileViews } from "@/lib/server/dashboard-insights";
 import PageHeader from "@/components/dashboard/PageHeader";
 import ToteRentalsTile from "@/components/dashboard/ToteRentalsTile";
 import DesignerTile from "@/components/dashboard/DesignerTile";
@@ -29,12 +31,11 @@ import { ACCOUNT_ROLE_COLUMNS, isStructureBuilder } from "@/lib/account-home";
 // (lib/server/dashboard-today), so it arrives with real numbers.
 //
 //   account alerts (only when something blocks getting paid or booked)
-//   → stats → jobs that need something → analytics peek → setup / coaching
-//   → leaderboard
+//   → new quote → what needs doing → quotes to follow up → booking link
+//   → tiles, sized by how often they're opened → network
 //
-// Tools that used to be tiles here live in the tab bar and under More;
-// the exceptions are Tote rentals, for installers who run one too, and
-// the shed and coop designer add-on (open it, or the offer to add it).
+// Jobs, Quote and Marketing have tabs, so the tiles are for what doesn't.
+// The setup checklist comes right after New quote until there are jobs.
 // ═══════════════════════════════════════════════════════════════════════════
 
 interface Alert {
@@ -65,7 +66,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     await getServiceClient().from("profiles").update({ last_login_at: new Date().toISOString() }).eq("id", user.id);
   });
 
-  const { profile, trial, setup, nudge, revenue, jobsDone, jobs } = await loadToday(user.id);
+  const [{ profile, trial, setup, nudge, revenue, jobsDone, jobs, quotes }, requested] = await Promise.all([loadToday(user.id), listQuoteRequests().catch(() => null)]);
 
   const welcomeName = profile?.business_name || profile?.first_name || "Partner";
   const leadLink = profile ? getInstallerLink(profile) : "";
@@ -73,16 +74,16 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   // One list instead of a stack of banners; worst first.
   const alerts: Alert[] = [];
   if (trial.trialExpired && !trial.softLocked) {
-    alerts.push({ text: "Your trial has ended — booking links are paused.", cta: "Subscribe", href: "/upgrade", tone: "red" });
+    alerts.push({ text: "Your trial has ended, so your booking link is paused.", cta: "Subscribe", href: "/upgrade", tone: "red" });
   } else if (trial.softLocked) {
     alerts.push({
-      text: `Trial ended — finish your ${trial.activeJobsCount} active ${trial.activeJobsCount === 1 ? "job" : "jobs"}; new bookings are paused.`,
+      text: `Your trial has ended. Finish your ${trial.activeJobsCount} open ${trial.activeJobsCount === 1 ? "job" : "jobs"}; new bookings are paused.`,
       cta: "Subscribe",
       href: "/upgrade",
       tone: "amber",
     });
   } else if (trial.onTrial && trial.jobCapReached) {
-    alerts.push({ text: "All 3 trial jobs used — subscribe to accept new bookings.", cta: "Subscribe", href: "/upgrade", tone: "amber" });
+    alerts.push({ text: "You've used your 3 trial jobs. Subscribe to take new bookings.", cta: "Subscribe", href: "/upgrade", tone: "amber" });
   }
   if (profile && !profile.stripe_account_id) {
     alerts.push({ text: "Connect Stripe so you can get paid.", cta: "Connect", href: "/dashboard/profile", tone: "amber" });
@@ -91,33 +92,35 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     alerts.push({ text: "Add your city and state so customers can find you.", cta: "Update", href: "/dashboard/profile", tone: "red" });
   }
 
+  const settingUp = !!setup && !setup.allComplete && !setup.dismissed;
+  // The nudges about quotes and jobs are lists on this page already
+  const idea = nudge && ["no_social", "share_success"].includes(nudge.id) ? { text: nudge.title, href: nudge.ctaHref } : { text: "Ready-made posts to share it with", href: "/dashboard/marketing" };
+  // New here: setting up comes first. With jobs on, the jobs do.
+  const checklist = profile && settingUp && (
+    <div data-tour="setup-checklist" className="empty:hidden">
+      <SetupChecklist userId={profile.id} bookingLink={leadLink} initialStatus={setup} />
+    </div>
+  );
+  const money = `${currencySymbol(profile?.currency)}${revenue.toLocaleString()}`;
+
   return (
     <div className="min-h-screen bg-slate-950">
       {/* ── Header ── */}
       <PageHeader
-        title="Today"
-        subtitle={welcomeName}
+        title={welcomeName}
         actions={
           <>
-            {trial.onTrial ? (
-              <Link
-                href="/upgrade"
-                className={`rounded px-2 py-0.5 text-[10px] font-black uppercase tracking-widest ${
-                  trial.jobCapReached ? "bg-amber-400/15 text-amber-400" : "bg-purple-400/15 text-purple-400"
-                }`}
-              >
-                {trial.jobCapReached
-                  ? "Trial · cap reached"
-                  : `Trial · ${trial.jobsRemaining} ${trial.jobsRemaining === 1 ? "job" : "jobs"} left`}
+            {trial.onTrial && (
+              <Link href="/upgrade" className="rounded-full bg-slate-800 px-3 py-1.5 text-xs font-bold text-yellow-400">
+                {trial.jobCapReached ? "Trial used up" : `Trial, ${trial.jobsRemaining} ${trial.jobsRemaining === 1 ? "job" : "jobs"} left`}
               </Link>
-            ) : (
-              <ProPill link={leadLink} />
             )}
             <Link
               href="/dashboard/profile"
               data-tour="settings"
-              className="rounded-lg p-2 text-stone-500 transition-colors hover:bg-slate-800 hover:text-white"
+              className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white"
               title="Settings"
+              aria-label="Settings"
             >
               <Settings className="h-5 w-5" />
             </Link>
@@ -126,17 +129,17 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       />
 
       <main className="px-4 py-5 sm:px-6">
-        <div className="mx-auto w-full max-w-3xl space-y-4">
+        <div className="mx-auto w-full max-w-3xl space-y-5">
           {/* ── Account alerts ── */}
           {alerts.length > 0 && (
-            <ul className="divide-y divide-slate-800 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
+            <ul className="divide-y divide-slate-800 overflow-hidden rounded-2xl bg-slate-900">
               {alerts.map((a) => (
                 <li key={a.text} className="flex items-center gap-3 px-4 py-3">
                   <AlertCircle className={`h-4 w-4 shrink-0 ${a.tone === "red" ? "text-red-400" : "text-amber-400"}`} />
-                  <p className="min-w-0 flex-1 text-xs text-stone-300">{a.text}</p>
+                  <p className="min-w-0 flex-1 text-sm text-slate-200">{a.text}</p>
                   <Link
                     href={a.href}
-                    className="shrink-0 rounded-lg bg-slate-800 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-white transition hover:bg-slate-700"
+                    className="shrink-0 flex min-h-10 items-center rounded-lg bg-slate-800 px-3.5 text-sm font-bold text-white hover:bg-slate-700"
                   >
                     {a.cta}
                   </Link>
@@ -145,75 +148,107 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             </ul>
           )}
 
-          {/* ── Turn on push notifications (until on or dismissed) ── */}
           {racksOn && (
             <p className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
               Tote racks are on. Your shed and coop designer is still here on Today, and tote rack jobs near you come in under Jobs.
             </p>
           )}
 
-          <PushPrompt />
-
           {/* ── Launch pricing (only for installers who aren't Pro yet) ── */}
           {profile && !profile.is_pro && !trial.onTrial && <PromoBanner hasStripeConnected={!!profile.stripe_account_id} />}
 
-          {/* ── Stats ── */}
-          <Link
-            href="/dashboard/sales"
-            className="flex items-center rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3 transition hover:border-slate-700"
-          >
-            <div className="flex flex-1 items-center justify-around">
-              <Stat value={`${currencySymbol(profile?.currency)}${revenue.toLocaleString()}`} label="Revenue" />
-              <div className="h-6 w-px bg-slate-800" />
-              <Stat value={jobsDone} label="Jobs done" />
-              <div className="h-6 w-px bg-slate-800" />
-              <Stat value={jobs.length} label="Active jobs" />
-            </div>
-            <ChevronRight className="ml-3 h-4 w-4 shrink-0 text-stone-600" />
+          {/* ── The main thing ── */}
+          <Link href="/dashboard/build" className="flex items-center gap-4 overflow-hidden rounded-3xl bg-yellow-400 p-5 text-slate-950 transition hover:bg-yellow-300 active:scale-[0.99]">
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-2 text-2xl font-black leading-tight">
+                <Plus className="h-6 w-6 shrink-0" strokeWidth={3} aria-hidden /> New quote
+              </span>
+              <span className="mt-1 block font-semibold leading-snug">Pick a rack, see the price, send the link</span>
+            </span>
+            <span className="-my-2 w-28 shrink-0 rounded-xl bg-slate-950 p-2.5 sm:w-36 [&_svg]:h-16 sm:[&_svg]:h-20" aria-hidden>
+              <RackDrawing cols={4} rows={2} width={86.5} height={42} totes wheels top toteType="HDX" />
+            </span>
           </Link>
 
-          {/* ── Tote rentals (installers who also run a tote rental business) ── */}
-          <Suspense fallback={null}>
-            <ToteRentalsTile userId={user.id} />
-          </Suspense>
+          {jobs.length === 0 && checklist}
 
-          {/* ── Shed and coop designer: open it, or the offer to add it ── */}
-          {profile && (
-            <Suspense fallback={null}>
-              <DesignerTile userId={user.id} />
-            </Suspense>
-          )}
+          <TodayJobs jobs={jobs} requests={requested?.requests} serverToday={todayInstallDateKey()} />
 
-          {/* ── Jobs that need something ── */}
-          <TodayJobs jobs={jobs} serverToday={todayInstallDateKey()} />
+          <TodayQuotes quotes={quotes} me={profile?.first_name || welcomeName} baseUrl={getAppUrl()} />
 
-          {/* ── Analytics peek (streams in; never holds the page) ── */}
-          <Suspense fallback={<TodayInsightsSkeleton />}>
-            <TodayInsights userId={user.id} slug={profile?.slug ?? null} />
-          </Suspense>
+          {jobs.length > 0 && checklist}
 
-          {/* ── Onboarding, then coaching once onboarding is done ── */}
-          {profile && (
-            <div data-tour="setup-checklist" className="empty:hidden">
-              <SetupChecklist userId={profile.id} bookingLink={leadLink} initialStatus={setup} />
+          {/* ── Until it's on or dismissed ── */}
+          <PushPrompt />
+
+          {leadLink && <ShareLink link={leadLink} idea={idea} />}
+
+          {/* ── Everything else, by how often it's opened ── */}
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <Tile href="/dashboard/sales" icon={DollarSign} title="Sales">
+                {jobsDone > 0 ? `${money}, ${jobsDone} ${jobsDone === 1 ? "job" : "jobs"}` : "None yet"}
+              </Tile>
+              <Tile href="/dashboard/analytics" icon={Eye} title="Page visits">
+                {profile?.slug ? (
+                  <Suspense fallback="Last 30 days">
+                    <Views slug={profile.slug} />
+                  </Suspense>
+                ) : (
+                  "Set up your page"
+                )}
+              </Tile>
             </div>
-          )}
-          {profile && (!setup || setup.allComplete || setup.dismissed) && <ActionNudge userId={profile.id} initialNudge={nudge} />}
+            <div className="grid grid-cols-3 gap-2">
+              <SmallTile href="/dashboard/guides" icon={BookOpen} title="Plans" />
+              <SmallTile href="/dashboard/schedule" icon={CalendarOff} title="Schedule" />
+              <SmallTile href="/dashboard/inventory" icon={Package} title="Inventory" />
+            </div>
+          </div>
 
-          {/* ── Network ── */}
-          {profile && <LiveLeaderboard userId={profile.id} />}
-          {profile && <NetworkPassiveIncome userId={profile.id} />}
+          <div className="space-y-2">
+            {/* Installers who also run a tote rental business */}
+            <Suspense fallback={null}>
+              <ToteRentalsTile userId={user.id} />
+            </Suspense>
+            {/* Open the shed and coop designer, or the offer to add it */}
+            {profile && (
+              <Suspense fallback={null}>
+                <DesignerTile userId={user.id} />
+              </Suspense>
+            )}
+            {profile && <LiveLeaderboard userId={profile.id} />}
+            {profile && <NetworkPassiveIncome userId={profile.id} />}
+          </div>
         </div>
       </main>
     </div>
   );
 }
 
-function Stat({ value, label }: { value: string | number; label: string }) {
+async function Views({ slug }: { slug: string }) {
+  const { views, before } = await loadProfileViews(slug).catch(() => ({ views: 0, before: 0 }));
+  return `${views.toLocaleString()} in 30 days${before && views > before ? `, up from ${before.toLocaleString()}` : ""}`;
+}
+
+const tile = "bg-slate-900 transition hover:bg-slate-800/70 active:scale-[0.99]";
+
+function Tile({ href, icon: Icon, title, children }: { href: string; icon: LucideIcon; title: string; children: React.ReactNode }) {
   return (
-    <div className="text-center">
-      <p className="text-lg font-black text-white">{value}</p>
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-500">{label}</p>
-    </div>
+    <Link href={href} className={`${tile} min-w-0 rounded-2xl p-4`}>
+      <span className="flex items-center gap-2 font-extrabold text-white">
+        <Icon className="h-5 w-5 shrink-0 text-yellow-400" aria-hidden /> {title}
+      </span>
+      <span className="mt-1 block text-sm text-slate-400">{children}</span>
+    </Link>
+  );
+}
+
+function SmallTile({ href, icon: Icon, title }: { href: string; icon: LucideIcon; title: string }) {
+  return (
+    <Link href={href} className={`${tile} flex min-h-[4.5rem] min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl px-1`}>
+      <Icon className="h-5 w-5 text-slate-300" aria-hidden />
+      <span className="max-w-full truncate text-[13px] font-semibold text-white">{title}</span>
+    </Link>
   );
 }

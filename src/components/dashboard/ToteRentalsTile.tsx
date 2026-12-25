@@ -41,21 +41,21 @@ export default async function ToteRentalsTile({ userId }: { userId: string }) {
     <Link
       href="/rentals/dashboard"
       data-tour="tote-rentals-tile"
-      className="flex items-center gap-3 rounded-2xl border border-yellow-400/30 bg-yellow-400/[0.06] px-4 py-3 transition hover:border-yellow-400/60"
+      className="flex items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 transition hover:bg-slate-800/70"
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-yellow-400 text-slate-950">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-800 text-yellow-400">
         <Package className="h-5 w-5" />
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
-          <span className="truncate text-sm font-extrabold text-white">Tote rentals</span>
-          <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${live ? "bg-emerald-400/15 text-emerald-300" : "bg-slate-800 text-slate-300"}`}>
+          <span className="truncate font-extrabold text-white">Tote rentals</span>
+          <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${live ? "bg-emerald-400/15 text-emerald-300" : "bg-slate-800 text-slate-300"}`}>
             {live ? "Live" : "Draft"}
           </span>
         </span>
-        <span className={`block truncate text-xs ${(requests ?? 0) > 0 ? "font-bold text-yellow-400" : "text-stone-400"}`}>{line}</span>
+        <span className={`block truncate text-sm ${(requests ?? 0) > 0 ? "font-bold text-yellow-400" : "text-slate-400"}`}>{line}</span>
       </span>
-      <ChevronRight className="h-4 w-4 shrink-0 text-stone-500" />
+      <ChevronRight className="h-4 w-4 shrink-0 text-slate-600" />
     </Link>
   );
 }

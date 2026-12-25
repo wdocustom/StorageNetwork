@@ -27,7 +27,7 @@ function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] || "there";
 }
 
-function messageFor(q: OpenQuote, me: string, link: string): string {
+export function messageFor(q: OpenQuote, me: string, link: string): string {
   const hi = `Hi ${firstName(q.customerName)}, it's ${me}.`;
   switch (q.heat) {
     case "payment":

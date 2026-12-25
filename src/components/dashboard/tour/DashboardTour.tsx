@@ -350,7 +350,7 @@ function Card({
       <div className="mb-3 h-1 overflow-hidden rounded-full bg-slate-800" style={{ marginRight: onClose ? 28 : 0 }}>
         <div className="h-full rounded-full bg-yellow-400 transition-[width] duration-300" style={{ width: `${((stepIndex + 1) / total) * 100}%` }} />
       </div>
-      <p className="text-[10px] font-bold uppercase tracking-widest text-yellow-400">
+      <p className="text-xs font-semibold text-slate-400">
         {stepIndex + 1} of {total}
       </p>
       <h3 id={titleId} className="mt-1 text-sm font-black text-white">
@@ -363,7 +363,7 @@ function Card({
             type="button"
             onClick={primary.onClick}
             autoFocus
-            className="flex items-center gap-1.5 rounded-lg bg-yellow-400 px-4 py-2 text-xs font-black uppercase tracking-wider text-slate-950 transition hover:bg-yellow-300 active:scale-95"
+            className="flex items-center gap-1.5 rounded-lg bg-yellow-400 px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-yellow-300 active:scale-95"
           >
             {primary.label}
             {primary.label !== "Finish" && <ArrowRight className="h-3.5 w-3.5" />}

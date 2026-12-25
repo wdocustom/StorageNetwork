@@ -49,9 +49,9 @@ export const INSTALLER_TOUR_STEPS: TourStep[] = [
   {
     id: "share-link",
     title: "Copy your link",
-    body: "Tap the yellow PRO pill. It copies your link: your profile page, where customers see your work and design a rack at your prices. Paste it in Facebook posts, texts and your bio.",
+    body: "Tap Copy. This is your booking link: your profile page, where customers see your work and design a rack at your prices. Paste it in Facebook posts, texts and your bio.",
     missingBody:
-      "Your link is your profile page, where customers see your work and design a rack at your prices. While you're on a trial, copy it from the setup checklist on this page.",
+      "Your booking link is your profile page, where customers see your work and design a rack at your prices. Copy it here on Today any time.",
     target: "share-link",
     advance: "tap",
     route: "/dashboard",
@@ -133,7 +133,7 @@ export const INSTALLER_TOUR_STEPS: TourStep[] = [
   {
     id: "nav-quote",
     title: "Build a quote",
-    body: "Quote is where you price a job and send the customer a pay link. Tap Quote.",
+    body: "Quote is where you pick a rack, see its price and send your customer the link. Tap Quote.",
     target: "nav-quote",
     advance: "tap",
   },

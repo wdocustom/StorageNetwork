@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { getSessionUser, getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { calculateBuild, calculateCompoundBuild, calculateShelvingUnit, calculateOverheadStorageUnit, type CompoundBuildResult } from "@/app/actions/calculator";
 import { BESTSELLER_PRESETS } from "@/lib/presets";
@@ -26,46 +26,87 @@ import { type MaterialBreakdown, type MaterialPrices } from "@/utils/calculateMa
 import { calculateMaterialCostServer } from "@/app/actions/calculate-materials";
 import { type MaterialInventory, normalizeInventory } from "@/utils/inventoryManager";
 import type { MaterialPricingConfig } from "@/app/actions/material-pricing";
-import { HardHat, Loader2, PenLine, UserPlus } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, Plus } from "lucide-react";
 
-import BookingModal from "@/components/booking/BookingModal";
 import type { InstallerPricing } from "@/types/viewModels";
 import { getBuildFeeBreakdown, getEstimatedSalesTax, type BuildFeeBreakdown } from "@/app/actions/fee-engine";
 import { logActivityClient } from "@/lib/activity-client";
 
-// POS-style build configurator components
-import AICommandBar, { type AiResultUnit } from "@/components/build/AICommandBar";
-import ProductTilesGrid, { type DrawerType } from "@/components/build/ProductTilesGrid";
+import DescribeJob, { type AiResultUnit } from "@/components/build/DescribeJob";
+import OtherProducts, { type DrawerType } from "@/components/build/OtherProducts";
+import BottomDrawer from "@/components/build/BottomDrawer";
 import BestsellerDrawer from "@/components/build/BestsellerDrawer";
-import CustomUnitDrawer from "@/components/build/CustomUnitDrawer";
+import OtherItemDrawer from "@/components/build/OtherItemDrawer";
 import ShelvingDrawer from "@/components/build/ShelvingDrawer";
 import OverheadDrawer from "@/components/build/OverheadDrawer";
 import RaisedBedDrawer from "@/components/build/RaisedBedDrawer";
 import ChairDrawer from "@/components/build/ChairDrawer";
-import CartBar from "@/components/build/CartBar";
-import QuoteSuccessModal from "@/components/build/QuoteSuccessModal";
-import type { UnitConfig as BuildUnitConfig, UnitOption } from "@/components/build/types";
+import RackBuilder from "@/components/build/RackBuilder";
+import QuoteItems, { quoteLines } from "@/components/build/QuoteItems";
+import QuoteCustomer, { type QuoteCustomerFields, type ZipCheckStatus } from "@/components/build/QuoteCustomer";
+import QuoteDone from "@/components/build/QuoteDone";
+import YouKeep from "@/components/build/YouKeep";
+import type { BuildResultData, Rack, UnitConfig as BuildUnitConfig, UnitOption } from "@/components/build/types";
 import { isRackUnit, optionPriceDelta, slotsOf } from "@/components/build/unitOptions";
 import BlueprintCanvas from "@/components/visualizer/BlueprintCanvas";
 import Link from "next/link";
 import PageHeader from "@/components/dashboard/PageHeader";
+import { CurrencySymbol } from "@/components/currency/CurrencyContext";
 import { isCompletePostalInput, isValidPostalCode } from "@/lib/geo/postal";
 
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Build Configurator — Estimate, Quote & New Build
+// Quote: what they want, then who it's for.
+//
+//   build   the tote rack on the page with its live price, other products below
+//   send    the items, the customer, the total, one button (?step=send)
+//   done    the link, ready to text or copy
+//
+//   ?edit={leadId}     change a saved quote (after its deposit: add to it)
+//   ?from={leadId}     another quote for an earlier customer
+//   ?request={id}      answer a customer's quote request
 // ═══════════════════════════════════════════════════════════════════════════
 
 type ToteType = "HDX" | "GM";
 type UnitTypeOption = "standard" | "mini";
-type InputMode = "wallFit" | "custom";
+
+const START_RACK: Rack = {
+  mode: "size",
+  cols: 4,
+  rows: 2,
+  wallW: "",
+  wallH: "",
+  toteType: "HDX",
+  orientation: "standard",
+  unitType: "standard",
+  hasTotes: true,
+  hasWheels: true,
+  hasTop: true,
+  indoor: false,
+};
+const NO_CUSTOMER: QuoteCustomerFields = { name: "", email: "", phone: "", zip: "", code: "", line1: "", line2: "", city: "", state: "" };
+
+const inches = (v: string) => {
+  const n = parseFloat(v);
+  return n > 0 ? n : 0;
+};
+/** Everything about a rack its price and size depend on */
+const rackKey = (r: Rack) =>
+  JSON.stringify([r.mode === "size" ? [r.cols, r.rows] : [inches(r.wallW), inches(r.wallH)], r.mode, r.toteType, r.orientation, r.unitType, r.hasTotes, r.hasWheels, r.hasTop]);
 
 // Use the shared UnitConfig type (kept in sync across build components)
 type UnitConfig = BuildUnitConfig;
 
-export default function BuildConfiguratorPage() {
+/** A different quote to work on is a fresh page */
+export default function QuotePage() {
+  const q = useSearchParams();
+  return <Quote key={["edit", "from", "request"].map((k) => q.get(k) ?? "").join("|")} />;
+}
+
+function Quote() {
   const supabase = getSupabaseBrowserClient();
   const searchParams = useSearchParams();
+  const pathname = usePathname();
 
   // Edit mode — when ?edit={leadId} is in the URL
   const [editingLeadId, setEditingLeadId] = useState<string | null>(null);
@@ -95,71 +136,28 @@ export default function BuildConfiguratorPage() {
   const [installerFirstName, setInstallerFirstName] = useState("");
   const [installerPhone, setInstallerPhone] = useState("");
 
-  // Input mode toggle
-  const [inputMode, setInputMode] = useState<InputMode>("wallFit");
-
-  // Wall fit inputs
-  const [wallWidth, setWallWidth] = useState("");
-  const [wallHeight, setWallHeight] = useState("");
-
-  // Custom grid inputs
-  const [customCols, setCustomCols] = useState("3");
-  const [customRows, setCustomRows] = useState("4");
-
-  // Common inputs
-  const [toteType, setToteType] = useState<ToteType>("HDX");
-  const [orientation, setOrientation] = useState<"standard" | "sideways">("standard");
-  const [unitType, setUnitType] = useState<UnitTypeOption>("standard");
-  const [hasTotes, setHasTotes] = useState(true);
-  const [hasWheels, setHasWheels] = useState(true);
-  const [hasTop, setHasTop] = useState(false);
-  const [indoorDelivery, setIndoorDelivery] = useState(false);
+  // The rack being put together, and its price and size (result.key says
+  // which version of the rack they're for)
+  const [rack, setRack] = useState<Rack>(START_RACK);
+  const [result, setResult] = useState<(BuildResultData & { key: string }) | null>(null);
+  const [calcError, setCalcError] = useState("");
+  const [added, setAdded] = useState("");
 
   // Multiple units for quotes
   const [units, setUnits] = useState<UnitConfig[]>([]);
 
-  // Results
-  const [buildResult, setBuildResult] = useState<{
-    cols: number;
-    rows: number;
-    price: number;
-    totalW: number;
-    totalH: number;
-    depth: number;
-    slots: number;
-    unitType: "standard" | "mini";
-    orientation: "standard" | "sideways";
-  } | null>(null);
-  const [manifest, setManifest] = useState<BuildManifest | null>(null);
-  const [materialBreakdown, setMaterialBreakdown] = useState<MaterialBreakdown | null>(null);
-  const [calculating, setCalculating] = useState(false);
-  const [calcError, setCalcError] = useState("");
-
-  // Assembly guide overlay
-
-  // Quote state (form is now in CartBar; success is QuoteSuccessModal)
-  const [customerName, setCustomerName] = useState("");
-  const [customerEmail, setCustomerEmail] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
-  const [quoteDiscountCode, setQuoteDiscountCode] = useState("");
+  const [customer, setCustomer] = useState<QuoteCustomerFields>(NO_CUSTOMER);
+  const patchCustomer = useCallback((f: Partial<QuoteCustomerFields>) => setCustomer((c) => ({ ...c, ...f })), []);
+  const deliveryZip = customer.zip;
   const [quoteSending, setQuoteSending] = useState(false);
   const [quoteSent, setQuoteSent] = useState(false);
   // createQuote found this exact quote already sent in the last 24h
   const [quoteAlreadySent, setQuoteAlreadySent] = useState(false);
   const [quoteError, setQuoteError] = useState("");
   const [quoteLeadId, setQuoteLeadId] = useState<string | null>(null);
-  const [quoteLinkCopied, setQuoteLinkCopied] = useState(false);
-
-  // Delivery address state
-  const [deliveryLine1, setDeliveryLine1] = useState("");
-  const [deliveryLine2, setDeliveryLine2] = useState("");
-  const [deliveryCity, setDeliveryCity] = useState("");
-  const [deliveryState, setDeliveryState] = useState("");
-  const [deliveryZip, setDeliveryZip] = useState("");
-  const [showDeliveryAddress, setShowDeliveryAddress] = useState(false);
 
   // Referral / handoff state (real-time ZIP check)
-  const [zipCheckStatus, setZipCheckStatus] = useState<"idle" | "checking" | "in_area" | "referral" | "waitlist">("idle");
+  const [zipCheckStatus, setZipCheckStatus] = useState<ZipCheckStatus>("idle");
   const [zipCoveringName, setZipCoveringName] = useState("");
   const [quoteReferralStatus, setQuoteReferralStatus] = useState<ReferralStatus>("none");
   const [quoteCoveringName, setQuoteCoveringName] = useState("");
@@ -171,11 +169,6 @@ export default function BuildConfiguratorPage() {
 
   // Indoor delivery fee config (fetched from installer profile)
   const [indoorDeliveryConfig, setIndoorDeliveryConfig] = useState<IndoorDeliveryConfig | null>(null);
-
-  // Booking modal state
-  const [showBookingModal, setShowBookingModal] = useState(false);
-  const [installerStripeId, setInstallerStripeId] = useState<string | null>(null);
-  const [leadIdForBooking, setLeadIdForBooking] = useState<string | null>(null);
 
   // Installer pricing from profile
   const [installerPricing, setInstallerPricing] = useState<InstallerPricing | undefined>();
@@ -189,10 +182,9 @@ export default function BuildConfiguratorPage() {
   const [presetLoading, setPresetLoading] = useState(false);
   const [presetResult, setPresetResult] = useState<CompoundBuildResult | null>(null);
   const [presetAdded, setPresetAdded] = useState(false);
-  // (tab state removed — unified build configurator)
 
-  // AI Builder — units are added via handleAddAiUnits, called from AICommandBar
-  async function handleAddAiUnits(unitsToAdd: AiResultUnit[]) {
+  // From "Type it out"
+  async function handleAddDescribed(unitsToAdd: AiResultUnit[]) {
     if (!unitsToAdd || unitsToAdd.length === 0) return;
     for (const unit of unitsToAdd) {
       const hasCustomPrice = typeof unit.customPrice === "number" && unit.customPrice > 0;
@@ -372,7 +364,7 @@ export default function BuildConfiguratorPage() {
       checkMyProTrial(),
       supabase
         .from("profiles")
-        .select("is_pro, subscription_tier, business_name, first_name, phone, stripe_account_id, pricing_config, material_inventory, material_pricing_config")
+        .select("is_pro, subscription_tier, business_name, first_name, phone, pricing_config, material_inventory, material_pricing_config")
         .eq("id", user.id)
         .single(),
     ]);
@@ -391,7 +383,6 @@ export default function BuildConfiguratorPage() {
       setBusinessName(data.business_name || data.first_name || "Your Business");
       if (data.first_name) setInstallerFirstName(data.first_name);
       if (data.phone) setInstallerPhone(data.phone);
-      if (data.stripe_account_id) setInstallerStripeId(data.stripe_account_id);
       if (data.pricing_config) {
         setInstallerPricing(data.pricing_config as InstallerPricing);
       }
@@ -441,23 +432,17 @@ export default function BuildConfiguratorPage() {
       setEditingCustomerName(lead.customer_name);
       setEditingDepositPaid(!!lead.deposit_paid);
 
-      // Pre-populate customer info
-      setCustomerName(lead.customer_name);
-      setCustomerEmail(lead.customer_email || "");
-      setCustomerPhone(lead.customer_phone || "");
-      if (lead.discount_code) setQuoteDiscountCode(lead.discount_code);
-
-      // Pre-populate delivery address
-      if (lead.delivery_address_line1) {
-        setDeliveryLine1(lead.delivery_address_line1);
-        setDeliveryLine2(lead.delivery_address_line2 || "");
-        setDeliveryCity(lead.delivery_address_city || "");
-        setDeliveryState(lead.delivery_address_state || "");
-        setShowDeliveryAddress(true);
-      }
-      if (lead.delivery_address_zip) {
-        setDeliveryZip(lead.delivery_address_zip);
-      }
+      setCustomer({
+        name: lead.customer_name,
+        email: lead.customer_email || "",
+        phone: lead.customer_phone || "",
+        zip: lead.delivery_address_zip || "",
+        code: lead.discount_code || "",
+        line1: lead.delivery_address_line1 || "",
+        line2: lead.delivery_address_line2 || "",
+        city: lead.delivery_address_city || "",
+        state: lead.delivery_address_state || "",
+      });
 
       // Reconstruct UnitConfig[] from saved QuoteUnit[]
       const loadedUnits: UnitConfig[] = (lead.quote_data || []).map((q: any, i: number) => ({
@@ -514,23 +499,20 @@ export default function BuildConfiguratorPage() {
 
       if (c) {
         setRepeatFromLeadId(c.sourceLeadId);
-        if (c.delivery_address_line1) {
-          setDeliveryLine1(c.delivery_address_line1);
-          setDeliveryLine2(c.delivery_address_line2 || "");
-          setDeliveryCity(c.delivery_address_city || "");
-          setDeliveryState(c.delivery_address_state || "");
-          setShowDeliveryAddress(true);
-        }
-        // Setting the ZIP re-runs the service-area check and delivery fee.
-        if (c.delivery_address_zip) setDeliveryZip(c.delivery_address_zip);
       }
       if (r) setQuoteRequest(r);
 
       const name = r?.customerName || c?.customer_name || "";
       setRepeatCustomerName(name);
-      setCustomerName(name);
-      setCustomerEmail(r?.customerEmail || c?.customer_email || "");
-      setCustomerPhone(r?.customerPhone || c?.customer_phone || "");
+      // Setting the ZIP runs the service-area check and delivery fee
+      setCustomer({
+        ...NO_CUSTOMER,
+        name,
+        email: r?.customerEmail || c?.customer_email || "",
+        phone: r?.customerPhone || c?.customer_phone || "",
+        zip: c?.delivery_address_zip || "",
+        ...(c?.delivery_address_line1 ? { line1: c.delivery_address_line1, line2: c.delivery_address_line2 || "", city: c.delivery_address_city || "", state: c.delivery_address_state || "" } : {}),
+      });
     })();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, searchParams]);
@@ -781,125 +763,94 @@ export default function BuildConfiguratorPage() {
     setActiveDrawer(null);
   }
 
-  async function handleCalculate() {
-    // Validate inputs based on mode
-    if (inputMode === "wallFit") {
-      const wW = parseFloat(wallWidth);
-      const wH = parseFloat(wallHeight);
-      if (!wW || !wH) {
-        setCalcError("Enter valid wall dimensions.");
-        return;
-      }
-    } else {
-      const cols = parseInt(customCols);
-      const rows = parseInt(customRows);
-      if (!cols || cols < 1 || !rows || rows < 1) {
-        setCalcError("Enter valid columns and rows.");
-        return;
-      }
-    }
-
-    setCalcError("");
-    setCalculating(true);
-    setBuildResult(null);
-    setManifest(null);
-    setMaterialBreakdown(null);
-
-    try {
-      const res = await calculateBuild({
-        wallWidth: inputMode === "wallFit" ? parseFloat(wallWidth) : undefined,
-        wallHeight: inputMode === "wallFit" ? parseFloat(wallHeight) : undefined,
-        cols: inputMode === "custom" ? parseInt(customCols) : undefined,
-        rows: inputMode === "custom" ? parseInt(customRows) : undefined,
-        toteModel: toteType,
-        unitType,
-        orientation: unitType === "standard" ? orientation : "standard",
-        addOns: { totes: hasTotes, wheels: hasWheels, top: unitType === "mini" ? true : hasTop },
-        mode: inputMode === "wallFit" ? "wallFit" : "manual",
-        installerPricing,
-      });
-
-      if (!res.success) {
-        setCalcError("error" in res ? res.error : "Calculation failed.");
-        return;
-      }
-
-      const result = {
-        cols: res.cols,
-        rows: res.rows,
-        price: res.price,
-        totalW: res.dimensions.totalW,
-        totalH: res.dimensions.totalH,
-        depth: res.dimensions.depth,
-        slots: res.config.slots,
-        unitType: res.config.unitType,
-        orientation: res.config.orientation,
-      };
-      setBuildResult(result);
-
-      // Generate manifest for cut plans
-      const unit: QuoteUnit = {
-        cols: res.cols,
-        rows: res.rows,
-        toteType,
-        unitType: res.config.unitType,
-        orientation: res.config.orientation,
-        hasTotes,
-        hasWheels,
-        hasTop,
-        price: res.price,
-        totalW: res.dimensions.totalW,
-        totalH: res.dimensions.totalH,
-        depth: res.dimensions.depth,
-        desc: `${res.cols} Wide × ${res.rows} High`,
-        use2x4Rails: installerPricing?.use_2x4_rails === true,
-      };
-      generateBuildManifestServer([unit]).then(setManifest).catch(() => {});
-
-      // Calculate material cost for profit breakdown (server action)
-      calculateMaterialCostServer({
-        cols: res.cols,
-        rows: res.rows,
-        toteType,
-        unitType,
-        orientation: res.config.orientation,
-        hasTotes,
-        hasWheels,
-        hasTop: unitType === "mini" ? true : hasTop,
-        use2x4Rails: installerPricing?.use_2x4_rails === true,
-      }, materialPrices, installerInventory).then(setMaterialBreakdown).catch(() => {});
-    } catch {
-      setCalcError("Calculation failed. Please try again.");
-    } finally {
-      setCalculating(false);
-    }
+  function handleAddOther(name: string, price: number) {
+    setUnits((prev) => [
+      ...prev,
+      { id: `other-${Date.now()}`, cols: 0, rows: 0, toteType: "HDX", unitType: "standard", hasTotes: false, hasWheels: false, hasTop: false, price, totalW: 0, totalH: 0, depth: 0, desc: name },
+    ]);
+    setActiveDrawer(null);
   }
 
-  // Add current build to units list
-  function handleAddUnit() {
-    if (!buildResult) return;
-
-    const newUnit: UnitConfig = {
-      id: `unit-${Date.now()}`,
-      cols: buildResult.cols,
-      rows: buildResult.rows,
-      toteType,
-      unitType,
-      orientation: buildResult.orientation,
-      hasTotes,
-      hasWheels,
-      hasTop: unitType === "mini" ? true : hasTop,
-      price: buildResult.price,
-      totalW: buildResult.totalW,
-      totalH: buildResult.totalH,
-      depth: buildResult.depth,
-      slots: buildResult.slots,
-      ...(indoorDelivery && indoorDeliveryConfig?.enabled ? { indoorDelivery: true, indoorDeliveryFee: indoorDeliveryConfig.fee } : {}),
+  // ── The rack's price and size, as they change it ───────────────────────
+  const key = rackKey(rack);
+  useEffect(() => {
+    if (loading) return;
+    const wall = rack.mode === "wall";
+    setCalcError("");
+    if (wall && !(inches(rack.wallW) && inches(rack.wallH))) {
+      setResult(null);
+      return;
+    }
+    let stale = false;
+    const timer = setTimeout(
+      async () => {
+        try {
+          const res = await calculateBuild({
+            ...(wall ? { wallWidth: inches(rack.wallW), wallHeight: inches(rack.wallH) } : { cols: rack.cols, rows: rack.rows }),
+            toteModel: rack.toteType,
+            unitType: rack.unitType,
+            orientation: rack.unitType === "standard" ? rack.orientation : "standard",
+            addOns: { totes: rack.hasTotes, wheels: rack.hasWheels, top: rack.unitType === "mini" || rack.hasTop },
+            mode: wall ? "wallFit" : "manual",
+            installerPricing,
+          });
+          if (stale) return;
+          if (!res.success) {
+            setResult(null);
+            setCalcError("error" in res ? res.error : "That size couldn't be priced.");
+            return;
+          }
+          setResult({
+            key,
+            cols: res.cols,
+            rows: res.rows,
+            price: res.price,
+            totalW: res.dimensions.totalW,
+            totalH: res.dimensions.totalH,
+            depth: res.dimensions.depth,
+            slots: res.config.slots,
+            unitType: res.config.unitType,
+            orientation: res.config.orientation,
+          });
+        } catch {
+          if (stale) return;
+          setResult(null);
+          setCalcError("Couldn't get the price. Check your connection and change the size to try again.");
+        }
+      },
+      wall ? 500 : 200,
+    );
+    return () => {
+      stale = true;
+      clearTimeout(timer);
     };
+    // `key` is the rack
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, loading, installerPricing]);
 
-    setUnits((prev) => [...prev, newUnit]);
-    setIndoorDelivery(false);
-    setActiveDrawer(null);
+  function handleAddRack() {
+    if (!result || result.key !== key) return;
+    setUnits((prev) => [
+      ...prev,
+      {
+        id: `unit-${Date.now()}`,
+        cols: result.cols,
+        rows: result.rows,
+        toteType: rack.toteType,
+        unitType: rack.unitType,
+        orientation: result.orientation,
+        hasTotes: rack.hasTotes,
+        hasWheels: rack.hasWheels,
+        hasTop: rack.unitType === "mini" || rack.hasTop,
+        price: result.price,
+        totalW: result.totalW,
+        totalH: result.totalH,
+        depth: result.depth,
+        slots: result.slots,
+        ...(rack.indoor && indoorDeliveryConfig?.enabled ? { indoorDelivery: true, indoorDeliveryFee: indoorDeliveryConfig.fee } : {}),
+      },
+    ]);
+    setRack((r) => ({ ...r, indoor: false }));
   }
 
   // Remove unit from list — if it's part of a preset group, remove all sub-units
@@ -981,7 +932,7 @@ export default function BuildConfiguratorPage() {
     );
   }
 
-  // Calculate grand total from all units in Quote Builder only
+  // Items and indoor delivery
   const grandTotal = units.reduce((sum, u) => sum + (u.price || 0) + (u.indoorDelivery && u.indoorDeliveryFee ? u.indoorDeliveryFee : 0), 0);
 
   // ── Estimated Sales Tax Preview ─────────────────────────────────────────
@@ -1039,9 +990,11 @@ export default function BuildConfiguratorPage() {
     calculateMaterialCostServer(configs, materialPrices, installerInventory).then(setAggregateMaterials).catch(() => {});
   }, [units, materialPrices, installerInventory]);
 
+  // The cut plan is only for answering questions in "Type it out"
+  const describing = activeDrawer === "describe";
   const [aggregateManifest, setAggregateManifest] = useState<BuildManifest | null>(null);
   useEffect(() => {
-    if (units.length === 0) { setAggregateManifest(null); return; }
+    if (!describing || units.length === 0) { setAggregateManifest(null); return; }
     const quoteUnits: QuoteUnit[] = units.map((u) => ({
       cols: u.cols,
       rows: u.rows,
@@ -1065,20 +1018,17 @@ export default function BuildConfiguratorPage() {
       use2x4Rails: installerPricing?.use_2x4_rails === true,
     }));
     generateBuildManifestServer(quoteUnits).then(setAggregateManifest).catch(() => {});
-  }, [units]);
+  }, [units, describing, installerPricing]);
 
-  // Use aggregate values when units exist, otherwise use single build values
-  const displayPrice = units.length > 0 ? units.reduce((sum, u) => sum + (u.price || 0), 0) : buildResult?.price || 0;
-  const displayMaterials = units.length > 0 ? aggregateMaterials : materialBreakdown;
-  const displayManifest = units.length > 0 ? aggregateManifest : manifest;
+  const displayPrice = units.reduce((sum, u) => sum + (u.price || 0), 0);
 
   // Fee breakdown — computed server-side using installer's custom deposit config
   const [feeBreakdown, setFeeBreakdown] = useState<BuildFeeBreakdown | null>(null);
   useEffect(() => {
-    if (displayPrice > 0 && displayMaterials) {
-      getBuildFeeBreakdown(displayPrice, displayMaterials.totalCost, userId || undefined).then(setFeeBreakdown);
+    if (displayPrice > 0 && aggregateMaterials) {
+      getBuildFeeBreakdown(displayPrice, aggregateMaterials.totalCost, userId || undefined).then(setFeeBreakdown).catch(() => {});
     }
-  }, [displayPrice, displayMaterials, userId]);
+  }, [displayPrice, aggregateMaterials, userId]);
 
   /** Build the quote units array from current state. */
   function buildQuoteUnits(): QuoteUnit[] | null {
@@ -1147,284 +1097,136 @@ export default function BuildConfiguratorPage() {
       });
     }
 
-    if (buildResult && units.length === 0) {
-      quoteUnits.push({
-        cols: buildResult.cols,
-        rows: buildResult.rows,
-        toteType,
-        unitType: buildResult.unitType,
-        orientation: buildResult.orientation,
-        hasTotes,
-        hasWheels,
-        hasTop,
-        price: buildResult.price,
-        totalW: buildResult.totalW,
-        totalH: buildResult.totalH,
-        depth: buildResult.depth,
-        desc: `${buildResult.cols} Wide × ${buildResult.rows} High`,
-        use2x4Rails: installerPricing?.use_2x4_rails === true,
-      });
-    }
-
     return quoteUnits.length > 0 ? quoteUnits : null;
   }
 
-  async function handleSendQuote() {
-    if (!customerName.trim()) {
-      setQuoteError("Customer name is required.");
-      return;
-    }
-    const zip = deliveryZip.trim();
-    if (!zip || !isValidPostalCode(zip)) {
-      setQuoteError("Customer ZIP code is required to check installer coverage.");
-      return;
-    }
-    if (zipCheckStatus === "checking") {
-      setQuoteError("Still checking service area — please wait a moment.");
-      return;
-    }
-    if (zipCheckStatus === "waitlist" && !customerEmail.trim()) {
-      setQuoteError("Email is required to add this customer to the waitlist.");
-      return;
+  const deliveryFee = deliveryFeeResult?.applicable && deliveryFeeResult.fee > 0 ? deliveryFeeResult.fee : 0;
+
+  async function handleSend() {
+    const c = { ...customer, name: customer.name.trim(), zip: customer.zip.trim() };
+    if (!editingLeadId) {
+      if (!c.name) return setQuoteError("Add your customer's name.");
+      if (!isValidPostalCode(c.zip)) return setQuoteError("Add your customer's ZIP code so we can check your service area and delivery fee.");
+      if (zipCheckStatus === "checking") return setQuoteError("Still checking your service area. Try again in a moment.");
+      if (zipCheckStatus === "waitlist" && !c.email.trim()) return setQuoteError("Add an email so the waitlist can reach them.");
     }
     const quoteUnits = buildQuoteUnits();
-    if (!quoteUnits || !userId) {
-      setQuoteError("No build calculated or not logged in.");
-      return;
-    }
+    if (!quoteUnits || !userId) return setQuoteError("Add something to the quote first.");
 
     setQuoteError("");
     setQuoteSending(true);
+    const totalPrice = grandTotal + deliveryFee;
 
     try {
-      const buildTotal = quoteUnits.reduce((sum, u) => sum + u.price, 0);
-      const indoorTotal = quoteUnits.reduce((sum, u) => sum + (u.indoorDelivery && u.indoorDeliveryFee ? u.indoorDeliveryFee : 0), 0);
-      const deliveryFee = deliveryFeeResult?.applicable && deliveryFeeResult.fee > 0 ? deliveryFeeResult.fee : 0;
-      const totalPrice = buildTotal + indoorTotal + deliveryFee;
-
-      // Build delivery address object if fields are filled
-      let delivery_address: DeliveryAddress | undefined;
-      if (deliveryLine1.trim()) {
-        delivery_address = {
-          line1: deliveryLine1.trim(),
-          line2: deliveryLine2.trim() || undefined,
-          city: deliveryCity.trim(),
-          state: deliveryState.trim(),
-          zip: deliveryZip.trim(),
-        };
+      if (editingLeadId) {
+        const res = await updateQuote({
+          leadId: editingLeadId,
+          quote_data: quoteUnits,
+          grand_total: totalPrice,
+          delivery_fee: deliveryFee,
+          discount_code: c.code.trim() || undefined,
+        });
+        if (!res.success) return setQuoteError(res.error || "The quote couldn't be updated. Try again.");
+        setQuoteLeadId(editingLeadId);
+        setQuoteSent(true);
+        logActivityClient({ action: "quote_updated", pagePath: "/build", detail: { lead_id: editingLeadId } });
+        return;
       }
 
+      const delivery_address: DeliveryAddress | undefined = c.line1.trim()
+        ? { line1: c.line1.trim(), line2: c.line2.trim() || undefined, city: c.city.trim(), state: c.state.trim(), zip: c.zip }
+        : undefined;
       const blob = await captureCanvasBlob("canvas");
       const snapshotUrl = blob ? await uploadBuildSnapshot(blob) : undefined;
 
-      const result = await createQuote({
+      const res = await createQuote({
         installer_id: userId,
         installer_business_name: businessName,
         installer_first_name: installerFirstName || undefined,
         installer_phone: installerPhone || undefined,
-        customer_name: customerName,
-        customer_email: customerEmail || undefined,
-        customer_phone: customerPhone || undefined,
-        customer_zip: deliveryZip.trim(),
+        customer_name: c.name,
+        customer_email: c.email.trim() || undefined,
+        customer_phone: c.phone.trim() || undefined,
+        customer_zip: c.zip,
         quote_data: quoteUnits,
         grand_total: totalPrice,
-        discount_code: quoteDiscountCode.trim() || undefined,
+        discount_code: c.code.trim() || undefined,
         delivery_address,
         delivery_fee: deliveryFee,
         build_snapshot_url: snapshotUrl || undefined,
         from_lead_id: repeatFromLeadId || undefined,
         quote_request_id: quoteRequest?.id,
       });
+      if (!res.success) return setQuoteError(res.error || "The quote couldn't be made. Try again.");
 
-      if (!result.success) {
-        setQuoteError(result.error || "Failed to send quote.");
-        return;
+      setQuoteAlreadySent(res.already_sent === true);
+      setQuoteReferralStatus(res.referral_status || "none");
+      setQuoteCoveringName(res.covering_installer_name || "");
+      if (res.lead_id) {
+        setQuoteLeadId(res.lead_id);
+        if (quoteRequest) markQuoteRequestQuoted(quoteRequest.id, res.lead_id).catch(() => {});
+        logActivityClient({ action: "quote_created", pagePath: "/build", detail: { lead_id: res.lead_id } });
       }
-
-      setQuoteAlreadySent(result.already_sent === true);
-      // Track referral/handoff status for success screen messaging
-      setQuoteReferralStatus(result.referral_status || "none");
-      setQuoteCoveringName(result.covering_installer_name || "");
-      setQuoteSent(true);
-      if (result.lead_id) setQuoteLeadId(result.lead_id);
-      if (result.lead_id && quoteRequest) {
-        markQuoteRequestQuoted(quoteRequest.id, result.lead_id).catch(() => {});
-      }
-      setUnits([]);
-    } catch (err) {
-      console.error("[SendQuote] Quote creation failed:", err);
-      setQuoteError("Failed to send quote. Please try again.");
-    } finally {
-      setQuoteSending(false);
-    }
-  }
-
-  async function handleGetLink() {
-    if (!customerName.trim()) {
-      setQuoteError("Customer name is required.");
-      return;
-    }
-    const zip = deliveryZip.trim();
-    if (!zip || !isValidPostalCode(zip)) {
-      setQuoteError("Customer ZIP code is required to check installer coverage.");
-      return;
-    }
-    if (zipCheckStatus === "checking") {
-      setQuoteError("Still checking service area — please wait a moment.");
-      return;
-    }
-    const quoteUnits = buildQuoteUnits();
-    if (!quoteUnits || !userId) {
-      setQuoteError("No build calculated or not logged in.");
-      return;
-    }
-
-    setQuoteError("");
-    setQuoteSending(true);
-
-    try {
-      const buildTotal = quoteUnits.reduce((sum, u) => sum + u.price, 0);
-      const indoorTotal = quoteUnits.reduce((sum, u) => sum + (u.indoorDelivery && u.indoorDeliveryFee ? u.indoorDeliveryFee : 0), 0);
-      const deliveryFee = deliveryFeeResult?.applicable && deliveryFeeResult.fee > 0 ? deliveryFeeResult.fee : 0;
-      const totalPrice = buildTotal + indoorTotal + deliveryFee;
-
-      // Build delivery address object if fields are filled
-      let delivery_address: DeliveryAddress | undefined;
-      if (deliveryLine1.trim()) {
-        delivery_address = {
-          line1: deliveryLine1.trim(),
-          line2: deliveryLine2.trim() || undefined,
-          city: deliveryCity.trim(),
-          state: deliveryState.trim(),
-          zip: deliveryZip.trim(),
-        };
-      }
-
-      const blob = await captureCanvasBlob("canvas");
-      const snapshotUrl = blob ? await uploadBuildSnapshot(blob) : undefined;
-
-      const result = await createQuote({
-        installer_id: userId,
-        installer_business_name: businessName,
-        installer_first_name: installerFirstName || undefined,
-        installer_phone: installerPhone || undefined,
-        customer_name: customerName,
-        customer_email: customerEmail || undefined,
-        customer_phone: customerPhone || undefined,
-        customer_zip: deliveryZip.trim(),
-        quote_data: quoteUnits,
-        grand_total: totalPrice,
-        discount_code: quoteDiscountCode.trim() || undefined,
-        delivery_address,
-        delivery_fee: deliveryFee,
-        build_snapshot_url: snapshotUrl || undefined,
-        from_lead_id: repeatFromLeadId || undefined,
-        quote_request_id: quoteRequest?.id,
-      });
-
-      if (!result.success) {
-        setQuoteError(result.error || "Failed to create quote.");
-        return;
-      }
-
-      setQuoteAlreadySent(result.already_sent === true);
-      if (result.lead_id) {
-        setQuoteLeadId(result.lead_id);
-        if (quoteRequest) markQuoteRequestQuoted(quoteRequest.id, result.lead_id).catch(() => {});
-
-        // Log that the installer created a quote
-        logActivityClient({ action: "quote_created", pagePath: "/build", detail: { lead_id: result.lead_id } });
-
-        // Copy link to clipboard (isolated try/catch so clipboard errors
-        // don't mask a successful quote creation)
-        try {
-          const url = `${window.location.origin}/pay/${result.lead_id}`;
-          await navigator.clipboard.writeText(url);
-          setQuoteLinkCopied(true);
-          setTimeout(() => setQuoteLinkCopied(false), 3000);
-
-          // Log that the pay link was copied
-          logActivityClient({ action: "quote_link_copied", pagePath: "/build", detail: { lead_id: result.lead_id } });
-        } catch {
-          // Clipboard failed but quote was created — user can still copy manually
-        }
-      }
-      setQuoteReferralStatus(result.referral_status || "none");
-      setQuoteCoveringName(result.covering_installer_name || "");
       setQuoteSent(true);
       setUnits([]);
     } catch (err) {
-      console.error("[GetLink] Quote creation failed:", err);
-      setQuoteError("Failed to create quote. Please try again.");
+      console.error("[Quote] Failed:", err);
+      setQuoteError("That didn't go through. Check your connection and try again.");
     } finally {
       setQuoteSending(false);
     }
   }
 
-  async function handleUpdateQuote() {
-    if (!editingLeadId) return;
-    const quoteUnits = buildQuoteUnits();
-    if (!quoteUnits) {
-      setQuoteError("No items in quote.");
-      return;
-    }
-
+  // ── Steps ──────────────────────────────────────────────────────────────
+  // In the address, so the phone's Back button goes back to the items
+  const sending = searchParams.get("step") === "send" && units.length > 0;
+  function goSend() {
+    const q = new URLSearchParams(searchParams.toString());
+    q.set("step", "send");
     setQuoteError("");
-    setQuoteSending(true);
-
-    try {
-      const buildTotal = quoteUnits.reduce((sum, u) => sum + u.price, 0);
-      const indoorTotal = quoteUnits.reduce((sum, u) => sum + (u.indoorDelivery && u.indoorDeliveryFee ? u.indoorDeliveryFee : 0), 0);
-      const deliveryFee = deliveryFeeResult?.applicable && deliveryFeeResult.fee > 0 ? deliveryFeeResult.fee : 0;
-      const totalPrice = buildTotal + indoorTotal + deliveryFee;
-
-      const result = await updateQuote({
-        leadId: editingLeadId,
-        quote_data: quoteUnits,
-        grand_total: totalPrice,
-        delivery_fee: deliveryFee,
-        discount_code: quoteDiscountCode.trim() || undefined,
-      });
-
-      if (!result.success) {
-        setQuoteError(result.error || "Failed to update quote.");
-        return;
-      }
-
-      setQuoteLeadId(editingLeadId);
-      setQuoteSent(true);
-
-      logActivityClient({ action: "quote_updated", pagePath: "/build", detail: { lead_id: editingLeadId } });
-    } catch (err) {
-      console.error("[UpdateQuote] Failed:", err);
-      setQuoteError("Failed to update quote. Please try again.");
-    } finally {
-      setQuoteSending(false);
-    }
+    window.history.pushState(null, "", `${pathname}?${q}`);
   }
+  const shownStep = useRef(sending);
+  useEffect(() => {
+    if (shownStep.current === sending) return;
+    shownStep.current = sending;
+    window.scrollTo({ top: 0 });
+  }, [sending]);
 
-  function resetQuoteModal() {
+  /** Off the "done" screen: back to an edited quote, or on to a new one */
+  function handleDone() {
     setQuoteSent(false);
     setQuoteAlreadySent(false);
     setQuoteError("");
-    setQuoteLinkCopied(false);
-    if (!editingLeadId) {
-      setCustomerName("");
-      setCustomerEmail("");
-      setCustomerPhone("");
-      setQuoteDiscountCode("");
-      setQuoteLeadId(null);
-      // The repeat-order quote is sent; the next quote is a fresh customer.
-      setRepeatFromLeadId(null);
-      setRepeatCustomerName("");
-      setQuoteRequest(null);
-      setQuoteReferralStatus("none");
-      setQuoteCoveringName("");
-      setZipCheckStatus("idle");
-      setZipCoveringName("");
-      setDeliveryFeeResult(null);
+    if (editingLeadId) {
+      const q = new URLSearchParams(searchParams.toString());
+      q.delete("step");
+      window.history.replaceState(null, "", `${pathname}?${q}`);
+      return;
     }
+    setCustomer(NO_CUSTOMER);
+    setRack(START_RACK);
+    setQuoteLeadId(null);
+    setRepeatFromLeadId(null);
+    setRepeatCustomerName("");
+    setQuoteRequest(null);
+    setQuoteReferralStatus("none");
+    setQuoteCoveringName("");
+    window.history.replaceState(null, "", pathname);
   }
+
+  // Say what just went on the quote
+  const lines = quoteLines(units);
+  const lineCount = useRef<number | null>(null);
+  useEffect(() => {
+    const before = lineCount.current;
+    lineCount.current = lines.length;
+    if (before === null || lines.length <= before || (editingLeadId && before === 0)) return;
+    setAdded(`${lines.at(-1)!.name} added`);
+    const t = setTimeout(() => setAdded(""), 2500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines.length]);
 
   if (loading) {
     return (
@@ -1434,170 +1236,205 @@ export default function BuildConfiguratorPage() {
     );
   }
 
-  // Soft lock gate: trial expired, active jobs remain — no new quotes
-  if (softLocked) {
+  // Trial over with jobs still open, or its 3 jobs used: no new quotes
+  if (softLocked || jobCapReached) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-950 px-4">
-        <div className="mx-auto max-w-md text-center">
-          <div className="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-400/10">
-            <HardHat className="h-8 w-8 text-amber-400" />
-          </div>
-          <h1 className="mb-2 text-xl font-black text-white">Finish Your Active Jobs</h1>
-          <p className="mb-6 text-sm text-stone-400">
-            Your trial has ended. Complete your current jobs, then subscribe to
-            send new quotes and accept new bookings.
+      <div className="min-h-screen bg-slate-950">
+        <PageHeader title="Quote" />
+        <main className="mx-auto max-w-md px-4 py-10">
+          <h2 className="text-2xl font-extrabold text-white">{softLocked ? "Your trial has ended" : "You've used your 3 trial jobs"}</h2>
+          <p className="mt-2 text-slate-300">
+            {softLocked
+              ? "Finish the jobs you have, then subscribe to send new quotes and take new bookings."
+              : "Subscribe to Pro to send new quotes and take new bookings. The jobs you have aren't affected. Until then, new customers who find your page go on a waitlist."}
           </p>
-          <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-            <Link
-              href="/upgrade"
-              className="rounded-xl bg-yellow-400 px-6 py-3 text-sm font-bold text-gray-950 transition-colors hover:bg-yellow-300"
-            >
-              Subscribe Now
+          <div className="mt-6 space-y-2">
+            <Link href="/upgrade" className="flex min-h-12 items-center justify-center rounded-xl bg-yellow-400 font-extrabold text-slate-950 hover:bg-yellow-300">
+              Subscribe to Pro
             </Link>
-            <Link
-              href="/dashboard"
-              className="rounded-xl border border-slate-700 bg-slate-800 px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-slate-700"
-            >
-              Back to Dashboard
+            <Link href="/dashboard/leads" className="flex min-h-12 items-center justify-center rounded-xl bg-slate-800 font-bold text-white hover:bg-slate-700">
+              See my jobs
             </Link>
           </div>
-        </div>
+        </main>
       </div>
     );
   }
 
-  // Job cap gate: 3 trial jobs reached but trial still active — block new quotes
-  if (jobCapReached) {
+  if (quoteSent) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-950 px-4">
-        <div className="mx-auto max-w-md text-center">
-          <div className="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-yellow-400/10">
-            <HardHat className="h-8 w-8 text-yellow-400" />
-          </div>
-          <h1 className="mb-2 text-xl font-black text-white">3 Free Trial Jobs Used</h1>
-          <p className="mb-4 text-sm text-stone-400">
-            You&apos;ve completed all 3 jobs included in your free trial.
-            New quotes and bookings cannot be sent or accepted until you subscribe to Pro.
-          </p>
-          <p className="mb-6 text-xs text-stone-500">
-            Your existing jobs are unaffected — finish them as normal.
-            Any new customers who find your page will be waitlisted until you upgrade.
-          </p>
-          <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-            <Link
-              href="/upgrade"
-              className="rounded-xl bg-yellow-400 px-6 py-3 text-sm font-bold text-gray-950 transition-colors hover:bg-yellow-300"
-            >
-              Subscribe to Pro
-            </Link>
-            <Link
-              href="/dashboard"
-              className="rounded-xl border border-slate-700 bg-slate-800 px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-slate-700"
-            >
-              Back to Dashboard
-            </Link>
-          </div>
-        </div>
+      <div className="min-h-screen bg-slate-950">
+        <QuoteDone
+          leadId={quoteLeadId}
+          editing={!!editingLeadId}
+          postDeposit={editingDepositPaid}
+          alreadySent={quoteAlreadySent}
+          referral={quoteReferralStatus}
+          coveringName={quoteCoveringName}
+          customer={customer}
+          businessName={businessName}
+          onDone={handleDone}
+        />
       </div>
     );
   }
+
+  const cents = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  const tax = estimatedTax?.amount && estimatedTax.amount > 0 ? estimatedTax : null;
+  // After a deposit, the discount and delivery fee are settled
+  const shownDelivery = editingDepositPaid ? 0 : deliveryFee;
+  const total = grandTotal + shownDelivery + (tax?.amount ?? 0);
+  const items = (
+    <QuoteItems
+      units={units}
+      onRemove={handleRemoveUnit}
+      indoorFee={indoorDeliveryConfig?.enabled ? indoorDeliveryConfig.fee : undefined}
+      onIndoor={(idx, on) => setUnits((prev) => prev.map((p, i) => (i === idx ? { ...p, indoorDelivery: on, indoorDeliveryFee: indoorDeliveryConfig?.fee } : p)))}
+      onAddOption={editingLeadId ? handleAddUnitOption : undefined}
+      onUndoOption={handleUndoUnitOption}
+      optionBusy={optionBusy}
+    />
+  );
+  const who = editingLeadId ? editingCustomerName : repeatCustomerName;
+  const problem = quoteError && (
+    <p className="rounded-xl bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-300" role="alert">
+      {quoteError}
+    </p>
+  );
 
   return (
     <div className="min-h-screen bg-slate-950">
-      {/* ── Header ──────────────────────────────────────────────────── */}
-      <PageHeader title="Quote" subtitle="Price a job and send the customer a pay link" />
+      <PageHeader
+        title={editingLeadId ? `${editingDepositPaid ? "Add to" : "Edit"} ${who}'s quote` : who ? `Quote for ${who}` : "New quote"}
+        back={editingLeadId ? `/dashboard/leads/${editingLeadId}` : undefined}
+        actions={
+          repeatFromLeadId && !editingLeadId ? (
+            <Link href={`/dashboard/leads/${repeatFromLeadId}`} className="flex min-h-10 items-center text-sm font-semibold text-yellow-400 hover:text-yellow-300">
+              Last job
+            </Link>
+          ) : undefined
+        }
+      />
 
-      {(repeatFromLeadId || quoteRequest) && !editingLeadId && (
-        <div className="border-b border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5">
-          <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
-            <p className="text-xs font-bold text-emerald-300">
-              <UserPlus className="mr-1.5 inline h-3.5 w-3.5" />
-              {quoteRequest ? "Quote request from" : "New quote for returning customer"} {repeatCustomerName}
-            </p>
-            {repeatFromLeadId && (
-              <Link
-                href={`/dashboard/leads/${repeatFromLeadId}`}
-                className="shrink-0 text-[10px] font-semibold text-emerald-400 hover:text-emerald-300"
-              >
-                Previous Job
-              </Link>
-            )}
-          </div>
-          {quoteRequest && (quoteRequest.wantLabels.length > 0 || quoteRequest.notes) && (
-            <div className="mx-auto mt-1.5 max-w-2xl rounded-lg bg-emerald-950/40 px-3 py-2 text-xs text-emerald-100">
-              {quoteRequest.wantLabels.length > 0 && (
-                <p className="font-semibold">They want: {quoteRequest.wantLabels.join(", ")}</p>
-              )}
-              {quoteRequest.notes && <p className="mt-0.5 whitespace-pre-wrap text-emerald-200/90">“{quoteRequest.notes}”</p>}
-            </div>
+      {!sending ? (
+        <main className={`mx-auto max-w-2xl space-y-5 px-4 pt-4 ${units.length ? "pb-32" : "pb-10"}`}>
+          {quoteRequest && !editingLeadId && (quoteRequest.wantLabels.length > 0 || quoteRequest.notes) && (
+            <section className="rounded-2xl bg-slate-900 p-4">
+              <h2 className="text-sm font-semibold text-slate-400">What {who || "they"} asked for</h2>
+              {quoteRequest.wantLabels.length > 0 && <p className="mt-1 font-bold text-white">{quoteRequest.wantLabels.join(", ")}</p>}
+              {quoteRequest.notes && <p className="mt-1 whitespace-pre-wrap text-slate-200">“{quoteRequest.notes}”</p>}
+            </section>
           )}
-          <p className="mx-auto mt-1 max-w-2xl text-[10px] text-emerald-200/80">
-            Their contact and delivery details are filled in. Build the new order below, then send it
-            like any quote.
-          </p>
-        </div>
+          {editingLeadId && units.length > 0 && (
+            <section className="rounded-2xl bg-slate-900 p-4">
+              {editingDepositPaid && (
+                <p className="mb-3 border-b border-slate-800 pb-3 text-sm text-slate-300">
+                  The deposit is paid, so the total can go up but not down. What you add gets its own deposit.
+                  {units.some((u) => originalUnitIds.has(u.id) && isRackUnit(u)) && " To change a rack's size, remove it and add the new size."}
+                </p>
+              )}
+              {items}
+              {quoteError && <div className="mt-3">{problem}</div>}
+            </section>
+          )}
+          <RackBuilder rack={rack} onChange={(f) => setRack((r) => ({ ...r, ...f }))} result={result} pending={!!result && result.key !== key} error={calcError} pricing={installerPricing} indoor={indoorDeliveryConfig} editing={!!editingLeadId} onAdd={handleAddRack} />
+          <OtherProducts pricing={installerPricing} onOpen={setActiveDrawer} />
+        </main>
+      ) : (
+        <main className="mx-auto max-w-2xl space-y-4 px-4 pb-32 pt-2">
+          <button type="button" onClick={() => window.history.back()} className="-ml-2 flex min-h-11 items-center gap-1.5 rounded-lg px-2 font-semibold text-slate-300 hover:text-white">
+            <ArrowLeft className="h-4 w-4" aria-hidden /> Items
+          </button>
+          <section className="rounded-2xl bg-slate-900 p-4" aria-label="Quote">
+            {items}
+            <button type="button" onClick={() => window.history.back()} className="mt-2 flex min-h-11 items-center gap-1.5 text-sm font-semibold text-yellow-400 hover:text-yellow-300">
+              <Plus className="h-4 w-4" aria-hidden /> Add another item
+            </button>
+            <dl className="space-y-1.5 border-t border-slate-800 pt-3 text-sm text-slate-300">
+              {shownDelivery > 0 && (
+                <div className="flex justify-between">
+                  <dt>Delivery</dt>
+                  <dd className="tabular-nums">
+                    <CurrencySymbol />
+                    {cents(shownDelivery)}
+                  </dd>
+                </div>
+              )}
+              {tax && (
+                <div className="flex justify-between">
+                  <dt>
+                    Sales tax, estimated ({tax.stateCode} {(tax.rate * 100).toFixed(2)}%)
+                  </dt>
+                  <dd className="tabular-nums">
+                    <CurrencySymbol />
+                    {cents(tax.amount)}
+                  </dd>
+                </div>
+              )}
+              <div className="flex items-baseline justify-between text-white">
+                <dt className="font-bold">Total</dt>
+                <dd className="text-xl font-black tabular-nums">
+                  <CurrencySymbol />
+                  {cents(total)}
+                </dd>
+              </div>
+            </dl>
+          </section>
+          {aggregateMaterials && feeBreakdown && <YouKeep price={displayPrice} materials={aggregateMaterials} fees={feeBreakdown} ownPrices={Object.keys(materialPrices).length > 0} />}
+          {!editingDepositPaid && (
+            <section className="rounded-2xl bg-slate-900 p-4" aria-label="Customer">
+              <h2 className="mb-3 text-lg font-extrabold text-white">{editingLeadId ? "Delivery and discount" : "Who's it for?"}</h2>
+              <QuoteCustomer value={customer} onChange={patchCustomer} zipStatus={zipCheckStatus} coveringName={zipCoveringName} delivery={deliveryFeeResult} editing={!!editingLeadId} />
+            </section>
+          )}
+          {problem}
+        </main>
       )}
 
-      {editingLeadId && (
-        <div className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2.5">
-          <div className="mx-auto flex max-w-2xl items-center justify-between">
-            <p className="text-xs font-bold text-amber-300">
-              <PenLine className="mr-1.5 inline h-3.5 w-3.5" />
-              {editingDepositPaid ? "Adding to paid-deposit quote for " : "Editing quote for "}
-              {editingCustomerName}
+      {/* The quote so far, and what's next */}
+      {units.length > 0 && !activeDrawer && (
+        <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t border-slate-700 bg-slate-900 pb-4 lg:bottom-0 lg:left-56 lg:pb-[env(safe-area-inset-bottom)]">
+          <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 pt-3 lg:pb-3">
+            <p className="min-w-0 flex-1" role="status">
+              <span className="block text-xl font-black leading-tight tabular-nums text-white">
+                <CurrencySymbol />
+                {cents(sending ? total : grandTotal)}
+              </span>
+              <span className={`block truncate text-sm ${added ? "font-semibold text-emerald-300" : "text-slate-400"}`}>{added || `${lines.length} ${lines.length === 1 ? "item" : "items"}`}</span>
             </p>
-            <Link
-              href={`/dashboard/leads/${editingLeadId}`}
-              className="text-[10px] font-semibold text-amber-400 hover:text-amber-300"
-            >
-              Back to Job Ticket
-            </Link>
-          </div>
-          {editingDepositPaid && (
-            <p className="mx-auto mt-1 max-w-2xl text-[10px] text-amber-200/80">
-              Deposit paid. You can add to this quote or upgrade it, but the total can&apos;t go below what was
-              booked; the added amount gets its own deposit.{" "}
-              {units.some((u) => originalUnitIds.has(u.id) && isRackUnit(u)) ? (
+            <button type="button" onClick={sending ? handleSend : goSend} disabled={quoteSending} className="flex min-h-12 shrink-0 items-center gap-2 rounded-xl bg-yellow-400 px-6 font-extrabold text-slate-950 hover:bg-yellow-300 disabled:opacity-60">
+              {!sending ? (
                 <>
-                  To add a top, wheels or totes, tap the quote bar below and use the
-                  <strong> + Top / + Wheels / + Totes</strong> buttons on that unit. To change a unit&apos;s size,
-                  remove it in the quote bar and add the new size here.
+                  Next <ArrowRight className="h-5 w-5" aria-hidden />
                 </>
               ) : (
-                <>Add new items below. (Tops, wheels and totes can only be added to tote racks, and this quote has none.)</>
+                <>
+                  {quoteSending && <Loader2 className="h-5 w-5 animate-spin" aria-hidden />}
+                  {editingLeadId ? "Save changes" : zipCheckStatus === "waitlist" ? "Add to waitlist" : customer.email.trim() ? "Email the quote" : "Get the link"}
+                </>
               )}
-            </p>
-          )}
+            </button>
+          </div>
         </div>
       )}
 
-
-      <main className="mx-auto max-w-2xl space-y-4 p-4">
-        {/* ── AI Command Center — top of POS layout ─────────────────────── */}
-        <AICommandBar
+      <BottomDrawer isOpen={describing} onClose={() => setActiveDrawer(null)} title="Type it out" subtitle="Describe the job, or ask about materials and building it">
+        <DescribeJob
           buildContext={{
-            buildResult,
-            units: units.map(u => ({ ...u, price: u.price ?? 0 })),
-            materialBreakdown: displayMaterials ? { totalCost: displayMaterials.totalCost, items: displayMaterials.items, rawCounts: displayMaterials.rawCounts } : null,
+            buildResult: result,
+            units: units.map((u) => ({ ...u, price: u.price ?? 0 })),
+            materialBreakdown: aggregateMaterials ? { totalCost: aggregateMaterials.totalCost, items: aggregateMaterials.items, rawCounts: aggregateMaterials.rawCounts } : null,
             feeBreakdown,
-            manifest: displayManifest,
+            manifest: aggregateManifest,
             installerPricing,
             materialPrices,
             installerId: userId,
           }}
-          onAddUnits={handleAddAiUnits}
+          onAddUnits={handleAddDescribed}
         />
+      </BottomDrawer>
+      <OtherItemDrawer isOpen={activeDrawer === "other"} onClose={() => setActiveDrawer(null)} onAdd={handleAddOther} />
 
-        {/* ── Product Tiles Grid ────────────────────────────────────────── */}
-        <ProductTilesGrid
-          installerPricing={installerPricing}
-          onTileTap={(type) => setActiveDrawer(type)}
-        />
-      </main>
-
-      {/* ═══════════════════════════════════════════════════════════════════
-          POS DRAWERS — one open at a time, triggered by tile tap
-      ═══════════════════════════════════════════════════════════════════ */}
       <BestsellerDrawer
         isOpen={activeDrawer === "bestseller"}
         onClose={() => setActiveDrawer(null)}
@@ -1610,42 +1447,6 @@ export default function BuildConfiguratorPage() {
         presetResult={presetResult}
         presetAdded={presetAdded}
         onAddPreset={handleAddPreset}
-      />
-
-      <CustomUnitDrawer
-        isOpen={activeDrawer === "custom"}
-        onClose={() => setActiveDrawer(null)}
-        installerPricing={installerPricing}
-        indoorDeliveryConfig={indoorDeliveryConfig}
-        inputMode={inputMode}
-        onInputModeChange={setInputMode}
-        wallWidth={wallWidth}
-        onWallWidthChange={setWallWidth}
-        wallHeight={wallHeight}
-        onWallHeightChange={setWallHeight}
-        customCols={customCols}
-        onCustomColsChange={setCustomCols}
-        customRows={customRows}
-        onCustomRowsChange={setCustomRows}
-        toteType={toteType}
-        onToteTypeChange={setToteType}
-        orientation={orientation}
-        onOrientationChange={setOrientation}
-        unitType={unitType}
-        onUnitTypeChange={setUnitType}
-        hasTotes={hasTotes}
-        onHasTotesChange={setHasTotes}
-        hasWheels={hasWheels}
-        onHasWheelsChange={setHasWheels}
-        hasTop={hasTop}
-        onHasTopChange={setHasTop}
-        indoorDelivery={indoorDelivery}
-        onIndoorDeliveryChange={setIndoorDelivery}
-        calculating={calculating}
-        calcError={calcError}
-        buildResult={buildResult}
-        onCalculate={handleCalculate}
-        onAddUnit={handleAddUnit}
       />
 
       <ShelvingDrawer
@@ -1687,105 +1488,6 @@ export default function BuildConfiguratorPage() {
         installerPricing={installerPricing}
         onAddChair={handleAddChair}
       />
-
-      {/* ═══════════════════════════════════════════════════════════════════
-          STICKY CART BAR — bottom of screen
-      ═══════════════════════════════════════════════════════════════════ */}
-      <CartBar
-        units={units}
-        grandTotal={grandTotal}
-        onRemoveUnit={handleRemoveUnit}
-        onToggleIndoorDelivery={(idx, enabled) => {
-          setUnits((prev) =>
-            prev.map((p, i) =>
-              i === idx
-                ? {
-                    ...p,
-                    indoorDelivery: enabled,
-                    indoorDeliveryFee: indoorDeliveryConfig?.fee,
-                  }
-                : p
-            )
-          );
-        }}
-        indoorDeliveryConfig={indoorDeliveryConfig}
-        onAddOption={editingLeadId ? handleAddUnitOption : undefined}
-        onUndoOption={handleUndoUnitOption}
-        optionBusy={optionBusy}
-        editingLeadId={editingLeadId}
-        editingCustomerName={editingCustomerName}
-        customerName={customerName}
-        onCustomerNameChange={setCustomerName}
-        customerEmail={customerEmail}
-        onCustomerEmailChange={setCustomerEmail}
-        customerPhone={customerPhone}
-        onCustomerPhoneChange={setCustomerPhone}
-        deliveryZip={deliveryZip}
-        onDeliveryZipChange={setDeliveryZip}
-        zipCheckStatus={zipCheckStatus}
-        zipCoveringName={zipCoveringName}
-        deliveryFeeResult={deliveryFeeResult}
-        quoteDiscountCode={quoteDiscountCode}
-        onQuoteDiscountCodeChange={setQuoteDiscountCode}
-        showDeliveryAddress={showDeliveryAddress}
-        onShowDeliveryAddressChange={setShowDeliveryAddress}
-        deliveryLine1={deliveryLine1}
-        onDeliveryLine1Change={setDeliveryLine1}
-        deliveryLine2={deliveryLine2}
-        onDeliveryLine2Change={setDeliveryLine2}
-        deliveryCity={deliveryCity}
-        onDeliveryCityChange={setDeliveryCity}
-        deliveryState={deliveryState}
-        onDeliveryStateChange={setDeliveryState}
-        onSendQuote={handleSendQuote}
-        onGetLink={handleGetLink}
-        onUpdateQuote={handleUpdateQuote}
-        quoteSending={quoteSending}
-        quoteError={quoteError}
-        displayPrice={displayPrice}
-        displayMaterials={displayMaterials}
-        feeBreakdown={feeBreakdown}
-        materialPrices={materialPrices}
-        estimatedTax={estimatedTax}
-      />
-
-      {/* ═══════════════════════════════════════════════════════════════════
-          QUOTE SUCCESS MODAL — shown after successful create/update
-      ═══════════════════════════════════════════════════════════════════ */}
-      <QuoteSuccessModal
-        isOpen={quoteSent}
-        onClose={resetQuoteModal}
-        editingLeadId={editingLeadId}
-        quoteLeadId={quoteLeadId}
-        quoteReferralStatus={quoteReferralStatus}
-        quoteCoveringName={quoteCoveringName}
-        customerEmail={customerEmail}
-        postDeposit={editingDepositPaid}
-        alreadySent={quoteAlreadySent}
-      />
-
-
-      {/* ═══════════════════════════════════════════════════════════════════
-          BOOKING MODAL
-      ═══════════════════════════════════════════════════════════════════ */}
-      {buildResult && userId && leadIdForBooking && (
-        <BookingModal
-          isOpen={showBookingModal}
-          onClose={() => setShowBookingModal(false)}
-          leadId={leadIdForBooking}
-          depositAmount={feeBreakdown?.depositAmount ?? 0}
-          totalPrice={buildResult.price}
-          installerId={userId}
-          source="installer_manual"
-          customerEmail={customerEmail || undefined}
-          customerName={customerName || undefined}
-          hasWheels={hasWheels}
-          totalCols={buildResult.cols}
-          onSuccess={() => {
-            setShowBookingModal(false);
-          }}
-        />
-      )}
 
       {/* Hidden off-screen canvas for snapshot capture in quote emails */}
       {(() => {

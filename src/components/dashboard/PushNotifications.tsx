@@ -40,7 +40,7 @@ export function PushSettingsCard({ app }: { app?: "rentals" } = {}) {
       {app !== "rentals" && (
         <div className="mb-2 flex items-center gap-2">
           <Bell className="h-4 w-4 text-yellow-400" />
-          <h2 className="text-sm font-bold uppercase tracking-wider text-white">Notifications</h2>
+          <h2 className="text-sm font-bold text-white">Notifications</h2>
         </div>
       )}
       <p className="mb-4 text-xs text-stone-400">Get a notification on this device for {app === "rentals" ? RENTAL_EVENTS : EVENTS}.</p>
@@ -140,19 +140,19 @@ export function PushPrompt({ app }: { app?: "rentals" } = {}) {
               onClick={close}
               aria-label="No thanks"
               title="No thanks"
-              className="shrink-0 rounded-lg p-1 text-stone-600 transition-colors hover:bg-slate-800 hover:text-stone-400"
+              className="shrink-0 rounded-lg p-1 text-slate-500 transition-colors hover:bg-slate-800 hover:text-stone-400"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
           {state === "needs-install" ? (
-            <p className="mt-0.5 text-[12px] leading-relaxed text-stone-400">
+            <p className="mt-0.5 text-sm leading-relaxed text-stone-400">
               On iPhone, tap <Share className="inline h-3 w-3" /> Share → <span className="font-semibold">Add to Home Screen</span>,
               open the app from there, then turn on notifications in Settings.
             </p>
           ) : (
             <>
-              <p className="mt-0.5 text-[12px] leading-relaxed text-stone-400">
+              <p className="mt-0.5 text-sm leading-relaxed text-stone-400">
                 {app === "rentals"
                   ? "Get a notification the moment a customer books, adds their move details or is ready for pickup."
                   : "Get a notification the moment a customer books, pays or opens your quote."}
@@ -160,12 +160,12 @@ export function PushPrompt({ app }: { app?: "rentals" } = {}) {
               <button
                 onClick={turnOn}
                 disabled={busy}
-                className="mt-2.5 inline-flex items-center gap-1 rounded-lg bg-yellow-400 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-950 transition-colors hover:bg-yellow-300 disabled:opacity-50"
+                className="mt-2.5 inline-flex items-center gap-1 rounded-lg bg-yellow-400 px-3.5 py-1.5 text-xs font-bold text-gray-950 transition-colors hover:bg-yellow-300 disabled:opacity-50"
               >
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bell className="h-3.5 w-3.5" />}
                 Turn on notifications
               </button>
-              {error && <p className="mt-2 text-[11px] text-amber-400">{error}</p>}
+              {error && <p className="mt-2 text-xs text-amber-400">{error}</p>}
             </>
           )}
         </div>

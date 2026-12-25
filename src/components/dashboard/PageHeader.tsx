@@ -42,8 +42,8 @@ export default function PageHeader({
           </Link>
         )}
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-base font-bold text-white">{title}</h1>
-          {subtitle && <p className="truncate text-xs text-stone-500">{subtitle}</p>}
+          <h1 className="truncate text-lg font-extrabold leading-tight text-white">{title}</h1>
+          {subtitle && <p className="truncate text-sm text-slate-400">{subtitle}</p>}
         </div>
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </div>

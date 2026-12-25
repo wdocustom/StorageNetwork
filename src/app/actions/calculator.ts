@@ -316,8 +316,8 @@ export async function calculateBuild(
       rows = 0;
       while (miniFrameHeight(rows + 1) + 0.75 <= effectiveWallHeight && rows < MINI_MAX_TIERS) rows++;
     } else {
-      const usableHeight = effectiveWallHeight - config.plateHeight - (config.hasTopPlate ? config.plateHeight : 0) - config.firstRailHeight;
-      rows = Math.floor(usableHeight / config.verticalSpacing) + 1;
+      // As many rows as fit under the wall height, measured like frameH below
+      rows = Math.floor((effectiveWallHeight - config.plateHeight * 2 - config.topGap) / config.verticalSpacing);
     }
 
     if (cols < 1) cols = 1;

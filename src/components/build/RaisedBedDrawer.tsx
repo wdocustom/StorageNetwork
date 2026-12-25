@@ -23,8 +23,8 @@ export default function RaisedBedDrawer({
     <BottomDrawer
       isOpen={isOpen}
       onClose={onClose}
-      title="Raised Beds"
-      subtitle="Planters & garden boxes"
+      title="Raised beds"
+      subtitle="Planters and garden boxes"
       icon={<Flower2 className="h-4 w-4 text-amber-400" />}
     >
       <RaisedBedDropdown

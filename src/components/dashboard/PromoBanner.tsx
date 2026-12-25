@@ -38,7 +38,7 @@ export default function PromoBanner({
     <div className="relative w-full overflow-hidden rounded-2xl border border-yellow-500/30 bg-slate-900/95 shadow-lg shadow-yellow-400/5">
       <button
         onClick={handleDismiss}
-        className="absolute right-3 top-3 z-10 rounded-lg p-1 text-stone-500 transition-colors hover:bg-slate-800 hover:text-white"
+        className="absolute right-3 top-3 z-10 rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
         aria-label="Dismiss"
       >
         <X className="h-4 w-4" />
@@ -51,7 +51,7 @@ export default function PromoBanner({
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-yellow-400">
             <Crown className="h-3.5 w-3.5 text-gray-950" />
           </div>
-          <p className="text-xs font-bold uppercase tracking-wider text-yellow-400">
+          <p className="text-xs font-bold text-yellow-400">
             {PRO_FREE_PROMO ? "Pro is free right now" : "Pro Pricing"}
           </p>
         </div>
@@ -82,7 +82,7 @@ export default function PromoBanner({
         {PRO_FREE_PROMO && (
           <Link
             href="/upgrade"
-            className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 py-2.5 text-sm font-black uppercase tracking-wider text-gray-950 transition hover:bg-yellow-300"
+            className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl bg-yellow-400 py-2.5 text-sm font-black text-gray-950 transition hover:bg-yellow-300"
           >
             <Crown className="h-4 w-4" />
             Get Pro free
@@ -91,7 +91,7 @@ export default function PromoBanner({
 
         {!hasStripeConnected && (
           <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-2.5">
-            <p className="text-[11px] leading-relaxed text-stone-300">
+            <p className="text-xs leading-relaxed text-stone-300">
               Orders in your area collect a{" "}
               <span className="font-bold text-white">15% deposit</span>. Connect
               Stripe to get the installer share routed to you instantly on every

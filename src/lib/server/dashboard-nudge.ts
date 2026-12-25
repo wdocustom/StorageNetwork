@@ -98,7 +98,7 @@ export async function computeDashboardNudge(userId: string): Promise<DashboardNu
       id: "no_social",
       icon: "megaphone",
       title: "Post in a local Facebook group",
-      message: "Installers who post weekly land 3x more jobs. Use our post generator to create one in seconds.",
+      message: "Ready-made posts are waiting in Marketing. Pick one, copy it and post it.",
       ctaLabel: "Create a Post",
       ctaHref: "/dashboard/marketing",
     };
@@ -109,8 +109,8 @@ export async function computeDashboardNudge(userId: string): Promise<DashboardNu
     return {
       id: "no_quotes",
       icon: "hardhat",
-      title: "Try the AI Builder",
-      message: "Describe a job in plain English and get an instant quote with materials and pricing.",
+      title: "Quote your next job",
+      message: "Pick a rack size, see the price and send your customer the link.",
       ctaLabel: "Build a Quote",
       ctaHref: "/dashboard/build",
     };

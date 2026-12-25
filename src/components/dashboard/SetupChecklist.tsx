@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Circle,
   ChevronRight,
-  Rocket,
   Loader2,
   Check,
   X,
@@ -175,7 +174,7 @@ export default function SetupChecklist({ userId, bookingLink, initialStatus }: S
   const nextStep = status.steps.find((s) => !s.completed);
 
   return (
-    <div className="rounded-2xl border border-yellow-400/20 bg-gradient-to-b from-slate-900 to-slate-900/80 p-5">
+    <div className="rounded-2xl bg-slate-900 p-4">
       {/* Header */}
       <div className="flex items-center gap-2">
         <button
@@ -183,14 +182,11 @@ export default function SetupChecklist({ userId, bookingLink, initialStatus }: S
           className="flex min-w-0 flex-1 items-center justify-between"
         >
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-yellow-400/15">
-              <Rocket className="h-4 w-4 text-yellow-400" />
-            </div>
             <div className="text-left">
-              <p className="text-sm font-bold text-white">
-                Get Started
+              <p className="text-lg font-extrabold text-white">
+                Get started
               </p>
-              <p className="text-[10px] text-stone-500">
+              <p className="text-xs text-slate-400">
                 {status.completedCount} of {status.totalSteps} complete
               </p>
             </div>
@@ -198,14 +194,14 @@ export default function SetupChecklist({ userId, bookingLink, initialStatus }: S
           <div className="flex items-center gap-3">
             <span className="text-xs font-bold text-yellow-400">{progressPct}%</span>
             <ChevronRight
-              className={`h-4 w-4 text-stone-500 transition-transform ${collapsed ? "" : "rotate-90"}`}
+              className={`h-4 w-4 text-slate-400 transition-transform ${collapsed ? "" : "rotate-90"}`}
             />
           </div>
         </button>
         <button
           type="button"
           onClick={handleClose}
-          className="shrink-0 rounded-lg p-1.5 text-stone-500 transition-colors hover:bg-slate-800 hover:text-white"
+          className="shrink-0 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
           aria-label="Close Get Started"
           title="Close"
         >
@@ -224,7 +220,7 @@ export default function SetupChecklist({ userId, bookingLink, initialStatus }: S
       {/* Steps */}
       {!collapsed && (
         <div className="mt-4 space-y-1">
-          {status.steps.map((step) => {
+          {status.steps.filter((s) => !s.completed || s.id === justCompleted).map((step) => {
             const isNext = step.id === nextStep?.id;
             return (
               <div
@@ -240,7 +236,7 @@ export default function SetupChecklist({ userId, bookingLink, initialStatus }: S
                 {step.completed ? (
                   <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" />
                 ) : (
-                  <Circle className="h-5 w-5 shrink-0 text-stone-600" />
+                  <Circle className="h-5 w-5 shrink-0 text-slate-500" />
                 )}
                 <div className="min-w-0 flex-1">
                   <p
@@ -251,13 +247,13 @@ export default function SetupChecklist({ userId, bookingLink, initialStatus }: S
                     {step.label}
                   </p>
                   {isNext && (
-                    <p className="mt-0.5 text-[11px] text-stone-500">
+                    <p className="mt-0.5 text-xs text-slate-400">
                       {step.description}
                     </p>
                   )}
                 </div>
                 {!step.completed && justCompleted === step.id ? (
-                  <span className="flex shrink-0 items-center gap-1 rounded-lg bg-emerald-400/15 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                  <span className="flex shrink-0 items-center gap-1 rounded-lg bg-emerald-400/15 px-3 py-1.5 text-xs font-bold text-emerald-400">
                     <Check className="h-3 w-3" /> Done
                   </span>
                 ) : !step.completed ? (
@@ -269,7 +265,7 @@ export default function SetupChecklist({ userId, bookingLink, initialStatus }: S
                         else window.location.href = step.ctaHref;
                       }
                     }}
-                    className={`shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider transition-all ${
+                    className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
                       isNext
                         ? "bg-yellow-400 text-gray-950 hover:bg-yellow-300"
                         : "bg-slate-800 text-stone-400 hover:bg-slate-700 hover:text-white"

@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { getSessionUser, getSupabaseBrowserClient } from "@/lib/supabase-browser";
-import { Briefcase, ChevronRight, Loader2, Trash2, PenLine, Link as LinkIcon, UserPlus, Inbox, Mail, Phone } from "lucide-react";
+import { Briefcase, ChevronRight, Plus, Loader2, Trash2, PenLine, Link as LinkIcon, UserPlus, Inbox, Mail, Phone } from "lucide-react";
 import { deleteUnpaidQuote } from "@/app/actions/jobs";
 import {
   listQuoteRequests,
@@ -14,6 +14,7 @@ import { maskName } from "@/lib/mask";
 import { formatInstallDate } from "@/utils/installDate";
 import Link from "next/link";
 import { JOB_COLUMNS, JOBS_EXCLUDED, JOBS_OR, UNPAID_COLUMNS, unpaidOr } from "./queries";
+import { logActivityClient } from "@/lib/activity-client";
 import PageHeader from "@/components/dashboard/PageHeader";
 import { CurrencySymbol } from "@/components/currency/CurrencyContext";
 // TODO: Re-enable calendar after fixing re-render issues
@@ -152,71 +153,38 @@ export default function JobsView({
   return (
     <div className="min-h-screen bg-slate-950">
       {/* ── Header ──────────────────────────────────────────────────── */}
-      <PageHeader title="Jobs" subtitle={`${leads.length} total`} sticky={false} />
+      <PageHeader
+        title="Jobs"
+        sticky={false}
+        actions={
+          <Link href="/dashboard/build" className="flex min-h-10 items-center gap-1.5 rounded-xl bg-yellow-400 px-3.5 text-sm font-bold text-slate-950 hover:bg-yellow-300">
+            <Plus className="h-4 w-4" aria-hidden /> New quote
+          </Link>
+        }
+      />
 
       {/* ── Tabs ──────────────────────────────────────────────────────── */}
       <div className="sticky top-0 z-10 border-b border-slate-800 bg-slate-900/95 backdrop-blur">
         <div className="mx-auto flex max-w-2xl">
-          <button
-            onClick={() => setTab("active")}
-            className={`flex-1 py-3 text-center text-xs font-bold uppercase tracking-wider transition-colors ${
-              tab === "active"
-                ? "border-b-2 border-yellow-400 text-yellow-400"
-                : "text-stone-500 hover:text-stone-300"
-            }`}
-          >
-            Active Jobs{" "}
-            {activeLeads.length > 0 && (
-              <span className="ml-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-yellow-400/20 px-1.5 text-[10px] font-bold text-yellow-400">
-                {activeLeads.length}
-              </span>
-            )}
-          </button>
-          <button
-            onClick={() => setTab("unpaid")}
-            className={`flex-1 py-3 text-center text-xs font-bold uppercase tracking-wider transition-colors ${
-              tab === "unpaid"
-                ? "border-b-2 border-orange-400 text-orange-400"
-                : "text-stone-500 hover:text-stone-300"
-            }`}
-          >
-            Unpaid{" "}
-            {unpaidLeads.length > 0 && (
-              <span className="ml-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-orange-400/20 px-1.5 text-[10px] font-bold text-orange-400">
-                {unpaidLeads.length}
-              </span>
-            )}
-          </button>
-          <button
-            onClick={() => setTab("past")}
-            className={`flex-1 py-3 text-center text-xs font-bold uppercase tracking-wider transition-colors ${
-              tab === "past"
-                ? "border-b-2 border-yellow-400 text-yellow-400"
-                : "text-stone-500 hover:text-stone-300"
-            }`}
-          >
-            Past Jobs{" "}
-            {pastLeads.length > 0 && (
-              <span className="ml-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-stone-700 px-1.5 text-[10px] font-bold text-stone-400">
-                {pastLeads.length}
-              </span>
-            )}
-          </button>
-          <button
-            onClick={() => setTab("requests")}
-            className={`flex-1 py-3 text-center text-xs font-bold uppercase tracking-wider transition-colors ${
-              tab === "requests"
-                ? "border-b-2 border-emerald-400 text-emerald-400"
-                : "text-stone-500 hover:text-stone-300"
-            }`}
-          >
-            Requests{" "}
-            {requests.length > 0 && (
-              <span className="ml-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-emerald-400/20 px-1.5 text-[10px] font-bold text-emerald-400">
-                {requests.length}
-              </span>
-            )}
-          </button>
+          {(
+            [
+              ["active", "Active", activeLeads.length],
+              ["unpaid", "Quotes", unpaidLeads.length],
+              ["requests", "Requests", requests.length],
+              ["past", "Past", pastLeads.length],
+            ] as [TabKey, string, number][]
+          ).map(([id, name, n]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={tab === id}
+              onClick={() => setTab(id)}
+              className={`flex min-h-12 flex-1 items-center justify-center gap-1.5 border-b-2 text-sm font-bold ${tab === id ? "border-yellow-400 text-white" : "border-transparent text-slate-400 hover:text-white"}`}
+            >
+              {name}
+              {n > 0 && <span className={`tabular-nums ${tab === id ? "text-yellow-400" : "text-slate-500"}`}>{n}</span>}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -225,10 +193,10 @@ export default function JobsView({
           requests.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 text-center">
               <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-2xl bg-slate-900">
-                <Inbox className="h-10 w-10 text-stone-600" />
+                <Inbox className="h-10 w-10 text-slate-400" />
               </div>
               <p className="text-lg font-bold text-stone-400">No quote requests</p>
-              <p className="mt-1 max-w-xs text-sm text-stone-500">
+              <p className="mt-1 max-w-xs text-sm text-slate-400">
                 Past customers can ask you for a new quote from their receipt, review or rack inventory
                 emails. Their requests show up here.
               </p>
@@ -243,17 +211,17 @@ export default function JobsView({
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-center">
             <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-2xl bg-slate-900">
-              <Briefcase className="h-10 w-10 text-stone-600" />
+              <Briefcase className="h-10 w-10 text-slate-400" />
             </div>
             <p className="text-lg font-bold text-stone-400">
-              {tab === "active" ? "No active jobs" : tab === "unpaid" ? "No unpaid quotes" : "No past jobs"}
+              {tab === "active" ? "No active jobs" : tab === "unpaid" ? "No quotes waiting" : "No past jobs"}
             </p>
-            <p className="mt-1 text-sm text-stone-600">
+            <p className="mt-1 text-sm text-slate-400">
               {tab === "active"
-                ? "Leads from the network and your lead link will appear here."
+                ? "Bookings from your link and from the network show up here."
                 : tab === "unpaid"
-                ? "Quotes awaiting deposit payment and waitlisted leads will appear here."
-                : "Completed and paid jobs will show up here."}
+                ? "Quotes you've sent stay here until the deposit is paid."
+                : "Finished jobs show up here."}
             </p>
           </div>
         ) : tab === "unpaid" ? (
@@ -268,9 +236,9 @@ export default function JobsView({
           <div className="space-y-6">
             {Object.entries(grouped).map(([dateString, jobs]) => (
               <div key={dateString}>
-                <h3 className="mb-3 border-b border-slate-700 pb-2 text-sm font-semibold uppercase tracking-wider text-stone-400">
+                <h3 className="mb-3 border-b border-slate-700 pb-2 text-base font-bold text-white">
                   {dateString}
-                  <span className="ml-2 text-yellow-400">({jobs.length})</span>
+                  <span className="ml-2 text-slate-500">{jobs.length}</span>
                 </h3>
                 <ul className="space-y-3">
                   {jobs.map((lead) => (
@@ -297,22 +265,24 @@ export default function JobsView({
 // JobCard Component — Single lead row
 // ═══════════════════════════════════════════════════════════════════════════
 
+const action = "flex min-h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap px-1 hover:bg-slate-800/60";
+
 function JobCard({ lead, showDelete, onDelete, showNewQuote }: { lead: LeadItem; showDelete?: boolean; onDelete?: () => void; showNewQuote?: boolean }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [linkCopied, setLinkCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState<"quote" | "full" | null>(null);
 
-  async function handleCopyPayLink(e: React.MouseEvent) {
-    e.preventDefault();
-    e.stopPropagation();
-    const url = `${window.location.origin}/payment/collect/${lead.id}`;
+  /** The quote (see it, pick a date, pay the deposit), or a page to pay it all */
+  async function copyLink(kind: "quote" | "full") {
+    const url = `${window.location.origin}${kind === "quote" ? "/pay/" : "/payment/collect/"}${lead.id}`;
     try {
       await navigator.clipboard.writeText(url);
     } catch {
-      window.prompt("Copy this payment link:", url);
+      window.prompt("Copy this link:", url);
     }
-    setLinkCopied(true);
-    setTimeout(() => setLinkCopied(false), 2000);
+    setLinkCopied(kind);
+    setTimeout(() => setLinkCopied(null), 2000);
+    if (kind === "quote") logActivityClient({ action: "quote_link_copied", pagePath: "/dashboard/leads", detail: { lead_id: lead.id } });
   }
 
   async function handleDelete() {
@@ -326,7 +296,7 @@ function JobCard({ lead, showDelete, onDelete, showNewQuote }: { lead: LeadItem;
   }
 
   return (
-    <li className="group relative rounded-xl border border-slate-800 bg-slate-900 transition-all hover:border-slate-700">
+    <li className="group relative overflow-hidden rounded-2xl bg-slate-900">
       {/* Delete confirmation overlay */}
       {confirmDelete && (
         <div className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-slate-900/95 backdrop-blur-sm">
@@ -366,14 +336,14 @@ function JobCard({ lead, showDelete, onDelete, showNewQuote }: { lead: LeadItem;
               <p className="truncate text-base font-bold text-white">
                 {lead.status === "waitlisted" ? maskName(lead.customer_name) : lead.customer_name}
               </p>
-              <QuoteStagePill lead={lead} />
             </div>
+            {lead.status !== "waitlisted" && <QuoteStage lead={lead} />}
             {lead.status === "waitlisted" ? (
               <p className="mt-0.5 truncate text-xs font-semibold text-amber-400">
-                Waitlisted — subscribe to unlock details
+                On your waitlist. Subscribe to see their details
               </p>
             ) : lead.address ? (
-              <p className="mt-0.5 truncate text-sm text-stone-500">
+              <p className="mt-0.5 truncate text-sm text-slate-400">
                 {lead.address}
               </p>
             ) : null}
@@ -389,20 +359,20 @@ function JobCard({ lead, showDelete, onDelete, showNewQuote }: { lead: LeadItem;
                 <CurrencySymbol />{lead.estimated_price.toLocaleString()}
               </span>
             ) : (
-              <span className="text-sm text-stone-500">No quote</span>
+              <span className="text-sm text-slate-400">No quote</span>
             )}
-            <StatusBadge status={lead.status} depositPaid={lead.deposit_paid} />
+            {!(showDelete && lead.status === "pending_payment") && <StatusBadge status={lead.status} depositPaid={lead.deposit_paid} />}
           </div>
-          <div className="flex items-center gap-1 text-xs text-stone-500">
+          <div className="flex items-center gap-1 text-xs text-slate-400">
             {new Date(lead.created_at).toLocaleDateString()}
             <ChevronRight className="h-3 w-3 transition-colors group-hover:text-yellow-400" />
           </div>
         </div>
 
         {/* Collect amount hint */}
-        {lead.balance_due && lead.balance_due > 0 && (
+        {lead.deposit_paid && !!lead.balance_due && lead.balance_due > 0 && (
           <div className="mt-2 rounded-lg bg-slate-800 px-3 py-1.5 text-center text-xs font-semibold text-stone-400">
-            Collect on completion:{" "}
+            Collect when it's done:{" "}
             <span className="text-white">
               <CurrencySymbol />{lead.balance_due.toLocaleString()}
             </span>
@@ -412,28 +382,20 @@ function JobCard({ lead, showDelete, onDelete, showNewQuote }: { lead: LeadItem;
 
       {/* Edit + Delete buttons for unpaid quotes */}
       {showDelete && (
-        <div className="flex border-t border-slate-800">
-          <Link
-            href={`/dashboard/build?edit=${lead.id}`}
-            onClick={(e) => e.stopPropagation()}
-            className="flex flex-1 items-center justify-center gap-2 border-r border-slate-800 px-4 py-2.5 text-xs font-semibold text-yellow-400/70 transition-colors hover:bg-yellow-400/10 hover:text-yellow-400"
-          >
-            <PenLine className="h-3.5 w-3.5" />
-            Edit Quote
+        <div className="flex divide-x divide-slate-800 border-t border-slate-800 text-sm font-semibold text-slate-200">
+          <Link href={`/dashboard/build?edit=${lead.id}`} className={action}>
+            <PenLine className="h-4 w-4 text-yellow-400" aria-hidden /> Edit
           </Link>
-          <button
-            onClick={handleCopyPayLink}
-            className="flex flex-1 items-center justify-center gap-2 border-r border-slate-800 px-4 py-2.5 text-xs font-semibold text-emerald-400/70 transition-colors hover:bg-emerald-400/10 hover:text-emerald-400"
-          >
-            <LinkIcon className="h-3.5 w-3.5" />
-            {linkCopied ? "Copied!" : lead.deposit_paid ? "Balance Link" : "Full Pay Link"}
+          {lead.status !== "waitlisted" && (
+            <button type="button" onClick={() => copyLink("quote")} className={action}>
+              <LinkIcon className="h-4 w-4 text-yellow-400" aria-hidden /> {linkCopied === "quote" ? "Copied" : "Quote link"}
+            </button>
+          )}
+          <button type="button" onClick={() => copyLink("full")} className={action}>
+            {linkCopied === "full" ? "Copied" : lead.deposit_paid ? "Balance link" : "Full pay link"}
           </button>
-          <button
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); setConfirmDelete(true); }}
-            className="flex flex-1 items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-red-400/70 transition-colors hover:bg-red-500/10 hover:text-red-400"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Delete Quote
+          <button type="button" onClick={() => setConfirmDelete(true)} aria-label="Delete this quote" className="flex min-h-12 w-12 shrink-0 items-center justify-center text-slate-500 hover:bg-slate-800/60 hover:text-red-400">
+            <Trash2 className="h-4 w-4" aria-hidden />
           </button>
         </div>
       )}
@@ -446,7 +408,7 @@ function JobCard({ lead, showDelete, onDelete, showNewQuote }: { lead: LeadItem;
             className="flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-emerald-400/80 transition-colors hover:bg-emerald-400/10 hover:text-emerald-400"
           >
             <UserPlus className="h-3.5 w-3.5" />
-            New Quote for This Customer
+            New quote for them
           </Link>
         </div>
       )}
@@ -512,17 +474,17 @@ function RequestCard({ request, onDismissed }: { request: QuoteRequestItem; onDi
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="truncate text-base font-bold text-white">{request.customerName}</p>
-            <p className="text-[11px] text-stone-500">
-              Returning customer · {new Date(request.createdAt).toLocaleDateString()}
-              {ORIGIN_LABEL[request.origin] ? ` · ${ORIGIN_LABEL[request.origin]}` : ""}
+            <p className="text-xs text-slate-400">
+              Returning customer, {new Date(request.createdAt).toLocaleDateString()}
+              {ORIGIN_LABEL[request.origin] ? `, ${ORIGIN_LABEL[request.origin]}` : ""}
             </p>
           </div>
           {request.sourceLeadId && (
             <Link
               href={`/dashboard/leads/${request.sourceLeadId}`}
-              className="shrink-0 text-[10px] font-semibold text-stone-500 hover:text-yellow-400"
+              className="shrink-0 text-xs font-semibold text-slate-400 hover:text-yellow-400"
             >
-              Previous Job
+              Last job
             </Link>
           )}
         </div>
@@ -530,7 +492,7 @@ function RequestCard({ request, onDismissed }: { request: QuoteRequestItem; onDi
         {request.wantLabels.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {request.wantLabels.map((w) => (
-              <span key={w} className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+              <span key={w} className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-300">
                 {w}
               </span>
             ))}
@@ -563,7 +525,7 @@ function RequestCard({ request, onDismissed }: { request: QuoteRequestItem; onDi
           className="flex flex-1 items-center justify-center gap-2 border-r border-slate-800 px-4 py-2.5 text-xs font-semibold text-emerald-400 transition-colors hover:bg-emerald-400/10"
         >
           <UserPlus className="h-3.5 w-3.5" />
-          Build Quote
+          Build the quote
         </Link>
         <button
           onClick={() => setConfirmDelete(true)}
@@ -578,48 +540,30 @@ function RequestCard({ request, onDismissed }: { request: QuoteRequestItem; onDi
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Quote Stage Pill — Shows pay link engagement status for unpaid quotes
+// Quote stage: Shows pay link engagement status for unpaid quotes
 // ═══════════════════════════════════════════════════════════════════════════
 
-function QuoteStagePill({ lead }: { lead: LeadItem }) {
+function QuoteStage({ lead }: { lead: LeadItem }) {
   // Only shown for unpaid quotes (pending_payment / waitlisted)
   if (lead.deposit_paid) return null;
 
-  const daysSinceCreation = Math.floor(
-    (Date.now() - new Date(lead.created_at).getTime()) / (1000 * 60 * 60 * 24)
-  );
-
-  // Abandoned: viewed or not, but 3+ days old with no deposit
-  if (daysSinceCreation >= 3) {
-    return (
-      <span className="inline-flex items-center rounded-full bg-red-500/15 px-2.5 py-0.5 text-[10px] font-bold text-red-400">
-        Abandoned
-      </span>
-    );
-  }
-
-  // Viewed: customer opened the pay link
-  if (lead.viewed_at) {
-    const stepLabel = lead.last_step_reached === "payment"
-      ? "At Payment"
+  const days = Math.floor((Date.now() - new Date(lead.created_at).getTime()) / 86_400_000);
+  const quiet = days >= 3 ? `, ${days} days old` : "";
+  const label =
+    lead.last_step_reached === "payment"
+      ? "Got as far as paying"
       : lead.last_step_reached === "review"
-        ? "Reviewing"
-        : "Viewed";
-    return (
-      <span className="inline-flex items-center rounded-full bg-blue-500/15 px-2.5 py-0.5 text-[10px] font-bold text-blue-400">
-        {stepLabel}
-        {(lead.view_count ?? 0) > 1 && (
-          <span className="ml-1 text-blue-400/60">({lead.view_count}x)</span>
-        )}
-      </span>
-    );
-  }
-
-  // Quote Sent: no views yet, less than 3 days old
+        ? "Started booking"
+        : lead.viewed_at
+          ? (lead.view_count ?? 0) > 1
+            ? `Opened ${lead.view_count} times`
+            : "Opened"
+          : "Not opened yet";
   return (
-    <span className="inline-flex items-center rounded-full bg-yellow-500/15 px-2.5 py-0.5 text-[10px] font-bold text-yellow-400">
-      Quote Sent
-    </span>
+    <p className={`mt-0.5 text-sm ${lead.viewed_at ? "font-semibold text-yellow-400" : "text-slate-400"}`} suppressHydrationWarning>
+      {label}
+      {quiet}
+    </p>
   );
 }
 
@@ -630,15 +574,15 @@ function QuoteStagePill({ lead }: { lead: LeadItem }) {
 function SourceBadge({ source }: { source: string }) {
   if (source === "partner_link" || source === "installer_manual") {
     return (
-      <span className="ml-2 shrink-0 rounded-full bg-purple-500/20 px-2.5 py-0.5 text-[10px] font-bold text-purple-400">
-        Direct Lead
+      <span className="ml-2 shrink-0 rounded-full bg-purple-500/20 px-2.5 py-0.5 text-xs font-bold text-purple-400">
+        Direct
       </span>
     );
   }
 
   return (
-    <span className="ml-2 shrink-0 rounded-full bg-blue-500/20 px-2.5 py-0.5 text-[10px] font-bold text-blue-400">
-      Network Lead
+    <span className="ml-2 shrink-0 rounded-full bg-blue-500/20 px-2.5 py-0.5 text-xs font-bold text-blue-400">
+      Network
     </span>
   );
 }
