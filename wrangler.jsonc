@@ -1,8 +1,9 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "storage-network",
-  // Custom entry: wraps the OpenNext worker and adds the cron handler.
-  "main": "cloudflare/worker.ts",
+  // cloudflare/worker.ts (wraps the OpenNext worker, adds the cron handler),
+  // as written by the build command below.
+  "main": ".open-next/cloudflare-worker.mjs",
   // Runs before wrangler bundles, on every deploy, upload and dev. Halves the
   // memory the app's code takes (see the script).
   "build": { "command": "node scripts/compact-worker.mjs" },

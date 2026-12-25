@@ -13,7 +13,7 @@ VERCEL_URL) fall back to their Cloudflare equivalents or defaults.
 |---|---|
 | `wrangler.jsonc` | Worker config: bindings, CPU limit, cron triggers |
 | `open-next.config.ts` | Next.js cache in R2, ISR revalidation queue |
-| `cloudflare/worker.ts` | Worker entry: serves the app + runs cron jobs |
+| `cloudflare/worker.ts` | Worker entry: serves the app + runs cron jobs (bundled by `scripts/compact-worker.mjs`) |
 | `src/config/cron-jobs.ts` | Single list of cron jobs (test keeps wrangler + vercel.json in sync) |
 | `src/lib/request-meta.ts` | Client IP + geo from Cloudflare or Vercel headers |
 
