@@ -46,9 +46,9 @@ export interface CeilingSection {
 }
 
 /**
- * Space kept between the top of every rack and the ceiling above it. Ceilings
- * and floors are never quite true and a slope is hard to measure, so a rack
- * that only just clears on paper hits the ceiling at its corner.
+ * Space kept between the top of every rack and the ceiling above it, flat
+ * or sloped. Ceilings and floors are never quite true and a slope is hard to
+ * measure, so a rack that only just clears on paper hits the real ceiling.
  */
 export const CEILING_CLEARANCE_IN = 2;
 

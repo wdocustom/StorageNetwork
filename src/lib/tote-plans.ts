@@ -28,7 +28,7 @@
 // Client-safe: no server imports.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { ceilingProfile, fitUnderCeiling, type CeilingSection, type SlopedWall } from "@/lib/sloped-ceiling";
+import { CEILING_CLEARANCE_IN, ceilingProfile, fitUnderCeiling, type CeilingSection, type SlopedWall } from "@/lib/sloped-ceiling";
 import { BESTSELLER_PRESETS } from "@/lib/presets";
 import {
   RAIL_2X4_BAY,
@@ -828,7 +828,7 @@ const maxPlanRows = (toteType: TotePlanToteType) =>
 /**
  * Largest single unit (within plan limits) that fits a wall opening.
  * Accounts for the extra upright at every module seam, the plates of every
- * stacked tier and the worktop. Returns null when not even a 1×1 fits.
+ * stacked tier, the worktop and the space kept below the ceiling. Returns null when not even a 1×1 fits.
  */
 export function fitTotePlanToWall(
   wallWidthIn: number,
@@ -839,7 +839,7 @@ export function fitTotePlanToWall(
   let cols = 0;
   while (cols < TOTE_PLAN_LIMITS.maxCols && fitSize(options, cols + 1, 1).widthIn <= wallWidthIn) cols++;
   let rows = 0;
-  while (rows < maxPlanRows(options.toteType) && fitSize(options, 1, rows + 1).heightIn <= wallHeightIn) rows++;
+  while (rows < maxPlanRows(options.toteType) && fitSize(options, 1, rows + 1).heightIn + CEILING_CLEARANCE_IN <= wallHeightIn) rows++;
   if (cols < 1 || rows < 1) return null;
   return { cols, rows };
 }

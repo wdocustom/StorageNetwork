@@ -228,8 +228,8 @@ describe("geometry — 2×4-rail construction", () => {
   });
 
   it("picks the largest grid that fits, capped at plan limits", () => {
-    expect(fitTotePlanToWall(91.5, 69.25, { toteType: "HDX", hasWheels: true })).toEqual({ cols: 4, rows: 4 });
-    expect(fitTotePlanToWall(91, 69, { toteType: "HDX", hasWheels: true })).toEqual({ cols: 3, rows: 3 });
+    expect(fitTotePlanToWall(91.5, 71.25, { toteType: "HDX", hasWheels: true })).toEqual({ cols: 4, rows: 4 });
+    expect(fitTotePlanToWall(91, 71, { toteType: "HDX", hasWheels: true })).toEqual({ cols: 3, rows: 3 });
     expect(fitTotePlanToWall(9999, 9999, { toteType: "GM", hasWheels: false })).toEqual({ cols: 24, rows: 10 });
     expect(fitTotePlanToWall(15, 100, { toteType: "HDX", hasWheels: false })).toBeNull();
     expect(fitTotePlanToWall(NaN, 100, { toteType: "HDX", hasWheels: false })).toBeNull();
@@ -480,7 +480,7 @@ describe("racks under a sloped ceiling", () => {
 
   it("counts the worktop when fitting a flat wall", () => {
     const options = { toteType: "HDX", hasWheels: true } as const;
-    expect(fitTotePlanToWall(91.5, 69.25, options)?.rows).toBe(4);
-    expect(fitTotePlanToWall(91.5, 69.25, { ...options, hasTop: true })?.rows).toBe(3);
+    expect(fitTotePlanToWall(91.5, 71.25, options)?.rows).toBe(4);
+    expect(fitTotePlanToWall(91.5, 71.25, { ...options, hasTop: true })?.rows).toBe(3);
   });
 });

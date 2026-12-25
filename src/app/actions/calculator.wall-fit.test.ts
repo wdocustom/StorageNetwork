@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CEILING_CLEARANCE_IN } from "@/lib/sloped-ceiling";
 import { calculateBuild } from "./calculator";
 
 type Input = Parameters<typeof calculateBuild>[0];
@@ -14,7 +15,7 @@ describe("calculateBuild wallFit", () => {
       ...over,
     });
 
-  it("suggests the tallest rack that stands under the wall height, wheels and top included", async () => {
+  it("suggests the tallest rack that leaves 2\" above it, wheels and top included", async () => {
     const racks: Partial<Input>[] = [
       {},
       { orientation: "sideways", toteModel: "GM" },
@@ -25,8 +26,8 @@ describe("calculateBuild wallFit", () => {
       for (const wheels of [false, true]) {
         for (const top of [false, true]) {
           const addOns = { totes: false, wheels, top };
-          const extra = top && rack.unitType !== "mini" ? 0.75 : 0;
-          for (let wallHeight = 26; wallHeight <= 130; wallHeight += 1.5) {
+          const extra = (top && rack.unitType !== "mini" ? 0.75 : 0) + CEILING_CLEARANCE_IN;
+          for (let wallHeight = 27.5; wallHeight <= 130; wallHeight += 1.5) {
             const res = await fit({ ...rack, addOns, wallHeight });
             if (!res.success) throw new Error(`${wallHeight}: ${res.error}`);
             expect(res.dimensions.totalH + extra).toBeLessThanOrEqual(wallHeight);

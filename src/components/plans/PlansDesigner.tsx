@@ -73,7 +73,7 @@ import { detectInAppBrowser, type InAppBrowser } from "@/lib/in-app-browser";
 import { trackPlanEvent } from "@/lib/plan-events";
 import { MINI } from "@/lib/mini-rack";
 import { SlopedCeilingPreview, SlopedWallFields } from "@/components/design/SlopedCeiling";
-import { EMPTY_SLOPED_WALL, sectionsLabel, slopedWallFromForm, type CeilingSection, type SlopedWallForm } from "@/lib/sloped-ceiling";
+import { CEILING_CLEARANCE_IN, EMPTY_SLOPED_WALL, sectionsLabel, slopedWallFromForm, type CeilingSection, type SlopedWallForm } from "@/lib/sloped-ceiling";
 import { toFraction } from "@/lib/utils";
 import { metaBrowserContext, metaTrack, newMetaEventId, storedFbclid } from "@/lib/meta-pixel";
 import { META_PLAN_NAMES, type MetaPlanProduct } from "@/lib/meta-events";
@@ -220,7 +220,7 @@ function WallFit({
         </div>
       ) : (
         <>
-          <div className="mb-3 mt-4 text-lg text-[#C3CEDD]">Measure the space you have, in inches.</div>
+          <div className="mb-3 mt-4 text-lg text-[#C3CEDD]">Measure the space you have, in inches. Racks stop at least {CEILING_CLEARANCE_IN}&quot; below the height you enter.</div>
           <div className="flex gap-2">
             <input
               inputMode="decimal"
