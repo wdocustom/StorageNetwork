@@ -18,13 +18,10 @@ export const MINI_UPSELL_SUBJECTS = [
   { subject: "Where do the screws and craft supplies go?", preheader: "A Mini rack gives the little things a spot too. $OWNER for tote plan owners." },
 ] as const;
 
-/**
- * The picture under the intro. Now: the designer's own drawing of a 4×4 Mini.
- * To use the infographic, save it in public/email and point this at it.
- */
+/** The picture under the intro (1200px wide, shown at 560). Null leaves it out. */
 const PICTURE = {
-  path: "/email/mini-upsell/mini-rack.jpg" as string | null,
-  alt: "A 4×4 Mini Tote Rack holding 16 small totes, with a plywood top",
+  path: "/email/mini-upsell/big-stuff-small-stuff.jpg" as string | null,
+  alt: "Big stuff: a full-size rack of 27-gallon totes. Small stuff: a Mini rack of 16 small totes, about half the size.",
 };
 
 const CTA = { label: "Design my Mini rack", image: "/email/mini-upsell/cta-design-mini-rack.png" };
