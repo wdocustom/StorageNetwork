@@ -76,17 +76,17 @@ export default function BottomDrawer({
               <div className="flex items-center gap-2">
                 {icon}
                 <div>
-                  <h2 className="text-sm font-bold uppercase tracking-wider text-white">
+                  <h2 className="text-lg font-extrabold text-white">
                     {title}
                   </h2>
                   {subtitle && (
-                    <p className="text-[10px] text-stone-500">{subtitle}</p>
+                    <p className="text-sm text-slate-400">{subtitle}</p>
                   )}
                 </div>
               </div>
               <button
                 onClick={onClose}
-                className="rounded-lg p-1.5 text-stone-500 transition-colors hover:bg-slate-800 hover:text-white"
+                className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
                 aria-label="Close"
               >
                 <X className="h-5 w-5" />

@@ -109,7 +109,7 @@ export default function DashboardShell({ children, autoStartTour = false, builde
                   href={href}
                   data-tour={tour}
                   aria-current={active ? "page" : undefined}
-                  className="-mt-5 flex flex-col items-center gap-1 text-[10px] font-black uppercase tracking-wider text-yellow-400"
+                  className="-mt-5 flex flex-col items-center gap-1 text-xs font-extrabold text-yellow-400"
                 >
                   <span
                     className={`flex h-14 w-14 items-center justify-center rounded-full border-2 border-yellow-400 shadow-lg shadow-yellow-400/20 transition-colors ${
@@ -127,8 +127,8 @@ export default function DashboardShell({ children, autoStartTour = false, builde
                   href={href}
                   data-tour={tour}
                   aria-current={active ? "page" : undefined}
-                  className={`flex h-full flex-col items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wider transition-colors ${
-                    active ? "text-yellow-400" : "text-stone-500 active:text-white"
+                  className={`flex h-full flex-col items-center justify-center gap-1 text-xs font-semibold transition-colors ${
+                    active ? "text-yellow-400" : "text-slate-400 active:text-white"
                   }`}
                 >
                   <Icon className="h-5 w-5" />

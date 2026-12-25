@@ -3,6 +3,7 @@ import "server-only";
 import { getServiceClient } from "@/lib/supabase-server";
 import { checkProTrial, type TrialStatus } from "@/lib/server/pro-trial";
 import { computeSetupStatus, type SetupStatus } from "@/lib/server/setup-status";
+import { loadOpenQuotes, type OpenQuote } from "@/lib/server/marketing";
 import { computeDashboardNudge, type DashboardNudge } from "@/lib/server/dashboard-nudge";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -44,6 +45,8 @@ export interface TodayData {
   revenue: number;
   jobsDone: number;
   jobs: TodayJob[];
+  /** Sent, not booked yet, closest to booking first */
+  quotes: OpenQuote[];
 }
 
 const PROFILE_COLUMNS =
@@ -52,7 +55,7 @@ const PROFILE_COLUMNS =
 export async function loadToday(userId: string): Promise<TodayData> {
   const db = getServiceClient();
 
-  const [profileRes, paidRes, activeRes, trial, setup, nudge] = await Promise.all([
+  const [profileRes, paidRes, activeRes, trial, setup, nudge, quotes] = await Promise.all([
     db.from("profiles").select(PROFILE_COLUMNS).eq("id", userId).single(),
     db.from("leads").select("balance_due").eq("installer_id", userId).eq("payout_status", "paid"),
     // Same "active job" set as the Jobs tab: deposit taken, not finished.
@@ -65,6 +68,7 @@ export async function loadToday(userId: string): Promise<TodayData> {
     checkProTrial(userId),
     computeSetupStatus(userId).catch(() => null),
     computeDashboardNudge(userId).catch(() => null),
+    loadOpenQuotes(userId).catch(() => []),
   ]);
 
   if (profileRes.error) console.error("[Today] profile:", profileRes.error.message);
@@ -80,5 +84,6 @@ export async function loadToday(userId: string): Promise<TodayData> {
     revenue: Math.round(paid.reduce((sum, l) => sum + (l.balance_due || 0), 0)),
     jobsDone: paid.length,
     jobs,
+    quotes,
   };
 }

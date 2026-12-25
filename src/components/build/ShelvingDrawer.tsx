@@ -32,7 +32,7 @@ export default function ShelvingDrawer({
     <BottomDrawer
       isOpen={isOpen}
       onClose={onClose}
-      title="Open Shelving"
+      title="Open shelving"
       subtitle="Tall or short shelving units"
       icon={<Grid3X3 className="h-4 w-4 text-emerald-400" />}
     >
@@ -58,7 +58,7 @@ export default function ShelvingDrawer({
       {selectedShelving && (
         <div className="mt-3 space-y-3">
           {shelvingLoading && (
-            <div className="flex items-center justify-center gap-2 py-3 text-sm text-stone-500">
+            <div className="flex items-center justify-center gap-2 py-3 text-sm text-slate-400">
               <Loader2 className="h-4 w-4 animate-spin" />
               Calculating…
             </div>
@@ -71,7 +71,7 @@ export default function ShelvingDrawer({
                   <p className="text-lg font-black text-white">
                     {cfg.widthFt}&apos; × {cfg.height === "tall" ? "Tall" : "Short"}
                   </p>
-                  <p className="text-[10px] font-bold uppercase text-stone-500">
+                  <p className="text-xs font-bold text-slate-400">
                     {cfg.widthIn}&quot; × {cfg.frameH}&quot; × 30&quot;
                   </p>
                 </div>
@@ -79,14 +79,14 @@ export default function ShelvingDrawer({
                   <p className="text-lg font-black text-yellow-400">
                     <CurrencySymbol />{shelvingPrice.toLocaleString()}
                   </p>
-                  <p className="text-[10px] font-bold uppercase text-stone-500">
+                  <p className="text-xs font-bold text-slate-400">
                     Open Shelving
                   </p>
                 </div>
               </div>
               <button
                 onClick={onAddShelving}
-                className={`mt-3 flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-bold uppercase tracking-wider transition-all ${
+                className={`mt-3 flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-bold transition-all ${
                   shelvingAdded
                     ? "bg-emerald-500 text-white"
                     : "bg-yellow-400 text-gray-950 hover:bg-yellow-300"
@@ -95,12 +95,12 @@ export default function ShelvingDrawer({
                 {shelvingAdded ? (
                   <>
                     <Check className="h-4 w-4" />
-                    Added to Quote
+                    Added
                   </>
                 ) : (
                   <>
                     <Plus className="h-4 w-4" />
-                    Add to Quote
+                    Add to quote
                   </>
                 )}
               </button>

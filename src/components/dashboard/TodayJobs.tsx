@@ -1,10 +1,10 @@
 "use client";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Today — the installer's active jobs, sorted into what needs doing:
+// Today: what needs doing, first thing first:
 //
-//   install date passed → installing today / this week → needs a date →
-//   waiting on final payment
+//   install date passed → installing today → someone asked for a quote →
+//   needs a date → installing this week → waiting on final payment
 //
 // Rows come from the server; only "what is today" is decided here, in the
 // installer's own timezone (install dates are calendar dates, see
@@ -14,28 +14,22 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CalendarClock, CalendarPlus, CheckCircle2, ChevronRight, Hammer, Wallet } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { TodayJob } from "@/lib/server/dashboard-today";
+import type { QuoteRequestItem } from "@/app/actions/quote-requests";
 import { formatInstallDate, todayInstallDateKey, toInstallDateKey } from "@/utils/installDate";
 import { formatCurrency } from "@/utils/paymentHelpers";
 import { useCurrency } from "@/components/currency/CurrencyContext";
 
 const WEEK_DAYS = 7;
+const SHOW = 5;
 
-type Kind = "overdue" | "today" | "upcoming" | "unscheduled" | "payment";
-
-const KIND: Record<Kind, { icon: typeof Hammer; tone: string; order: number }> = {
-  overdue: { icon: AlertTriangle, tone: "text-amber-400 bg-amber-400/10", order: 0 },
-  today: { icon: Hammer, tone: "text-yellow-400 bg-yellow-400/10", order: 1 },
-  upcoming: { icon: CalendarClock, tone: "text-sky-400 bg-sky-400/10", order: 2 },
-  unscheduled: { icon: CalendarPlus, tone: "text-purple-400 bg-purple-400/10", order: 3 },
-  payment: { icon: Wallet, tone: "text-emerald-400 bg-emerald-400/10", order: 4 },
-};
+type Kind = "overdue" | "today" | "unscheduled" | "upcoming" | "payment";
+const ORDER: Record<Kind | "request", number> = { overdue: 0, today: 1, request: 2, unscheduled: 3, upcoming: 4, payment: 5 };
 
 function addDays(key: string, days: number): string {
   const [y, m, d] = key.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + days));
-  return dt.toISOString().slice(0, 10);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
 function classify(job: TodayJob, today: string): Kind | null {
@@ -45,94 +39,104 @@ function classify(job: TodayJob, today: string): Kind | null {
   if (key < today) return "overdue";
   if (key === today) return "today";
   if (key < addDays(today, WEEK_DAYS)) return "upcoming";
-  return null; // later — counted, not listed
+  return null; // later: counted, not listed
 }
 
 function describe(kind: Kind, job: TodayJob, currency?: string): string {
   switch (kind) {
     case "overdue":
-      return `Install was ${formatInstallDate(job.scheduled_at)} — wrap it up`;
+      return `Install date passed: ${formatInstallDate(job.scheduled_at)}`;
     case "today":
       return "Installing today";
     case "upcoming":
-      return `Install ${formatInstallDate(job.scheduled_at)}`;
+      return `Installing ${formatInstallDate(job.scheduled_at)}`;
     case "unscheduled":
-      return job.status === "new" ? "New booking — pick an install date" : "Needs an install date";
+      return job.status === "new" ? "New booking. Pick an install date" : "Needs an install date";
     case "payment":
-      return job.balance_due ? `Waiting on final payment · ${formatCurrency(job.balance_due, currency)}` : "Waiting on final payment";
+      return job.balance_due ? `${formatCurrency(job.balance_due, currency)} still to pay` : "Waiting on final payment";
   }
 }
 
-export default function TodayJobs({ jobs, serverToday }: { jobs: TodayJob[]; serverToday: string }) {
-  const __cur = useCurrency().currency;
+/** Yellow for what they should act on now */
+const TONE: Record<Kind | "request", string> = {
+  overdue: "text-amber-300",
+  today: "text-yellow-400",
+  request: "text-yellow-400",
+  unscheduled: "text-yellow-400",
+  upcoming: "text-slate-400",
+  payment: "text-slate-400",
+};
+
+interface Row {
+  id: string;
+  href: string;
+  name: string;
+  line: string;
+  kind: Kind | "request";
+  date: string;
+}
+
+export default function TodayJobs({ jobs, requests = [], serverToday }: { jobs: TodayJob[]; requests?: QuoteRequestItem[]; serverToday: string }) {
+  const currency = useCurrency().currency;
   const [today, setToday] = useState(serverToday);
+  const [all, setAll] = useState(false);
   useEffect(() => setToday(todayInstallDateKey()), []);
 
   const { rows, later } = useMemo(() => {
-    const rows: { job: TodayJob; kind: Kind }[] = [];
+    const rows: Row[] = requests.map((r) => ({
+      id: r.id,
+      href: `/dashboard/build?${r.sourceLeadId ? `from=${r.sourceLeadId}&` : ""}request=${r.id}`,
+      name: r.customerName,
+      line: `Wants a quote${r.wantLabels.length ? `: ${r.wantLabels.join(", ")}` : ""}`,
+      kind: "request",
+      date: r.createdAt,
+    }));
     let later = 0;
     for (const job of jobs) {
       const kind = classify(job, today);
-      if (kind) rows.push({ job, kind });
-      else later += 1;
+      if (!kind) later += 1;
+      else rows.push({ id: job.id, href: `/dashboard/leads/${job.id}`, name: job.customer_name || "Customer", line: describe(kind, job, currency), kind, date: toInstallDateKey(job.scheduled_at) ?? "" });
     }
-    rows.sort(
-      (a, b) =>
-        KIND[a.kind].order - KIND[b.kind].order ||
-        (toInstallDateKey(a.job.scheduled_at) ?? "").localeCompare(toInstallDateKey(b.job.scheduled_at) ?? ""),
-    );
+    rows.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || a.date.localeCompare(b.date));
     return { rows, later };
-  }, [jobs, today]);
+  }, [jobs, requests, today, currency]);
+  const shown = all ? rows : rows.slice(0, SHOW);
 
   return (
-    <section className="rounded-2xl border border-slate-800 bg-slate-900">
-      <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-white">Your jobs</h2>
-        <Link href="/dashboard/leads" className="text-[11px] font-semibold text-stone-400 transition hover:text-yellow-400">
+    <section aria-labelledby="today-jobs">
+      <div className="mb-1.5 flex items-center justify-between">
+        <h2 id="today-jobs" className="text-lg font-extrabold text-white">
+          To do
+        </h2>
+        <Link href="/dashboard/leads" className="flex min-h-10 items-center text-sm font-semibold text-yellow-400 hover:text-yellow-300">
           All jobs
         </Link>
       </div>
-
-      {rows.length === 0 ? (
-        <div className="flex items-center gap-3 px-4 py-5">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" />
-          <p className="text-sm text-stone-300">
-            {later > 0 ? "Nothing due this week." : "You're all caught up — no active jobs."}
-          </p>
-        </div>
-      ) : (
-        <ul className="divide-y divide-slate-800">
-          {rows.map(({ job, kind }) => {
-            const { icon: Icon, tone } = KIND[kind];
-            return (
-              <li key={job.id}>
-                <Link
-                  href={`/dashboard/leads/${job.id}`}
-                  className="flex items-center gap-3 px-4 py-3 transition hover:bg-slate-800/60 active:bg-slate-800"
-                >
-                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${tone}`}>
-                    <Icon className="h-4 w-4" />
-                  </span>
+      <div className="overflow-hidden rounded-2xl bg-slate-900">
+        {rows.length === 0 ? (
+          <p className="px-4 py-4 text-slate-300">{later > 0 ? "Nothing due this week." : "No jobs waiting. New bookings show up here."}</p>
+        ) : (
+          <ul className="divide-y divide-slate-800">
+            {shown.map((r) => (
+              <li key={r.id}>
+                <Link href={r.href} className="flex min-h-16 items-center gap-3 px-4 py-2.5 hover:bg-slate-800/60 active:bg-slate-800">
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-bold text-white">{job.customer_name || "Customer"}</span>
-                    <span className="block truncate text-xs text-stone-400">{describe(kind, job, __cur)}</span>
+                    <span className="block truncate font-bold text-white">{r.name}</span>
+                    <span className={`block truncate text-sm ${TONE[r.kind]}`}>{r.line}</span>
                   </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-stone-600" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-600" aria-hidden />
                 </Link>
               </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {later > 0 && (
-        <Link
-          href="/dashboard/leads"
-          className="block border-t border-slate-800 px-4 py-2.5 text-center text-[11px] font-semibold text-stone-500 transition hover:text-yellow-400"
-        >
-          + {later} scheduled after this week
-        </Link>
-      )}
+            ))}
+          </ul>
+        )}
+        {rows.length > SHOW && !all && (
+          <button type="button" onClick={() => setAll(true)} className="min-h-11 w-full border-t border-slate-800 px-4 text-left text-sm font-semibold text-yellow-400 hover:bg-slate-800/60">
+            Show {rows.length - SHOW} more
+          </button>
+        )}
+        {later > 0 && <p className="border-t border-slate-800 px-4 py-2.5 text-sm text-slate-400">{later} more after this week</p>}
+      </div>
     </section>
   );
 }

@@ -42,15 +42,15 @@ export default function OverheadDrawer({
     <BottomDrawer
       isOpen={isOpen}
       onClose={onClose}
-      title="Overhead Storage"
+      title="Overhead storage"
       subtitle="Ceiling-mounted tote grids"
       icon={<ArrowUpFromLine className="h-4 w-4 text-yellow-400" />}
     >
       <div className="space-y-3">
         {/* Grid preset buttons */}
         <div>
-          <label className="mb-2 block text-[10px] font-bold uppercase text-stone-500">
-            Grid Size
+          <label className="mb-2 block text-xs font-bold text-slate-400">
+            Grid size
           </label>
           <div className="grid grid-cols-3 gap-2">
             {OVERHEAD_GRID_PRESETS.map((p) => (
@@ -66,7 +66,7 @@ export default function OverheadDrawer({
                 }`}
               >
                 <div className="text-sm font-bold text-white">{p.label}</div>
-                <div className="text-[10px] text-stone-500">{p.toteCount} totes</div>
+                <div className="text-xs text-slate-400">{p.toteCount} totes</div>
               </button>
             ))}
           </div>
@@ -75,7 +75,7 @@ export default function OverheadDrawer({
         {overheadPresetId && (
           <>
             <div>
-              <label className="mb-2 block text-[10px] font-bold uppercase text-stone-500">
+              <label className="mb-2 block text-xs font-bold text-slate-400">
                 Tote Size
               </label>
               <div className="grid grid-cols-2 gap-2">
@@ -88,7 +88,7 @@ export default function OverheadDrawer({
                   }`}
                 >
                   <div className="text-xs font-bold text-stone-200">Standard (HDX)</div>
-                  <div className="text-[9px] text-stone-500">19-3/4&quot; slot</div>
+                  <div className="text-xs text-slate-400">19-3/4&quot; slot</div>
                 </button>
                 <button
                   onClick={() => onOverheadToteTypeChange("GM")}
@@ -99,7 +99,7 @@ export default function OverheadDrawer({
                   }`}
                 >
                   <div className="text-xs font-bold text-stone-200">Wide (GM)</div>
-                  <div className="text-[9px] text-stone-500">20-3/4&quot; slot</div>
+                  <div className="text-xs text-slate-400">20-3/4&quot; slot</div>
                 </button>
               </div>
             </div>
@@ -115,7 +115,7 @@ export default function OverheadDrawer({
             </label>
 
             {overheadLoading && (
-              <div className="flex items-center justify-center gap-2 py-3 text-sm text-stone-500">
+              <div className="flex items-center justify-center gap-2 py-3 text-sm text-slate-400">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Calculating…
               </div>
@@ -126,22 +126,22 @@ export default function OverheadDrawer({
                 <div className="grid grid-cols-2 gap-3 text-center">
                   <div className="rounded-lg bg-slate-800 p-2">
                     <p className="text-lg font-black text-white">{preset.label}</p>
-                    <p className="text-[10px] font-bold uppercase text-stone-500">
-                      {preset.toteCount} totes • {overheadToteType}
+                    <p className="text-xs font-bold text-slate-400">
+                      {preset.toteCount} totes, {overheadToteType}
                     </p>
                   </div>
                   <div className="rounded-lg bg-slate-800 p-2">
                     <p className="text-lg font-black text-yellow-400">
                       <CurrencySymbol />{overheadPrice.toLocaleString()}
                     </p>
-                    <p className="text-[10px] font-bold uppercase text-stone-500">
+                    <p className="text-xs font-bold text-slate-400">
                       Overhead Storage
                     </p>
                   </div>
                 </div>
                 <button
                   onClick={onAddOverhead}
-                  className={`mt-3 flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-bold uppercase tracking-wider transition-all ${
+                  className={`mt-3 flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-bold transition-all ${
                     overheadAdded
                       ? "bg-emerald-500 text-white"
                       : "bg-yellow-400 text-gray-950 hover:bg-yellow-300"
@@ -150,12 +150,12 @@ export default function OverheadDrawer({
                   {overheadAdded ? (
                     <>
                       <Check className="h-4 w-4" />
-                      Added to Quote
+                      Added
                     </>
                   ) : (
                     <>
                       <Plus className="h-4 w-4" />
-                      Add to Quote
+                      Add to quote
                     </>
                   )}
                 </button>

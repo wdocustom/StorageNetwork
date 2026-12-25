@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
-import { DollarSign, Info, ChevronRight } from "lucide-react";
+import { ChevronRight, Share2 } from "lucide-react";
 import { roundMoney } from "@/utils/mathHelpers";
 import Link from "next/link";
 import { CurrencySymbol } from "@/components/currency/CurrencyContext";
@@ -17,7 +17,6 @@ export default function NetworkPassiveIncome({ userId }: NetworkPassiveIncomePro
   const [pendingCount, setPendingCount] = useState(0);
   const [totalEarnings, setTotalEarnings] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [showTooltip, setShowTooltip] = useState(false);
 
   useEffect(() => {
     async function fetchBounties() {
@@ -52,56 +51,22 @@ export default function NetworkPassiveIncome({ userId }: NetworkPassiveIncomePro
   const hasActivity = paidCount > 0 || pendingCount > 0;
 
   return (
-    <Link
-      href="/dashboard/referrals"
-      className="group block rounded-xl border p-4 text-center transition-all border-yellow-400/20 bg-gradient-to-br from-yellow-400/5 to-slate-900 hover:border-yellow-400/40 hover:from-yellow-400/10"
-    >
-      <div className="mb-1 flex items-center justify-center gap-1.5">
-        <DollarSign className="h-5 w-5 text-yellow-400" />
-        <span className="text-[10px] font-bold uppercase tracking-widest text-stone-500">
-          Network Passive Income
-        </span>
-        <div className="relative">
-          <button
-            onClick={(e) => {
-              e.preventDefault();
-              setShowTooltip(!showTooltip);
-            }}
-            className="rounded-full p-0.5 text-stone-600 transition-colors hover:text-stone-400"
-          >
-            <Info className="h-3 w-3" />
-          </button>
-          {showTooltip && (
-            <div className="absolute bottom-full left-1/2 z-10 mb-2 w-52 -translate-x-1/2 rounded-lg border border-slate-700 bg-slate-800 p-2.5 text-left shadow-xl">
-              <p className="text-[11px] leading-relaxed text-stone-300">
-                Share your link anywhere. When someone outside your area books with a local installer, you earn 30% of their deposit (min <CurrencySymbol />15).
-              </p>
-              <div className="absolute left-1/2 top-full -translate-x-1/2 border-4 border-transparent border-t-slate-700" />
-            </div>
-          )}
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="h-8 w-20 mx-auto animate-pulse rounded bg-slate-800" />
-      ) : hasActivity ? (
-        <>
-          <p className="text-2xl font-black text-yellow-400">
-            <CurrencySymbol />{totalEarnings.toLocaleString()}
-          </p>
-          <p className="mt-0.5 text-[10px] text-stone-600">
-            {paidCount} paid{pendingCount > 0 ? ` · ${pendingCount} pending` : ""} · 30% of deposit
-          </p>
-        </>
-      ) : (
-        <p className="mt-1 text-[11px] leading-relaxed text-stone-500">
-          Earn 30% of the deposit every time someone outside your area uses your link and books with a local installer.
-        </p>
-      )}
-      <div className="mt-2 flex items-center justify-center gap-1 text-[10px] font-semibold text-stone-600 transition-colors group-hover:text-yellow-400">
-        {hasActivity ? "View Referrals" : "Learn How It Works"}
-        <ChevronRight className="h-3 w-3" />
-      </div>
+    <Link href="/dashboard/referrals" className="flex min-h-14 items-center gap-3 rounded-2xl bg-slate-900 px-4 hover:bg-slate-800/60">
+      <Share2 className="h-5 w-5 shrink-0 text-slate-400" aria-hidden />
+      <span className="font-semibold text-white">Referrals</span>
+      <span className="min-w-0 flex-1 truncate text-right text-sm text-slate-400">
+        {loading ? (
+          ""
+        ) : hasActivity ? (
+          <>
+            <CurrencySymbol />
+            {totalEarnings.toLocaleString()} earned{pendingCount > 0 ? `, ${pendingCount} pending` : ""}
+          </>
+        ) : (
+          "When you send out-of-area customers"
+        )}
+      </span>
+      <ChevronRight className="-ml-1 h-4 w-4 shrink-0 text-slate-600" aria-hidden />
     </Link>
   );
 }

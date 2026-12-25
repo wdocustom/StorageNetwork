@@ -32,8 +32,7 @@ interface LiveLeaderboardProps {
 export default function LiveLeaderboard({ userId }: LiveLeaderboardProps) {
   const [data, setData] = useState<LeaderboardData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [pulse, setPulse] = useState(false);
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -43,9 +42,6 @@ export default function LiveLeaderboard({ userId }: LiveLeaderboardProps) {
       if (mounted) {
         setData(result);
         setLoading(false);
-        // Trigger pulse animation on fresh data
-        setPulse(true);
-        setTimeout(() => setPulse(false), 600);
       }
     }
 
@@ -75,47 +71,12 @@ export default function LiveLeaderboard({ userId }: LiveLeaderboardProps) {
   const leader = entries[0];
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-yellow-400/20 bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950">
-      {/* Top accent glow */}
-      <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2">
-        <div className="h-48 w-96 rounded-full bg-yellow-400/8 blur-3xl" />
-      </div>
-
-      {/* ── Header (clickable toggle) ─────────────────────────────── */}
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        className="relative flex w-full items-center justify-between border-b border-slate-800 px-5 py-4 text-left transition-colors hover:bg-slate-800/30"
-      >
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-yellow-400/10">
-            <Trophy className="h-4 w-4 text-yellow-400" />
-          </div>
-          <div>
-            <h2 className="text-sm font-black uppercase tracking-wider text-white">
-              {isEngagement ? "Activity Leaderboard" : "Live Leaderboard"}
-            </h2>
-            <p className="text-[10px] font-semibold text-stone-500">
-              {monthLabel}
-              {!expanded && currentUserRank && (
-                <span className="ml-2 text-yellow-400">· You&apos;re #{currentUserRank}</span>
-              )}
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <div
-            className={`h-2 w-2 rounded-full bg-emerald-400 ${pulse ? "animate-ping" : "animate-pulse"}`}
-          />
-          <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-400">
-            Live
-          </span>
-          {expanded ? (
-            <ChevronUp className="h-4 w-4 text-stone-500" />
-          ) : (
-            <ChevronDown className="h-4 w-4 text-stone-500" />
-          )}
-        </div>
+    <div className="overflow-hidden rounded-2xl bg-slate-900">
+      <button type="button" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)} className="flex min-h-14 w-full items-center gap-3 px-4 text-left hover:bg-slate-800/60">
+        <Trophy className="h-5 w-5 shrink-0 text-slate-400" aria-hidden />
+        <span className="font-semibold text-white">Leaderboard</span>
+        <span className="min-w-0 flex-1 truncate text-right text-sm text-slate-400">{currentUserRank ? `You're #${currentUserRank} in ${monthLabel}` : monthLabel}</span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden />
       </button>
 
       {/* ── Collapsible Body ─────────────────────────────────────────── */}
@@ -161,7 +122,7 @@ export default function LiveLeaderboard({ userId }: LiveLeaderboardProps) {
                   {showSep && (
                     <div className="flex items-center gap-2 py-1.5">
                       <div className="h-px flex-1 bg-slate-800" />
-                      <span className="text-[9px] font-bold uppercase tracking-widest text-stone-600">
+                      <span className="text-xs font-bold text-stone-600">
                         Your Position
                       </span>
                       <div className="h-px flex-1 bg-slate-800" />
@@ -183,7 +144,7 @@ export default function LiveLeaderboard({ userId }: LiveLeaderboardProps) {
             <span className="text-xs font-bold text-yellow-400">
               You&apos;re #{currentUserRank}
             </span>
-            <span className="text-[10px] text-stone-500">
+            <span className="text-xs text-stone-500">
               — {leader ? `${leader.jobsThisMonth - (entries.find((e) => e.isCurrentUser)?.jobsThisMonth || 0)} jobs behind #1` : "Complete a job to get on the board!"}
             </span>
           </div>
@@ -195,7 +156,7 @@ export default function LiveLeaderboard({ userId }: LiveLeaderboardProps) {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Clock className="h-3 w-3 text-amber-400" />
-            <span className="text-[10px] font-bold text-stone-400">
+            <span className="text-xs font-bold text-stone-400">
               {daysLeft === 0
                 ? "Last day!"
                 : daysLeft === 1
@@ -296,7 +257,7 @@ function PodiumSlot({
         <div
           className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-b shadow-lg ${badgeColors[position]}`}
         >
-          <span className="text-[9px] font-black">{position}</span>
+          <span className="text-xs font-black">{position}</span>
         </div>
 
         {/* Streak flame */}
@@ -314,7 +275,7 @@ function PodiumSlot({
           href={profileHref}
           target="_blank"
           rel="noopener noreferrer"
-          className={`mt-2.5 max-w-[90px] truncate text-center text-[10px] font-bold leading-tight hover:underline ${
+          className={`mt-2.5 max-w-[90px] truncate text-center text-xs font-bold leading-tight hover:underline ${
             isCurrentUser ? "text-yellow-400" : "text-white"
           }`}
           title={`View ${entry.businessName}'s portfolio`}
@@ -323,7 +284,7 @@ function PodiumSlot({
         </a>
       ) : (
         <p
-          className={`mt-2.5 max-w-[90px] truncate text-center text-[10px] font-bold leading-tight ${
+          className={`mt-2.5 max-w-[90px] truncate text-center text-xs font-bold leading-tight ${
             isCurrentUser ? "text-yellow-400" : "text-white"
           }`}
           title={entry.businessName}
@@ -353,11 +314,11 @@ function PodiumSlot({
           }`}>
             {isEngagement ? (entry.engagementScore ?? 0) : entry.jobsThisMonth}
           </span>
-          <span className="text-[8px] font-bold uppercase tracking-wider text-stone-600">
+          <span className="text-[8px] font-bold text-stone-600">
             {isEngagement ? "pts" : "jobs"}
           </span>
           {!isEngagement && (
-            <span className="text-[9px] font-bold text-stone-500 mt-0.5">
+            <span className="text-xs font-bold text-stone-500 mt-0.5">
               ${entry.revenueThisMonth.toLocaleString()}
             </span>
           )}
@@ -408,7 +369,7 @@ function RankRow({ entry, isEngagement = false }: { entry: LeaderboardEntry; isE
             />
           ) : (
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 ring-1 ring-slate-700">
-              <span className="text-[10px] font-bold text-stone-500">{initials}</span>
+              <span className="text-xs font-bold text-stone-500">{initials}</span>
             </div>
           )}
         </a>
@@ -421,7 +382,7 @@ function RankRow({ entry, isEngagement = false }: { entry: LeaderboardEntry; isE
         />
       ) : (
         <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 ring-1 ring-slate-700">
-          <span className="text-[10px] font-bold text-stone-500">{initials}</span>
+          <span className="text-xs font-bold text-stone-500">{initials}</span>
         </div>
       )}
 
@@ -449,12 +410,12 @@ function RankRow({ entry, isEngagement = false }: { entry: LeaderboardEntry; isE
         )}
         <div className="flex items-center gap-2">
           {entry.state && (
-            <span className="text-[9px] text-stone-600">
+            <span className="text-xs text-stone-600">
               {entry.city ? `${entry.city}, ` : ""}{entry.state}
             </span>
           )}
           {entry.streak >= 2 && (
-            <span className="flex items-center gap-0.5 text-[9px] text-orange-400">
+            <span className="flex items-center gap-0.5 text-xs text-orange-400">
               <Flame className="h-2.5 w-2.5" />
               {entry.streak}mo streak
             </span>
@@ -470,7 +431,7 @@ function RankRow({ entry, isEngagement = false }: { entry: LeaderboardEntry; isE
             {isEngagement ? (entry.engagementScore ?? 0) : entry.jobsThisMonth}
           </span>
         </div>
-        <p className="text-[9px] font-semibold text-stone-600">
+        <p className="text-xs font-semibold text-stone-600">
           {isEngagement ? "activity pts" : `$${entry.revenueThisMonth.toLocaleString()}`}
         </p>
       </div>

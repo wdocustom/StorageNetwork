@@ -47,11 +47,11 @@ export default function ChairDrawer({
       isOpen={isOpen}
       onClose={onClose}
       title="Low Boy Adirondack Chair"
-      subtitle="Outdoor seating — natural upsell after garage builds"
+      subtitle="Outdoor seating"
       icon={<Package className="h-4 w-4 text-amber-400" />}
     >
       <div className="space-y-5 p-4">
-        <p className="text-[13px] leading-relaxed text-stone-400">
+        <p className="text-sm leading-relaxed text-stone-400">
           A sleek, low-profile Adirondack built from standard dimensional lumber.
           Weekend build, beginner-friendly.
         </p>
@@ -79,9 +79,9 @@ export default function ChairDrawer({
                     <Check className={`absolute inset-0 m-auto h-4 w-4 ${f.id === "black" ? "text-white" : "text-gray-900"}`} />
                   )}
                 </div>
-                <span className="text-[11px] font-medium text-stone-400">{f.label}</span>
+                <span className="text-xs font-medium text-stone-400">{f.label}</span>
                 {(f.id === "white" || f.id === "black") && (
-                  <span className="text-[10px] text-amber-400/70">+<CurrencySymbol />{paintAddon}</span>
+                  <span className="text-xs text-amber-400/70">+<CurrencySymbol />{paintAddon}</span>
                 )}
               </button>
             ))}
@@ -114,7 +114,7 @@ export default function ChairDrawer({
 
         {/* Price display */}
         <div className="flex items-center justify-between rounded-xl border border-slate-700 bg-slate-800/50 px-4 py-3">
-          <p className="text-[13px] text-stone-400">
+          <p className="text-sm text-stone-400">
             <CurrencySymbol />{priceEach.toLocaleString()} × {quantity}
           </p>
           <p className="text-xl font-black text-white"><CurrencySymbol />{total.toLocaleString()}</p>
@@ -126,10 +126,10 @@ export default function ChairDrawer({
           onClick={handleAdd}
           className="w-full rounded-xl bg-amber-400 py-3.5 text-sm font-black text-gray-950 transition-all hover:bg-amber-300 active:scale-[0.98]"
         >
-          Add to Quote
+          Add to quote
         </button>
 
-        <p className="text-center text-[11px] text-stone-600">
+        <p className="text-center text-xs text-slate-400">
           No cut list generated — build plans are in Guides &amp; Training
         </p>
       </div>

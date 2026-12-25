@@ -79,16 +79,11 @@ export function ago(iso: string, now = Date.now()): string {
   return `${Math.round(days / 30)} months ago`;
 }
 
-export async function loadMarketing(userId: string) {
+/** Unpaid quotes from the last 30 days, closest to booking first */
+export async function loadOpenQuotes(userId: string): Promise<OpenQuote[]> {
   const db = getServiceClient();
   const since = new Date(Date.now() - QUOTE_WINDOW_DAYS * DAY).toISOString();
-
-  const [profileRes, quotesRes, jobsRes, followRes] = await Promise.all([
-    db
-      .from("profiles")
-      .select("id, slug, is_pro, is_admin, city, state, service_zip, business_name, first_name")
-      .eq("id", userId)
-      .single(),
+  const [quotesRes, followRes] = await Promise.all([
     db
       .from("leads")
       .select("id, customer_name, customer_phone, customer_email, estimated_price, viewed_at, view_count, last_step_reached, created_at, quote_data")
@@ -97,13 +92,6 @@ export async function loadMarketing(userId: string) {
       .eq("status", "pending_payment")
       .gte("created_at", since)
       .order("created_at", { ascending: false }),
-    db
-      .from("leads")
-      .select("id, address_city, quote_data, scheduled_at, updated_at")
-      .eq("installer_id", userId)
-      .eq("payout_status", "paid")
-      .order("updated_at", { ascending: false })
-      .limit(6),
     db
       .from("installer_activity_log")
       .select("detail, created_at")
@@ -119,7 +107,7 @@ export async function loadMarketing(userId: string) {
     if (leadId && !lastFollowUp.has(leadId)) lastFollowUp.set(leadId, row.created_at as string);
   }
 
-  const quotes: OpenQuote[] = (quotesRes.data ?? [])
+  return (quotesRes.data ?? [])
     .map((q) => ({
       id: q.id as string,
       customerName: (q.customer_name as string) || "Customer",
@@ -133,6 +121,26 @@ export async function loadMarketing(userId: string) {
       lastFollowUpAt: lastFollowUp.get(q.id as string) ?? null,
     }))
     .sort((a, b) => HEAT_ORDER[a.heat] - HEAT_ORDER[b.heat] || b.sentAt.localeCompare(a.sentAt));
+}
+
+export async function loadMarketing(userId: string) {
+  const db = getServiceClient();
+
+  const [profileRes, quotes, jobsRes] = await Promise.all([
+    db
+      .from("profiles")
+      .select("id, slug, is_pro, is_admin, city, state, service_zip, business_name, first_name")
+      .eq("id", userId)
+      .single(),
+    loadOpenQuotes(userId),
+    db
+      .from("leads")
+      .select("id, address_city, quote_data, scheduled_at, updated_at")
+      .eq("installer_id", userId)
+      .eq("payout_status", "paid")
+      .order("updated_at", { ascending: false })
+      .limit(6),
+  ]);
 
   const jobs: RecentJob[] = (jobsRes.data ?? [])
     .map((j) => {
