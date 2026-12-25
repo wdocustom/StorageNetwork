@@ -1,5 +1,5 @@
 import { escapeHtml } from "@/lib/emails/giftTemplates";
-import { formatCents, storefrontUrl } from "@/lib/tote-business";
+import { INSTALLER_TOTE_PRICE_CENTS, formatCents, storefrontUrl } from "@/lib/tote-business";
 import type { EmailBrand } from "@/lib/emails/components/masterEmailLayout";
 import { bookingIcsPath, googleCalendarUrl, outlookCalendarUrl, mapsUrl, moveEvents } from "@/lib/tote-booking-links";
 
@@ -567,6 +567,8 @@ export type WelcomeBiz = {
   previewUrl: string;
   /** Signed up from a lead pack: its packages and partners came with them */
   fromPack?: boolean;
+  /** A rack installer adding tote rentals: the installer rate, not the two plans */
+  installer?: boolean;
 };
 
 /** The steps a new business takes to start taking bookings, each a link into its dashboard. */
@@ -575,7 +577,7 @@ export function welcomeSteps(dashboard: string, fromPack = false): { title: stri
     { title: "Set your service area", body: "Your home ZIP and how far you drive. This also lists you on the city pages for every town you cover.", href: `${dashboard}?tab=settings#service-area` },
     { title: "Check your packages", body: fromPack ? "We brought over the packages from your lead pack. Check the tote counts, prices and rental lengths." : "We added three starter packages. Set your own tote counts and prices.", href: `${dashboard}?tab=packages` },
     { title: "Turn on card payments", body: "Connect Stripe so customers pay when they book, straight to you.", href: `${dashboard}?tab=settings#payments` },
-    { title: "Go live when you're ready", body: "Start your monthly plan and your site goes public the moment you press Go live. You can let bookings pay down the plan.", href: dashboard },
+    { title: "Go live when you're ready", body: "Press Go live, start your plan, and your site opens to the public. You can let bookings pay down the plan.", href: dashboard },
     { title: "Get on Google Maps", body: "Set up a free Google Business Profile as a service-area business, your home address hidden. We fill in your name, phone, cities and website for you.", href: `${dashboard}?tab=settings#google` },
   ];
 }
@@ -601,6 +603,14 @@ export function planComparison(picked: "network" | "own_brand", plans: Record<"n
     <div style="background-color:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px 16px;margin:0 0 32px;">
       <div style="color:#f8fafc;font-weight:800;font-size:15px;">Let bookings pay your plan</div>
       <div style="color:#94a3b8;font-size:13px;margin-top:4px;">On either plan, pick 5 to 25% of each card booking to go toward your monthly charge. Once bookings cover it, the rest are all yours. Set it in your dashboard.</div>
+    </div>`;
+}
+
+/** An installer's price, in place of the plan comparison. */
+function installerRateNote(): string {
+  return `<div style="background-color:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px 16px;margin:0 0 32px;">
+      <div style="color:#f8fafc;font-weight:800;font-size:15px;">Your installer rate: ${formatCents(INSTALLER_TOTE_PRICE_CENTS)}/month</div>
+      <div style="color:#94a3b8;font-size:13px;margin-top:4px;">Nothing to pay until you go live. Cancel any time.</div>
     </div>`;
 }
 
@@ -638,7 +648,7 @@ export async function welcomeEmail(biz: WelcomeBiz): Promise<{ subject: string; 
         <div style="color:#94a3b8;font-size:13px;margin-top:8px;">Anyone with this link can see your draft. Your public address, <span style="color:#e2e8f0;">${siteLabel}</span>, works once you go live.</div>
       </div>
       <div style="text-align:center;margin:0 0 32px;"><a href="${dashboard}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:14px 32px;border-radius:10px;text-decoration:none;font-weight:800;font-size:16px;">Open your dashboard &rarr;</a></div>
-      ${planComparison(biz.plan, TOTE_BUSINESS_PLANS)}
+      ${biz.installer ? installerRateNote() : planComparison(biz.plan, TOTE_BUSINESS_PLANS)}
       <p style="margin:0 0 4px;color:#f8fafc;font-size:16px;font-weight:700;">Five steps to your first booking</p>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">${steps}</table>
       <div style="text-align:center;margin:28px 0 24px;"><a href="${dashboard}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:12px 28px;border-radius:10px;text-decoration:none;font-weight:700;">Go to your dashboard &rarr;</a></div>
@@ -729,7 +739,7 @@ export async function setupEmail(step: 1 | 2 | 3, biz: SetupBiz): Promise<{ subj
     html: emailShell(
       "Ready when you are",
       `${p(`This is our last reminder. ${name} is saved just as you left it, and there's nothing to pay until you go live.`)}
-      ${p("When you're ready, start your monthly plan and press Go live. There's no contract.")}
+      ${p("When you're ready, press Go live and start your plan. There's no contract.")}
       ${intro}
       ${button(dashboard, "Open your dashboard")}
       ${p("Decided it's not for you, or stuck on something? Reply and tell us. We read every one.")}${footer}`,

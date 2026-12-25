@@ -1089,7 +1089,7 @@ function ProfilePageInner({
 
         {/* ── Service Area ─────────────────────────────────────────────── */}
         {!builder && (
-        <div data-tour="service-area" className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+        <div id="service-area" data-tour="service-area" className="scroll-mt-20 rounded-2xl border border-slate-800 bg-slate-900 p-5">
           <div className="mb-4 flex items-center gap-2">
             <Target className="h-4 w-4 text-yellow-400" />
             <h2 className="text-sm font-bold uppercase tracking-wider text-white">Service Area</h2>

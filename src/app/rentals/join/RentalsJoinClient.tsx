@@ -97,6 +97,8 @@ export default function RentalsJoinClient({ introOpen, blueprintOffer }: { intro
     getJoinState()
       .then((s) => {
         if (s.hasBusiness) window.location.replace(p === "max" ? "/rentals/dashboard?max=monthly" : "/rentals/dashboard");
+        // Rack installers: set up from their profile, at the installer rate
+        else if (s.installer && !token) window.location.replace(`/dashboard/tote-rentals${p === "max" ? "?plan=max" : ""}`);
         else setSignedIn(s.signedIn);
       })
       .catch(() => {});

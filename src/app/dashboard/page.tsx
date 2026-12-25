@@ -174,7 +174,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
           {/* ── Tote rentals (installers who also run a tote rental business) ── */}
           <Suspense fallback={null}>
-            <ToteRentalsTile userId={user.id} />
+            <ToteRentalsTile userId={user.id} offer={!setup || setup.allComplete || setup.dismissed} />
           </Suspense>
 
           {/* ── Shed and coop designer: open it, or the offer to add it ── */}

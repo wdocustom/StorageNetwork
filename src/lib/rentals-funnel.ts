@@ -2,10 +2,10 @@
 // Browser steps go through POST /api/rentals-funnel; the rest are recorded
 // by the server where they happen. Shared by both, and by the admin table.
 
-export const CLIENT_FUNNEL_EVENTS = ["rentals_view", "rentals_cta_click", "join_step_1", "join_step_2", "join_step_3_view"] as const;
+export const CLIENT_FUNNEL_EVENTS = ["rentals_view", "rentals_cta_click", "join_step_1", "join_step_2", "join_step_3_view", "installer_offer_view"] as const;
 export type ClientFunnelEvent = (typeof CLIENT_FUNNEL_EVENTS)[number];
 
-export const SERVER_FUNNEL_EVENTS = ["business_created", "preview_opened", "test_booking", "logo_added", "plan_started", "went_live"] as const;
+export const SERVER_FUNNEL_EVENTS = ["business_created", "preview_opened", "test_booking", "logo_added", "plan_checkout", "plan_started", "went_live", "max_checkout", "max_started"] as const;
 export type ServerFunnelEvent = (typeof SERVER_FUNNEL_EVENTS)[number];
 
 export const FUNNEL_LABEL: Record<ClientFunnelEvent | ServerFunnelEvent, string> = {
@@ -14,12 +14,16 @@ export const FUNNEL_LABEL: Record<ClientFunnelEvent | ServerFunnelEvent, string>
   join_step_1: "Opened signup",
   join_step_2: "Reached plans",
   join_step_3_view: "Reached name and password",
+  installer_offer_view: "Installers: opened the tote rental offer",
   business_created: "Signed up",
   preview_opened: "Preview opened",
   logo_added: "Added a logo",
   test_booking: "Placed a test booking",
   plan_started: "Started a plan",
   went_live: "Went live",
+  plan_checkout: "Opened checkout for a plan",
+  max_checkout: "Opened checkout for MAX",
+  max_started: "Started MAX",
 };
 
 export const FUNNEL_SOURCES = ["cold", "leads", "fit"] as const;
