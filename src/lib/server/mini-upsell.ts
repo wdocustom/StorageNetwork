@@ -12,7 +12,7 @@ import { TOTE_PLAN_ID, TOTE_PLAN_MINI, parseTotePlanDesign, totePlanName } from 
 // Who: bought the 27-gallon tote plans at least AFTER_DAYS ago, has opened
 // them, doesn't own the Mini plans, hasn't unsubscribed, and hasn't had a
 // marketing email in the last MARKETING_GAP_DAYS.
-// Daily via /api/cron/mini-upsell. While it's switched off
+// Hourly via /api/cron/mini-upsell. While it's switched off
 // (marketing-campaigns.ts) a run only counts who would get it.
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -151,7 +151,7 @@ export async function processMiniUpsell(db: SupabaseClient, send: typeof sendMin
       result.sent++;
       await db.from("plan_buyer_campaigns").update({ message_id: sent.messageId ?? null }).eq("id", claim.id);
     } else {
-      // Give the claim back so tomorrow's run tries again
+      // Give the claim back so the next run tries again
       await db.from("plan_buyer_campaigns").delete().eq("id", claim.id);
       result.errors.push(sent.error ?? "send failed");
     }
