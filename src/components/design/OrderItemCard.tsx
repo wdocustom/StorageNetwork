@@ -7,6 +7,7 @@ import type { UnitConfig, ConfiguratorSidebarProps } from "./configurator-types"
 import type { AddonPricing, PaintColorId } from "@/types/viewModels";
 import { PAINT_COLORS } from "@/types/viewModels";
 import { OVERHEAD_GRID_PRESETS } from "@/lib/overhead-storage";
+import { seamWidthIn } from "@/lib/module-split";
 import { unitLetter } from "@/lib/tote-plans";
 import { CurrencySymbol } from "@/components/currency/CurrencyContext";
 
@@ -70,8 +71,9 @@ export default function OrderItemCard({
     if (item.unitType === "mini") {
       topSheets = 1;
     } else {
-      if (item.totalW > 192) topSheets = 3;
-      else if (item.totalW > 96) topSheets = 2;
+      const topW = item.totalW - seamWidthIn(item.cols, item.orientation); // as the calculator prices it
+      if (topW > 192) topSheets = 3;
+      else if (topW > 96) topSheets = 2;
       else topSheets = 1;
     }
     addOnItems.push({ label: "Plywood Top", price: topSheets * topUnitPrice });
