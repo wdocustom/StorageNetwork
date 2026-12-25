@@ -22,7 +22,7 @@ import {
   totePlanName,
   unitOuterSize,
 } from "./tote-plans";
-import { ceilingAt, ceilingProfile, type SlopedWall } from "./sloped-ceiling";
+import { CEILING_CLEARANCE_IN, ceilingAt, ceilingProfile, type SlopedWall } from "./sloped-ceiling";
 
 const unit = { cols: 4, rows: 4, toteType: "HDX", hasWheels: true, hasTop: true } as const;
 
@@ -455,7 +455,7 @@ describe("racks under a sloped ceiling", () => {
             const headroom = Math.min(ceilingAt(profile.points, s.x), ceilingAt(profile.points, s.x + built.widthIn));
             expect(s.x).toBeGreaterThanOrEqual(0);
             expect(s.x + built.widthIn).toBeLessThanOrEqual(wall.widthIn);
-            expect(built.heightIn + (options.hasTop ? 0.75 : 0)).toBeLessThanOrEqual(headroom + 1e-6);
+            expect(built.heightIn + (options.hasTop ? 0.75 : 0) + CEILING_CLEARANCE_IN).toBeLessThanOrEqual(headroom + 1e-6);
           }
           // The design still encodes and opens as a plan
           const units = replacePlanUnits([{ ...options, cols: 1, rows: 1 }], 0, 1, res.sections);
@@ -463,6 +463,13 @@ describe("racks under a sloped ceiling", () => {
         }
       }
     }
+  });
+
+  it("steps down before the slope reaches the tall rack's corner", () => {
+    // 4 wide × 6 tall cleared this ceiling by 1/4" on paper: no good on a real one
+    const res = fitTotePlanToSlope({ shape: "one-side", widthIn: 125, leftIn: 121, rightIn: 96 }, racks[0], 8);
+    if ("error" in res) throw new Error(res.error);
+    expect(res.sections.map((s) => [s.cols, s.rows])).toEqual([[3, 6], [2, 5]]);
   });
 
   it("swaps a row in place and leaves the other racks alone", () => {

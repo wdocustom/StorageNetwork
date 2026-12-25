@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { calculateBuild, fitSlopedCeiling } from "@/app/actions/calculator";
-import { ceilingAt, ceilingProfile, type SlopedWall } from "./sloped-ceiling";
+import { CEILING_CLEARANCE_IN, ceilingAt, ceilingProfile, type SlopedWall } from "./sloped-ceiling";
 
 const RACK = { toteModel: "HDX" as const, hasWheels: false, hasTop: false };
 
@@ -89,8 +89,8 @@ describe("fitSlopedCeiling", () => {
           expect(s.x).toBeGreaterThanOrEqual(0);
           expect(s.x + s.widthIn).toBeLessThanOrEqual(wall.widthIn);
           const headroom = Math.min(ceilingAt(profile.points, s.x), ceilingAt(profile.points, s.x + s.widthIn));
-          expect(built.dimensions.totalH).toBeLessThanOrEqual(headroom + 1e-6);
-          expect(s.heightIn).toBeLessThanOrEqual(headroom + 1e-6);
+          expect(built.dimensions.totalH + CEILING_CLEARANCE_IN).toBeLessThanOrEqual(headroom + 1e-6);
+          expect(s.heightIn + CEILING_CLEARANCE_IN).toBeLessThanOrEqual(headroom + 1e-6);
           if (i > 0) expect(s.x).toBeCloseTo(res.sections[i - 1].x + res.sections[i - 1].widthIn, 6);
           checked++;
         }
