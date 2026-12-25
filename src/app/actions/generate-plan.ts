@@ -36,6 +36,7 @@ import {
   type BuildConfig,
 } from "@/components/visualizer/assemblySteps";
 import { toFraction } from "@/lib/utils";
+import { ledgeTopStep } from "@/lib/plan-ledge-top";
 import { productLinkFor, type ProductStore } from "@/lib/plan-product-links";
 import { TOTE_27GAL, toteSizeClass } from "@/lib/rails2x4";
 import {
@@ -51,8 +52,11 @@ import {
   moduleFrameHeightIn,
   moduleWidthIn,
   moduleTypeTitle,
-  splitHeight,
-  splitWidth,
+  tierInsetIn,
+  unitTiers,
+  unitToteCount,
+  unitTopPieces,
+  unitUprightXs,
   totePlanName,
   totePlanSummary,
   totePlanUnitLabel,
@@ -62,6 +66,7 @@ import {
   type PlanModule,
   type PlanModuleType,
   type TotePlanDesign,
+  type TotePlanLevel,
   type TotePlanToteType,
   isMiniDesign,
 } from "@/lib/tote-plans";
@@ -126,6 +131,8 @@ export interface PlanUnit {
   cols: number;
   rows: number;
   toteType: TotePlanToteType;
+  /** Levels stacked on the cols × rows rack (TotePlanUnit.stack) */
+  stack?: TotePlanLevel[];
   /** Totes turned 90°: 30-1/4" bays (32" Greenmade-size), 20" deep */
   sideways: boolean;
   hasWheels: boolean;
@@ -285,14 +292,34 @@ function topSheetsFor(widthIn: number): number {
   return widthIn > 192 ? 3 : widthIn > 96 ? 2 : 1;
 }
 
+/** Where an upper level that steps in goes on the level below it. */
+function insetText(unit: PlanUnit, tier: number): string {
+  const inset = tierInsetIn(unit, tier);
+  if (inset === null) return "";
+  return inset < 0.01
+    ? "It's narrower than the level below: keep the left ends flush. "
+    : `It's narrower than the level below: its left end goes ${inches(inset)} in from the left end of that level. `;
+}
+
+/** 8' plywood strips needed for top pieces of these widths (first fit, longest first, 1/8" per cut). */
+function packStrips(widths: number[]): number {
+  const strips: number[] = [];
+  for (const w of [...widths].sort((a, b) => b - a)) {
+    const i = strips.findIndex((left) => left >= w + 0.125);
+    if (i >= 0) strips[i] -= w + 0.125;
+    else strips.push(96 - w);
+  }
+  return strips.length;
+}
+
 function unitSteps(unit: PlanUnit): PlanAssemblyStep[] {
-  const widths = splitWidth(unit.cols, unit.sideways);
-  const tiers = splitHeight(unit.rows);
-  const singleModule = widths.length === 1 && tiers.length === 1;
+  const tiers = unitTiers(unit);
+  const singleModule = tiers.length === 1 && tiers[0].modules.length === 1;
   const depth = inches(unitDepthIn(unit.sideways));
 
   const steps: Omit<PlanAssemblyStep, "stepNumber">[] = [];
-  const seams = widths.length - 1;
+  const seamsAt = (tier: number) => tiers[tier].modules.length - 1;
+  const seams = seamsAt(0);
   const letters = (tier: number) =>
     unit.modules.filter((m) => m.tierIndex === tier).map((m) => m.name).join(" + ");
 
@@ -304,7 +331,7 @@ function unitSteps(unit: PlanUnit): PlanAssemblyStep[] {
       "Push them together so the touching uprights meet face to face, then line up the fronts and the top plates so they're flush. " +
       "Clamp each pair of touching uprights and drive #9 × 3\" screws through one upright into the other — 3 screws per pair (near the top, middle and bottom), at the front and at the back.",
     materials: [
-      { name: '#9 × 3" Screws', qty: String(seams * 2 * 3), detail: "3 per pair of touching uprights, front and back" },
+      { name: '#9 × 3" Screws', qty: String(seamsAt(tier) * 2 * 3), detail: "3 per pair of touching uprights, front and back" },
     ],
     tools: [
       { name: "Clamps", detail: "to pull uprights tight" },
@@ -348,13 +375,14 @@ function unitSteps(unit: PlanUnit): PlanAssemblyStep[] {
   }
 
   for (let tier = 1; tier < tiers.length; tier++) {
-    const perModulePlate = widths.map((c) => moduleWidthIn(c, unit.sideways, false, unit.toteType));
+    const perModulePlate = tiers[tier].modules.map((m) => moduleWidthIn(m.cols, unit.sideways, false, unit.toteType));
     const screws = perModulePlate.reduce((s, w) => s + Math.max(2, Math.ceil(w / 12)) * 2, 0);
     steps.push({
       id: `stack-tier-${tier + 1}`,
       title: tiers.length > 2 ? `Stack Tier ${tier + 1}` : "Stack the Upper Tier",
       instruction:
         `With a helper, lift each upper module (${letters(tier)}) onto the module directly below it. ` +
+        insetText(unit, tier) +
         "Line the uprights up with the uprights underneath and keep the fronts flush. " +
         "Drive #9 × 3\" screws down through the upper module's bottom plate into the top plate below, about every 12\" along the front and back plates.",
       materials: [{ name: '#9 × 3" Screws', qty: String(screws), detail: "about every 12\" along front and back plates" }],
@@ -369,14 +397,16 @@ function unitSteps(unit: PlanUnit): PlanAssemblyStep[] {
         ? "Never lift a module overhead alone. Lock every caster before you stack, and load the bottom tier first so the unit stays bottom-heavy."
         : "Never lift a module overhead alone. Screw the bottom tier to the wall studs first (see the anchoring step) so it can't tip while you stack.",
     });
-    if (seams > 0) steps.push(joinStep(tier, tiers.length > 2 ? `Tier ${tier + 1}` : "Upper-Tier"));
+    if (seamsAt(tier) > 0) steps.push(joinStep(tier, tiers.length > 2 ? `Tier ${tier + 1}` : "Upper-Tier"));
   }
 
   // A single-module unit's worktop is part of the module's own steps
-  if (unit.hasTop && !singleModule) {
+  if (unit.hasTop && unit.stack) {
+    steps.push(ledgeTopStep(unit, topSheetsFor, depth, "2×4"));
+  } else if (unit.hasTop && !singleModule) {
     const sheets = topSheetsFor(unit.widthIn);
     const pieceW = unit.widthIn / sheets;
-    const postCount = widths.reduce((s, c) => s + c + 1, 0);
+    const postCount = unitUprightXs(unit).length;
     steps.push({
       id: "attach-unit-top",
       title: "Attach the Plywood Top",
@@ -436,22 +466,30 @@ export async function generateDIYPlan(design: TotePlanDesign): Promise<CompleteD
   //    worktop on the top band) and its module keys are mapped back.
   //    The engine splits width the same way the plan does (4 wide, 2
   //    sideways — lib/module-split).
-  const bands: { unitIndex: number; tierIndex: number }[] = [];
+  //    An upper level is split at the seams of the rack below it, not from
+  //    its own left end, so each of its modules goes in as a band.
+  const bands: { unitIndex: number; tierIndex: number; widthIndex?: number }[] = [];
   const quoteUnits: QuoteUnit[] = [];
   design.units.forEach((u, unitIndex) => {
-    const tiers = splitHeight(u.rows);
+    const tiers = unitTiers(u);
+    const topOfBase = tiers.filter((t) => t.level === 0).length - 1;
     const sideways = u.sideways === true;
-    tiers.forEach((rows, tierIndex) => {
-      bands.push({ unitIndex, tierIndex });
+    const pieces = tiers.flatMap<{ rows: number; tierIndex: number; cols: number; widthIndex?: number }>(({ rows, level, modules: ms }, tierIndex) =>
+      level === 0
+        ? [{ rows, tierIndex, cols: u.cols }]
+        : ms.map((m, widthIndex) => ({ rows, tierIndex, cols: m.cols, widthIndex })),
+    );
+    pieces.forEach(({ rows, tierIndex, cols, widthIndex }) => {
+      bands.push({ unitIndex, tierIndex, widthIndex });
       quoteUnits.push({
-        cols: u.cols,
+        cols,
         rows,
         toteType: u.toteType === "GM" ? "GM" : "HDX",
         unitType: "standard",
         orientation: sideways ? "sideways" : "standard",
         hasTotes: true,
         hasWheels: u.hasWheels && tierIndex === 0,
-        hasTop: u.hasTop && tierIndex === tiers.length - 1,
+        hasTop: u.hasTop && tierIndex === topOfBase,
         price: 0, // not relevant for DIY plans
         totalW: unitOuterSize(u).widthIn,
         totalH: moduleFrameHeightIn(rows),
@@ -466,7 +504,7 @@ export async function generateDIYPlan(design: TotePlanDesign): Promise<CompleteD
   const planKey = (engineKey: string) => {
     const [band, width] = engineKey.split("-").map(Number);
     const b = bands[band];
-    return b ? `${b.unitIndex}-${width}-${b.tierIndex}` : engineKey;
+    return b ? `${b.unitIndex}-${b.widthIndex ?? width}-${b.tierIndex}` : engineKey;
   };
 
   // ── Cut boards — the engine's global packing, labeled by module type ─
@@ -520,6 +558,7 @@ export async function generateDIYPlan(design: TotePlanDesign): Promise<CompleteD
       label: totePlanUnitLabel(u),
       cols: u.cols,
       rows: u.rows,
+      ...(u.stack ? { stack: u.stack } : {}),
       toteType: u.toteType,
       sideways: u.sideways === true,
       hasWheels: u.hasWheels,
@@ -553,9 +592,16 @@ export async function generateDIYPlan(design: TotePlanDesign): Promise<CompleteD
   };
   // Plywood: the engine buys a sheet per worktop piece. A sideways top is
   // only 20" deep, so one 4×8 sheet rips into two 20" strips — two pieces.
-  const standardTopPieces = units.reduce((s, u) => s + (u.hasTop && !u.sideways ? topSheetsFor(u.widthIn) : 0), 0);
-  const sidewaysTopPieces = units.reduce((s, u) => s + (u.hasTop && u.sideways ? topSheetsFor(u.widthIn) : 0), 0);
-  const plywoodSheets = Math.min(manifest.totals.sheets, standardTopPieces + Math.ceil(sidewaysTopPieces / 2));
+  //    The short ledge pieces of a peaked rack share 8' strips.
+  const topStrips = (sideways: boolean) => {
+    const racks = units.filter((u) => u.hasTop && u.sideways === sideways);
+    const ledges = racks.filter((u) => u.stack).flatMap((u) => unitTopPieces(u, topSheetsFor).map((p) => p.w));
+    return racks.reduce((s, u) => s + (u.stack ? 0 : topSheetsFor(u.widthIn)), 0) + packStrips(ledges);
+  };
+  const standardTopPieces = topStrips(false);
+  const sidewaysTopPieces = topStrips(true);
+  const sheetsForTops = standardTopPieces + Math.ceil(sidewaysTopPieces / 2);
+  const plywoodSheets = units.some((u) => u.stack) ? sheetsForTops : Math.min(manifest.totals.sheets, sheetsForTops);
   const screws3 = Math.ceil(screwCount('#9 × 3" Screws') * SCREW_SPARE);
   const screws158 = Math.ceil(screwCount('#9 × 1-5/8" Screws') * SCREW_SPARE);
   const shoppingList: PlanShoppingItem[] = [];
@@ -610,7 +656,7 @@ export async function generateDIYPlan(design: TotePlanDesign): Promise<CompleteD
   const totals = { ...manifest.totals, sheets: plywoodSheets, wheelKits: Math.ceil(casterCount / CASTERS_PER_KIT) };
 
   // ── Rail + plywood notes ─────────────────────────────────────────────
-  const topSheets = units.reduce((s, u) => s + (u.hasTop ? topSheetsFor(u.widthIn) : 0), 0);
+  const topSheets = units.reduce((s, u) => s + unitTopPieces(u, topSheetsFor).length, 0);
   // One entry per module type: "A1, A2: 4 at 30\" (no cut)" / "B1: 4 cut to 21-1/2\""
   const braceNotes = moduleTypes.map((t) => {
     const b = braceLayout2x4(t.cols, t.rows, t.sideways, false, t.toteType);
@@ -692,7 +738,7 @@ export async function generateDIYPlan(design: TotePlanDesign): Promise<CompleteD
     railBoards,
     summary: totePlanSummary(design),
     design,
-    toteCount: design.units.reduce((s, u) => s + u.cols * u.rows, 0),
+    toteCount: design.units.reduce((s, u) => s + unitToteCount(u), 0),
     dimensions: {
       totalWidth: inches(size.widthIn),
       totalHeight: inches(size.heightIn),

@@ -4,7 +4,7 @@ import { Loader2, Maximize2, Grid3X3, HardHat, Plus } from "lucide-react";
 import BottomDrawer from "./BottomDrawer";
 import { toFraction } from "@/lib/utils";
 import { SlopedCeilingPreview, SlopedWallFields } from "@/components/design/SlopedCeiling";
-import { sectionsLabel, type CeilingSection, type SlopedWall, type SlopedWallForm } from "@/lib/sloped-ceiling";
+import { CEILING_CLEARANCE_IN, sectionsLabel, type CeilingSection, type SlopedWall, type SlopedWallForm } from "@/lib/sloped-ceiling";
 import { rails2x4Bay } from "@/lib/rails2x4";
 import type { InstallerPricing } from "@/types/viewModels";
 import type { IndoorDeliveryConfig } from "@/app/actions/delivery-fee";
@@ -210,6 +210,7 @@ export default function CustomUnitDrawer({
                 className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white placeholder-stone-600 focus:border-yellow-400 focus:outline-none"
               />
             </div>
+            <p className="col-span-2 text-[10px] text-stone-500">Racks stop at least {CEILING_CLEARANCE_IN}&quot; below the height you enter.</p>
           </div>
           )}
         </>

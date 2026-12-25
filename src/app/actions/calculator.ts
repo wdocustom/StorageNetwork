@@ -11,7 +11,7 @@ export type Orientation = "standard" | "sideways";
 
 import type { InstallerPricing, SectionAddon, AddonPricing } from "@/types/viewModels";
 import { MINI, miniFrameHeight } from "@/lib/mini-rack";
-import { ceilingProfile, fitUnderCeiling, type CeilingSection, type SlopedWall } from "@/lib/sloped-ceiling";
+import { CEILING_CLEARANCE_IN, ceilingProfile, fitUnderCeiling, type CeilingSection, type SlopedWall } from "@/lib/sloped-ceiling";
 import { PLATFORM_BESTSELLER_DEFAULTS, PLATFORM_SHELVING_DEFAULTS, ADDON_PLATFORM_DEFAULTS } from "@/lib/server/pricing-constants";
 
 interface CalculateBuildInput {
@@ -331,8 +331,8 @@ export async function calculateBuild(
     cols = Math.floor((effectiveWallWidth - config.postWidth) / (opening + config.postWidth));
 
     // As many rows as stand under the wall height at the size the rack is
-    // actually built: frame, wheels and plywood top included
-    const extraH = aboveFrameHeight(unitType, use2x4Rails, effectiveAddOns.wheels, effectiveAddOns.top);
+    // actually built (frame, wheels and plywood top), with room to spare above
+    const extraH = aboveFrameHeight(unitType, use2x4Rails, effectiveAddOns.wheels, effectiveAddOns.top) + CEILING_CLEARANCE_IN;
     const maxRows = maxRowsFor(unitType, use2x4Rails, WALL_FIT_MAX_ROWS);
     rows = 0;
     while (rows < maxRows && unitFrameHeight(config, unitType, use2x4Rails, rows + 1) + extraH <= wallHeight) rows++;

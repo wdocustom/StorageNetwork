@@ -24,7 +24,7 @@
 //   HDX 6.5 qt tote          $3.97   Home Depot regular — on sale 5 for $10 ($2 each)
 // ═══════════════════════════════════════════════════════════════════════════
 
-import type { TotePlanDesign } from "@/lib/tote-plans";
+import { unitToteCount, type TotePlanDesign } from "@/lib/tote-plans";
 import { MINI_TOTE_URL } from "@/lib/plan-product-links";
 
 export const RETAIL_PRICES = {
@@ -115,17 +115,17 @@ export function priceShoppingList(items: ShoppingItemLike[], design: TotePlanDes
 
   // Totes by brand, straight from the design
   const mini = design.units.every((u) => u.toteType === "MINI");
-  const miniTotes = design.units.reduce((s, u) => s + (u.toteType === "MINI" ? u.cols * u.rows : 0), 0);
+  const miniTotes = design.units.reduce((s, u) => s + (u.toteType === "MINI" ? unitToteCount(u) : 0), 0);
   const toteTotal = design.units.reduce(
     (s, u) =>
-      s + u.cols * u.rows * (u.toteType === "MINI" ? RETAIL_PRICES.toteMini : u.toteType === "GM" ? RETAIL_PRICES.toteGM : RETAIL_PRICES.toteHDX),
+      s + unitToteCount(u) * (u.toteType === "MINI" ? RETAIL_PRICES.toteMini : u.toteType === "GM" ? RETAIL_PRICES.toteGM : RETAIL_PRICES.toteHDX),
     0,
   );
   return {
     lines,
     materialsTotal: round2(lines.reduce((s, l) => s + l.total, 0)),
     totes: {
-      count: design.units.reduce((s, u) => s + u.cols * u.rows, 0),
+      count: design.units.reduce((s, u) => s + unitToteCount(u), 0),
       total: round2(toteTotal),
       ...(mini && RETAIL_PRICES.toteMini < RETAIL_PRICES.toteMiniRegular
         ? { regularTotal: round2(miniTotes * RETAIL_PRICES.toteMiniRegular), deal: "5 for $10 at Home Depot" }

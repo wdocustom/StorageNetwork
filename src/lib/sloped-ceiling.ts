@@ -43,12 +43,26 @@ export interface CeilingSection {
   x: number;
   widthIn: number;
   heightIn: number;
+  /** Levels stacked on this rack under a peak, bottom to top (fitUnderPeak) */
+  stack?: CeilingLevel[];
+}
+
+/** An upper level: whole columns of the rack below it, so uprights stand on uprights. */
+export interface CeilingLevel {
+  cols: number;
+  rows: number;
+  /** Columns of the bottom rack to the left of this level */
+  offset: number;
+  /** Left edge, from the left end of the wall */
+  x: number;
+  widthIn: number;
+  heightIn: number;
 }
 
 /**
- * Space kept between the top of every rack and the ceiling above it. Ceilings
- * and floors are never quite true and a slope is hard to measure, so a rack
- * that only just clears on paper hits the ceiling at its corner.
+ * Space kept between the top of every rack and the ceiling above it, flat
+ * or sloped. Ceilings and floors are never quite true and a slope is hard to
+ * measure, so a rack that only just clears on paper hits the real ceiling.
  */
 export const CEILING_CLEARANCE_IN = 2;
 
@@ -197,9 +211,98 @@ function layOut(points: CeilingPoint[], rack: Parameters<typeof fitUnderCeiling>
   return sections;
 }
 
-/** "2×5 + 2×4 + 1×2" */
-export function sectionsLabel(sections: Pick<CeilingSection, "cols" | "rows">[]): string {
-  return sections.map((s) => `${s.cols}×${s.rows}`).join(" + ");
+/**
+ * One rack under a peak, filled toward the top with levels that step in as
+ * the ceiling closes. Every level covers whole columns of the rack below, so
+ * the uprights line up from the floor to the top. The most totes wins, then
+ * the fewest levels. Null when not even one tote fits.
+ */
+export function fitUnderPeak(
+  points: CeilingPoint[],
+  rack: {
+    maxCols: number;
+    /** Most totes from the floor to the top, all levels together */
+    maxRows: number;
+    /** Most totes tall one upper level may be */
+    maxLevelRows: number;
+    /** Outside edges of each column of a rack this many totes wide, from its left end */
+    columnsOf: (cols: number) => { left: number; right: number }[];
+    /** Height of the bottom rack, without a worktop */
+    heightOf: (rows: number) => number;
+    /** Height one upper level adds */
+    levelHeightOf: (rows: number) => number;
+    /** Worktop thickness, kept clear above every open surface */
+    topIn: number;
+  },
+): CeilingSection | null {
+  type Level = { from: number; to: number; rows: number };
+  const wallW = points[points.length - 1].x;
+  const baseH = Array.from({ length: rack.maxRows }, (_, i) => rack.heightOf(i + 1));
+  const levelH = Array.from({ length: Math.min(rack.maxLevelRows, rack.maxRows) }, (_, i) => rack.levelHeightOf(i + 1));
+  let best: { score: number; x: number; cols: number; rows: number; levels: Level[] } | null = null;
+
+  for (let cols = rack.maxCols; cols >= 1; cols--) {
+    const columns = rack.columnsOf(cols);
+    const width = columns[cols - 1].right;
+    for (let x = 0; x + width <= wallW + 1e-6; x += 2 * GRID) {
+      const room = (at: number) => ceilingAt(points, x + at) - CEILING_CLEARANCE_IN - rack.topIn + 1e-6;
+      const left = columns.map((c) => room(c.left));
+      const right = columns.map((c) => room(c.right));
+      const memo = new Map<string, { score: number; levels: Level[] }>();
+      // The ceiling never dips, so the columns that clear a height are side by
+      // side, and always sit within the columns that clear anything lower.
+      const above = (y: number, rowsLeft: number): { score: number; levels: Level[] } => {
+        const key = `${y}|${rowsLeft}`;
+        const known = memo.get(key);
+        if (known) return known;
+        let top: { score: number; levels: Level[] } = { score: 0, levels: [] };
+        for (let rows = 1; rows <= Math.min(rowsLeft, levelH.length); rows++) {
+          const h = y + levelH[rows - 1];
+          const from = left.findIndex((r) => r >= h);
+          let to = cols - 1;
+          while (to >= 0 && right[to] < h) to--;
+          if (from < 0 || to < from) break;
+          const next = above(h, rowsLeft - rows);
+          const score = (to - from + 1) * rows * SLOT_SCORE - 1 + next.score;
+          if (score > top.score) top = { score, levels: [{ from, to, rows }, ...next.levels] };
+        }
+        memo.set(key, top);
+        return top;
+      };
+      for (let rows = 1; rows <= rack.maxRows; rows++) {
+        const h = baseH[rows - 1];
+        if (left[0] < h || right[cols - 1] < h) break;
+        const upper = above(h, rack.maxRows - rows);
+        const score = cols * rows * SLOT_SCORE + upper.score;
+        if (!best || score > best.score) best = { score, x, cols, rows, levels: upper.levels };
+      }
+    }
+  }
+  if (!best) return null;
+
+  const { x, cols, rows, levels } = best;
+  const columns = rack.columnsOf(cols);
+  const section: CeilingSection = { cols, rows, x, widthIn: columns[cols - 1].right, heightIn: rack.heightOf(rows) };
+  if (levels.length > 0) {
+    section.stack = levels.map((l) => ({
+      cols: l.to - l.from + 1,
+      rows: l.rows,
+      offset: l.from,
+      x: x + columns[l.from].left,
+      widthIn: columns[l.to].right - columns[l.from].left,
+      heightIn: rack.levelHeightOf(l.rows),
+    }));
+  }
+  return section;
+}
+
+/** "2×5 + 2×4 + 1×2"; levels stacked on a rack follow it: "5×7 with 3×1 + 1×1 on top" */
+export function sectionsLabel(
+  sections: (Pick<CeilingSection, "cols" | "rows"> & { stack?: Pick<CeilingLevel, "cols" | "rows">[] })[],
+): string {
+  return sections
+    .map((s) => `${s.cols}×${s.rows}${s.stack?.length ? ` with ${s.stack.map((l) => `${l.cols}×${l.rows}`).join(" + ")} on top` : ""}`)
+    .join(" + ");
 }
 
 /** The measurement form as typed (text inputs). */

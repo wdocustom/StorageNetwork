@@ -27,7 +27,7 @@ import {
   type StudioRules,
   type ToteUnitOptions,
 } from "@/lib/studio";
-import { EMPTY_SLOPED_WALL, slopedWallFromForm, type CeilingSection, type SlopedWall } from "@/lib/sloped-ceiling";
+import { CEILING_CLEARANCE_IN, EMPTY_SLOPED_WALL, slopedWallFromForm, type CeilingSection, type SlopedWall } from "@/lib/sloped-ceiling";
 import { unitLetter } from "@/lib/tote-plans";
 import { useCurrency } from "@/components/currency/CurrencyContext";
 
@@ -179,6 +179,7 @@ function WallFit({ onFit, onFitSlope }: { onFit: (w: number, h: number) => Promi
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Fit"}
             </button>
           </div>
+          <p className="mt-2 text-[11px] text-zinc-500">Racks stop at least {CEILING_CLEARANCE_IN}&quot; below the height you enter.</p>
           {msg && <p className="mt-2 text-[11px] text-zinc-400">{msg}</p>}
         </>
       )}

@@ -511,7 +511,7 @@ function drawSystemMap(
   for (const unit of layout.units) {
     if (unit.hasTop) {
       doc.setFillColor(...COLORS.lumber);
-      doc.rect(toX(unit.x) - 0.3, toY(unit.h) - 1.1, unit.w * scale + 0.6, 1.1, "F");
+      for (const t of unit.tops) doc.rect(toX(t.x) - 0.3, toY(t.y) - 1.1, t.w * scale + 0.6, 1.1, "F");
     }
     if (options.dimensions) {
       setText(doc, 7, COLORS.muted);
@@ -554,10 +554,12 @@ function drawSideView(
   layout: DesignLayout,
   box: { x: number; y: number; w: number; h: number },
 ): { railTops: number[]; clearance: number } {
-  // The tallest unit's left column of modules, bottom to top
+  // The tallest unit's tallest column of modules, bottom to top
   const tallest = layout.units.reduce((a, b) => (b.h > a.h ? b : a), layout.units[0]);
-  const column = layout.modules
-    .filter((m) => m.unitIndex === tallest.unitIndex && Math.abs(m.x - tallest.x) < 0.01)
+  const inUnit = layout.modules.filter((m) => m.unitIndex === tallest.unitIndex);
+  const highest = inUnit.reduce((a, b) => (b.y > a.y ? b : a));
+  const column = inUnit
+    .filter((m) => m.x < highest.x + 1 && m.x + m.w > highest.x + 1)
     .sort((a, b) => a.y - b.y);
   const depthIn = tallest.depthIn ?? DEPTH_IN;
   const spec = frameSpec(tallest.mini);
@@ -646,21 +648,27 @@ function drawAngledView(doc: jsPDF, layout: DesignLayout, box: { x: number; y: n
 
   // Left to right: each unit's front covers the side of the one before it.
   for (const unit of layout.units) {
-    const base = unit.hasWheels ? 2.75 : 0;
-    const left = unit.x;
-    const right = unit.x + unit.w;
-    const top = unit.h;
     const DEPTH = unit.depthIn ?? DEPTH_IN;
     const spec = frameSpec(unit.mini);
 
-    // Right side and top
-    doc.setFillColor(...COLORS.lumberDark);
-    poly(doc, [[X(right), Y(base)], [X(right, DEPTH), Y(base, DEPTH)], [X(right, DEPTH), Y(top, DEPTH)], [X(right), Y(top)]]);
-    doc.setFillColor(...(unit.hasTop ? COLORS.lumberLight : COLORS.lumber));
-    poly(doc, [[X(left), Y(top)], [X(right), Y(top)], [X(right, DEPTH), Y(top, DEPTH)], [X(left, DEPTH), Y(top, DEPTH)]]);
+    // Right side and top of each level, bottom to top (an ordinary rack: just the one)
+    const inUnit = layout.modules.filter((mm) => mm.unitIndex === unit.unitIndex);
+    const levels = [...new Set(inUnit.map((m) => m.y))].sort((a, b) => a - b).map((y) => {
+      const ms = inUnit.filter((m) => m.y === y);
+      return { bottom: y, top: y + ms[0].h, right: Math.max(...ms.map((m) => m.x + m.w)) };
+    });
+    for (const { bottom, top, right } of levels) {
+      doc.setFillColor(...COLORS.lumberDark);
+      poly(doc, [[X(right), Y(bottom)], [X(right, DEPTH), Y(bottom, DEPTH)], [X(right, DEPTH), Y(top, DEPTH)], [X(right), Y(top)]]);
+      doc.setFillColor(...(unit.hasTop ? COLORS.lumberLight : COLORS.lumber));
+      for (const t of unit.tops.filter((s) => Math.abs(s.y - top) < 0.01)) {
+        poly(doc, [[X(t.x), Y(top)], [X(t.x + t.w), Y(top)], [X(t.x + t.w, DEPTH), Y(top, DEPTH)], [X(t.x, DEPTH), Y(top, DEPTH)]]);
+      }
+    }
 
     // Rails on the right side
-    for (const m of layout.modules.filter((mm) => mm.unitIndex === unit.unitIndex && Math.abs(mm.x + mm.w - right) < 0.01)) {
+    for (const m of inUnit.filter((mm) => levels.some((l) => l.bottom === mm.y && Math.abs(mm.x + mm.w - l.right) < 0.01))) {
+      const right = m.x + m.w;
       doc.setDrawColor(...COLORS.lumberInk);
       doc.setLineWidth(0.2);
       for (const t of spec.railTops(m.rows)) {
@@ -669,7 +677,7 @@ function drawAngledView(doc: jsPDF, layout: DesignLayout, box: { x: number; y: n
     }
 
     // Front faces
-    for (const m of layout.modules.filter((mm) => mm.unitIndex === unit.unitIndex)) {
+    for (const m of inUnit) {
       doc.setFillColor(...COLORS.lumber);
       doc.setDrawColor(...COLORS.lumberInk);
       doc.setLineWidth(0.2);
@@ -696,7 +704,7 @@ function drawAngledView(doc: jsPDF, layout: DesignLayout, box: { x: number; y: n
     if (unit.hasTop) {
       doc.setFillColor(...COLORS.lumberLight);
       doc.setDrawColor(...COLORS.lumberInk);
-      doc.rect(X(left) - 0.3, Y(top) - 0.2, unit.w * scale + 0.6, 0.75 * scale + 0.4, "FD");
+      for (const t of unit.tops) doc.rect(X(t.x) - 0.3, Y(t.y) - 0.2, t.w * scale + 0.6, 0.75 * scale + 0.4, "FD");
     }
 
     // Casters

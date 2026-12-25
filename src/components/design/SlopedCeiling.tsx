@@ -108,6 +108,16 @@ export function SlopedWallFields({
   );
 }
 
+/** A rack and the levels stacked on it, each with the height it starts at. */
+function levelRects(s: CeilingSection) {
+  let bottom = 0;
+  return [s, ...(s.stack ?? [])].map((l) => {
+    const rect = { cols: l.cols, rows: l.rows, x: l.x, widthIn: l.widthIn, heightIn: l.heightIn, bottom };
+    bottom += l.heightIn;
+    return rect;
+  });
+}
+
 /** Front view of the wall: the ceiling line with the racks under it, to scale. */
 export function SlopedCeilingPreview({ wall, sections }: { wall: SlopedWall; sections: CeilingSection[] }) {
   const profile = ceilingProfile(wall);
@@ -122,18 +132,18 @@ export function SlopedCeilingPreview({ wall, sections }: { wall: SlopedWall; sec
       viewBox={`${-pad} ${-pad} ${W + pad * 2} ${H + pad * 2}`}
       className="mx-auto block max-h-44 w-full"
       role="img"
-      aria-label={`Racks from left to right: ${sections.map((s) => `${s.cols} wide by ${s.rows} tall`).join(", ")}`}
+      aria-label={`Racks from left to right: ${sections.map((s) => `${s.cols} wide by ${s.rows} tall${(s.stack ?? []).map((l) => `, then ${l.cols} by ${l.rows} on top`).join("")}`).join(", ")}`}
     >
       <polygon points={`0,${H} ${line} ${W},${H}`} className="fill-zinc-800/60 stroke-zinc-400" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-      {sections.map((s, i) => (
+      {sections.flatMap(levelRects).map((s, i) => (
         <g key={i} className="stroke-yellow-400" strokeWidth={1.25}>
-          <rect x={s.x} y={y(s.heightIn)} width={s.widthIn} height={s.heightIn} className="fill-yellow-400/15" vectorEffect="non-scaling-stroke" />
+          <rect x={s.x} y={y(s.bottom + s.heightIn)} width={s.widthIn} height={s.heightIn} className="fill-yellow-400/15" vectorEffect="non-scaling-stroke" />
           {Array.from({ length: s.cols - 1 }, (_, c) => {
             const x = s.x + ((c + 1) * s.widthIn) / s.cols;
-            return <line key={`c${c}`} x1={x} x2={x} y1={y(s.heightIn)} y2={H} strokeOpacity={0.4} vectorEffect="non-scaling-stroke" />;
+            return <line key={`c${c}`} x1={x} x2={x} y1={y(s.bottom + s.heightIn)} y2={y(s.bottom)} strokeOpacity={0.4} vectorEffect="non-scaling-stroke" />;
           })}
           {Array.from({ length: s.rows - 1 }, (_, r) => {
-            const ry = y(((r + 1) * s.heightIn) / s.rows);
+            const ry = y(s.bottom + ((r + 1) * s.heightIn) / s.rows);
             return <line key={`r${r}`} x1={s.x} x2={s.x + s.widthIn} y1={ry} y2={ry} strokeOpacity={0.4} vectorEffect="non-scaling-stroke" />;
           })}
         </g>

@@ -13,6 +13,7 @@ import {
   totePlanDesignHref,
   totePlanUnitLabel,
   type TotePlanDesign,
+  unitToteCount,
 } from "@/lib/tote-plans";
 import { toFraction } from "@/lib/utils";
 
@@ -55,7 +56,7 @@ export const PLAN_BESTSELLERS: PlanBestseller[] = BESTSELLER_PRESETS.filter(
   const design = presetDesign(preset);
   if (!design) return [];
   const size = designOuterSize(design);
-  const totes = design.units.reduce((s, u) => s + u.cols * u.rows, 0);
+  const totes = design.units.reduce((s, u) => s + unitToteCount(u), 0);
   const extras = [
     design.units.some((u) => u.hasWheels) ? "casters" : "",
     design.units.some((u) => u.hasTop) ? "worktop" : "",
