@@ -39,6 +39,15 @@ export function splitModuleWidths(cols: number, orientation?: string | null, sta
   return mods;
 }
 
+/**
+ * Width the doubled uprights add to a rack: one extra 1-1/2" upright (2×4 or
+ * 2×3 on edge) wherever two modules meet. The 2D and 3D views draw single
+ * uprights, and tops are priced without it.
+ */
+export function seamWidthIn(cols: number, orientation?: string | null): number {
+  return Math.max(0, splitModuleWidths(cols, orientation).length - 1) * 1.5;
+}
+
 /** Outside edges of every column of a rack, from its left end. Modules are
  *  their own frames, so uprights double up where two of them meet. */
 export function moduleColumnEdges(

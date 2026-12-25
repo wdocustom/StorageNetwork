@@ -11,7 +11,7 @@ export type Orientation = "standard" | "sideways";
 
 import type { InstallerPricing, SectionAddon, AddonPricing } from "@/types/viewModels";
 import { MINI, miniFrameHeight } from "@/lib/mini-rack";
-import { moduleColumnEdges } from "@/lib/module-split";
+import { moduleColumnEdges, seamWidthIn } from "@/lib/module-split";
 import { CEILING_CLEARANCE_IN, ceilingProfile, fitUnderCeiling, fitUnderPeak, type CeilingSection, type SlopedWall } from "@/lib/sloped-ceiling";
 import { PLATFORM_BESTSELLER_DEFAULTS, PLATFORM_SHELVING_DEFAULTS, ADDON_PLATFORM_DEFAULTS } from "@/lib/server/pricing-constants";
 
@@ -266,8 +266,9 @@ function getOpening(model: ToteModel, unitType: UnitType, orientation: Orientati
   return model === "HDX" ? OPENING_HDX : OPENING_GM;
 }
 
-function unitWidth(config: UnitDimensionConfig, opening: number, cols: number): number {
-  return cols * opening + (cols + 1) * config.postWidth;
+/** Outside width as built: modules are their own frames, so uprights double up where two meet. */
+function unitWidth(config: UnitDimensionConfig, opening: number, cols: number, orientation: Orientation): number {
+  return cols * opening + (cols + 1) * config.postWidth + seamWidthIn(cols, orientation);
 }
 
 /** Height of a unit without wheels. Differs by construction type. */
@@ -329,7 +330,8 @@ export async function calculateBuild(
       : wallWidth;
 
     // Wall fit calculation using config values
-    cols = Math.floor((effectiveWallWidth - config.postWidth) / (opening + config.postWidth));
+    cols = 0;
+    while (unitWidth(config, opening, cols + 1, orientation) <= effectiveWallWidth) cols++;
 
     // As many rows as stand under the wall height at the size the rack is
     // actually built (frame, wheels and plywood top), with room to spare above
@@ -356,7 +358,7 @@ export async function calculateBuild(
   }
 
   // ── Dimensions ─────────────────────────────────────────────────────────
-  const totalW = unitWidth(config, opening, cols);
+  const totalW = unitWidth(config, opening, cols, orientation);
   // Total height includes wheel height if wheels are selected
   const frameH = unitFrameHeight(config, unitType, use2x4Rails, rows);
   const totalH = effectiveAddOns.wheels ? frameH + WHEEL_HEIGHT : frameH;
@@ -395,6 +397,8 @@ export async function calculateBuild(
 
   // Plywood top calculation
   let topSheets = 0;
+  // Priced on the width without doubled uprights, so prices don't move with them
+  const topW = totalW - seamWidthIn(cols, orientation);
   const effectiveHasTop = config.topIsMandatory || effectiveAddOns.top;
 
   if (effectiveHasTop) {
@@ -402,15 +406,15 @@ export async function calculateBuild(
       // Mini: calculate plywood for top + rails
       // Top: totalW x depth
       // Rails: 1" x depth for each rail (2 rails per bay per tier)
-      const topSqFt = (totalW * config.depth) / 144;
+      const topSqFt = (topW * config.depth) / 144;
       const railSqFt = (config.railWidth * config.depth * cols * rows * 2) / 144;
       const totalSqFt = topSqFt + railSqFt;
       // 4x8 sheet = 32 sq ft
       topSheets = Math.ceil(totalSqFt / 32);
     } else {
       // Standard: simple sheet calculation
-      if (totalW > 192) topSheets = 3;
-      else if (totalW > 96) topSheets = 2;
+      if (topW > 192) topSheets = 3;
+      else if (topW > 96) topSheets = 2;
       else topSheets = 1;
     }
     price += topSheets * effectiveTopPrice;
@@ -513,7 +517,7 @@ export async function fitSlopedCeiling(input: {
   const row = () => fitUnderCeiling(profile.points, {
     maxCols,
     maxRows,
-    widthOf: (cols) => unitWidth(config, opening, cols),
+    widthOf: (cols) => unitWidth(config, opening, cols, orientation),
     heightOf: (rows) => unitFrameHeight(config, unitType, use2x4Rails, rows) + extraH,
   });
 

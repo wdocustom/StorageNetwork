@@ -1,5 +1,6 @@
 "use client";
 
+import { seamWidthIn } from "@/lib/module-split";
 import { useMemo, useRef, useEffect } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { OrbitControls, ContactShadows, useGLTF } from "@react-three/drei";
@@ -2165,9 +2166,15 @@ function multiUnitGap(items: MultiUnit3DItem[], i: number): number {
   return group && group === items[i - 1].ceilingGroup ? 1 : 6;
 }
 
+/** Width a unit is drawn at: racks show single uprights where modules meet. */
+function drawnWidth(item: MultiUnit3DItem): number {
+  const rack = !item.presetUnits?.length && !item.shelvingConfig && !item.overheadConfig && !item.raisedBedConfig && !item.chairConfig;
+  return item.totalW - (rack ? seamWidthIn(item.cols, item.orientation) : 0);
+}
+
 /** All units side by side, gaps included, in inches. */
 function multiUnitWidth(items: MultiUnit3DItem[]): number {
-  return items.reduce((sum, it, i) => (it.onTop ? sum : sum + it.totalW + multiUnitGap(items, i)), 0);
+  return items.reduce((sum, it, i) => (it.onTop ? sum : sum + drawnWidth(it) + multiUnitGap(items, i)), 0);
 }
 
 /**
@@ -2183,13 +2190,13 @@ function multiUnitPlaces(items: MultiUnit3DItem[]): { x: number; bottom: number;
     const h = computeItemOverallH(item);
     if (item.onTop) {
       // One column, from the two widths: they differ by whole columns
-      const pitch = base.item.cols > item.cols ? (base.item.totalW - item.totalW) / (base.item.cols - item.cols) : 0;
+      const pitch = base.item.cols > item.cols ? (drawnWidth(base.item) - drawnWidth(item)) / (base.item.cols - item.cols) : 0;
       const bottom = top;
       top += h;
       return { x: base.x + item.onTop.col * pitch, bottom, h };
     }
     const x = end + multiUnitGap(items, i);
-    end = x + item.totalW;
+    end = x + drawnWidth(item);
     base = { x, item };
     // A worktop on the rack below lifts what stands on it (a mini's is in its height)
     top = h + (item.hasTop && item.unitType !== "mini" ? PLY_TOP_H : 0);
@@ -2270,7 +2277,7 @@ function MultiUnitAssembly({ items, drawersOpen }: { items: MultiUnit3DItem[]; d
   return (
     <group>
       {items.map((item, i) => {
-        const x = (leftX - places[i].x - item.totalW / 2) * S;
+        const x = (leftX - places[i].x - drawnWidth(item) / 2) * S;
         let y: number;
         if (item.overheadConfig) {
           // Overhead unit: position at ceiling level (above all ground units)

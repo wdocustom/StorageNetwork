@@ -89,9 +89,7 @@ describe("fitSlopedCeiling", () => {
           });
           if (!built.success) throw new Error(built.error);
           expect([built.cols, built.rows]).toEqual([s.cols, s.rows]);
-          // Under a peak the width counts the doubled uprights between modules
-          if (wall.shape === "peak") expect(s.widthIn).toBeGreaterThanOrEqual(built.dimensions.totalW);
-          else expect(built.dimensions.totalW).toBe(s.widthIn);
+          expect(built.dimensions.totalW).toBe(s.widthIn);
           expect(s.x).toBeGreaterThanOrEqual(0);
           expect(s.x + s.widthIn).toBeLessThanOrEqual(wall.widthIn);
           const headroom = Math.min(ceilingAt(profile.points, s.x), ceilingAt(profile.points, s.x + s.widthIn));
