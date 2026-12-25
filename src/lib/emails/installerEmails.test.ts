@@ -1,5 +1,4 @@
 import { existsSync } from "fs";
-import { siteConfig } from "@/config/site";
 import { escapeHtml } from "@/utils/escapeHtml";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -92,7 +91,7 @@ it("tells them deposits can't reach them until Stripe is connected, only while t
 it("every series email meets the marketing standards", () => {
   for (const step of STEPS) {
     const e = buildSeriesEmail(step, { profileId: "p1", name: "<b>Pat", slug: "sample" });
-    expect(e.html, step).toContain(siteConfig.mailingAddress);
+    expect(e.html, step).not.toMatch(/Omaha/);
     expect(e.html).toContain("/api/unsubscribe-digest?id=p1");
     expect(e.text).toContain("/api/unsubscribe-digest?id=p1");
     expect(e.html).not.toContain("<b>Pat");

@@ -22,10 +22,10 @@ describe("Smart Inventory upsell email", () => {
     for (const body of [html, text]) expect(body).toContain("$5");
   });
 
-  it("has the unsubscribe link and mailing address in both versions", () => {
+  it("has the unsubscribe link, and no address, in both versions", () => {
     for (const body of [html, text]) {
       expect(body).toContain(`/api/unsubscribe-marketing?token=${data.sendId}`);
-      expect(body).toContain("Omaha, NE");
+      expect(body).not.toMatch(/Omaha/);
     }
   });
 

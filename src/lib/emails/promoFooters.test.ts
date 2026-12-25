@@ -11,7 +11,7 @@ const { sendPlanReviewRequestEmail } = await import("./planReviewTemplates");
 const { sendAbandonedCartEmail, sendCleanoutUpsellEmail } = await import("./customerTemplates");
 const { sendClientReferralEmail } = await import("./referralPartnerTemplates");
 const { sendWeeklyDigestEmail, sendInstallerWinbackEmail, sendInstallerWinbackFinalEmail } = await import("./announcementTemplates");
-const { marketingUnsubscribeUrl } = await import("./marketingLayout");
+const { mailingLine, marketingUnsubscribeUrl } = await import("./marketingLayout");
 
 const id = "22222222-2222-4222-8222-222222222222";
 const to = "pat@x.co";
@@ -62,13 +62,21 @@ const EMAILS: [string, string, () => Promise<unknown>][] = [
 describe("promotional emails outside the marketing layout", () => {
   beforeEach(() => void (sent.length = 0));
 
-  it.each(EMAILS)("%s: unsubscribe link, one-click headers and mailing address", async (_, url, send) => {
+  it.each(EMAILS)("%s: unsubscribe link and one-click headers, no address", async (_, url, send) => {
     await send();
     expect(sent).toHaveLength(1);
     const { html, headers } = sent[0];
     expect(html).toContain(`href="${url.replace(/&/g, "&amp;")}"`);
-    expect(html).toContain(siteConfig.mailingAddress);
+    expect(html).not.toMatch(/Omaha/);
     expect(headers).toMatchObject({ "List-Unsubscribe": `<${url}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
     expect(html).not.toContain("<b>Jo");
   });
+});
+
+it("shows a mailing address only once one is set", () => {
+  expect(mailingLine(" · ")).toBe("Storage Network");
+  const spy = vi.spyOn(siteConfig, "mailingAddress", "get" as never);
+  spy.mockReturnValue("PO Box 100, Sampletown" as never);
+  expect(mailingLine(" · ")).toBe("Storage Network · PO Box 100, Sampletown");
+  spy.mockRestore();
 });

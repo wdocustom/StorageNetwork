@@ -32,6 +32,9 @@ export function unsubscribeHeaders(url: string): Record<string, string> {
 
 export const marketingHeaders = (sendId: string) => unsubscribeHeaders(marketingUnsubscribeUrl(sendId));
 
+/** "Storage Network · <mailing address>", or just the name while no address is set. */
+export const mailingLine = (separator: string) => ["Storage Network", escapeHtml(siteConfig.mailingAddress)].filter(Boolean).join(separator);
+
 export const paragraph = (html: string) =>
   `<p style="margin:0 0 18px;color:#e5e5e5;font-size:16px;line-height:1.65;">${html}</p>`;
 
@@ -109,7 +112,7 @@ export function marketingShell(o: MarketingShell): string {
 <tr><td align="center" style="padding:24px 20px 40px;border-top:1px solid #262626;">
 <p style="margin:0 0 8px;color:#a3a3a3;font-size:12px;line-height:1.6;">${escapeHtml(o.reason)}</p>
 <p style="margin:0 0 8px;color:#a3a3a3;font-size:12px;line-height:1.6;"><a href="${escapeHtml(o.unsubscribe.url)}" style="color:${YELLOW};text-decoration:underline;">${escapeHtml(o.unsubscribe.label)}</a>. ${escapeHtml(o.stillGet)}</p>
-<p style="margin:0;color:#a3a3a3;font-size:12px;line-height:1.6;">Storage Network &middot; ${escapeHtml(siteConfig.mailingAddress)}</p>
+<p style="margin:0;color:#a3a3a3;font-size:12px;line-height:1.6;">${mailingLine(" &middot; ")}</p>
 </td></tr>
 </table>
 </td></tr></table>
@@ -125,10 +128,10 @@ export function promoFooter(o: { reason: string; unsubscribeUrl: string; label?:
   const p = (html: string) => `<p style="margin:0 0 6px;color:#a3a3a3;font-size:12px;line-height:1.6;text-align:center;">${html}</p>`;
   return `<div style="margin:28px 0 20px;">${p(escapeHtml(o.reason))}${p(
     `<a href="${escapeHtml(o.unsubscribeUrl)}" style="color:${YELLOW};text-decoration:underline;">${escapeHtml(o.label ?? "Unsubscribe from offers")}</a>${o.stillGet ? `. ${escapeHtml(o.stillGet)}` : ""}`,
-  )}${p(`Storage Network &middot; ${escapeHtml(siteConfig.mailingAddress)}`)}</div>`;
+  )}${p(mailingLine(" &middot; "))}</div>`;
 }
 
 /** The same footer for the plain-text version. */
 export function marketingTextFooter(o: Pick<MarketingShell, "reason" | "stillGet" | "unsubscribe">): string {
-  return `--\n${o.reason}\n${o.unsubscribe.label}: ${o.unsubscribe.url}\n${o.stillGet}\nStorage Network, ${siteConfig.mailingAddress}`;
+  return `--\n${o.reason}\n${o.unsubscribe.label}: ${o.unsubscribe.url}\n${o.stillGet}\n${["Storage Network", siteConfig.mailingAddress].filter(Boolean).join(", ")}`;
 }
