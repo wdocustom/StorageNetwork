@@ -109,7 +109,7 @@ export async function POST(req: NextRequest) {
     `
     <div style="text-align: center; margin-bottom: 24px;">
       <h1 style="color: #ffffff; font-size: 24px; margin: 0 0 8px;">Your Storage Design is Ready</h1>
-      <p style="color: #a8a29e; font-size: 14px; margin: 0;">Built just for you by our AI design assistant</p>
+      <p style="color: #a8a29e; font-size: 14px; margin: 0;">Built just for you</p>
     </div>
 
     <div style="background: #1e293b; border-radius: 12px; padding: 24px; margin-bottom: 24px;">

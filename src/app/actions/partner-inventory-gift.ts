@@ -178,7 +178,7 @@ async function emailGift(giver: Giver, customerName: string, customerEmail: stri
     <p style="margin:0 0 16px;color:#e2e8f0;font-size:16px;">Hi ${escapeHtml(customerName)},</p>
     <p style="margin:0 0 24px;color:#94a3b8;font-size:15px;">
       <strong style="color:#facc15;">${from}</strong> set up a free digital inventory for your storage ${racks.length === 1 ? "rack" : "racks"}.
-      Snap a photo of a tote and our AI lists what&rsquo;s inside, then search to find anything in seconds.
+      Snap a photo of a tote and we list what&rsquo;s inside, then search to find anything in seconds.
     </p>
     <div style="background-color:#0f172a;border:1px solid #334155;border-radius:12px;padding:8px 20px;margin-bottom:24px;">
       <table style="width:100%;font-size:14px;">${rackRows}</table>

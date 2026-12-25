@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase-server";
 import { sendWeeklyDigestEmail, sendInstallerWinbackEmail, sendInstallerWinbackFinalEmail } from "@/lib/email";
 import { winbackStep, lastActive, awayFor, WINBACK_PAUSE_AFTER_DAYS, type WinbackProfile } from "@/lib/winback";
-import { getLeaderboard } from "@/lib/server/leaderboard";
 import { getAppUrl } from "@/lib/url-helper";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +21,6 @@ export const maxDuration = 60;
 //     NOT installer_activity_log — that table records the installer's own
 //     dashboard clicks, which made every scorecard count their own usage.
 //   - Contextual CTA based on behavior gaps
-//   - Top 3 leaderboard names for social proof
 //
 // Installers idle 60+ days get the win-back sequence instead of the
 // scorecard (see src/lib/winback.ts): win-back email, last notice, pause.
@@ -70,6 +68,8 @@ export async function POST(req: NextRequest) {
 
     // Fetch eligible installers:
     //   - not suspended (treat NULL as not suspended — `.neq(col, true)` excludes NULLs in PostgREST)
+    //   - an installer (storefront slug or service ZIP): tote rental owners
+    //     without an installer page have their own emails
     //   - not opted out of the weekly digest
     //   - either never received a digest, or last received > 6 days ago (prevents duplicate sends)
     // Order by last_digest_sent_at asc so the longest-waiting installers come first when paginating.
@@ -78,6 +78,7 @@ export async function POST(req: NextRequest) {
       .select("id, email, first_name, business_name, created_at, last_login_at, winback_sent_at, winback_final_sent_at, winback_kept_at")
       .or("is_suspended.is.null,is_suspended.eq.false")
       .or("is_realtor.is.null,is_realtor.eq.false,is_pro.eq.true")
+      .or("slug.not.is.null,service_zip.not.is.null")
       .eq("weekly_digest_opted_out", false)
       .or(`last_digest_sent_at.is.null,last_digest_sent_at.lt.${sixDaysAgoStr}`)
       .order("last_digest_sent_at", { ascending: true, nullsFirst: true })
@@ -162,20 +163,6 @@ export async function POST(req: NextRequest) {
       if (lead.payout_status === "paid") s.jobsCompleted++;
     }
 
-    // Get leaderboard for social proof (use a system user ID)
-    let topInstallers: Array<{ name: string; score: number }> = [];
-    try {
-      const lb = await getLeaderboard(installerIds[0]);
-      topInstallers = lb.entries
-        .slice(0, 3)
-        .map((e) => ({
-          name: e.businessName,
-          score: e.revenueThisMonth > 0 ? e.revenueThisMonth : e.allTimeJobs * 10,
-        }));
-    } catch {
-      // Non-fatal — send digest without leaderboard
-    }
-
     const appUrl = getAppUrl();
     let sent = 0;
     const winback = { sent: 0, final: 0, paused: 0, waiting: 0 };
@@ -215,7 +202,7 @@ export async function POST(req: NextRequest) {
         cta = {
           label: "Build a Quote",
           href: `${appUrl}/dashboard/build`,
-          reason: "Use the AI Builder to price a job in seconds. Try: \"4x4 with totes and wheels\"",
+          reason: "Got someone interested? Pick a size, add totes and wheels, and send them a price in a couple of minutes.",
         };
       } else if (stats.jobsCompleted > 0) {
         cta = {
@@ -242,7 +229,6 @@ export async function POST(req: NextRequest) {
           leadsReceived: stats.leadsReceived,
           jobsCompleted: stats.jobsCompleted,
           cta,
-          topInstallers,
           unsubscribeUrl,
         });
 
