@@ -1,5 +1,5 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeDb } from "./campaign-fake-db";
 
 const opened = new Set<string>();
 vi.mock("@/lib/server/plan-usage", () => ({
@@ -48,46 +48,6 @@ describe("who gets it", () => {
     expect(got[0].accessToken).toBe("tok-a@x.co-2");
   });
 });
-
-/** Just enough of Supabase: tables of rows, filters, and unique (email, campaign). */
-function fakeDb(tables: Record<string, Record<string, unknown>[]>, failing?: string): SupabaseClient {
-  let n = 0;
-  const from = (table: string) => {
-    const rows = (tables[table] ??= []);
-    const tests: ((r: Record<string, unknown>) => boolean)[] = [];
-    let act: "select" | "delete" | "update" = "select";
-    let patch: Record<string, unknown> = {};
-    let inserted: Record<string, unknown> | null = null;
-    let error: { message: string } | null = table === failing ? { message: "down" } : null;
-    const run = () => {
-      const hit = rows.filter((r) => tests.every((t) => t(r)));
-      if (act === "delete") tables[table] = rows.filter((r) => !hit.includes(r));
-      if (act === "update") hit.forEach((r) => Object.assign(r, patch));
-      return hit;
-    };
-    const q = {
-      select: () => q,
-      order: () => q,
-      in: (k: string, v: unknown[]) => (tests.push((r) => v.includes(r[k])), q),
-      eq: (k: string, v: unknown) => (tests.push((r) => r[k] === v), q),
-      gte: (k: string, v: string) => (tests.push((r) => String(r[k]) >= v), q),
-      like: (k: string, v: string) => (tests.push((r) => String(r[k]).startsWith(v.slice(0, -1))), q),
-      range: async () => ({ data: error ? null : run(), error }),
-      insert: (r: Record<string, unknown>) => {
-        if (rows.some((x) => x.email === r.email && x.campaign === r.campaign)) error = { message: "duplicate" };
-        else rows.push((inserted = { id: `send-${++n}`, sent_at: new Date().toISOString(), ...r }));
-        return q;
-      },
-      update: (p: Record<string, unknown>) => ((act = "update"), (patch = p), q),
-      delete: () => ((act = "delete"), q),
-      single: async () => ({ data: inserted, error }),
-      maybeSingle: async () => ({ data: run()[0] ?? null, error }),
-      then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: run(), error }).then(ok),
-    };
-    return q;
-  };
-  return { from } as unknown as SupabaseClient;
-}
 
 const REVIEW = { id: "1b16983a-0ad0-460a-b55b-7d456d4761f9", email: "Author@x.co", status: "published", comment: `Happy. ${MINI_UPSELL_QUOTE}` };
 

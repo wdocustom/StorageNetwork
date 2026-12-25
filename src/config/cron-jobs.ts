@@ -19,7 +19,10 @@ export const CRON_JOBS: CronJob[] = [
   { path: "/api/cron/onboarding-drip", schedule: "0 10 * * *" },
   { path: "/api/cron/prewarm", schedule: "0 0 * * *" },
   { path: "/api/cron/cleanout-upsell", schedule: "0 8 * * *" },
-  { path: "/api/cron/smart-inventory-announcement", schedule: "0 15 * * *" },
+  // Smart Inventory offer to tote plan buyers, three weeks in or the day after
+  // their review, once each. Sends only while "upsell_inventory" is in
+  // MARKETING_CAMPAIGNS_ON.
+  { path: "/api/cron/inventory-upsell", schedule: "0 15 * * *" },
   { path: "/api/cron/design-lead-comeback", schedule: "0 15 * * *" },
   { path: "/api/cron/send-contractor-agreements", schedule: "0 19 * * *" },
   { path: "/api/cron/weekly-digest", schedule: "0 9 * * 1" },

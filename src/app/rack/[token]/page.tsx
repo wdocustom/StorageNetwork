@@ -876,7 +876,7 @@ export default function RackPage() {
               Snap &amp; Scan
             </label>
             <p className="text-[11px] text-slate-500 mt-1 mb-2">
-              Take a photo of the open tote — AI identifies everything inside
+              Take a photo of the open tote and it lists what&apos;s inside
             </p>
 
             {scanning ? (
@@ -1311,7 +1311,7 @@ export default function RackPage() {
                 <div className="w-7 h-7 rounded-full bg-yellow-400 text-slate-900 flex items-center justify-center text-xs font-black shrink-0">2</div>
                 <div>
                   <p className="text-xs font-semibold text-white">Snap a photo</p>
-                  <p className="text-[10px] text-slate-500">Our AI identifies everything inside</p>
+                  <p className="text-[10px] text-slate-500">It lists what&apos;s inside for you</p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
