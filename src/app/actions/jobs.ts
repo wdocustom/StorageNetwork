@@ -14,6 +14,7 @@ import type { QuoteUnit } from "@/lib/buildEngine.types";
 import { isSameInstallDate } from "@/utils/installDate";
 import { requestQuoteUrl } from "@/lib/server/request-link";
 import { roundMoney } from "@/utils/mathHelpers";
+import { PAYABLE_STATUSES } from "@/lib/lead-money";
 import { currencyForInstaller } from "@/lib/server/currency-lookup";
 import { currencySymbol } from "@/lib/geo/currency";
 
@@ -134,59 +135,33 @@ async function syncInventoryForLead(leadId: string) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// completeJobWithProof — Upload proof sets status to payment_pending
-// Does NOT set completed_at. Job stays "active" until paid.
-// No auto-email — installer chooses how to collect payment.
-// ═══════════════════════════════════════════════════════════════════════════
-
-export async function completeJobWithProof(
-  leadId: string,
-  photoUrl: string,
-  customerEmail: string | null,
-  customerName: string,
-  amountDue: number,
-  paymentUrl?: string
-) {
-  const auth = await requireLeadOwnership(leadId);
-  if ("error" in auth) return { success: false, error: auth.error };
-
-  // 1. Update DB — mark proof uploaded, status = payment_pending
-  await supabase
-    .from("leads")
-    .update({
-      status: "payment_pending",
-      photo_url: photoUrl,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", leadId);
-
-  // 2. Update material inventory (non-blocking)
-  syncInventoryForLead(leadId);
-
-  return { success: true };
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// completeJob — Simple completion without requiring proof photo
-// Sets status to payment_pending so installer can collect payment
+// completeJob — The work is done, the money may not be in yet
+// Sets status to payment_pending ("Waiting on payment") and takes the job's
+// materials out of the installer's stock. Only moves a job forward: one that
+// is already waiting on payment, paid or closed is left alone, so a late call
+// can't reopen a paid job or count its materials twice.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export async function completeJob(leadId: string) {
   const auth = await requireLeadOwnership(leadId);
   if ("error" in auth) return { success: false, error: auth.error };
 
-  const { error } = await supabase
+  const { data: moved, error } = await supabase
     .from("leads")
     .update({
       status: "payment_pending",
       updated_at: new Date().toISOString(),
     })
-    .eq("id", leadId);
+    .eq("id", leadId)
+    .in("status", PAYABLE_STATUSES.filter((s) => s !== "payment_pending"))
+    .select("id")
+    .maybeSingle();
 
   if (error) {
     console.error("[CompleteJob] DB error:", error);
-    return { success: false, error: "Failed to complete job." };
+    return { success: false, error: "Couldn't mark the job finished. Please try again." };
   }
+  if (!moved) return { success: true };
 
   // Update material inventory (non-blocking)
   syncInventoryForLead(leadId);
@@ -194,7 +169,7 @@ export async function completeJob(leadId: string) {
   const { logActivityInternal } = await import("@/app/actions/installer-activity");
   await logActivityInternal(auth.userId, "job_completed", { leadId });
 
-  console.log(`[CompleteJob] Lead ${leadId} marked as payment_pending (no photo required)`);
+  console.log(`[CompleteJob] Lead ${leadId} marked as payment_pending`);
   return { success: true };
 }
 
@@ -223,7 +198,7 @@ export async function markJobPaidManual(
       updated_at: new Date().toISOString(),
     })
     .eq("id", leadId)
-    .in("status", ["payment_pending", "open", "pending_payment"])
+    .in("status", PAYABLE_STATUSES)
     .select("id, customer_name, customer_email, estimated_price, deposit_amount, discount_amount, installer_id, quote_data")
     .maybeSingle();
 

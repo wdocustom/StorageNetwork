@@ -19,6 +19,7 @@ import { META_PURCHASE_TYPES, sendPlanPurchase } from "@/lib/server/meta-capi-pl
 import { requestQuoteUrl, scheduleInstallUrl, trackInstallUrl } from "@/lib/server/request-link";
 import { Redis } from "@upstash/redis";
 import { roundMoney } from "@/utils/mathHelpers";
+import { PAYABLE_STATUSES } from "@/lib/lead-money";
 import { currencyForLead } from "@/lib/server/currency-lookup";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1024,7 +1025,7 @@ export async function POST(request: NextRequest) {
             updated_at: new Date().toISOString(),
           })
           .eq("id", leadId)
-          .in("status", ["payment_pending", "open", "pending_payment"])
+          .in("status", PAYABLE_STATUSES)
           .select("id")
           .maybeSingle();
 
@@ -1825,7 +1826,7 @@ export async function POST(request: NextRequest) {
               updated_at: new Date().toISOString(),
             })
             .eq("id", leadId)
-            .in("status", ["payment_pending", "open", "pending_payment"])
+            .in("status", PAYABLE_STATUSES)
             .select("id")
             .maybeSingle();
 
@@ -2197,7 +2198,7 @@ export async function POST(request: NextRequest) {
               updated_at: new Date().toISOString(),
             })
             .eq("id", leadId)
-            .in("status", ["payment_pending", "open", "pending_payment"])
+            .in("status", PAYABLE_STATUSES)
             .select("id")
             .maybeSingle();
 

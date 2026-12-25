@@ -1,6 +1,7 @@
 "use server";
 
 import { getServiceClient } from "@/lib/supabase-server";
+import { getAuthenticatedUser } from "@/lib/auth";
 import {
   enforceActionRateLimit,
   RateLimitError,
@@ -57,6 +58,18 @@ export async function uploadJobPhoto(
     if (!file) {
       return { success: false, error: "No file provided." };
     }
+    if (!file.type.startsWith("image/")) {
+      return { success: false, error: "That file isn't a photo." };
+    }
+
+    // Only the installer whose job it is can add its photo.
+    const user = await getAuthenticatedUser();
+    const { data: lead } = user
+      ? await supabase.from("leads").select("installer_id").eq("id", leadId).maybeSingle()
+      : { data: null };
+    if (!user || lead?.installer_id !== user.id) {
+      return { success: false, error: "Job not found." };
+    }
 
     await ensureBucket();
 
@@ -85,10 +98,14 @@ export async function uploadJobPhoto(
     const publicUrl = urlData.publicUrl;
 
     // Save photo URL to lead record
-    await supabase
+    const { error: saveError } = await supabase
       .from("leads")
       .update({ photo_url: publicUrl })
       .eq("id", leadId);
+    if (saveError) {
+      console.error("[PhotoUpload] Save error:", saveError);
+      return { success: false, error: "Couldn't save the photo. Please try again." };
+    }
 
     return { success: true, publicUrl };
   } catch (err) {

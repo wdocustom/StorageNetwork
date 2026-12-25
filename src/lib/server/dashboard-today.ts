@@ -4,6 +4,7 @@ import { getServiceClient } from "@/lib/supabase-server";
 import { checkProTrial, type TrialStatus } from "@/lib/server/pro-trial";
 import { computeSetupStatus, type SetupStatus } from "@/lib/server/setup-status";
 import { loadOpenQuotes, type OpenQuote } from "@/lib/server/marketing";
+import { computeBalanceDue, type BalanceFields } from "@/lib/lead-money";
 import { computeDashboardNudge, type DashboardNudge } from "@/lib/server/dashboard-nudge";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -58,12 +59,13 @@ export async function loadToday(userId: string): Promise<TodayData> {
   const [profileRes, paidRes, activeRes, trial, setup, nudge, quotes] = await Promise.all([
     db.from("profiles").select(PROFILE_COLUMNS).eq("id", userId).single(),
     db.from("leads").select("balance_due").eq("installer_id", userId).eq("payout_status", "paid"),
-    // Same "active job" set as the Jobs tab: deposit taken, not finished.
+    // Same "active job" set as the Jobs tab: deposit taken (or built without
+    // one and still owed), not paid off.
     db
       .from("leads")
-      .select("id, customer_name, status, scheduled_at, balance_due")
+      .select("id, customer_name, status, scheduled_at, estimated_price, deposit_amount, deposit_paid, discount_amount, sales_tax_amount")
       .eq("installer_id", userId)
-      .eq("deposit_paid", true)
+      .or("deposit_paid.eq.true,status.eq.payment_pending")
       .not("status", "in", '("paid","completed","cancelled","archived","pending_payment","expired")'),
     checkProTrial(userId),
     computeSetupStatus(userId).catch(() => null),
@@ -74,7 +76,15 @@ export async function loadToday(userId: string): Promise<TodayData> {
   if (profileRes.error) console.error("[Today] profile:", profileRes.error.message);
 
   const paid = (paidRes.data ?? []) as { balance_due: number | null }[];
-  const jobs = (activeRes.data ?? []) as TodayJob[];
+  const jobs = ((activeRes.data ?? []) as (Omit<TodayJob, "balance_due"> & BalanceFields)[]).map(
+    ({ id, customer_name, status, scheduled_at, ...money }): TodayJob => ({
+      id,
+      customer_name,
+      status,
+      scheduled_at,
+      balance_due: computeBalanceDue(money),
+    }),
+  );
 
   return {
     profile: (profileRes.data as TodayProfile | null) ?? null,

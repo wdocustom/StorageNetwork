@@ -654,9 +654,10 @@ export function generateBuildManifest(quoteData: QuoteUnit[], customDepositRate?
       const sm = shelvingModuleMeta.find((m) => m.modKey === mk);
       return sm ? `Shelf` : "?";
     }
-    const m = moduleMetadata.find((mm) => mm.modKey === mk);
-    if (!m) return "?";
-    return `Mod ${m.widthModIndex + 1}`;
+    // The number the diagram and cut plan show: build order across every unit
+    // (the module's place in its own unit repeats once there are two units).
+    const n = sortedToteMeta.findIndex((mm) => mm.modKey === mk);
+    return n < 0 ? "?" : `Mod ${n + 1}`;
   }
 
   // Shared board extraction logic — used for both tote modules and shelving

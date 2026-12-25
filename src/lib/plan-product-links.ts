@@ -4,7 +4,7 @@
 // Affiliate links for the hardware in a plan's shopping list, shown as
 // "Buy" links on the build page and as clickable links in the PDF. These
 // are the same products installers buy from their job ticket purchase list
-// (JobTicket.tsx), so DIY builds use identical hardware.
+// (job/ShoppingList.tsx), so DIY builds use identical hardware.
 //
 // Lumber and plywood are bought locally and have no link. The Mini Tote
 // Rack's 6.5 qt totes link to Home Depot (on sale 5 for $10, Nov 2026).

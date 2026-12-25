@@ -58,6 +58,22 @@ export function computeBalanceDue(lead: BalanceFields): number {
   );
 }
 
+// ── Statuses a full payment can close ─────────────────────────────────────
+// Everything short of paid / cancelled / archived / waitlisted. A quote that
+// expired after its pay link went out can still be paid on that link, so it
+// has to be markable as paid too; leaving it out charged the customer without
+// ever closing the job.
+export const PAYABLE_STATUSES = [
+  "payment_pending",
+  "open",
+  "pending_payment",
+  "expired",
+  "new",
+  "quoted",
+  "scheduled",
+  "deposit_paid",
+];
+
 // ── Tips ──────────────────────────────────────────────────────────────────
 // Free-form tip typed by the customer on the balance payment page. Returns
 // the tip in cents, or an error. Empty / zero means no tip.

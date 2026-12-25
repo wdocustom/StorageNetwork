@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { listQuoteRequests } from "@/app/actions/quote-requests";
+import { maskName } from "@/lib/mask";
+import { todayInstallDateKey } from "@/utils/installDate";
 import JobsView, { type LeadItem, type TabKey } from "./JobsView";
 import { JOB_COLUMNS, JOBS_EXCLUDED, JOBS_OR, UNPAID_COLUMNS, unpaidOr } from "./queries";
 
@@ -36,12 +38,20 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     listQuoteRequests(),
   ]);
 
+  // A waitlisted customer's details never reach the browser, only the masks
+  const unpaid = ((unpaidRes.data ?? []) as unknown as LeadItem[]).map((l) =>
+    l.status === "waitlisted"
+      ? { ...l, customer_name: maskName(l.customer_name), customer_email: null, address: null, delivery_address_line1: null }
+      : l,
+  );
+
   return (
     <JobsView
-      initialLeads={(jobsRes.data ?? []) as unknown as LeadItem[]}
-      initialUnpaid={(unpaidRes.data ?? []) as unknown as LeadItem[]}
-      initialRequests={requestsRes.requests ?? []}
+      leads={(jobsRes.data ?? []) as unknown as LeadItem[]}
+      unpaid={unpaid}
+      requests={requestsRes.requests ?? []}
       initialTab={TABS.includes(tab as TabKey) ? (tab as TabKey) : "active"}
+      serverToday={todayInstallDateKey()}
     />
   );
 }
