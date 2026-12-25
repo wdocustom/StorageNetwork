@@ -2518,22 +2518,6 @@ export async function addItemsAfterDeposit(
   };
 }
 
-// ── getLeadAddons — AUTH (installer-owned) ───────────────────────────────
-// Add-ons and tip for the job ticket. Read separately from the ticket's main
-// lead query so a database without migration 139 still loads the ticket.
-export async function getLeadAddons(
-  leadId: string
-): Promise<{ success: boolean; addons?: LeadAddon[]; tipAmount?: number; error?: string }> {
-  const auth = await requireLeadOwnership(leadId);
-  if ("error" in auth) return { success: false, error: auth.error };
-  const { data: tipRow } = await supabase.from("leads").select("tip_amount").eq("id", leadId).maybeSingle();
-  return {
-    success: true,
-    addons: await listAddons(leadId),
-    tipAmount: Number(tipRow?.tip_amount) || 0,
-  };
-}
-
 // ── Shared: what an add-on deposit charge consists of right now ──────────
 async function loadAddonDepositCharge(leadId: string) {
   const { data: lead } = await supabase

@@ -73,10 +73,19 @@ const RAILS_2X4_POSITIONS = RAIL_2X4_TOPS;
 const RAILS_2X4_MAX_ROWS = RAIL_2X4_MAX_ROWS;
 
 interface ModuleDiagramProps {
-  units: { cols: number; rows: number; toteType?: "HDX" | "GM"; orientation?: string; onTop?: { col: number } }[];
-  cutPlanModules: CutPlanModule[];
+  units: { cols: number; rows: number; toteType?: "HDX" | "GM"; orientation?: string; onTop?: { col: number }; use2x4Rails?: boolean }[];
   scrollIdPrefix?: string;
-  use2x4Rails?: boolean;
+}
+
+type DiagramUnit = ModuleDiagramProps["units"][number];
+
+/** Clear width between two posts for this rack (same as buildEngine) */
+function bayOpening(unit: DiagramUnit | undefined): number {
+  const rails = !!unit?.use2x4Rails;
+  // 2×4 rails: sideways bay follows the tote brand (@/lib/rails2x4)
+  if (unit?.orientation === "sideways") return rails ? rails2x4Bay(true, unit.toteType) : SIDEWAYS_OPENING;
+  if (rails) return RAILS_2X4_OPENING;
+  return (unit?.toteType ?? "HDX") === "GM" ? OPENING_GM : OPENING_HDX;
 }
 
 interface ModuleRect {
@@ -98,9 +107,7 @@ interface ModuleRect {
 
 export default function ModuleDiagram({
   units,
-  cutPlanModules,
   scrollIdPrefix = "cut-module",
-  use2x4Rails = false,
 }: ModuleDiagramProps) {
   const { rects, totalW, totalH } = useMemo(() => {
     // First pass: create rects in engine order (width-first, then height)
@@ -117,11 +124,8 @@ export default function ModuleDiagram({
 
     for (let ui = 0; ui < units.length; ui++) {
       const unit = units[ui];
-      const sideways = unit.orientation === "sideways";
-      // 2×4 rails: sideways bay follows the tote brand (@/lib/rails2x4)
-      const opening = sideways
-        ? (use2x4Rails ? rails2x4Bay(true, unit.toteType) : SIDEWAYS_OPENING)
-        : use2x4Rails ? RAILS_2X4_OPENING : ((unit.toteType ?? "HDX") === "GM" ? OPENING_GM : OPENING_HDX);
+      const use2x4Rails = !!unit.use2x4Rails;
+      const opening = bayOpening(unit);
       const topGap = use2x4Rails ? RAILS_2X4_TOP_GAP : TOP_GAP;
       const maxRowsPerTier = use2x4Rails ? RAILS_2X4_MAX_ROWS : MAX_ROWS_PER_TIER;
       const effectiveRows = use2x4Rails ? Math.min(unit.rows, RAILS_2X4_MAX_ROWS) : unit.rows;
@@ -225,7 +229,7 @@ export default function ModuleDiagram({
 
     const tw = unitOffsetX - (units.length > 1 ? 4 : 0);
     return { rects: allRects, totalW: tw, totalH: maxUnitH };
-  }, [units, cutPlanModules.length, use2x4Rails]);
+  }, [units]);
 
   // ── Scroll handler ────────────────────────────────────────────────────
   const scrollToModule = useCallback(
@@ -251,15 +255,7 @@ export default function ModuleDiagram({
   const sortedForRender = [...rects].sort((a, b) => a.buildOrder - b.buildOrder);
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-      <h2 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-stone-500">
-        <svg className="h-4 w-4 text-yellow-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /><rect x="14" y="14" width="7" height="7" />
-        </svg>
-        Module Layout
-      </h2>
-
-      <div className="relative overflow-hidden rounded-lg border border-slate-700 bg-slate-950 p-2">
+    <div className="rounded-2xl bg-slate-900 p-3">
         <svg
           viewBox={`0 0 ${svgW} ${svgH}`}
           className="mx-auto block w-full"
@@ -277,7 +273,8 @@ export default function ModuleDiagram({
           {/* ── Render each module as its own colored frame ─────────── */}
           {sortedForRender.map((r) => {
             const color = MODULE_COLORS[r.colorIdx];
-            const opening = use2x4Rails ? RAILS_2X4_OPENING : ((units[r.unitIdx]?.toteType ?? "HDX") === "GM" ? OPENING_GM : OPENING_HDX);
+            const use2x4Rails = !!units[r.unitIdx]?.use2x4Rails;
+            const opening = bayOpening(units[r.unitIdx]);
             const ox = PAD + r.x;
             const oy = PAD + r.y;
             const postH = r.h - PLATE_H * 2;
@@ -397,36 +394,6 @@ export default function ModuleDiagram({
           })}
         </svg>
 
-        <p className="mt-2 text-center text-[10px] text-stone-600">
-          Click a module to jump to its cut plan
-        </p>
-      </div>
-
-      {/* Legend chips — sorted by build order */}
-      <div className="mt-3 flex flex-wrap gap-2">
-        {[...rects]
-          .sort((a, b) => a.buildOrder - b.buildOrder)
-          .map((r) => {
-            const color = MODULE_COLORS[r.colorIdx];
-            return (
-              <button
-                key={r.cpIdx}
-                onClick={() => scrollToModule(r.cpIdx)}
-                className="flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors hover:bg-slate-800"
-                style={{ borderColor: color.stroke, color: color.label }}
-              >
-                <span
-                  className="inline-block h-2.5 w-2.5 rounded-sm"
-                  style={{ backgroundColor: color.stroke }}
-                />
-                Module {r.buildOrder}
-                <span className="text-stone-500">
-                  ({r.cols}×{r.rows}{r.heightTierTotal > 1 ? ` T${r.heightTierIdx + 1}` : ""})
-                </span>
-              </button>
-            );
-          })}
-      </div>
     </div>
   );
 }
