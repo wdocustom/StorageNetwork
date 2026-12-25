@@ -58,6 +58,19 @@ export async function listAddons(leadId: string): Promise<LeadAddon[]> {
   return (data ?? []).map(toAddon);
 }
 
+/**
+ * Add-ons and tip for the job ticket. The caller checks who owns the job.
+ * Lives here, not in actions/payments, because the ticket page loads it while
+ * rendering and payments needs a Stripe key just to be imported (builds have none).
+ */
+export async function loadLeadAddons(leadId: string): Promise<{ addons: LeadAddon[]; tip: number }> {
+  const [addons, { data }] = await Promise.all([
+    listAddons(leadId),
+    getServiceClient().from("leads").select("tip_amount").eq("id", leadId).maybeSingle(),
+  ]);
+  return { addons, tip: Number(data?.tip_amount) || 0 };
+}
+
 /** Add-ons whose deposit hasn't been collected (their fee is still owed). */
 export async function listPendingAddons(leadId: string): Promise<LeadAddon[]> {
   return (await listAddons(leadId)).filter((a) => a.status === "pending");

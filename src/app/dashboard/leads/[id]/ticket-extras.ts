@@ -8,8 +8,7 @@ import { calculateMaterialCostServer } from "@/app/actions/calculate-materials";
 import { generateBuildManifestServer } from "@/app/actions/build-manifest";
 import { getNetProfit } from "@/app/actions/fee-engine";
 import { getInstallTracking, type InstallTrackingState } from "@/app/actions/install-tracking";
-import { getLeadAddons } from "@/app/actions/payments";
-import type { LeadAddon } from "@/lib/server/lead-addons";
+import { loadLeadAddons, type LeadAddon } from "@/lib/server/lead-addons";
 import { expandPresetUnits, type BuildManifest, type QuoteUnit } from "@/lib/buildEngine.types";
 import { calculateNetPurchaseList, normalizeInventory, type NetPurchaseItem } from "@/utils/inventoryManager";
 import { isInventoryRackUnit } from "@/utils/rackInventory";
@@ -62,7 +61,7 @@ export async function loadTicketExtras(lead: LeadDetail, installer: InstallerTic
         })
       : null,
     lead.deposit_paid ? getInstallTracking(lead.id) : null,
-    lead.deposit_paid ? getLeadAddons(lead.id) : null,
+    lead.deposit_paid ? loadLeadAddons(lead.id) : null,
   ]);
 
   const profit = await getNetProfit({
@@ -96,6 +95,6 @@ export async function loadTicketExtras(lead: LeadDetail, installer: InstallerTic
     netProfit: profit.netProfit,
     tracking: tracking?.tracking ?? null,
     addons: addons?.addons ?? [],
-    tip: addons?.tipAmount ?? 0,
+    tip: addons?.tip ?? 0,
   };
 }
