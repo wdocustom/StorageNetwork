@@ -103,6 +103,11 @@ booking updates and other service emails keep their own rules.
 - Check opt-outs (`customer_marketing_optouts`; for installers also
   `weekly_digest_opted_out`) right before sending. Opening an unsubscribe
   link must not unsubscribe anyone; only the button (POST) does.
+- Build on `src/lib/emails/marketingLayout.ts` and the shared rules in
+  `src/lib/server/marketing-campaigns.ts`. `mini-upsell.ts` and
+  `miniUpsellTemplate.ts` are the example to follow.
+- Campaign keys start with `upsell_`. A campaign sends only while its key is
+  in the Worker variable `MARKETING_CAMPAIGNS_ON`.
 - Record each send before it goes out, so nobody gets the same email twice.
 - At most one marketing email per person every 7 days. Service emails,
   review requests, guide check-ins and the tote inventory email don't count.

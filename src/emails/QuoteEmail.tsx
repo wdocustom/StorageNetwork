@@ -13,7 +13,7 @@ import * as React from "react";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // QuoteEmail — Transactional quote email sent from installer to homeowner.
-// Rendered server-side via @react-email/render and sent through Resend.
+// Rendered server-side via @react-email/render and sent by sendTransactionalEmail.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export interface QuoteEmailProps {

@@ -43,7 +43,7 @@
     { "binding": "CACHE_KV", "id": "90bde40823194b55b521881abe18b705" }
   ],
   // Cloudflare Email Sending (src/lib/emails/core.ts), from the onboarded
-  // storage-network.app domain; Resend is the backup
+  // storage-network.app domain. The only email provider
   "send_email": [{ "name": "EMAIL" }],
   "images": {
     // next/image optimization via Cloudflare Images
