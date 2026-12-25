@@ -1,6 +1,6 @@
 "use client";
 
-// Shared pieces of the job ticket: buttons, rows and copy/share.
+// Shared pieces of the installer dashboard: buttons, cards, rows, copy and share.
 
 import { useState } from "react";
 import { ChevronRight, Loader2, type LucideIcon } from "lucide-react";

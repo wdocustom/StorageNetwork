@@ -53,7 +53,7 @@ export const PAGES: PlatformPage[] = [
   { path: "/dashboard/leads", name: "Lead Management", audience: "installer", description: "View and manage all incoming leads — accept jobs, track status, request customer reviews after completion." },
   { path: "/dashboard/profile", name: "Profile & Pricing Settings", audience: "installer", description: "Configure business name, avatar, portfolio photos, bio, service area, and ALL pricing — per-slot rates, per-tote costs, add-on prices, preset pricing overrides, feature toggles (mini totes, shelving, overhead, planters)." },
   { path: "/dashboard/schedule", name: "Schedule & Availability", audience: "installer", description: "Set working days, blackout dates, and toggle customer-facing scheduling on/off. When scheduling is off, customers skip the calendar step." },
-  { path: "/dashboard/marketing", name: "Marketing Tools", audience: "installer", description: "AI script generator for social media posts, booking link to share, QR code for portfolio page, Facebook group finder for local posting." },
+  { path: "/dashboard/marketing", name: "Marketing Tools", audience: "installer", description: "Booking link to share (with QR code), quotes to follow up on with a ready message, a post writer for Nextdoor, Facebook, Google and more, messages for people who went quiet, and step-by-step guides to get found locally." },
   { path: "/dashboard/inventory", name: "Smart Inventory", audience: "installer", description: "Track lumber inventory across jobs. AI-powered material scanning from receipts. See what you have in stock vs what you need for upcoming jobs." },
   { path: "/dashboard/analytics", name: "Analytics Dashboard", audience: "installer", description: "See page views, unique visitors, device breakdown, referrer sources, and conversion rates for your portfolio and design pages." },
   { path: "/dashboard/sales", name: "Sales Insights", audience: "installer", description: "CRM-style dashboard showing completed orders, customer cards, financial summary, popular unit rankings, and operational pipeline." },
@@ -132,10 +132,10 @@ export const FEATURES: PlatformFeature[] = [
   },
   {
     id: "marketing-tools",
-    name: "AI Marketing Scripts & Tools",
+    name: "Marketing Tools",
     audience: "installer",
-    description: "AI-powered script generator for social media posts, plus booking link and QR code.",
-    details: "Generates ready-to-paste posts for Facebook, Instagram, Nextdoor, Craigslist — localized to the installer's city. Different tones and hooks every time. Includes a 'Where to Post' finder that identifies relevant local Facebook groups. Comes with a shareable booking link and downloadable QR code for the portfolio page.",
+    description: "A post writer for social media, plus your booking link and QR code.",
+    details: "Generates ready-to-paste posts for Facebook, Instagram, Nextdoor, Craigslist — localized to the installer's city. Different tones and hooks every time. Also writes messages for people who went quiet, lists quotes to follow up on with a message ready to send, and has step-by-step guides for getting found locally (Google, Nextdoor, Facebook groups, partners, events). Comes with a shareable booking link and downloadable QR code.",
   },
   {
     id: "scheduling",

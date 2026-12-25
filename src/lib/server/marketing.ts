@@ -59,7 +59,10 @@ export interface OpenQuote {
 
 export interface RecentJob {
   id: string;
-  label: string; // "4×4 Tote Rack · Omaha · 2 weeks ago" — no customer names
+  /** "4×4 Tote Rack" */
+  built: string;
+  /** "in Omaha, 2 weeks ago". No customer names. */
+  where: string;
 }
 
 const HEAT_ORDER: Record<QuoteHeat, number> = { payment: 0, review: 1, opened: 2, sent: 3 };
@@ -149,7 +152,8 @@ export async function loadMarketing(userId: string) {
       const when = (j.scheduled_at as string | null) || (j.updated_at as string);
       return {
         id: j.id as string,
-        label: [built, j.address_city as string | null, when ? ago(when) : null].filter(Boolean).join(" · "),
+        built,
+        where: [j.address_city ? `in ${j.address_city}` : null, when ? ago(when) : null].filter(Boolean).join(", "),
       };
     })
     .filter((j): j is RecentJob => !!j);

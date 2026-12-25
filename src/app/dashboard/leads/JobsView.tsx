@@ -19,7 +19,7 @@ import { ChevronRight, Link as LinkIcon, Mail, PenLine, Phone, Plus, Search, Tra
 import { deleteUnpaidQuote } from "@/app/actions/jobs";
 import { dismissQuoteRequest, type QuoteRequestItem } from "@/app/actions/quote-requests";
 import { useCurrency } from "@/components/currency/CurrencyContext";
-import { copyText, ErrorNote, primaryBtn, secondaryBtn } from "@/components/dashboard/job/ui";
+import { copyText, ErrorNote, primaryBtn, secondaryBtn } from "@/components/dashboard/ui";
 import PageHeader from "@/components/dashboard/PageHeader";
 import { logActivityClient } from "@/lib/activity-client";
 import { jobStage, money, quoteActivity, shortDate, timeWord, type JobStage } from "@/lib/job-stage";

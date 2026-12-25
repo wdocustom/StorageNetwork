@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { chargeAddonDepositOffSession, sendAddonDepositLink } from "@/app/actions/payments";
 import type { LeadAddon } from "@/lib/server/lead-addons";
-import { Busy, Card, CopyButton, ErrorNote, secondaryBtn } from "@/components/dashboard/job/ui";
+import { Busy, Card, CopyButton, ErrorNote, secondaryBtn } from "@/components/dashboard/ui";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // PostDepositAddons — items added to a job after its deposit

@@ -14,7 +14,7 @@ import { setInstallStage, type InstallTrackingState } from "@/app/actions/instal
 import { logActivityClient } from "@/lib/activity-client";
 import { dayWord, quoteActivity, shortDate, type JobStage } from "@/lib/job-stage";
 import { formatInstallDate } from "@/utils/installDate";
-import { primaryBtn, quietBtn, secondaryBtn, shareLink } from "./ui";
+import { primaryBtn, quietBtn, secondaryBtn, shareLink } from "@/components/dashboard/ui";
 
 type Step = "built" | "loaded" | "on_the_way";
 const STEPS: { id: Step; label: string }[] = [

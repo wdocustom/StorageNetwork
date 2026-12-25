@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (!hasChatProvider()) {
-      return NextResponse.json({ error: "AI API key not configured" }, { status: 500 });
+      return NextResponse.json({ error: "The post writer is unavailable right now. Please try again later." }, { status: 500 });
     }
 
     const model = getChatModel();

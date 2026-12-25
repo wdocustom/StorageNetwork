@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { PRO_FREE_PROMO } from "@/config/pro-pricing";
 import { redirect } from "next/navigation";
-import { Activity, BarChart3, Eye, BookOpen, Building2, CalendarOff, ChevronRight, Compass, Handshake, DollarSign, Gift, Package, Settings, Share2, Users, type LucideIcon, Crown } from "lucide-react";
+import { Activity, BarChart3, BookOpen, Boxes, Building2, CalendarOff, ChevronRight, Compass, Crown, DollarSign, Eye, Handshake, Package, Share2, Users, type LucideIcon } from "lucide-react";
+import { PRO_FREE_PROMO } from "@/config/pro-pricing";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { viewingAsInstaller } from "@/lib/server/view-mode";
@@ -9,105 +9,144 @@ import SignOutButton from "@/components/dashboard/SignOutButton";
 import PageHeader from "@/components/dashboard/PageHeader";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// More — every dashboard tool that isn't one of the four main tabs.
+// More: every dashboard tool that isn't one of the four main tabs, in the
+// order installers use them. Settings leads, one tap from each of its parts.
 // ═══════════════════════════════════════════════════════════════════════════
 
 interface Item {
   href: string;
   label: string;
+  detail: string;
   icon: LucideIcon;
-  dot?: boolean;
+  /** The detail is news worth noticing */
+  live?: boolean;
   /** data-tour target for the dashboard tour */
   tour?: string;
 }
 
-const ROW = "flex w-full items-center gap-3 px-4 py-3.5 transition hover:bg-slate-800/60 active:bg-slate-800";
+const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-yellow-400";
+const ROW = `flex min-h-16 w-full items-center gap-3 px-4 py-2.5 hover:bg-slate-800/60 active:bg-slate-800 ${FOCUS}`;
+
+const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+
+function Rows({ title, items }: { title: string; items: Item[] }) {
+  return (
+    <section aria-label={title} className="overflow-hidden rounded-2xl bg-slate-900">
+      <h2 className="px-4 pb-1 pt-4 text-lg font-extrabold text-white">{title}</h2>
+      <ul className="divide-y divide-slate-800">
+        {items.map(({ href, label, detail, icon: Icon, live, tour }) => (
+          <li key={href}>
+            <Link href={href} data-tour={tour} className={ROW}>
+              <Icon className="h-5 w-5 shrink-0 text-yellow-400" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block font-bold text-white">{label}</span>
+                <span className={`block text-sm ${live ? "font-medium text-yellow-400" : "text-slate-400"}`}>{detail}</span>
+              </span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-slate-600" aria-hidden />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 export default async function MorePage() {
   const user = await getAuthenticatedUser();
   if (!user) redirect("/login");
 
   const db = getServiceClient();
-  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-  const [{ data: profile }, { count: recentPosts }] = await Promise.all([
-    db.from("profiles").select("is_pro, is_admin, is_realtor").eq("id", user.id).single(),
+  const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const today = new Date().toISOString().slice(0, 10);
+  const [{ data: profile }, { count: posts }, { data: off }, { data: totes }] = await Promise.all([
+    db.from("profiles").select("business_name, first_name, is_pro, is_admin, is_realtor, structure_only").eq("id", user.id).single(),
     db.from("posts").select("id", { count: "exact", head: true }).gte("created_at", weekAgo),
+    db.from("installer_blackout_dates").select("start_date, end_date").eq("installer_id", user.id).gte("end_date", today).order("start_date").limit(1).maybeSingle(),
+    db.from("tote_businesses").select("status").eq("owner_id", user.id).maybeSingle(),
   ]);
 
   // Admin "view as installer" (lib/customer-view): hide the Admin section.
   const showAdmin = profile?.is_admin === true && !(await viewingAsInstaller());
 
-  const groups: { title: string; items: Item[] }[] = [
-    {
-      title: "Business",
-      items: [
-        { href: "/dashboard/sales", label: "Sales & payouts", icon: DollarSign },
-        { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3 },
-        { href: "/dashboard/schedule", label: "Schedule", icon: CalendarOff },
-        { href: "/dashboard/inventory", label: "Inventory", icon: Package },
-        { href: "/dashboard/tote-rentals", label: "Tote rentals", icon: Gift },
-      ],
-    },
-    {
-      title: "Grow",
-      items: [
-        { href: "/community", label: "Community", icon: Users, dot: (recentPosts ?? 0) > 0 },
-        { href: "/dashboard/guides", label: "Guides & plans", icon: BookOpen },
-        { href: "/dashboard/referrals", label: "Referrals", icon: Share2 },
-        { href: "/dashboard/referral-partners", label: "Referral partners", icon: Handshake },
-      ],
-    },
-    {
-      title: "Account",
-      items: [
-        { href: "/dashboard/profile", label: "Settings", icon: Settings },
-        // Restarts the dashboard tour (components/dashboard/tour), which also ends here.
-        { href: "/dashboard?tour=1", label: "Take the tour", icon: Compass, tour: "tour-retake" },
-        ...(profile && !profile.is_pro ? [{ href: "/upgrade", label: PRO_FREE_PROMO ? "Get Pro Free" : "Go Pro", icon: Crown }] : []),
-        ...(profile?.is_realtor ? [{ href: "/realtors/dashboard", label: "Realtor portal", icon: Building2 }] : []),
-      ],
-    },
-    ...(showAdmin
-      ? [
-          {
-            title: "Admin",
-            items: [
-              { href: "/dashboard/platform-analytics", label: "Platform analytics", icon: Activity },
-              // Undo with ?view=admin on any page
-              { href: "/dashboard?view=installer", label: "View as installer", icon: Eye },
-            ],
-          },
-        ]
-      : []),
+  const settings = [
+    { tab: "business", label: "Business details" },
+    { tab: "pricing", label: "Prices" },
+    // Shed and coop builders have no portfolio tab
+    ...(profile?.structure_only ? [] : [{ tab: "portfolio", label: "Photos and page" }]),
+    { tab: "account", label: "Account" },
   ];
+  const timeOff = off ? (off.start_date <= today ? `Off through ${day(off.end_date)}` : `Next day off is ${day(off.start_date)}`) : null;
 
   return (
     <div className="min-h-screen bg-slate-950">
       <PageHeader title="More" />
-      <main className="px-4 py-5 sm:px-6">
-        <div className="mx-auto max-w-3xl space-y-5">
-          {groups.map((g) => (
-            <section key={g.title}>
-              <h2 className="mb-2 px-1 text-[10px] font-bold uppercase tracking-widest text-stone-500">{g.title}</h2>
-              <ul className="divide-y divide-slate-800 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
-                {g.items.map(({ href, label, icon: Icon, dot, tour }) => (
-                  <li key={href}>
-                    <Link href={href} data-tour={tour} className={ROW}>
-                      <span className="relative">
-                        <Icon className="h-5 w-5 text-stone-400" />
-                        {dot && <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500" />}
-                      </span>
-                      <span className="flex-1 text-sm font-semibold text-white">{label}</span>
-                      <ChevronRight className="h-4 w-4 text-stone-600" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-          <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
-            <SignOutButton className={ROW} />
+      <main className="mx-auto max-w-2xl space-y-3 p-4">
+        <section aria-labelledby="settings" className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-700">
+          <h2 id="settings" className="text-lg font-extrabold text-white">
+            Settings
+          </h2>
+          <p className="truncate text-slate-300">{profile?.business_name || profile?.first_name || "Your business"}</p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {settings.map((s) => (
+              <Link
+                key={s.tab}
+                href={`/dashboard/profile?tab=${s.tab}`}
+                className={`flex min-h-12 items-center justify-center rounded-xl bg-slate-800 px-2 text-center text-sm font-bold text-white hover:bg-slate-700 ${FOCUS}`}
+              >
+                {s.label}
+              </Link>
+            ))}
           </div>
+        </section>
+
+        {profile && !profile.is_pro && (
+          <Link href="/upgrade" className={`${ROW} rounded-2xl bg-yellow-400 !text-slate-950 hover:!bg-yellow-300`}>
+            <Crown className="h-5 w-5 shrink-0" aria-hidden />
+            <span className="flex-1 font-extrabold">{PRO_FREE_PROMO ? "Get Pro free" : "Go Pro"}</span>
+            <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
+          </Link>
+        )}
+
+        <Rows
+          title="Your work"
+          items={[
+            { href: "/dashboard/guides", label: "Guides and plans", detail: "How to build it, with cut lists", icon: BookOpen },
+            { href: "/dashboard/sales", label: "Sales and payouts", detail: "What you've earned and when it lands", icon: DollarSign },
+            { href: "/dashboard/schedule", label: "Schedule", detail: timeOff ?? "Work days and days off", icon: CalendarOff, live: !!timeOff },
+            { href: "/dashboard/inventory", label: "Inventory", detail: "Lumber and totes you have on hand", icon: Package },
+            { href: "/dashboard/analytics", label: "Analytics", detail: "Who's visiting your link", icon: BarChart3 },
+          ]}
+        />
+
+        <Rows
+          title="Grow"
+          items={[
+            { href: "/dashboard/tote-rentals", label: "Tote rentals", detail: !totes ? "Rent moving totes too" : totes.status === "live" ? "Your rental business" : "Not live yet. Finish setting it up", icon: Boxes },
+            { href: "/dashboard/referral-partners", label: "Referral partners", detail: "Give someone their own link to send you customers", icon: Handshake },
+            { href: "/dashboard/referrals", label: "Invite installers", detail: "Your invite link and who has joined", icon: Share2 },
+            { href: "/community", label: "Community", detail: posts ? `${posts} new ${posts === 1 ? "post" : "posts"} this week` : "Talk with other installers", icon: Users, live: !!posts },
+            ...(profile?.is_realtor ? [{ href: "/realtors/dashboard", label: "Realtor portal", detail: "Your realtor account", icon: Building2 }] : []),
+          ]}
+        />
+
+        {showAdmin && (
+          <Rows
+            title="Admin"
+            items={[
+              { href: "/dashboard/platform-analytics", label: "Platform analytics", detail: "Every installer and visitor", icon: Activity },
+              // Undo with ?view=admin on any page
+              { href: "/dashboard?view=installer", label: "View as installer", detail: "Add ?view=admin to any page to go back", icon: Eye },
+            ]}
+          />
+        )}
+
+        <div className="divide-y divide-slate-800 overflow-hidden rounded-2xl bg-slate-900">
+          {/* Restarts the dashboard tour (components/dashboard/tour), which also ends here. */}
+          <Link href="/dashboard?tour=1" data-tour="tour-retake" className={ROW}>
+            <Compass className="h-5 w-5 shrink-0 text-slate-500" aria-hidden />
+            <span className="flex-1 font-bold text-white">Take the tour</span>
+          </Link>
+          <SignOutButton className={ROW} />
         </div>
       </main>
     </div>

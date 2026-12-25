@@ -10,8 +10,8 @@ export default function SignOutButton({ className }: { className?: string }) {
   }
   return (
     <button type="button" onClick={signOut} className={className}>
-      <LogOut className="h-5 w-5 text-stone-500" />
-      <span className="flex-1 text-left text-sm font-semibold text-white">Sign out</span>
+      <LogOut className="h-5 w-5 text-slate-500" aria-hidden />
+      <span className="flex-1 text-left font-bold text-white">Sign out</span>
     </button>
   );
 }

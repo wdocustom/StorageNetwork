@@ -1,8 +1,8 @@
 "use client";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// A full-screen page over the job ticket (shopping list, cut plan). Used in
-// the store and at the saw, so it gets the whole screen and stays put: the
+// A full-screen page over a dashboard page (the ticket shopping list, the post
+// writer). Gets the whole screen and stays put, in the store or at the saw: the
 // phone's back button closes it, and a reload opens the same page again.
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 
 /** The open view, kept in the address (?view=…) */
-export function useJobView<T extends string>(views: readonly T[]) {
+export function useView<T extends string>(views: readonly T[]) {
   const [view, setView] = useState<T | null>(null);
   const pushed = useRef(false);
 
@@ -47,7 +47,8 @@ export default function FullView({ title, subtitle, onClose, children }: { title
     const from = document.activeElement as HTMLElement | null;
     document.body.style.overflow = "hidden";
     back.current?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    // A drawer or QR code open on top closes first
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && document.querySelectorAll('[role="dialog"]').length === 1 && onClose();
     window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prev;
@@ -64,7 +65,7 @@ export default function FullView({ title, subtitle, onClose, children }: { title
             ref={back}
             type="button"
             onClick={onClose}
-            aria-label="Back to the job"
+            aria-label="Back"
             className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-yellow-400"
           >
             <ArrowLeft className="h-5 w-5" aria-hidden />

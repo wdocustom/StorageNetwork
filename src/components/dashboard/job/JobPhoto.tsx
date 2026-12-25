@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 import Image from "next/image";
 import { Camera } from "lucide-react";
 import { uploadJobPhoto } from "@/app/actions/photo-upload";
-import { Busy, Card, ErrorNote, secondaryBtn } from "./ui";
+import { Busy, Card, ErrorNote, secondaryBtn } from "@/components/dashboard/ui";
 
 /** Phone photos are huge: 1920px at most, as a JPEG */
 async function shrink(file: File): Promise<File> {

@@ -100,7 +100,7 @@ export async function computeDashboardNudge(userId: string): Promise<DashboardNu
       title: "Post in a local Facebook group",
       message: "Ready-made posts are waiting in Marketing. Pick one, copy it and post it.",
       ctaLabel: "Create a Post",
-      ctaHref: "/dashboard/marketing",
+      ctaHref: "/dashboard/marketing?view=write",
     };
   }
 
@@ -136,7 +136,7 @@ export async function computeDashboardNudge(userId: string): Promise<DashboardNu
       title: "Great job — share your success!",
       message: "Post a before/after photo on Facebook to attract more customers.",
       ctaLabel: "Create a Post",
-      ctaHref: "/dashboard/marketing",
+      ctaHref: "/dashboard/marketing?view=write",
     };
   }
 

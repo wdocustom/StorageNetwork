@@ -21,7 +21,7 @@ import PageHeader from "@/components/dashboard/PageHeader";
 import PostDepositAddons from "@/components/dashboard/PostDepositAddons";
 import { useCurrency } from "@/components/currency/CurrencyContext";
 import CutPlan, { boardKeys } from "@/components/dashboard/job/CutPlan";
-import FullView, { useJobView } from "@/components/dashboard/job/FullView";
+import FullView, { useView } from "@/components/dashboard/FullView";
 import JobPhoto from "@/components/dashboard/job/JobPhoto";
 import { ContactSheet, DateSheet } from "@/components/dashboard/job/JobSheets";
 import MoneyCard from "@/components/dashboard/job/MoneyCard";
@@ -30,7 +30,7 @@ import { RackLabels, ReviewCard } from "@/components/dashboard/job/PaidExtras";
 import PaySheet from "@/components/dashboard/job/PaySheet";
 import ShoppingList, { chairsIn, shopKey } from "@/components/dashboard/job/ShoppingList";
 import UnitList from "@/components/dashboard/job/UnitList";
-import { Busy, Card, CopyButton, ErrorNote, OpenRow, primaryBtn, quietBtn, secondaryBtn } from "@/components/dashboard/job/ui";
+import { Busy, Card, CopyButton, ErrorNote, OpenRow, primaryBtn, quietBtn, secondaryBtn } from "@/components/dashboard/ui";
 import { useChecks } from "@/components/dashboard/job/useChecks";
 import { computeBalanceDue } from "@/lib/lead-money";
 import { jobStage, money, shortDate, stageLine, timeWord } from "@/lib/job-stage";
@@ -124,7 +124,7 @@ export default function JobTicketView({
   const [sheet, setSheet] = useState<"pay" | "date" | "contact" | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
-  const { view, open, close } = useJobView(VIEWS);
+  const { view, open, close } = useView(VIEWS);
   const { checks, toggle } = useChecks(lead.id);
 
   const stage = jobStage(lead, today);
