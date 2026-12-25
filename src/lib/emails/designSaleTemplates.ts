@@ -1,6 +1,7 @@
 import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 import { escapeHtml } from "./giftTemplates";
+import { marketingHeaders, marketingUnsubscribeUrl, promoFooter } from "./marketingLayout";
 import {
   TOTE_PLAN_ALL_ACCESS,
   TOTE_PLAN_FLASH_SALE,
@@ -22,6 +23,8 @@ export interface DesignSaleEmail {
   design: TotePlanDesign;
   /** Their design on /plans (the sale applies there automatically) */
   link: string;
+  /** plan_buyer_campaigns.id */
+  sendId: string;
 }
 
 const check = (text: string) => `
@@ -79,11 +82,11 @@ export function designSaleEmailContent(p: DesignSaleEmail): { subject: string; h
       Know someone with a garage full of piles? Gifts are ${price} each during the sale too.
     </p>
 
-    <p style="margin:0;color:#555;font-size:11px;line-height:1.6;text-align:center;">
-      You&rsquo;re getting this because you emailed yourself a design at storage-network.app. Don&rsquo;t want emails like
-      this? Reply &ldquo;unsubscribe&rdquo; and we&rsquo;ll take you off the list.<br />
-      Storage-Network.app &middot; Veteran-owned &middot; Omaha, Nebraska
-    </p>
+    ${promoFooter({
+      reason: "You're getting this because you emailed yourself a design at storage-network.app.",
+      unsubscribeUrl: marketingUnsubscribeUrl(p.sendId),
+      stillGet: "Your saved design link keeps working.",
+    })}
   `;
 
   return {
@@ -94,5 +97,5 @@ export function designSaleEmailContent(p: DesignSaleEmail): { subject: string; h
 
 export async function sendDesignSaleEmail(to: string, p: DesignSaleEmail): Promise<SendEmailResult> {
   const { subject, html } = designSaleEmailContent(p);
-  return sendTransactionalEmail({ to, subject, html, replyTo: "contact@storage-network.app" });
+  return sendTransactionalEmail({ to, subject, html, replyTo: "contact@storage-network.app", headers: marketingHeaders(p.sendId) });
 }

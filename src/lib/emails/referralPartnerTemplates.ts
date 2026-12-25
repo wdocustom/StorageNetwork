@@ -1,3 +1,4 @@
+import { promoFooter, unsubscribeHeaders } from "./marketingLayout";
 import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 import { getAppUrl } from "@/lib/url-helper";
@@ -70,6 +71,7 @@ export async function sendClientReferralEmail(
     discountText: string | null;
     linkUrl: string;
     note: string | null;
+    unsubscribeUrl: string;
   },
 ): Promise<SendEmailResult> {
   const greeting = data.clientName ? `Hi ${escapeHtml(data.clientName)},` : "Hi,";
@@ -92,9 +94,13 @@ export async function sendClientReferralEmail(
       ${ctaButton(data.linkUrl, "See your options")}
     </div>
     <p style="margin:0;color:#555;font-size:12px;text-align:center;line-height:1.6;">
-      ${escapeHtml(data.partnerName)} sent this to you through Storage Network. Reply to reach them directly.
-      You won't get more emails from us unless you book.
+      Reply to reach ${escapeHtml(data.partnerName)} directly. You won't get more emails from us unless you book.
     </p>
+    ${promoFooter({
+      reason: `${data.partnerName} sent this to you through Storage Network.`,
+      unsubscribeUrl: data.unsubscribeUrl,
+      label: "Don't let anyone send me these",
+    })}
     `,
   );
   return sendTransactionalEmail({
@@ -104,6 +110,7 @@ export async function sendClientReferralEmail(
       : `${data.partnerName} recommends ${data.installerName}`,
     html,
     senderName: `${data.partnerName} via Storage Network`,
+    headers: unsubscribeHeaders(data.unsubscribeUrl),
     ...(data.partnerEmail ? { replyTo: data.partnerEmail } : {}),
   });
 }

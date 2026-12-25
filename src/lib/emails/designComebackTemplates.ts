@@ -1,6 +1,7 @@
 import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 import { escapeHtml } from "./giftTemplates";
+import { marketingHeaders, marketingUnsubscribeUrl, promoFooter } from "./marketingLayout";
 import { LADDER_JIG_NAME, LADDER_JIG_PRICE } from "@/lib/ladder-jig";
 import {
   TOTE_PLAN_ALL_ACCESS,
@@ -21,6 +22,8 @@ export interface DesignComebackEmail {
   /** The design link with the come-back offer applied */
   link: string;
   priceCents: number;
+  /** plan_buyer_campaigns.id */
+  sendId: string;
 }
 
 const money = (cents: number) => formatPlanPrice(cents);
@@ -87,10 +90,11 @@ export function designComebackEmailContent(p: DesignComebackEmail): { subject: s
       <p style="margin:6px 0 0;color:#777;font-size:12px;line-height:1.5;">Printable step-by-step PDF. Its link arrives in its own email when you buy.</p>
     </div>
 
-    <p style="margin:0;color:#555;font-size:11px;line-height:1.6;text-align:center;">
-      You&rsquo;re getting this because you emailed yourself a design at storage-network.app. Questions? Just reply.<br />
-      Storage-Network.app &middot; Omaha, Nebraska
-    </p>
+    ${promoFooter({
+      reason: "You're getting this because you emailed yourself a design at storage-network.app. Questions? Just reply.",
+      unsubscribeUrl: marketingUnsubscribeUrl(p.sendId),
+      stillGet: "Your saved design link keeps working.",
+    })}
   `;
 
   return {
@@ -106,5 +110,6 @@ export async function sendDesignComebackEmail(to: string, p: DesignComebackEmail
     subject,
     html,
     replyTo: "contact@storage-network.app",
+    headers: marketingHeaders(p.sendId),
   });
 }

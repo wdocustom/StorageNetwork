@@ -1,3 +1,4 @@
+import { promoFooter, unsubscribeHeaders } from "./marketingLayout";
 import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 import { getAppUrl } from "@/lib/url-helper";
@@ -244,6 +245,14 @@ export async function sendFeedbackCallInvite(
   });
 }
 
+const installerFooter = (unsubscribeUrl: string) =>
+  promoFooter({
+    reason: "You're getting this because you have an installer account at storage-network.app.",
+    unsubscribeUrl,
+    label: "Unsubscribe from these emails",
+    stillGet: "You'll still get emails about your leads, jobs and payments.",
+  });
+
 export interface WeeklyDigestData {
   email: string;
   displayName: string;
@@ -315,9 +324,7 @@ export async function sendWeeklyDigestEmail(
 
     ${founderSignature()}
 
-    <p style="margin:0 0 20px;color:#a3a3a3;font-size:12px;text-align:center;">
-      <a href="${unsubscribeUrl}" style="color:#a3a3a3;text-decoration:underline;">Unsubscribe from weekly scorecards</a>
-    </p>
+    ${installerFooter(unsubscribeUrl)}
     `
   );
 
@@ -325,6 +332,7 @@ export async function sendWeeklyDigestEmail(
     to: email,
     subject: quiet ? "One idea for this week" : `Your week: ${count(pageViews, "view")}, ${count(leadsReceived, "lead")}, ${count(jobsCompleted, "job")}`,
     html,
+    headers: unsubscribeHeaders(unsubscribeUrl),
     ...founderFrom(),
   });
 }
@@ -400,9 +408,7 @@ export async function sendInstallerWinbackEmail(data: WinbackEmailData): Promise
 
     ${founderSignature()}
 
-    <p style="margin:0;color:#555;font-size:11px;text-align:center;">
-      <a href="${unsubscribeUrl}" style="color:#555;text-decoration:underline;">Stop these emails</a>
-    </p>
+    ${installerFooter(unsubscribeUrl)}
     `
   );
   return sendTransactionalEmail({
@@ -411,6 +417,7 @@ export async function sendInstallerWinbackEmail(data: WinbackEmailData): Promise
       ? `${leadsReceived} customer ${leadsReceived === 1 ? "request" : "requests"} since you were last on Storage Network`
       : `${displayName}, your Storage Network page is still up`,
     html,
+    headers: unsubscribeHeaders(unsubscribeUrl),
     ...founderFrom(),
   });
 }
@@ -421,11 +428,12 @@ export interface WinbackFinalEmailData {
   /** "January 4" */
   pauseOn: string;
   keepUrl: string;
+  unsubscribeUrl: string;
 }
 
 /** Step 2: the last one before their emails pause */
 export async function sendInstallerWinbackFinalEmail(data: WinbackFinalEmailData): Promise<SendEmailResult> {
-  const { email, displayName, pauseOn, keepUrl } = data;
+  const { email, displayName, pauseOn, keepUrl, unsubscribeUrl } = data;
   const dashboardUrl = `${getAppUrl()}/dashboard`;
   const html = masterEmailLayout(
     "Should we keep writing?",
@@ -451,12 +459,14 @@ export async function sendInstallerWinbackFinalEmail(data: WinbackFinalEmailData
 
     <div style="height:24px;"></div>
     ${founderSignature()}
+    ${installerFooter(unsubscribeUrl)}
     `
   );
   return sendTransactionalEmail({
     to: email,
     subject: "We'll stop emailing you soon",
     html,
+    headers: unsubscribeHeaders(unsubscribeUrl),
     ...founderFrom(),
   });
 }

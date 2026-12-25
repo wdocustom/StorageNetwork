@@ -47,7 +47,7 @@ it("signs every scheduled installer email, and never mentions AI or referral pay
   await digest();
   await digest(QUIET);
   await sendInstallerWinbackEmail({ email: to, displayName: name, away: "3 months", pageViews: 1, leadsReceived: 0, keepUrl: "https://x.co", unsubscribeUrl: "https://x.co/u" });
-  await sendInstallerWinbackFinalEmail({ email: to, displayName: name, pauseOn: "January 4", keepUrl: "https://x.co" });
+  await sendInstallerWinbackFinalEmail({ email: to, displayName: name, pauseOn: "January 4", keepUrl: "https://x.co", unsubscribeUrl: "https://x.co/u" });
   expect(sent).toHaveLength(STEPS.length + 5);
   for (const e of sent) {
     expect(e.html, e.subject).toContain("Robin<br>Founder, Storage Network");

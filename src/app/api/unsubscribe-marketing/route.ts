@@ -4,7 +4,8 @@ import { optOutBySendId } from "@/lib/server/repeat-order-campaign";
 export const dynamic = "force-dynamic";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// /api/unsubscribe-marketing?token=<marketing_email_sends.id>
+// /api/unsubscribe-marketing?token=<send id>
+// /api/unsubscribe-marketing?token=<row id>&from=<lead|purchase|waitlist|partner|invite>
 //
 // Opts the customer out of PROMOTIONAL platform email only. It writes to
 // customer_marketing_optouts, which is read by campaign senders and nothing
@@ -39,6 +40,7 @@ function esc(s: string): string {
 
 export async function GET(req: NextRequest) {
   const token = req.nextUrl.searchParams.get("token") || "";
+  const from = req.nextUrl.searchParams.get("from");
   if (!token) {
     return new NextResponse(page("Unsubscribe", `<h1>Missing link</h1><p>This unsubscribe link is incomplete.</p>`), {
       status: 400,
@@ -52,7 +54,7 @@ export async function GET(req: NextRequest) {
        <p>You&rsquo;ll stop getting promotional offers from Storage Network. Emails
        about your orders &mdash; receipts, scheduling, install tracking &mdash;
        are not affected, and you can still order anytime.</p>
-       <form method="POST" action="/api/unsubscribe-marketing?token=${encodeURIComponent(token)}">
+       <form method="POST" action="/api/unsubscribe-marketing?token=${encodeURIComponent(token)}${from ? `&amp;from=${encodeURIComponent(from)}` : ""}">
          <button type="submit">Unsubscribe from promotions</button>
        </form>
        <p style="margin-top:24px;"><a class="secondary" href="/">Cancel</a></p>`
@@ -63,7 +65,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const token = req.nextUrl.searchParams.get("token") || "";
-  const res = await optOutBySendId(token);
+  const res = await optOutBySendId(token, req.nextUrl.searchParams.get("from"));
   if (!res.success) {
     return new NextResponse(
       page(

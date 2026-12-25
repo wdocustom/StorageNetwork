@@ -1,3 +1,4 @@
+import { promoFooter, unsubscribeHeaders } from "./marketingLayout";
 import { sendTransactionalEmail, senderEmail, type SendEmailResult } from "./core";
 import { depositPercentLabel } from "@/lib/deposit-label";
 import { masterEmailLayout } from "./components/masterEmailLayout";
@@ -859,6 +860,7 @@ export async function sendAbandonedCartEmail(
     totalPrice: number;
     depositAmount: number;
     resumeUrl: string;
+    unsubscribeUrl: string;
     installerName?: string | null;
     diyPlansUrl?: string | null;
   },
@@ -911,6 +913,12 @@ export async function sendAbandonedCartEmail(
     <p style="margin:0;color:#555;font-size:12px;text-align:center;">
       Changed your mind? Just ignore this email &mdash; your hold expires automatically.
     </p>
+    ${promoFooter({
+      reason: "You're getting this because you saved a build at storage-network.app.",
+      unsubscribeUrl: data.unsubscribeUrl,
+      label: "Unsubscribe from reminders and offers",
+      stillGet: "You'll still get emails about anything you order.",
+    })}
     `
   );
 
@@ -919,6 +927,7 @@ export async function sendAbandonedCartEmail(
     toName: data.customerName,
     subject: `${firstName}, your saved build is ready to confirm`,
     html,
+    headers: unsubscribeHeaders(data.unsubscribeUrl),
     currency,
   });
 }
@@ -991,6 +1000,7 @@ export async function sendDemoConfirmationEmail(data: {
 }
 
 export interface CleanoutUpsellEmailData {
+  unsubscribeUrl: string;
   customerName: string;
   customerEmail: string;
   installerName: string;
@@ -1108,6 +1118,11 @@ export async function sendCleanoutUpsellEmail(
     <p style="margin:24px 0 0;color:#555;font-size:12px;text-align:center;line-height:1.6;">
       No obligation &mdash; your install is already confirmed for ${formattedDate}. Skip this section if you&rsquo;d rather not add anything.
     </p>
+    ${promoFooter({
+      reason: `You're getting this because you booked an install with ${installerName} through Storage Network.`,
+      unsubscribeUrl: data.unsubscribeUrl,
+      stillGet: "You'll still get emails about your install.",
+    })}
     `
   );
 
@@ -1116,6 +1131,7 @@ export async function sendCleanoutUpsellEmail(
     toName: customerName,
     subject: `${firstName}, your installation is in 3 days`,
     html,
+    headers: unsubscribeHeaders(data.unsubscribeUrl),
     senderName: installerName,
     currency,
   });

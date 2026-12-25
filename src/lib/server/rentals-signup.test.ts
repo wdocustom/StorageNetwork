@@ -30,7 +30,7 @@ describe("setupEmail", () => {
   it("escapes the name, and always carries the unsubscribe link", async () => {
     for (const step of [1, 2, 3] as const) {
       const e = await setupEmail(step, biz);
-      expect(e.html).toContain(e.unsubscribeUrl);
+      expect(e.html).toContain(e.unsubscribeUrl.replace(/&/g, "&amp;"));
       expect(e.html).not.toContain("Pine <Totes>");
       expect(e.html).not.toMatch(/\bAI\b|referral|commission/i);
     }

@@ -8,6 +8,8 @@ import {
   sendCleanoutUpsellInstallerAlert,
   sendCleanoutUpsellConfirmation,
 } from "@/lib/email";
+import { marketingUnsubscribeUrl } from "@/lib/emails/marketingLayout";
+import { optedOutEmails } from "@/lib/server/marketing-optouts";
 import { DEFAULT_SERVICES, type ServiceOffering } from "@/config/services";
 import { roundMoney, calculateBalanceDue } from "@/utils/mathHelpers";
 import { getDepositAmount } from "@/app/actions/fee-engine";
@@ -104,11 +106,14 @@ export async function processCleanoutUpsells(): Promise<{
 
     console.log(`[CleanoutUpsell] Found ${eligibleLeads.length} eligible leads`);
 
+    const optedOut = await optedOutEmails(db(), eligibleLeads.map((l) => l.customer_email));
+
     for (const lead of eligibleLeads) {
       processed++;
 
       try {
         if (!lead.installer_id || !lead.customer_email) continue;
+        if (optedOut.has(lead.customer_email.trim().toLowerCase())) continue;
 
         // Check if the lead already has cleanout in its quote_data (skip if so)
         const quoteData = lead.quote_data as Array<{ toteType?: string; desc?: string }> | null;
@@ -171,6 +176,7 @@ export async function processCleanoutUpsells(): Promise<{
         const allUpsellServices = [...cleanoutServices, ...customAddons];
 
         const emailResult = await sendCleanoutUpsellEmail({
+          unsubscribeUrl: marketingUnsubscribeUrl(lead.id, "lead"),
           customerName: lead.customer_name,
           customerEmail: lead.customer_email,
           installerName,

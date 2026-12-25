@@ -4,6 +4,8 @@ import { diyPlansEmailUrl } from "@/lib/emails/plansTemplates";
 import { getServiceClient } from "@/lib/supabase-server";
 import { sendAbandonedCartEmail } from "@/lib/email";
 import { siteConfig } from "@/config/site";
+import { marketingUnsubscribeUrl } from "@/lib/emails/marketingLayout";
+import { optedOutEmails } from "@/lib/server/marketing-optouts";
 import { currencyForInstaller } from "@/lib/server/currency-lookup";
 import { bookedCustomerEmails, ilikeLiteral } from "@/lib/server/lead-dedupe";
 
@@ -224,12 +226,13 @@ export async function processAbandonedCarts(): Promise<{
       const key = `${lead.customer_email.trim().toLowerCase()}|${lead.installer_id ?? ""}`;
       groups.set(key, [...(groups.get(key) ?? []), lead]);
     }
+    const optedOut = await optedOutEmails(db(), abandonedLeads.map((l) => l.customer_email));
     const toEmail = new Set<string>(); // lead ids that actually get the email
     for (const group of groups.values()) {
       const [newest, ...older] = group; // ordered newest first
       const email = newest.customer_email!.trim().toLowerCase();
-      let suppress: string | null = null;
-      if (newest.installer_id) {
+      let suppress: string | null = optedOut.has(email) ? "unsubscribed from reminders and offers" : null;
+      if (!suppress && newest.installer_id) {
         const booked = await bookedCustomerEmails(db(), newest.installer_id, [email]);
         if (booked.has(email)) suppress = "already booked with this installer";
       }
@@ -286,6 +289,7 @@ export async function processAbandonedCarts(): Promise<{
           totalPrice: lead.estimated_price,
           depositAmount: lead.deposit_amount,
           resumeUrl,
+          unsubscribeUrl: marketingUnsubscribeUrl(lead.id, "lead"),
           installerName,
           // DIY plans never undercut an installer's job: only when there's no
           // installer, or the customer reached the card form and left

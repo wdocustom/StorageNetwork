@@ -1,6 +1,8 @@
 import "server-only";
 
 import zipcodes from "@/lib/zipcodes";
+import { marketingUnsubscribeUrl } from "@/lib/emails/marketingLayout";
+import { optedOutEmails } from "@/lib/server/marketing-optouts";
 import { getServiceClient } from "@/lib/supabase-server";
 import { postalKey } from "@/lib/geo/postal";
 import { projectHeadline } from "@/lib/structures/projects";
@@ -224,10 +226,13 @@ export async function createBuildRequest(input: CreateInput, db: Db = getService
   }
 
   if (input.to.kind !== "invite") return { ok: false, error: "That builder isn't taking designs right now." };
+  const optedOut = await optedOutEmails(db, [input.to.email]).catch(() => null);
+  if (!optedOut) return { ok: false, error: "Couldn't send your design. Try again." };
+  if (optedOut.size) return { ok: false, error: "That builder asked not to get emails like this. Send them your design yourself instead." };
   const { data: row, error } = await db
     .from("structure_build_requests")
     .insert({ ...base, kind: "invite", builder_name: input.to.name, builder_email: input.to.email })
-    .select("token")
+    .select("id, token")
     .single();
   if (error || !row) {
     console.error("[BuildRequests] invite insert failed:", error?.message);
@@ -244,6 +249,7 @@ export async function createBuildRequest(input: CreateInput, db: Db = getService
       headline: projectHeadline(input.spec),
       message: input.message,
       token: row.token as string,
+      unsubscribeUrl: marketingUnsubscribeUrl(row.id as string, "invite"),
     }),
     emails.sendBuildRequestConfirmation(input.homeowner.email, { homeownerName: input.homeowner.name, kind, designName: name, to: "invite", builderName: who, designUrl }),
   ]).then(logFailures);
@@ -363,7 +369,14 @@ export async function sendInviteReminders(db: Db = getServiceClient()): Promise<
   const { sendBuildInviteEmail } = await import("@/lib/emails/structureTemplates");
   let sent = 0;
   const errors: string[] = [];
+  let optedOut: Set<string>;
+  try {
+    optedOut = await optedOutEmails(db, (due ?? []).map((r) => r.builder_email as string | null));
+  } catch (err) {
+    return { sent: 0, errors: [String(err)] };
+  }
   for (const r of due ?? []) {
+    if (optedOut.has(String(r.builder_email ?? "").trim().toLowerCase())) continue;
     // Claim it before sending, so a re-run never sends twice
     const { data: won } = await db.from("structure_build_requests").update({ reminded_at: new Date().toISOString() }).eq("id", r.id).is("reminded_at", null).select("id");
     if (!won?.length || !r.builder_email) continue;
@@ -380,6 +393,7 @@ export async function sendInviteReminders(db: Db = getServiceClient()): Promise<
       headline: spec ? projectHeadline(spec) : "",
       message: (r.message as string | null) ?? null,
       token: r.token as string,
+      unsubscribeUrl: marketingUnsubscribeUrl(r.id as string, "invite"),
       reminder: true,
     }).catch((err: unknown) => ({ success: false, error: String(err) }));
     if (res.success) sent++;

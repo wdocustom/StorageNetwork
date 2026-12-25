@@ -696,7 +696,13 @@ export async function setupEmail(step: 1 | 2 | 3, biz: SetupBiz): Promise<{ subj
   const link = (href: string, label: string) => `<a href="${href}" style="color:#facc15;font-weight:700;">${label}</a>`;
   const button = (href: string, label: string) =>
     `<div style="text-align:center;margin:24px 0;"><a href="${href}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:14px 32px;border-radius:10px;text-decoration:none;font-weight:800;font-size:16px;">${label}</a></div>`;
-  const footer = `<p style="margin:28px 0 0;color:#94a3b8;font-size:12px;text-align:center;">You're getting this because you set up a booking site on Storage Network. <a href="${unsubscribeUrl}" style="color:#94a3b8;">Unsubscribe from setup reminders</a></p>`;
+  const { promoFooter } = await import("@/lib/emails/marketingLayout");
+  const footer = promoFooter({
+    reason: "You're getting this because you set up a booking site on Storage Network.",
+    unsubscribeUrl,
+    label: "Unsubscribe from setup reminders",
+    stillGet: "You'll still get emails about your account and bookings.",
+  });
 
   if (step === 1) {
     const next = !biz.hasArea
