@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { ArrowRight, Boxes, Check } from "lucide-react";
-import { INSTALLER_TOTE_PRICE_CENTS } from "@/lib/tote-business";
+import { INSTALLER_TOTE_PRICE_CENTS, storefrontUrl } from "@/lib/tote-business";
 import { secondaryBtn } from "./ui";
 
 const POINTS = [
@@ -54,11 +54,12 @@ export default function ToteRentalCard({ business }: { business: { live: boolean
           href="/dashboard/tote-rentals"
           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#FFC42E] px-4 text-sm font-extrabold text-slate-950 transition hover:brightness-110"
         >
-          Preview the software <ArrowRight className="h-4 w-4" />
+          Set it up free <ArrowRight className="h-4 w-4" />
         </Link>
-        <Link href="/rentals" className={secondaryBtn}>
-          See the full sales pitch
-        </Link>
+        {/* Not /rentals: that page sells the regular plans, not the installer rate */}
+        <a href={storefrontUrl("demo-totes")} target="_blank" rel="noopener noreferrer" className={secondaryBtn}>
+          See a sample booking site
+        </a>
       </div>
     </section>
   );

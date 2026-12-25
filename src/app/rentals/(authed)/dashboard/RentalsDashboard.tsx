@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   BadgeDollarSign,
@@ -45,6 +45,7 @@ import { BLUEPRINT_PRICE_CENTS, blueprintFreeForBusinesses } from "@/lib/tote-bl
 import RentalsTour, { tourSeen } from "./RentalsTour";
 import { MyPlanBill, useMyPlanBill } from "./MyPlanBill";
 import MaxMarketing from "./MaxMarketing";
+import GoLiveSheet from "./GoLiveSheet";
 import PrefilledCard from "./PrefilledCard";
 import { useFirstLook } from "./SiteLookCard";
 import SettingsArea from "./SettingsArea";
@@ -59,10 +60,10 @@ import {
   openToteBusinessBillingPortal,
   setToteBusinessLive,
   getMyCityPages,
+  getMyToteBusiness,
   setToteBusinessPlan,
   setTotePaydownPercent,
   getTotePaydown,
-  startToteBusinessSubscription,
   uploadToteBusinessLogo,
   type ToteBusiness,
   type ToteBusinessBooking,
@@ -70,6 +71,7 @@ import {
 } from "@/app/actions/tote-business";
 import {
   NETWORK_BRAND,
+  PLAN_FIRST,
   TOTE_BUSINESS_PLANS,
   planPriceCents,
   INSTALLER_TOTE_PRICE_CENTS,
@@ -109,6 +111,11 @@ const readPage = (): string | null => {
     return null;
   }
 };
+
+const NEEDS_EMAIL = "Contact email for booking requests";
+const NEEDS_PACKAGE = "At least one active package";
+/** What setToteBusinessLive insists on besides the plan */
+const NEEDED_TO_OPEN = new Set([NEEDS_EMAIL, NEEDS_PACKAGE]);
 
 const nice = (d: string) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
@@ -245,8 +252,40 @@ export default function RentalsDashboard({
   const [touring, setTouring] = useState(false);
   // Here for MAX (from signup or its checkout): that opens instead of the tour, which waits for the next visit
   const [forMax] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("max"));
+  // Back from the Go live checkout: publish, which may wait a moment for Stripe to tell us it's paid
+  const [publish, setPublish] = useState<"working" | "live" | "slow" | null>(null);
+  const [sheet, setSheet] = useState(false);
+  const [maxOpen, setMaxOpen] = useState(false);
+  const closeSheet = useCallback(() => setSheet(false), []);
+  const publishWhenPaid = async () => {
+    setPublish("working");
+    setLiveError("");
+    for (let i = 0; i < 10; i++) {
+      const res = await setToteBusinessLive(true).catch(() => null);
+      if (res?.ok) {
+        const fresh = await getMyToteBusiness().catch(() => null);
+        setBiz((b) => fresh ?? { ...b, status: "live" });
+        return setPublish("live");
+      }
+      if (res && res.error !== PLAN_FIRST) {
+        setPublish(null);
+        return setLiveError(res.error);
+      }
+      await new Promise((r) => setTimeout(r, 2500));
+    }
+    setPublish("slow");
+  };
+  const publishRef = useRef(publishWhenPaid);
   useEffect(() => {
-    if (!forMax && !tourSeen() && !readArea()) setTouring(true);
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("golive") !== "1") return;
+    // Once: a refresh later mustn't reopen a site they took offline
+    url.searchParams.delete("golive");
+    window.history.replaceState(window.history.state, "", url);
+    void publishRef.current();
+  }, []);
+  useEffect(() => {
+    if (!forMax && !new URLSearchParams(window.location.search).has("billing") && !tourSeen() && !readArea()) setTouring(true);
   }, [forMax]);
   const startTour = () => {
     if (area) go(null);
@@ -266,12 +305,10 @@ export default function RentalsDashboard({
   const lid = biz.plan === "network" ? NETWORK_BRAND.color : biz.brand_color;
 
   const toggleLive = async () => {
-    // Nothing to pay with yet: the plan comes first
     if (!live && !billingAllowsLive(biz)) {
-      if (area) go(null);
-      setLiveError("Start your plan to go live.");
-      setTimeout(() => document.getElementById("billing")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
-      return;
+      if (biz.network_covers_plan) return setLiveError(`${network?.name ?? "Your network"} pays your plan. You can go live once they start it.`);
+      if (maxIncludesPlan(biz)) return void publishWhenPaid();
+      return setSheet(true);
     }
     if (live && !window.confirm("Take your booking site offline? Customers can't book until you go live again.")) return;
     setLiveBusy(true);
@@ -309,10 +346,10 @@ export default function RentalsDashboard({
         : maxIncludesPlan(biz)
           ? "MAX with Marketing active"
           : "Monthly plan active",
-      fix: () => document.getElementById("billing")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      fix: () => !biz.network_covers_plan && !maxIncludesPlan(biz) ? setSheet(true) : document.getElementById("billing")?.scrollIntoView({ behavior: "smooth", block: "start" }),
     },
-    { done: !!biz.contact_email, label: "Contact email for booking requests", fix: () => go("settings", "profile") },
-    { done: packages.some((p) => p.active), label: "At least one active package", fix: () => go("pricing") },
+    { done: !!biz.contact_email, label: NEEDS_EMAIL, fix: () => go("settings", "profile") },
+    { done: packages.some((p) => p.active), label: NEEDS_PACKAGE, fix: () => go("pricing") },
     { done: !!biz.home_zip, label: "Service area", fix: () => go("settings", "service-area") },
     { done: !!biz.legal_name, label: "Rental agreement: your legal business name", fix: () => go("settings", "agreement") },
   ];
@@ -328,6 +365,23 @@ export default function RentalsDashboard({
   const activePkgs = packages.filter((p) => p.active);
   const fromCents = activePkgs.length ? Math.min(...activePkgs.flatMap((p) => p.pricing_tiers.map((x) => x.price_cents))) : 0;
   const blueprintFree = blueprintFreeForBusinesses();
+
+  const maxTile = (
+    <MaxMarketing
+      name={displayName(biz)}
+      initialStatus={biz.max_marketing_status}
+      open={maxOpen}
+      setOpen={setMaxOpen}
+      live={live}
+      quiet={live && !bookings.some((b) => b.status !== "cancelled" && (b.delivery_date ?? "") >= t)}
+      payingCents={paidUp && !biz.network_covers_plan && !maxIncludesPlan(biz) && !inIntro(biz.intro_ends_at) ? planPriceCents(biz) : null}
+      onGoLive={() => {
+        setMaxOpen(false);
+        void publishWhenPaid();
+      }}
+    />
+  );
+  const missing = checklist.filter((c) => !c.done && NEEDED_TO_OPEN.has(c.label)).map((c) => ({ label: c.label, fix: () => (setSheet(false), c.fix()) }));
 
   const siteExtras = (
     <>
@@ -422,6 +476,42 @@ export default function RentalsDashboard({
       <main className="mx-auto max-w-5xl px-4 py-5">
         {area === null ? (
           <div className="space-y-4">
+            {publish ? (
+              <section className="rounded-2xl border border-emerald-400/30 bg-emerald-400/10 p-4" role="status">
+                <p className="flex items-center gap-2 text-lg font-extrabold text-emerald-200">
+                  {publish === "working" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" />}
+                  {publish === "live" ? "You're live. Customers can book now." : "Payment received. Opening your site…"}
+                </p>
+                {publish === "slow" && <p className="mt-1 text-sm text-slate-300">This is taking longer than usual. Refresh in a minute, then press Go live. You won&apos;t be charged again.</p>}
+                {publish === "live" && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={copy} className="flex min-h-11 items-center gap-1.5 rounded-lg bg-yellow-400 px-4 text-sm font-bold text-slate-950 hover:bg-yellow-300">
+                      {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? "Copied" : "Copy your booking link"}
+                    </button>
+                    {!maxIncludesPlan(biz) && (
+                      <button type="button" onClick={() => setMaxOpen(true)} className="min-h-11 rounded-lg bg-slate-800 px-4 text-sm font-semibold hover:bg-slate-700">
+                        Have us find customers
+                      </button>
+                    )}
+                  </div>
+                )}
+              </section>
+            ) : (
+              paidUp &&
+              !live && (
+                <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-yellow-400/40 bg-yellow-400/10 p-4">
+                  <div className="min-w-0 flex-1 basis-56">
+                    <p className="font-extrabold">Your plan is on, but customers can&apos;t book yet</p>
+                    <p className="text-sm text-slate-300">Your site is still a draft. Go live to open it to the public.</p>
+                  </div>
+                  <button type="button" onClick={toggleLive} disabled={liveBusy} className="flex min-h-11 items-center gap-1.5 rounded-lg bg-yellow-400 px-5 text-sm font-bold text-slate-950 hover:bg-yellow-300 disabled:opacity-60">
+                    {liveBusy && <Loader2 className="h-4 w-4 animate-spin" />} Go live
+                  </button>
+                </section>
+              )
+            )}
+            {liveError && <p className="text-sm text-red-400" role="alert">{liveError}</p>}
+
             {/* Setting up: the booking site and its checklist come first. After that it's a slim bar under the tiles. */}
             {!setupDone && (
               <>
@@ -465,13 +555,12 @@ export default function RentalsDashboard({
                     ) : maxIncludesPlan(biz) ? (
                       <MaxPlanCard biz={biz} setBiz={setBiz} onOpenPayments={() => go("settings", "payments")} />
                     ) : (
-                      <BillingCard biz={biz} setBiz={setBiz} onOpenPayments={() => go("settings", "payments")} />
+                      <BillingCard biz={biz} setBiz={setBiz} onStart={() => setSheet(true)} onOpenPayments={() => go("settings", "payments")} />
                     )}
                   </div>
                 )}
               </>
             )}
-            {liveError && <p className="text-sm text-red-400" role="alert">{liveError}</p>}
             {network && <NetworkCard network={network} />}
             {prefilled && !prefilled.seen && (
               <PrefilledCard prefilled={{ ...prefilled, samplePrices: prefilled.samplePrices && packages === initialPackages }} biz={biz} onOpen={go} />
@@ -517,6 +606,9 @@ export default function RentalsDashboard({
               />
             </div>
 
+            {/* Live: finding customers is the next thing on their mind */}
+            {live && maxTile}
+
             {setupDone && (
               <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3.5" data-tour="site" aria-label="Your booking site">
                 <div className="flex items-center gap-2">
@@ -543,7 +635,7 @@ export default function RentalsDashboard({
               </section>
             )}
 
-            <MaxMarketing name={displayName(biz)} initialStatus={biz.max_marketing_status} />
+            {!live && maxTile}
           </div>
         ) : area === "settings" ? null : area === "bookings" ? (
           <BookingsPanel
@@ -646,7 +738,7 @@ export default function RentalsDashboard({
                 ) : maxIncludesPlan(biz) ? (
                   <MaxPlanCard biz={biz} setBiz={setBiz} onOpenPayments={() => goSection("payments")} />
                 ) : (
-                  <BillingCard biz={biz} setBiz={setBiz} onOpenPayments={() => goSection("payments")} />
+                  <BillingCard biz={biz} setBiz={setBiz} onStart={() => setSheet(true)} onOpenPayments={() => goSection("payments")} />
                 )
               }
             />
@@ -660,6 +752,8 @@ export default function RentalsDashboard({
             </p>
           </QrLightbox>
         )}
+
+        {sheet && <GoLiveSheet biz={biz} missing={missing} onClose={closeSheet} />}
 
         <RentalsTour open={touring} onClose={() => setTouring(false)} />
 
@@ -954,7 +1048,7 @@ function PaydownSetting({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; se
   );
 }
 
-function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBiz: (b: ToteBusiness) => void; onOpenPayments: () => void }) {
+function BillingCard({ biz, setBiz, onStart, onOpenPayments }: { biz: ToteBusiness; setBiz: (b: ToteBusiness) => void; onStart: () => void; onOpenPayments: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [returned, setReturned] = useState<"success" | "cancelled" | null>(null);
@@ -978,10 +1072,10 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
     if (b === "success" || b === "cancelled") setReturned(b);
   }, []);
 
-  const go = async (kind: "start" | "portal") => {
-    setBusy(kind);
+  const manage = async () => {
+    setBusy("portal");
     setError("");
-    const res = await (kind === "start" ? startToteBusinessSubscription() : openToteBusinessBillingPortal()).catch(() => ({
+    const res = await openToteBusinessBillingPortal().catch(() => ({
       ok: false as const,
       error: "Something went wrong.",
     }));
@@ -1023,7 +1117,7 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
           )}
         </div>
         {(subscribed || biz.subscription_status === "canceled") && bill?.kind !== "free" && (
-          <button type="button" onClick={() => go("portal")} disabled={!!busy} className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700 disabled:opacity-60">
+          <button type="button" onClick={manage} disabled={!!busy} className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700 disabled:opacity-60">
             {busy === "portal" && <Loader2 className="h-4 w-4 animate-spin" />} Manage billing
           </button>
         )}
@@ -1031,8 +1125,8 @@ function BillingCard({ biz, setBiz, onOpenPayments }: { biz: ToteBusiness; setBi
 
       {!subscribed && (
         <div className="mt-4">
-          <button type="button" onClick={() => go("start")} disabled={!!busy} className="flex items-center gap-1.5 rounded-lg bg-yellow-400 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-yellow-300 disabled:opacity-60">
-            {busy === "start" && <Loader2 className="h-4 w-4 animate-spin" />} Start monthly plan
+          <button type="button" onClick={onStart} disabled={!!busy} className="flex items-center gap-1.5 rounded-lg bg-yellow-400 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-yellow-300 disabled:opacity-60">
+            Start plan and go live
           </button>
         </div>
       )}

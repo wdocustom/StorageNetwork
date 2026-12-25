@@ -77,7 +77,10 @@ export async function syncToteBusinessSubscription(sub: Stripe.Subscription): Pr
     if (error) console.error("[ToteBusinessBilling] MAX Marketing sync failed:", businessId, error.message);
     // MAX with Marketing includes the plan: it takes the plan over, or hands it back.
     if (!error && cur) await maxPlanHandover(businessId, sub.id, cur, status);
-    if (!error && subscriptionAllowsLive(status) && !cur?.max_only) await recordBusinessStep(businessId, "plan_started", { detail: "max" });
+    if (!error && subscriptionAllowsLive(status) && !cur?.max_only) {
+      await recordBusinessStep(businessId, "plan_started", { detail: "max" });
+      await recordBusinessStep(businessId, "max_started", { detail: interval === "year" ? "annual" : "monthly" });
+    }
     // An outside client who came from a lead pack: the pack is theirs now
     const packToken = cur?.max_only ? (cur.prefilled as { packToken?: string } | null)?.packToken : null;
     if (!error && packToken && subscriptionAllowsLive(status)) {
