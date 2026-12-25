@@ -1,28 +1,12 @@
 "use client";
 
-// "Get found locally": the channels that work beyond Facebook Marketplace,
-// each a tile that opens step by step (a bottom sheet on phones) with text
-// ready to copy for this installer's city, business and booking link, and a
-// Done toggle saved on their profile.
+// "Get found locally": the ways to find customers beyond Marketplace. A list
+// that says what's next, and a guide for each with text ready to copy for
+// this installer's city, business and booking link.
 
 import { useState } from "react";
 import Link from "next/link";
-import {
-  ArrowRight,
-  Check,
-  ChevronRight,
-  Clapperboard,
-  ExternalLink,
-  Handshake,
-  Loader2,
-  MapPin,
-  MapPinned,
-  QrCode,
-  Signpost,
-  Star,
-  Tent,
-  Users,
-} from "lucide-react";
+import { Check, ChevronRight, Clapperboard, Handshake, MapPin, MapPinned, QrCode, Signpost, Star, Tent, Users, type LucideIcon } from "lucide-react";
 import QrLightbox from "@/components/qr/QrLightbox";
 import { setGoogleReviewUrl, setPlaybookDone } from "@/app/actions/marketing-playbook";
 import {
@@ -50,89 +34,112 @@ import {
   type PlaybookId,
   type PlaybookProgress,
 } from "@/lib/marketing-playbook";
-import { card, CardHead, CopyField, CopyText, input, Pill, primaryBtn, secondaryBtn, Sheet, Steps } from "./ui";
+import { Busy, Card, ErrorNote, inputCls, primaryBtn, secondaryBtn } from "@/components/dashboard/ui";
+import { CopyField, CopyText, Steps } from "./ui";
 
-const ext = "inline-flex items-center gap-1 font-semibold text-yellow-400 underline";
+const ext = "font-semibold text-yellow-400 underline hover:text-yellow-300";
+
+/** What the home card and the list say about each one */
+export const CHANNELS: { id: PlaybookId; icon: LucideIcon; title: string; why: string }[] = [
+  { id: "google-profile", icon: MapPinned, title: "Google Business Profile", why: "Show up when someone searches \u201cgarage storage near me\u201d." },
+  { id: "reviews", icon: Star, title: "Reviews and referrals", why: "Past customers are your best salespeople. Ask every time." },
+  { id: "nextdoor", icon: MapPin, title: "Nextdoor", why: "Neighbors ask each other who to hire. Be the name that comes up." },
+  { id: "partners", icon: Handshake, title: "Referral partners", why: "Businesses that already talk to your customers send them to you." },
+  { id: "neighborhood", icon: Signpost, title: "Neighborhood after every install", why: "The neighbors saw your truck. Tell them what you built." },
+  { id: "short-video", icon: Clapperboard, title: "Short videos", why: "Reels, TikTok, Shorts: a 20-second install sells better than any post." },
+  { id: "fb-groups", icon: Users, title: "Local Facebook groups", why: "Community groups, not Marketplace: neighbors talking, not kits for sale." },
+  { id: "events", icon: Tent, title: "Local events", why: "Later, when you have a few installs to show." },
+];
 
 function Bullets({ items }: { items: string[] }) {
   return (
-    <ul className="mt-1 space-y-1">
+    <ul className="mt-1.5 list-disc space-y-1 pl-5">
       {items.map((t) => (
-        <li key={t} className="flex gap-2">
-          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-yellow-400" />
-          <span>{t}</span>
-        </li>
+        <li key={t}>{t}</li>
       ))}
     </ul>
   );
 }
 
-interface Channel {
-  id: PlaybookId;
-  icon: React.ReactNode;
-  title: string;
-  why: string;
-  optional?: boolean;
-  body: React.ReactNode;
+export function GetFoundList({ progress, onOpen }: { progress: PlaybookProgress; onOpen: (id: PlaybookId) => void }) {
+  const next = CHANNELS.find((c) => !progress.done.includes(c.id));
+  return (
+    <>
+      <p className="text-slate-300">Start at the top. Each one has the steps, and the words ready to copy.</p>
+      <ul className="divide-y divide-slate-800 overflow-hidden rounded-2xl bg-slate-900">
+        {CHANNELS.map((c) => {
+          const done = progress.done.includes(c.id);
+          return (
+            <li key={c.id}>
+              <button
+                type="button"
+                onClick={() => onOpen(c.id)}
+                className="flex min-h-[4.5rem] w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-800/60 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-yellow-400"
+              >
+                {done ? <Check className="h-5 w-5 shrink-0 text-emerald-400" aria-label="Done" /> : <c.icon className={`h-5 w-5 shrink-0 ${c === next ? "text-yellow-400" : "text-slate-500"}`} aria-hidden />}
+                <span className="min-w-0 flex-1">
+                  <span className={`block font-bold ${done ? "text-slate-400" : "text-white"}`}>{c.title}</span>
+                  <span className="block text-sm text-slate-400">{c.why}</span>
+                </span>
+                {c === next && <span className="shrink-0 rounded-lg bg-yellow-400 px-2.5 py-1 text-sm font-bold text-slate-950">Next</span>}
+                <ChevronRight className="h-4 w-4 shrink-0 text-slate-600" aria-hidden />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
 }
 
-export default function Playbook({
-  installer,
-  initial,
+export function ChannelGuide({
+  id,
+  installer: i,
+  progress,
+  setProgress,
   hasPartners,
   hasDiscountCodes,
+  onWrite,
+  onDone,
 }: {
+  id: PlaybookId;
   installer: Installer;
-  initial: PlaybookProgress;
+  progress: PlaybookProgress;
+  setProgress: (p: PlaybookProgress) => void;
   hasPartners: boolean;
   hasDiscountCodes: boolean;
+  onWrite: () => void;
+  /** Marked done: back to the list */
+  onDone: () => void;
 }) {
-  const [progress, setProgress] = useState(initial);
-  const [open, setOpen] = useState<PlaybookId | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [reviewUrl, setReviewUrl] = useState(initial.googleReviewUrl ?? "");
+  const [reviewUrl, setReviewUrl] = useState(progress.googleReviewUrl ?? "");
   const [urlNote, setUrlNote] = useState<string | null>(null);
   const [qr, setQr] = useState(false);
-  const i = installer;
+  const done = progress.done.includes(id);
+  const google = progress.googleReviewUrl;
 
-  const isDone = (id: PlaybookId) => progress.done.includes(id);
-  const toggle = async (id: PlaybookId) => {
-    const on = !isDone(id);
-    const before = progress;
-    setProgress({ ...progress, done: on ? [...progress.done, id] : progress.done.filter((d) => d !== id) });
+  async function toggle() {
     setSaving(true);
     setError(null);
-    const res = await setPlaybookDone(id, on).catch(() => ({ ok: false as const, error: "Couldn't save that. Try again." }));
+    const res = await setPlaybookDone(id, !done).catch(() => ({ ok: false as const, error: "Couldn't save that. Please try again." }));
     setSaving(false);
-    if (res.ok) setProgress(res.progress);
-    else {
-      setProgress(before);
-      setError(res.error);
-    }
-  };
-  const saveUrl = async () => {
+    if (!res.ok) return setError(res.error);
+    setProgress(res.progress);
+    if (!done) onDone();
+  }
+  async function saveUrl() {
     const v = reviewUrl.trim();
-    if (v && !isReviewUrl(v)) {
-      setUrlNote("That doesn't look like a Google review link. Use the link from \u201cAsk for reviews\u201d.");
-      return;
-    }
+    if (v && !isReviewUrl(v)) return setUrlNote("That doesn't look like a Google review link. Use the one from \u201cAsk for reviews\u201d.");
     setUrlNote("Saving…");
-    const res = await setGoogleReviewUrl(v).catch(() => ({ ok: false as const, error: "Couldn't save that. Try again." }));
-    if (res.ok) {
-      setProgress(res.progress);
-      setUrlNote(v ? "Saved. Your review text below uses it." : "Removed.");
-    } else setUrlNote(res.error);
-  };
+    const res = await setGoogleReviewUrl(v).catch(() => ({ ok: false as const, error: "Couldn't save that. Please try again." }));
+    if (res.ok) setProgress(res.progress);
+    setUrlNote(res.ok ? (v ? "Saved. Your review text uses it now." : "Removed.") : res.error);
+  }
 
-  const google = progress.googleReviewUrl;
-  const channels: Channel[] = [
-    {
-      id: "google-profile",
-      icon: <MapPinned className="h-5 w-5" />,
-      title: "Google Business Profile",
-      why: "Show up when someone searches \u201cgarage storage near me\u201d.",
-      body: (
+  const guides: Record<PlaybookId, React.ReactNode> = {
+    "google-profile": (
         <>
           <Steps
             steps={[
@@ -142,7 +149,7 @@ export default function Playbook({
                   <>
                     Open{" "}
                     <a href="https://business.google.com/create" target="_blank" rel="noopener noreferrer" className={ext}>
-                      Google Business Profile <ExternalLink className="h-3 w-3" />
+                      Google Business Profile
                     </a>{" "}
                     and use your business name exactly as customers see it:
                     <CopyField value={googleProfileCopy(i)[0].text} label="business name" />
@@ -181,7 +188,7 @@ export default function Playbook({
                 title: "Post once a week",
                 body: (
                   <>
-                    Pick <strong>Google</strong> in the AI Script Generator above and feature a job you finished. Attach its photo and put your link on the post&apos;s Book button.
+                    <button type="button" onClick={onWrite} className={ext}>Write a post</button>, pick Google, and feature a job you finished. Add its photo and put your link on the post&apos;s Book button.
                   </>
                 ),
               },
@@ -189,7 +196,7 @@ export default function Playbook({
                 title: "Save your review link here",
                 body: (
                   <>
-                    In your profile tap <strong>Ask for reviews</strong>, copy the link and paste it below. Your review text (next card) uses it.
+                    In your profile tap <strong>Ask for reviews</strong>, copy the link and paste it below. Your review text, in the Reviews guide, uses it.
                     <span className="mt-2 flex gap-2">
                       <input
                         value={reviewUrl}
@@ -197,28 +204,21 @@ export default function Playbook({
                         placeholder="https://g.page/r/..."
                         inputMode="url"
                         aria-label="Google review link"
-                        className={input}
+                        className={inputCls}
                       />
-                      <button type="button" onClick={saveUrl} className={`${secondaryBtn} shrink-0`}>
+                      <button type="button" onClick={saveUrl} className={`${secondaryBtn} !w-auto shrink-0`}>
                         Save
                       </button>
                     </span>
-                    {urlNote && <span className="mt-1 block text-xs text-slate-400">{urlNote}</span>}
+                    {urlNote && <span className="mt-1.5 block text-sm text-slate-400">{urlNote}</span>}
                   </>
                 ),
               },
             ]}
-            done={isDone("google-profile")}
           />
         </>
       ),
-    },
-    {
-      id: "reviews",
-      icon: <Star className="h-5 w-5" />,
-      title: "Reviews and referrals",
-      why: "Past customers are your best salespeople. Ask every time.",
-      body: (
+    "reviews": (
         <>
           <Steps
             steps={[
@@ -226,7 +226,7 @@ export default function Playbook({
                 title: "Text a review request the day you finish",
                 body: (
                   <>
-                    {google ? "It links to your Google reviews." : "Save your Google review link in the Google card first so this text has it."}
+                    {google ? "It links to your Google reviews." : "Save your Google review link in the Google guide first so this text has it."}
                     <CopyText title="Review request" text={reviewRequest(i, google)} />
                   </>
                 ),
@@ -248,7 +248,7 @@ export default function Playbook({
                 ) : hasDiscountCodes ? (
                   <>
                     Give them one of your{" "}
-                    <Link href="/dashboard/profile" className={ext}>
+                    <Link href="/dashboard/profile?tab=pricing" className={ext}>
                       discount codes
                     </Link>{" "}
                     to pass along to neighbors.
@@ -264,17 +264,10 @@ export default function Playbook({
                 ),
               },
             ]}
-            done={isDone("reviews")}
           />
         </>
       ),
-    },
-    {
-      id: "nextdoor",
-      icon: <MapPin className="h-5 w-5" />,
-      title: "Nextdoor",
-      why: "Neighbors ask each other who to hire. Be the name that comes up.",
-      body: (
+    "nextdoor": (
         <Steps
           steps={[
             {
@@ -283,7 +276,7 @@ export default function Playbook({
                 <>
                   Go to{" "}
                   <a href="https://business.nextdoor.com" target="_blank" rel="noopener noreferrer" className={ext}>
-                    Nextdoor for business <ExternalLink className="h-3 w-3" />
+                    Nextdoor for business
                   </a>
                   , add your service area and a photo of a finished rack.
                 </>
@@ -293,16 +286,9 @@ export default function Playbook({
             { title: "Reply when someone asks for a recommendation", body: <CopyText title="Reply template" text={nextdoorReply(i)} /> },
             { title: "Ask happy customers to recommend you", body: <CopyText title="Recommendation ask" text={nextdoorRecommendAsk(i)} /> },
           ]}
-          done={isDone("nextdoor")}
         />
       ),
-    },
-    {
-      id: "partners",
-      icon: <Handshake className="h-5 w-5" />,
-      title: "Referral partners",
-      why: "Businesses that already talk to your customers send them to you.",
-      body: (
+    "partners": (
         <>
           <Steps
             steps={[
@@ -311,7 +297,7 @@ export default function Playbook({
                 body: (
                   <ul className="mt-1 space-y-2">
                     {PARTNER_TARGETS.map((p) => (
-                      <li key={p.who} className="rounded-lg bg-slate-950/60 px-3 py-2">
+                      <li key={p.who} className="rounded-xl bg-slate-950 px-3.5 py-2.5">
                         <span className="block font-bold text-white">{p.who}</span>
                         <span className="text-slate-400">{p.why}</span>
                       </li>
@@ -325,20 +311,13 @@ export default function Playbook({
                 body: "Add them as a referral partner: their clients get a discount, and they earn a cut of every job from their link.",
               },
             ]}
-            done={isDone("partners")}
           />
-          <Link href="/dashboard/referral-partners" className={`${primaryBtn} mt-4 w-full`}>
-            Open referral partners <ArrowRight className="h-4 w-4" />
+          <Link href="/dashboard/referral-partners" className={`${secondaryBtn} mt-5`}>
+            Open referral partners
           </Link>
         </>
       ),
-    },
-    {
-      id: "neighborhood",
-      icon: <Signpost className="h-5 w-5" />,
-      title: "Neighborhood after every install",
-      why: "The neighbors saw your truck. Tell them what you built.",
-      body: (
+    "neighborhood": (
         <>
           <Steps
             steps={[
@@ -350,25 +329,18 @@ export default function Playbook({
                 body: (
                   <>
                     It opens your booking link, where they design theirs and see the price.
-                    <button type="button" onClick={() => setQr(true)} className={`${secondaryBtn} mt-2 w-full`}>
-                      <QrCode className="h-4 w-4" /> Get my QR code
+                    <button type="button" onClick={() => setQr(true)} className={`${secondaryBtn} mt-2`}>
+                      <QrCode className="h-5 w-5 text-yellow-400" aria-hidden /> Get your QR code
                     </button>
                   </>
                 ),
               },
             ]}
-            done={isDone("neighborhood")}
           />
-          <p className="mt-3 text-xs text-slate-500">Any local print shop or online printer can make these from the text above.</p>
+          <p className="mt-4 text-slate-400">Any local print shop or online printer can make these from the text above.</p>
         </>
       ),
-    },
-    {
-      id: "short-video",
-      icon: <Clapperboard className="h-5 w-5" />,
-      title: "Short videos",
-      why: "Reels, TikTok, Shorts: a 20-second install sells better than any post.",
-      body: (
+    "short-video": (
         <Steps
           steps={[
             { title: "Film every install", body: <Bullets items={SHOT_LIST} /> },
@@ -385,19 +357,12 @@ export default function Playbook({
             { title: "Caption and hashtags", body: <CopyText title="Caption" text={videoCaption(i)} /> },
             {
               title: "Post it everywhere",
-              body: "The same video works on Instagram Reels, TikTok, YouTube Shorts and your Facebook page. Pick TikTok in the generator above for a full script.",
+              body: "The same video works on Instagram Reels, TikTok, YouTube Shorts and your Facebook page. For a full script, write a post and pick TikTok or Reels.",
             },
           ]}
-          done={isDone("short-video")}
         />
       ),
-    },
-    {
-      id: "fb-groups",
-      icon: <Users className="h-5 w-5" />,
-      title: "Local Facebook groups",
-      why: "Community groups, not Marketplace: neighbors talking, not kits for sale.",
-      body: (
+    "fb-groups": (
         <Steps
           steps={[
             { title: "Follow the group rules", body: <Bullets items={GROUP_RULES} /> },
@@ -413,99 +378,29 @@ export default function Playbook({
             },
             {
               title: "Move it to Messenger",
-              body: "When someone comments or messages, reply with your configurator link in Messenger. It's clickable there. Pick FB Group in the generator above for more posts.",
+              body: "When someone comments or messages, reply with your booking link in Messenger. It's clickable there.",
             },
           ]}
-          done={isDone("fb-groups")}
         />
       ),
-    },
-    {
-      id: "events",
-      icon: <Tent className="h-5 w-5" />,
-      title: "Local events",
-      why: "Later, when you have a few installs to show.",
-      optional: true,
-      body: <Bullets items={EVENT_IDEAS} />,
-    },
-  ];
-
-  const doneCount = channels.filter((c) => isDone(c.id)).length;
-  const current = channels.find((c) => c.id === open) ?? null;
+    "events": <Bullets items={EVENT_IDEAS} />,
+  };
 
   return (
-    <section className={card} aria-label="Get found locally">
-      <CardHead
-        icon={<MapPinned className="h-5 w-5" />}
-        title="Get found locally"
-        desc="Ways to find customers beyond Marketplace. Each one takes a few minutes; tap to see the steps."
-        pill={<Pill tone={doneCount ? "emerald" : "slate"}>{doneCount}/{channels.length} done</Pill>}
-      />
-      <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-        {channels.map((c) => {
-          const done = isDone(c.id);
-          return (
-            <li key={c.id}>
-              <button
-                type="button"
-                onClick={() => setOpen(c.id)}
-                className="flex min-h-[64px] w-full items-center gap-3 rounded-2xl bg-slate-900/70 p-3 text-left ring-1 ring-slate-800 transition hover:ring-slate-600"
-              >
-                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${done ? "bg-emerald-400/10 text-emerald-400" : "bg-yellow-400/10 text-yellow-400"}`}>
-                  {done ? <Check className="h-5 w-5" /> : c.icon}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-center gap-1.5 font-extrabold text-white">
-                    {c.title}
-                    {done && <Pill tone="emerald">Done</Pill>}
-                    {c.optional && !done && <Pill tone="slate">Later</Pill>}
-                  </span>
-                  <span className="mt-0.5 block text-xs leading-snug text-slate-400">{c.why}</span>
-                </span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-rose-300">
-          {error}
-        </p>
-      )}
-
-      {current && (
-        <Sheet
-          title={current.title}
-          onClose={() => setOpen(null)}
-          footer={
-            <button
-              type="button"
-              onClick={() => toggle(current.id)}
-              disabled={saving}
-              aria-pressed={isDone(current.id)}
-              className={isDone(current.id) ? `${secondaryBtn} w-full border-emerald-500/40 text-emerald-300` : `${primaryBtn} w-full`}
-            >
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-              {isDone(current.id) ? "Done (tap to undo)" : "Mark as done"}
-            </button>
-          }
-        >
-          <p className="mb-4 text-sm text-slate-400">{current.why}</p>
-          <div className="text-sm text-slate-300">{current.body}</div>
-          {error && (
-            <p role="alert" className="mt-3 text-sm text-rose-300">
-              {error}
-            </p>
-          )}
-        </Sheet>
-      )}
-
+    <>
+      <Card>
+        <p className="mb-5 text-slate-300">{CHANNELS.find((c) => c.id === id)?.why}</p>
+        <div className="text-slate-300">{guides[id]}</div>
+      </Card>
+      <ErrorNote>{error}</ErrorNote>
+      <button type="button" onClick={toggle} disabled={saving} className={done ? secondaryBtn : primaryBtn}>
+        <Busy on={saving}>{done ? "Mark as not done" : "Mark as done"}</Busy>
+      </button>
       {qr && (
         <QrLightbox value={i.link} title="Your booking link" caption={i.name} filename={`${i.name.replace(/[^\w -]+/g, "").trim() || "booking"} QR`} onClose={() => setQr(false)}>
           <p className="text-center text-sm text-slate-500">Print it on your yard sign, door hangers and truck magnet.</p>
         </QrLightbox>
       )}
-    </section>
+    </>
   );
 }

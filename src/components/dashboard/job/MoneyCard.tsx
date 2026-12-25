@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import type { LeadDetail } from "@/app/dashboard/leads/[id]/JobTicketView";
 import type { TicketExtras } from "@/app/dashboard/leads/[id]/ticket-extras";
 import { setJobDiscount } from "@/app/actions/jobs";
-import { Busy, Card, ErrorNote, inputCls, quietBtn } from "./ui";
+import { Busy, Card, ErrorNote, inputCls, quietBtn } from "@/components/dashboard/ui";
 
 export default function MoneyCard({
   lead,

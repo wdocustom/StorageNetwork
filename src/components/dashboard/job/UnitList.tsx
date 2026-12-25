@@ -5,7 +5,7 @@
 import { useState } from "react";
 import type { QuoteUnit } from "@/lib/buildEngine.types";
 import { isInventoryRackUnit } from "@/utils/rackInventory";
-import { quietBtn } from "./ui";
+import { quietBtn } from "@/components/dashboard/ui";
 
 const SHOW = 4;
 type Unit = QuoteUnit & { quantity?: number };

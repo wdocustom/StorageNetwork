@@ -1,5 +1,6 @@
 import "server-only";
 
+import { readPlaybook } from "@/lib/marketing-playbook";
 import { getServiceClient } from "@/lib/supabase-server";
 
 // Setup checklist rules — the installer's real onboarding progress, computed
@@ -53,7 +54,7 @@ export async function computeSetupStatus(userId: string): Promise<SetupStatus> {
     // Get profile for Stripe status
     db()
       .from("profiles")
-      .select("stripe_account_id, slug")
+      .select("stripe_account_id, slug, marketing_playbook")
       .eq("id", userId)
       .single(),
 
@@ -77,7 +78,9 @@ export async function computeSetupStatus(userId: string): Promise<SetupStatus> {
   const hasCopiedLink = actionSet.has("copy_link");
   const hasSocialShare = actionSet.has("social_generate") || actionSet.has("social_share");
   const hasVisitedBuild = pageSet.has("/dashboard/build") || pageSet.has("/build");
-  const hasGroupFinder = actionSet.has("group_finder_used");
+  // The guide marked done. (The group finder it replaced is gone, but whoever
+  // used it back then has this step.)
+  const hasGroupGuide = actionSet.has("group_finder_used") || readPlaybook(profileRes.data?.marketing_playbook).done.includes("fb-groups");
   const hasInstagramVisit = actionSet.has("instagram_visited");
   const hasLeads = (leadsRes.count ?? 0) > 0;
   const hasPaidJob = (paidRes.count ?? 0) > 0;
@@ -101,27 +104,27 @@ export async function computeSetupStatus(userId: string): Promise<SetupStatus> {
     },
     {
       id: "social_share",
-      label: "Share on social media",
-      description: "Use our post generator to create a professional Facebook or Instagram post",
+      label: "Post about it",
+      description: "Pick what it's about and we'll write the Facebook or Instagram post",
       completed: hasSocialShare,
       ctaLabel: "Create a Post",
-      ctaHref: "/dashboard/marketing",
+      ctaHref: "/dashboard/marketing?view=write",
     },
     {
       id: "create_quote",
       label: "Create your first quote",
-      description: "Use the AI Builder to price a job in seconds",
+      description: "Pick a size, see the price and send it",
       completed: hasVisitedBuild || hasLeads,
       ctaLabel: "Build a Quote",
       ctaHref: "/dashboard/build",
     },
     {
       id: "find_groups",
-      label: "Find local Facebook groups",
-      description: "Our AI Group Finder locates buy/sell groups in your area",
-      completed: hasGroupFinder,
-      ctaLabel: "Find Groups",
-      ctaHref: "/dashboard/marketing",
+      label: "Post in a local Facebook group",
+      description: "Which groups to join and what to say, with posts ready to copy",
+      completed: hasGroupGuide,
+      ctaLabel: "See How",
+      ctaHref: "/dashboard/marketing?view=fb-groups",
     },
     {
       id: "visit_instagram",

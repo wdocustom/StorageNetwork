@@ -1,14 +1,13 @@
 // Where the last 90 days of leads came from, by how they reached the installer.
 
-import { BarChart3 } from "lucide-react";
-import { card, CardHead } from "./ui";
+import { Card } from "@/components/dashboard/ui";
 
 const NAMES: Record<string, string> = {
-  installer_manual: "Quotes you sent",
-  partner_link: "Referral partners",
+  installer_manual: "Quotes you made",
+  partner_link: "Your booking link",
   platform: "Booked online",
   platform_campaign: "Storage Network ads",
-  network: "Network referrals",
+  network: "Sent by the network",
   facebook_referral: "Facebook referrals",
 };
 
@@ -16,26 +15,23 @@ export default function LeadSources({ sources }: { sources: { source: string; co
   const total = sources.reduce((n, s) => n + s.count, 0);
   if (!total) return null;
   return (
-    <section className={card} aria-label="Lead sources">
-      <CardHead icon={<BarChart3 className="h-5 w-5" />} title="Where your leads came from" desc={`Last 90 days · ${total} lead${total === 1 ? "" : "s"}`} />
-      <ul className="mt-4 space-y-3">
-        {sources.map((s) => {
-          const pct = Math.round((s.count / total) * 100);
-          return (
-            <li key={s.source}>
-              <div className="flex justify-between text-sm">
-                <span className="font-semibold text-white">{NAMES[s.source] ?? s.source.replace(/_/g, " ")}</span>
-                <span className="tabular-nums text-slate-400">
-                  {s.count} · {pct}%
-                </span>
-              </div>
-              <div className="mt-1 h-2 rounded-full bg-slate-800">
-                <div className="h-2 rounded-full bg-yellow-400" style={{ width: `${Math.max(pct, 2)}%` }} />
-              </div>
-            </li>
-          );
-        })}
+    <Card title="Where your leads came from">
+      <p className="mb-3 text-slate-300">
+        {total} {total === 1 ? "lead" : "leads"} in the last 90 days
+      </p>
+      <ul className="space-y-3">
+        {sources.map((s) => (
+          <li key={s.source}>
+            <div className="flex justify-between gap-4">
+              <span className="font-semibold text-white">{NAMES[s.source] ?? s.source.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}</span>
+              <span className="font-bold tabular-nums text-white">{s.count}</span>
+            </div>
+            <div className="mt-1.5 h-2 rounded-full bg-slate-800" aria-hidden>
+              <div className="h-2 rounded-full bg-yellow-400" style={{ width: `${Math.max((s.count / total) * 100, 2)}%` }} />
+            </div>
+          </li>
+        ))}
       </ul>
-    </section>
+    </Card>
   );
 }

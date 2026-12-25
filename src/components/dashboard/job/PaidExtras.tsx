@@ -9,7 +9,7 @@ import { createRacksForJob, emailRackLink, ensureRacksForJob, type InventoryRack
 import { generateReviewToken, requestReview } from "@/app/actions/reviews";
 import type { QuoteUnit } from "@/lib/buildEngine.types";
 import { isInventoryRackUnit } from "@/utils/rackInventory";
-import { Busy, Card, CopyButton, ErrorNote, primaryBtn, quietBtn, secondaryBtn, shareLink } from "./ui";
+import { Busy, Card, CopyButton, ErrorNote, primaryBtn, quietBtn, secondaryBtn, shareLink } from "@/components/dashboard/ui";
 
 interface PaidJob {
   leadId: string;

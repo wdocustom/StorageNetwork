@@ -94,7 +94,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
   const settingUp = !!setup && !setup.allComplete && !setup.dismissed;
   // The nudges about quotes and jobs are lists on this page already
-  const idea = nudge && ["no_social", "share_success"].includes(nudge.id) ? { text: nudge.title, href: nudge.ctaHref } : { text: "Ready-made posts to share it with", href: "/dashboard/marketing" };
+  const idea = nudge && ["no_social", "share_success"].includes(nudge.id) ? { text: nudge.title, href: nudge.ctaHref } : { text: "Write a post to share it with", href: "/dashboard/marketing?view=write" };
   // New here: setting up comes first. With jobs on, the jobs do.
   const checklist = profile && settingUp && (
     <div data-tour="setup-checklist" className="empty:hidden">

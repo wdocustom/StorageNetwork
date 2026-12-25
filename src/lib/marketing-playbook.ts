@@ -57,7 +57,7 @@ export interface Season {
   months: number[];
   label: string;
   hook: string;
-  /** The generator's "Additional angle": the existing Spring Cleaning and Holiday Prep chips reuse theirs */
+  /** The generator's "Additional angle": the existing Spring cleaning and Holiday prep chips reuse theirs */
   prompt: string;
 }
 
@@ -65,7 +65,7 @@ export const SEASONS: Season[] = [
   {
     id: "new-year",
     months: [0, 1],
-    label: "New Year Reset",
+    label: "New year reset",
     hook: "New Year garage reset, and the holiday decorations coming down",
     prompt:
       "New Year garage reset angle. The holiday decorations are coming down and need a real home, and January is when people finally want the garage sorted. Tote racks on the wall, overhead storage for the decorations.",
@@ -81,7 +81,7 @@ export const SEASONS: Season[] = [
   {
     id: "summer",
     months: [5, 6, 7],
-    label: "Summer & Moving",
+    label: "Summer and moving",
     hook: "Summer projects and moving season",
     prompt:
       "Summer angle: summer projects and moving season. People moving into a new place want the garage set up before the boxes take over, and summer gear needs somewhere to live.",
@@ -89,7 +89,7 @@ export const SEASONS: Season[] = [
   {
     id: "fall",
     months: [8, 9],
-    label: "Fall Cleanup",
+    label: "Fall cleanup",
     hook: "Back-to-school gear and fall cleanup",
     prompt:
       "Fall angle: summer gear going away, sports and back-to-school stuff coming out, and getting the garage sorted before it's too cold to work in it.",
@@ -97,7 +97,7 @@ export const SEASONS: Season[] = [
   {
     id: "holiday",
     months: [10, 11],
-    label: "Holiday Prep",
+    label: "Holiday prep",
     hook: "Holiday decoration storage, and the garage floor back before winter",
     prompt:
       "Holiday season angle — holiday decorations need a home. Overhead ceiling storage is exactly what that dead space above your head is for.",
@@ -111,7 +111,7 @@ export function seasonFor(date = new Date()): Season {
 
 /** The craftsmanship angle for the generator: lead with the build, not the price */
 export const QUALITY_ANGLE = {
-  label: "Built to Last",
+  label: "Built to last",
   prompt:
     "Quality angle: lead with how it's built, not price. I build it on the wall myself from 2x4 framing bolted into the studs, it holds 1,000+ lbs, and it's sized for 27-gallon HDX totes so every bin pulls out without moving the others. Customers design it in 3D first and see the exact price. Contrast it with flat-pack kits and freestanding shelves that lean, without naming or trashing anyone. No prices, no warranty claims.",
 };

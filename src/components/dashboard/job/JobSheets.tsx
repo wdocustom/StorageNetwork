@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import BottomDrawer from "@/components/build/BottomDrawer";
 import { rescheduleJob, scheduleJob, updateCustomerContact } from "@/app/actions/jobs";
 import { todayInstallDateKey, toInstallDateKey } from "@/utils/installDate";
-import { Busy, ErrorNote, inputCls, primaryBtn } from "./ui";
+import { Busy, ErrorNote, inputCls, primaryBtn } from "@/components/dashboard/ui";
 
 const OFFLINE = "Couldn't reach the server. Check your connection and try again.";
 

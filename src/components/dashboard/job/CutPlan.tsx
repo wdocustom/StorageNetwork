@@ -10,7 +10,7 @@ import ModuleDiagram, { getBuildOrderColors } from "@/components/dashboard/Modul
 import type { BuildPlan } from "@/app/dashboard/leads/[id]/ticket-extras";
 import type { Board } from "@/lib/buildEngine.types";
 import { toFraction } from "@/lib/utils";
-import { Card } from "./ui";
+import { Card } from "@/components/dashboard/ui";
 import { Tick } from "./ShoppingList";
 
 /** 86-1/2 stays on one line */

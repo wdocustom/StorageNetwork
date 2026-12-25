@@ -9,7 +9,7 @@ import type { BuildPlan } from "@/app/dashboard/leads/[id]/ticket-extras";
 import type { QuoteUnit } from "@/lib/buildEngine.types";
 import { AFFILIATE_DISCLOSURE } from "@/lib/plan-product-links";
 import { money } from "@/lib/job-stage";
-import { Card, secondaryBtn } from "./ui";
+import { Card, secondaryBtn } from "@/components/dashboard/ui";
 
 // Where installers order the hardware that has to be exactly right
 const ORDER: Record<string, string> = {

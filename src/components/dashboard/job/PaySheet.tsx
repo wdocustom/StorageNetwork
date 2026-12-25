@@ -14,7 +14,7 @@ import BottomDrawer from "@/components/build/BottomDrawer";
 import { chargeBalanceOffSession, chargeDepositOffSession, createDepositCheckoutSession, createPaymentSession, sendPaymentInvoice } from "@/app/actions/payments";
 import { completeJob, markJobPaidManual } from "@/app/actions/jobs";
 import { logActivityClient } from "@/lib/activity-client";
-import { Busy, CopyButton, ErrorNote, OpenRow, primaryBtn, secondaryBtn, shareLink } from "./ui";
+import { Busy, CopyButton, ErrorNote, OpenRow, primaryBtn, secondaryBtn, shareLink } from "@/components/dashboard/ui";
 import { Tick } from "./ShoppingList";
 
 const METHODS = [

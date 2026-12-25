@@ -147,7 +147,7 @@ export const INSTALLER_TOUR_STEPS: TourStep[] = [
   {
     id: "nav-marketing",
     title: "Marketing",
-    body: "Ready-made Facebook posts, scripts and images to get your link in front of local customers. Tap Marketing.",
+    body: "Share your link, follow up on quotes and get posts written for you. Tap Marketing.",
     target: "nav-marketing",
     advance: "tap",
   },
