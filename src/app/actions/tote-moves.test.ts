@@ -32,12 +32,12 @@ vi.mock("@/lib/supabase-server", () => ({
       const result = () => {
         if (table === "totes") {
           return filters.code === CODE
-            ? { id: "t1", code: CODE, status: "out", tote_businesses: { plan: "network", name: "Joe", city: "dallas", slug: "dallas", logo_url: null, brand_color: "#FFC42E", contact_phone: null, totes_addon_status: "active" } }
+            ? { id: "t1", code: CODE, status: "out", tote_businesses: { plan: "network", name: "Joe", city: "dallas", slug: "dallas", logo_url: null, brand_color: "#FFC42E", contact_phone: null } }
             : null;
         }
         if (table === "tote_moves") return state.moves.find((m) => (filters.id ? m.id === filters.id : m.access_token_hash === filters.access_token_hash)) ?? null;
         if (table === "tote_customer_sessions") return state.sessions.find((x) => x.token_hash === filters.token_hash) ?? null;
-        if (table === "tote_move_totes") return state.link;
+        if (table === "tote_list_totes") return state.link;
         if (table === "tote_code_history") return null;
         return null;
       };
@@ -47,7 +47,7 @@ vi.mock("@/lib/supabase-server", () => ({
         is: () => chain,
         not: () => chain,
         limit: () => chain,
-        order: async () => ({ data: table === "tote_move_items" ? [{ id: "i1", name: "Coffee maker", quantity: 1, category: "Kitchen" }] : [] }),
+        order: async () => ({ data: table === "tote_list_items" ? [{ id: "i1", name: "Coffee maker", quantity: 1, category: "Kitchen" }] : [] }),
         maybeSingle: async () => ({ data: result() }),
       });
       return chain;

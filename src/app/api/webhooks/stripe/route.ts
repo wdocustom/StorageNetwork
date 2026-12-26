@@ -672,19 +672,6 @@ export async function POST(request: NextRequest) {
       if (metadata.type === "jig_plan") return NextResponse.json({ received: true });
     }
 
-    // A customer's move inventory ($5, paid to the platform).
-    if (metadata.type === "tote_move") {
-      if (!eventAccount && session.id) {
-        try {
-          const { finalizeToteMove } = await import("@/lib/server/tote-moves");
-          await finalizeToteMove(session.id);
-        } catch (err) {
-          console.error("[Webhook] tote move payment failed:", err);
-        }
-      }
-      return NextResponse.json({ received: true });
-    }
-
     // A storefront booking paid on a tote rental business's own Stripe account
     // (a Connect event: event.account is that business's account).
     if (metadata.type === "tote_booking") {
@@ -694,6 +681,19 @@ export async function POST(request: NextRequest) {
           await finalizeToteBookingPayment(session.id, eventAccount);
         } catch (err) {
           console.error("[Webhook] tote booking payment failed:", err);
+        }
+      }
+      return NextResponse.json({ received: true });
+    }
+
+    // Extra weeks (or a farther address) a customer asked for, paid from their rental page.
+    if (metadata.type === "tote_change") {
+      if (eventAccount && session.id) {
+        try {
+          const { finalizeChangePayment } = await import("@/lib/server/tote-changes");
+          await finalizeChangePayment(session.id, eventAccount);
+        } catch (err) {
+          console.error("[Webhook] tote change payment failed:", err);
         }
       }
       return NextResponse.json({ received: true });

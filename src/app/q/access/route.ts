@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase-server";
 import { MOVE_COOKIE, MOVE_COOKIE_MAX_AGE, hashMoveToken, isMoveToken } from "@/lib/server/tote-moves";
 
-// /q/access?t=<token> — the private link from the move-inventory email.
+// /q/access?t=<token> — the private link from the packing list email.
 // Puts the move on this device (cookie) and opens it.
 export async function GET(req: NextRequest) {
   const token = req.nextUrl.searchParams.get("t");

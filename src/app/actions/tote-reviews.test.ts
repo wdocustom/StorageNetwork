@@ -35,6 +35,7 @@ function from(table: string) {
     eq: (k: string, v: unknown) => (filters.push((r) => r[k] === v), chain),
     neq: (k: string, v: unknown) => (filters.push((r) => r[k] !== v), chain),
     is: (k: string, v: unknown) => (filters.push((r) => (r[k] ?? null) === v), chain),
+    in: (k: string, v: unknown[]) => (filters.push((r) => v.includes(r[k])), chain),
     order: () => chain,
     limit: () => chain,
     update: (p: Row) => ((patch = p), chain),
@@ -109,6 +110,13 @@ describe("ready for pickup", () => {
     expect(sent).toHaveLength(0);
   });
 
+  it("waits until the totes are with them, even when nobody marked it delivered", async () => {
+    Object.assign(booking(), { status: "confirmed", delivery_date: "2999-01-01" });
+    expect((await requestTotePickup("demo", TOKEN)).ok).toBe(false);
+    booking().delivery_date = "2020-01-01";
+    expect((await requestTotePickup("demo", TOKEN)).ok).toBe(true);
+  });
+
   it("only opens on the business's own site", async () => {
     expect(await getCustomerBooking("someone-else", TOKEN)).toBeNull();
     expect((await requestTotePickup("someone-else", TOKEN)).ok).toBe(false);
@@ -130,6 +138,10 @@ describe("review requests", () => {
 });
 
 describe("leaving a review", () => {
+  beforeEach(() => {
+    booking().pickup_requested_at = "2026-12-15T12:00:00Z";
+  });
+
   it("saves one review per rental, and edits replace it", async () => {
     expect((await submitToteReview("demo", TOKEN, { rating: 4, name: "Pat D.", body: "Easy" })).ok).toBe(true);
     expect((await submitToteReview("demo", TOKEN, { rating: 5, name: "Pat D.", body: "Easy and on time" })).ok).toBe(true);
@@ -146,7 +158,7 @@ describe("leaving a review", () => {
 
   it("needs a rental that happened and a 1–5 rating", async () => {
     expect((await submitToteReview("demo", TOKEN, { rating: 0, name: "Pat" })).ok).toBe(false);
-    booking().status = "confirmed";
+    booking().pickup_requested_at = null; // still packing
     expect((await submitToteReview("demo", TOKEN, { rating: 5, name: "Pat" })).ok).toBe(false);
     expect(tables.tote_business_reviews).toHaveLength(0);
   });

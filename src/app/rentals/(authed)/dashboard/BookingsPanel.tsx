@@ -16,9 +16,11 @@ import {
   type ToteBusinessPackage,
   type ToteDailyUse,
 } from "@/app/actions/tote-business";
+import { answerChange, markChangePaid } from "@/app/actions/tote-changes";
+import { describeChange, type ToteChange } from "@/lib/tote-changes";
 import { formatCents, type BookingStatus } from "@/lib/tote-business";
 import { earlyPickups, gearNote, gearShort, gearText, type EarlyPickup, type GearShort, type Owned } from "@/lib/tote-gear";
-import { agenda, isOpen, isPacked, needsOk, nextStop, tripsOn, weekFrom, type AgendaGroupId, type Stop } from "@/lib/tote-agenda";
+import { agenda, asksChange, isOpen, isPacked, needsOk, nextStop, tripsOn, weekFrom, type AgendaGroupId, type Stop } from "@/lib/tote-agenda";
 import { AreaBar, barAction, list, localToday, moreBtn, row, search, shortDay, usePlace, weekDay } from "./area-ui";
 import BookingPage from "./BookingPage";
 import EarlyPickups from "./EarlyPickups";
@@ -174,6 +176,32 @@ export default function BookingsPanel({
     done(res.booking.pay_requested_at ? `Approved. We emailed ${first} a link to pay.` : `Approved. We emailed ${first} their confirmation.`);
   };
 
+  const answer = async (b: ToteBusinessBooking, c: ToteChange, yes: boolean, reply: string, anyway: boolean): Promise<{ short?: number }> => {
+    setBusy(true);
+    setError("");
+    const res = await answerChange(c.id, yes, { reply, anyway }).catch(() => ({ ok: false as const, error: "Something went wrong. Try again." }));
+    setBusy(false);
+    if (!res.ok) {
+      if ("short" in res) return { short: res.short };
+      setError(res.error);
+      return {};
+    }
+    setBookings((l) => l.map((x) => (x.id === b.id ? { ...x, ...res.booking } : x)));
+    refreshUse();
+    const first = b.customer_name.split(" ")[0];
+    done(yes ? `Changed. We emailed ${first}${res.due ? ` a link to pay the ${formatCents(c.price_cents)}` : ""}.` : `We told ${first} it won't work this time.`);
+    return {};
+  };
+  const changePaid = async (b: ToteBusinessBooking, c: ToteChange) => {
+    if (!window.confirm(`Mark the ${formatCents(c.price_cents)} as paid? ${b.customer_name.split(" ")[0]} won't be asked for it again.`)) return;
+    setBusy(true);
+    setError("");
+    const res = await markChangePaid(c.id).catch(() => ({ ok: false as const, error: "Something went wrong. Try again." }));
+    setBusy(false);
+    if (!res.ok) return setError(res.error);
+    setBookings((l) => l.map((x) => (x.id === b.id ? { ...x, ...res.booking } : x)));
+  };
+
   const move = async (b: ToteBusinessBooking, next: BookingStatus, opts: { skipScan?: boolean } = {}) => {
     const first = b.customer_name.split(" ")[0];
     if (next === "cancelled") {
@@ -239,6 +267,8 @@ export default function BookingsPanel({
             scanning={scan.addonActive}
             loaded={scan.counts[open.id] ?? 0}
             onApprove={() => approve(open)}
+            onAnswer={(c, yes, reply, anyway) => answer(open, c, yes, reply, anyway)}
+            onChangePaid={(c) => changePaid(open, c)}
             onMove={(next, opts) => move(open, next, opts)}
             onLoad={() => setScanning({ b: open, mode: "out" })}
             onCheckIn={() => setScanning({ b: open, mode: "in" })}
@@ -319,7 +349,7 @@ export default function BookingsPanel({
                             stop={nextStop(b)}
                             group={g.id}
                             short={shortLine(gearText(toBuy.get(b.id) ?? []), early.get(b.id))}
-                            shorts={g.id === "ok" ? shortsFor(b, use) : null}
+                            shorts={needsOk(b) ? shortsFor(b, use) : null}
                             dated={g.id !== "today" && g.id !== "tomorrow"}
                             address={g.id === "overdue" || g.id === "today" || g.id === "tomorrow"}
                             onOpen={() => pick(b)}
@@ -495,12 +525,15 @@ function BookingRow({
   onOpen: () => void;
 }) {
   const packed = stop?.kind === "pickup" && isPacked(b);
+  const change = asksChange(b) ? b.changes!.find((c) => c.status === "open") : null;
   const what =
     group === "waiting"
       ? stop?.date
         ? "Needs their address"
         : "Needs their move details"
-      : group === "ok" || group === "new"
+      : change
+        ? `Asked for ${describeChange(change).charAt(0).toLowerCase()}${describeChange(change).slice(1)}`
+        : group === "ok" || group === "new"
         ? `${b.tote_count} totes, ${b.package_name}`
         : `${stop?.kind === "pickup" ? "Pick up" : "Drop off"} ${b.tote_count} totes${stop?.window ? `, ${stop.window}` : ""}`;
   const extra = shorts?.length ? shorts.join(". ") : shorts ? "Totes fit now" : packed ? "Packed and ready for you" : address ? stop?.address : null;
@@ -512,7 +545,7 @@ function BookingRow({
         <Icon className={`h-5 w-5 shrink-0 ${group === "waiting" ? "text-slate-500" : group === "ok" ? "text-amber-300" : stop?.kind === "pickup" ? "text-sky-400" : "text-yellow-400"}`} aria-hidden />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-bold">{b.customer_name}</span>
-          <span className="block truncate text-sm text-slate-300">{what}</span>
+          <span className={`block text-sm text-slate-300 ${change ? "" : "truncate"}`}>{what}</span>
           {extra && <span className={`block text-sm ${shorts?.length || packed ? "text-amber-300" : shorts ? "text-emerald-300" : "truncate text-slate-400"}`}>{extra}</span>}
           {short && <span className="block text-sm text-amber-300">{short}</span>}
         </span>

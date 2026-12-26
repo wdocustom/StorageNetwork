@@ -328,7 +328,7 @@ export async function emailCustomerStatus(biz: BizRow, b: BookingRow, status: "c
       ])}
       ${confirmed ? calendarButtons(biz, b, getAppUrl()) : ""}
       ${confirmed ? bookingButton(biz, b) : ""}
-      ${confirmed ? `<p style="margin:8px 0 0;color:#94a3b8;font-size:14px;text-align:center;">Packed early? Tap <strong style="color:#e2e8f0;">Ready for pickup</strong> on that page and we'll come get them.</p>` : ""}`,
+      ${confirmed ? `<p style="margin:8px 0 0;color:#94a3b8;font-size:14px;text-align:center;">Need another date or an extra week? Ask on that page. A few days before drop-off, it also opens a free packing list, so you'll know what's in every tote.</p>` : ""}`,
     ),
   });
 }
@@ -922,5 +922,60 @@ export async function emailMaxMarketingUnlock(
     html: `<p><strong>${escapeHtml(biz.name)}</strong> just started MAX with Marketing, <strong>${plan}</strong> (${price}). ${trial ? "First month free (card on file through Stripe); billing starts when it ends." : "Paid through Stripe."} It includes their Storage Network plan: their own monthly plan was cancelled with a prorated credit (a network location keeps its network's plan).</p>
 <p>Site: <a href="${storefrontUrl(biz.slug)}">${storefrontUrl(biz.slug)}</a><br>Contact: ${escapeHtml(biz.contact_email ?? "none on file")}</p>
 <p>Reply to this email to reach them and kick off their campaigns.</p>`,
+  });
+}
+
+/** To the business: a customer asked to change their dates, address or length. They answer from the dashboard. */
+export async function emailChangeRequested(biz: BizRow, b: BookingRow, c: { what: string; price_cents: number; note: string | null }) {
+  if (!biz.contact_email) return;
+  const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
+  const { getAppUrl } = await import("@/lib/url-helper");
+  await sendTransactionalEmail({
+    to: biz.contact_email,
+    replyTo: b.customer_email,
+    subject: `Change asked for: ${b.customer_name}`,
+    html: emailShell(
+      "A customer asked for a change",
+      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> would like: <strong>${escapeHtml(c.what)}</strong>${c.price_cents ? ` for <strong>${formatCents(c.price_cents)}</strong> more` : ""}. Nothing changes until you say yes.</p>
+      ${c.note ? `<p style="margin:0 0 16px;color:#cbd5e1;font-size:15px;">They wrote: "${escapeHtml(c.note)}"</p>` : ""}
+      ${button(`${getAppUrl()}/rentals/dashboard?tab=bookings`, "Say yes or no")}
+      <p style="margin:0 0 8px;color:#94a3b8;font-size:14px;">Their booking now:</p>
+      ${detailsTable(rentalRows(b))}`,
+    ),
+  });
+}
+
+/** To the customer: the business answered their change, or their payment for it landed. */
+export async function emailChangeAnswered(
+  biz: BizRow & { slug: string },
+  /** The booking as it is now */
+  b: BookingRow & { access_token: string },
+  c: { what: string; price_cents: number; reply: string | null; outcome: "approved" | "due" | "declined" | "paid" },
+) {
+  const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
+  const name = escapeHtml(biz.name);
+  const first = escapeHtml(b.customer_name.split(" ")[0]);
+  const price = formatCents(c.price_cents);
+  const what = `<strong>${escapeHtml(c.what)}</strong>`;
+  const [subject, title, line, cta] = {
+    approved: ["Your change is set", "Your change is set", `${name} said yes: ${what}.${c.price_cents ? ` We added ${price} to your total.` : ""}`, "View your rental"],
+    due: [`Your change is set. ${price} to pay`, "Your change is set", `${name} said yes: ${what}. It adds ${price}, which you can pay from your rental page.`, `Pay ${price}`],
+    declined: ["About the change you asked for", "That change won't work this time", `${name} can't do this one: ${what}. Your rental stays as it was.`, "View your rental"],
+    paid: [`Receipt: ${price}`, "Payment received", `Thanks. We got your ${price} for this: ${what}.`, "View your rental"],
+  }[c.outcome];
+  await sendTransactionalEmail({
+    to: b.customer_email,
+    toName: b.customer_name,
+    senderName: biz.name,
+    replyTo: biz.contact_email ?? undefined,
+    subject: `${subject} — ${biz.name}`,
+    html: brandShell(biz, emailShell)(
+      title,
+      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${first}, ${line}</p>
+      ${c.reply ? `<p style="margin:0 0 16px;color:#cbd5e1;font-size:15px;">They wrote: "${escapeHtml(c.reply)}"</p>` : ""}
+      ${button(bookingPageUrl(biz.slug, b.access_token, biz.custom_domain), cta)}
+      ${detailsTable(rentalRows(b))}
+      ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
+    ),
   });
 }

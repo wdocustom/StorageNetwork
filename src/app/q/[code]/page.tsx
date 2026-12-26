@@ -1,5 +1,5 @@
-// /q/<code> — what a tote's QR label opens. Unclaimed: what move inventory
-// does and how to start ($5 per move). In someone's move: its contents, but
+// /q/<code> — what a tote's QR label opens. Unclaimed: what a packing
+// list does and how to start one (free). In someone's list: its contents, but
 // only on that customer's devices; everyone else sees that it's private.
 
 export const dynamic = "force-dynamic";

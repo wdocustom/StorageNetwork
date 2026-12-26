@@ -116,7 +116,7 @@ export function planPriceCents(b: { plan: ToteBusinessPlan; installer_rate?: boo
 
 /**
  * The tote manager (QR codes per tote, tracking, scan photos, damage
- * charges, customer move inventory). Included free with every plan since
+ * charges, customer packing lists). Included free with every plan since
  * Dec 2026; this is what it's worth, shown as "$14.99/month value, free".
  */
 export const TOTES_ADDON_PRICE_CENTS = 1499;
@@ -144,9 +144,6 @@ export const maxFirstMonthEligible = (status: string | null | undefined) => MAX_
 export function maxIncludesPlan(b: { max_marketing_status?: string | null; max_only?: boolean | null; network_covers_plan?: boolean | null }): boolean {
   return !b.max_only && !b.network_covers_plan && subscriptionAllowsLive(b.max_marketing_status ?? "none");
 }
-/** What a customer pays, once per move, to inventory their totes. */
-export const MOVE_INVENTORY_PRICE_CENTS = 500;
-
 /** Storage Network's own colors, used for city sites. */
 export const NETWORK_BRAND = { color: "#FFC42E", navy: "#0E1A2B" } as const;
 
@@ -200,11 +197,6 @@ export function toteManagerOn(_b?: { totes_addon_status?: string | null; network
   // Included with every plan. The old add-on
   // subscription columns stay for history; they no longer gate anything.
   return true;
-}
-
-/** Customers of a tote network's locations get move inventory free. */
-export function moveInventoryFree(b: { network_id?: string | null }): boolean {
-  return !!b.network_id;
 }
 
 // ── Billing: monthly plan, or a cut of each booking ───────────────────────

@@ -18,6 +18,7 @@ export interface AgendaBooking {
   needs_approval_at?: string | null;
   approved_at?: string | null;
   created_at: string;
+  changes?: { status: string }[];
 }
 
 export interface Stop {
@@ -31,6 +32,8 @@ export interface Stop {
 export const isOpen = (b: Pick<AgendaBooking, "status">) => b.status === "requested" || b.status === "confirmed" || b.status === "delivered";
 /** Asked for dates when totes were short: waits for the owner's OK */
 export const needsOk = (b: Pick<AgendaBooking, "status" | "needs_approval_at" | "approved_at">) => b.status === "requested" && !!b.needs_approval_at && !b.approved_at;
+/** The customer asked to change something, and the owner hasn't answered */
+export const asksChange = (b: Pick<AgendaBooking, "status" | "changes">) => isOpen(b) && !!b.changes?.some((c) => c.status === "open");
 /** The customer said they're packed */
 export const isPacked = (b: Pick<AgendaBooking, "status" | "pickup_requested_at">) => !!b.pickup_requested_at && (b.status === "confirmed" || b.status === "delivered");
 
@@ -104,7 +107,7 @@ const ORDER = Object.keys(AGENDA_TITLE) as AgendaGroupId[];
 
 export function agendaGroup(b: AgendaBooking, today: string): AgendaGroupId | null {
   if (!isOpen(b)) return null;
-  if (needsOk(b)) return "ok";
+  if (needsOk(b) || asksChange(b)) return "ok";
   const stop = nextStop(b)!;
   if (b.status === "requested") return b.delivery_date && b.delivery_address ? "new" : "waiting";
   if (isPacked(b)) return stop.date && stop.date < today ? "overdue" : "today";

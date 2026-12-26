@@ -19,10 +19,14 @@ import { detailsPush, pickupPush, reviewPush } from "@/lib/tote-push";
 import { addDays, checkMoveDetails, type MoveDetailsInput } from "@/lib/tote-move-details";
 import { normalizeWeekdays, type BlockedRange } from "@/lib/tote-schedule";
 import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
-import { displayName, type BookingStatus, type ToteBusinessPlan } from "@/lib/tote-business";
+import { displayName, isDemoSlug, type BookingStatus, type ToteBusinessPlan } from "@/lib/tote-business";
 import { canRequestPickup, canReview, cleanTags } from "@/lib/tote-reviews";
 import { validSignature, type AgreementDoc } from "@/lib/tote-agreement";
 import { getClientIp } from "@/lib/request-meta";
+import { CHANGE_COLUMNS, changesOpen, extraWeekCents, packingOpen, usToday, type ChangeKind, type RentalDates, type ToteChange } from "@/lib/tote-changes";
+import { dressSample, lookFor, type LookBusiness, type SiteLook } from "@/lib/site-look";
+import { endChanges } from "@/lib/server/tote-changes";
+import { getRentalList, type RentalList } from "@/app/actions/tote-moves";
 import { headers } from "next/headers";
 import zipcodes from "@/lib/zipcodes";
 import { distanceFeeFor, readDistanceFees } from "@/lib/tote-distance-fees";
@@ -66,6 +70,9 @@ export interface CustomerBooking {
     contact_email: string | null;
     /** Its Google Business Profile, where a customer can review it too */
     google_url: string | null;
+    /** How its booking site looks, and its main color */
+    look: SiteLook;
+    color: string;
   };
   booking: {
     package_name: string;
@@ -91,6 +98,8 @@ export interface CustomerBooking {
     /** When they signed the rental agreement (older bookings: never) */
     agreement_signed_at: string | null;
     price_cents: number;
+    /** Extras in that price, and what a change added */
+    extras: { name: string; unit_cents: number; qty: number }[];
     /** Asked for dates when the business was short on totes; it hasn't said yes yet */
     awaiting_approval: boolean;
     /** The business emailed a link to pay, and it isn't paid yet */
@@ -101,6 +110,12 @@ export interface CustomerBooking {
   review: { rating: number; body: string | null; customer_name: string; tags: string[] } | null;
   /** For the move details form: what the business allows */
   rules: { earliest: string; timeWindows: string[]; closedWeekdays: number[]; blocks: BlockedRange[]; servesZips: boolean };
+  /** Today there (US Central), until the page knows the customer's own */
+  today: string;
+  /** Asking for a change: the latest one, any still to pay, and what they can ask for */
+  changes: { latest: ToteChange | null; due: ToteChange[]; kinds: ChangeKind[]; weekCents: number; payOnline: boolean };
+  /** Their packing list: open a few days before the drop-off (null: not started) */
+  packing: { open: boolean; list: RentalList | null };
 }
 
 const BOOKING_COLS =
@@ -114,7 +129,7 @@ async function bookingFor(slug: string, token: string) {
   if (!booking || booking.payment_status === "pending") return null;
   const { data: biz } = await db()
     .from("tote_businesses")
-    .select("id, plan, name, slug, custom_domain, logo_url, brand_color, city, contact_phone, contact_email, google_url, service_zips, home_zip, distance_fees, min_notice_days, time_windows, closed_weekdays")
+    .select("id, plan, name, slug, custom_domain, logo_url, brand_color, city, contact_phone, contact_email, google_url, service_zips, home_zip, distance_fees, min_notice_days, time_windows, closed_weekdays, max_marketing_status, look, extras, agreement_terms, payments_enabled")
     .eq("id", booking.business_id)
     .single();
   if (!biz || biz.slug !== slug.toLowerCase()) return null;
@@ -125,29 +140,37 @@ export async function getCustomerBooking(slug: string, token: string): Promise<C
   const found = await bookingFor(slug, token);
   if (!found) return null;
   const { booking: b, biz } = found;
-  const today = new Date().toISOString().slice(0, 10);
-  const [{ data: review }, closed, full] = await Promise.all([
+  const today = usToday();
+  const dates = b as unknown as RentalDates;
+  const site = isDemoSlug(biz.slug as string) ? dressSample(biz as unknown as LookBusiness & { name: string; tagline: string | null; logo_url: string | null }) : (biz as unknown as LookBusiness & { name: string; logo_url: string | null });
+  const { look, color } = lookFor(site);
+  const [{ data: review }, closed, full, { data: changes }, list] = await Promise.all([
     db().from("tote_business_reviews").select("rating, body, customer_name, tags").eq("booking_id", b.id).maybeSingle(),
     blockedFrom(biz.id as string, today),
     // A request already waiting on the owner's OK isn't held to the stock
     b.status === "requested" && !b.needs_approval_at
       ? fullyBookedFrom(biz.id as string, b.id as string, b.tote_count as number, today).catch(() => [] as BlockedRange[])
       : Promise.resolve([] as BlockedRange[]),
+    db().from("tote_booking_changes").select(CHANGE_COLUMNS).eq("booking_id", b.id).order("created_at", { ascending: false }).limit(20),
+    getRentalList(token),
   ]);
+  const asked = (changes ?? []) as unknown as ToteChange[];
   // Fully booked days show in the picker like the business's closed days
   const blocks = [...closed, ...full];
   return {
     business: {
-      name: displayName({ plan: biz.plan as ToteBusinessPlan, name: biz.name as string, city: biz.city as string | null }),
+      name: displayName({ plan: biz.plan as ToteBusinessPlan, name: site.name, city: biz.city as string | null }),
       slug: biz.slug as string,
       plan: biz.plan as ToteBusinessPlan,
       custom_domain: (biz.custom_domain as string | null) ?? null,
-      logo_url: biz.plan === "own_brand" ? (biz.logo_url as string | null) : null,
+      logo_url: biz.plan === "own_brand" ? site.logo_url : null,
       brand_color: biz.brand_color as string,
       city: biz.city as string | null,
       contact_phone: biz.contact_phone as string | null,
       contact_email: biz.contact_email as string | null,
       google_url: (biz.google_url as string | null) ?? null,
+      look,
+      color,
     },
     booking: {
       package_name: b.package_name as string,
@@ -168,8 +191,9 @@ export async function getCustomerBooking(slug: string, token: string): Promise<C
       status: b.status as BookingStatus,
       payment_status: b.payment_status as string,
       pickup_requested_at: b.pickup_requested_at as string | null,
-      agreement_signed_at: (b.agreement_signed_at as string | null) ?? null,
+      agreement_signed_at: b.agreement_doc ? ((b.agreement_signed_at as string | null) ?? null) : null,
       price_cents: b.price_cents as number,
+      extras: ((b.extras ?? []) as { name: string; unit_cents: number; qty: number }[]).map(({ name, unit_cents, qty }) => ({ name, unit_cents, qty })),
       awaiting_approval: !!b.needs_approval_at && !b.approved_at && b.status === "requested",
       pay_due: !!b.pay_requested_at && b.payment_status === "unpaid" && ["requested", "confirmed", "delivered"].includes(b.status as string),
       needs_signature: !b.agreement_signed_at && !!b.agreement_doc && ["requested", "confirmed", "delivered"].includes(b.status as string),
@@ -183,6 +207,15 @@ export async function getCustomerBooking(slug: string, token: string): Promise<C
       blocks: blocks.map(({ start_date, end_date }) => ({ start_date, end_date, note: null })),
       servesZips: ((biz.service_zips ?? []) as string[]).length > 0,
     },
+    today,
+    changes: {
+      latest: asked.find((c) => c.status !== "withdrawn") ?? null,
+      due: asked.filter((c) => c.status === "approved" && c.payment === "due"),
+      kinds: changesOpen(dates, today),
+      weekCents: extraWeekCents({ extras: biz.extras, agreement_terms: biz.agreement_terms }, !!b.pickup_date && (b.pickup_date as string) < today),
+      payOnline: !!biz.payments_enabled,
+    },
+    packing: { open: packingOpen(dates, today), list },
   };
 }
 
@@ -373,8 +406,8 @@ export async function requestTotePickup(slug: string, token: string): Promise<Re
   if (!found) return { ok: false, error: "We couldn't find this rental." };
   const { booking: b, biz } = found;
   if (b.pickup_requested_at) return { ok: true, pickupRequestedAt: b.pickup_requested_at as string };
-  if (!canRequestPickup(b.status as string)) {
-    return { ok: false, error: b.status === "requested" ? "Your rental isn't confirmed yet." : "This rental is already finished." };
+  if (!canRequestPickup(b as unknown as RentalDates, usToday())) {
+    return { ok: false, error: b.status === "requested" ? "Your rental isn't confirmed yet." : b.status === "confirmed" ? "Your totes haven't been dropped off yet." : "This rental is already finished." };
   }
   const now = new Date().toISOString();
   const { data: claimed } = await db()
@@ -385,6 +418,7 @@ export async function requestTotePickup(slug: string, token: string): Promise<Re
     .select("id")
     .maybeSingle();
   if (claimed) {
+    await endChanges(b.id as string).catch((err: unknown) => console.error("[ToteReviews] ending changes failed:", err));
     await emailPickupRequested(
       { ...biz, name: displayName({ plan: biz.plan as ToteBusinessPlan, name: biz.name as string, city: biz.city as string | null }) } as {
         name: string;
@@ -422,7 +456,7 @@ export async function submitToteReview(
   if (!found) return { ok: false, error: "We couldn't find this rental." };
   const { booking: b } = found;
   if (!canReview({ booking: { status: b.status as string, pickup_requested_at: b.pickup_requested_at as string | null } })) {
-    return { ok: false, error: "You can leave a review once your totes have been delivered." };
+    return { ok: false, error: "You can leave a review once your totes are packed or picked up." };
   }
   const rating = Math.round(Number(input.rating));
   if (!(rating >= 1 && rating <= 5)) return { ok: false, error: "Pick a star rating." };

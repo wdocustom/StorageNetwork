@@ -26,7 +26,7 @@ export const PLATFORM: { title: string; items: string[] }[] = [
       "A QR label on every tote: what's out, where, and what's due back",
       "Scan out and in with a photo of each tote; damage gets flagged",
       "You decide on a damage charge; the customer gets photos and 48 hours' notice",
-      "Customers log what's in each tote and search it at the new place, privately",
+      "Every customer gets a free packing list: what's in each tote, searchable at the new place",
     ],
   },
   {

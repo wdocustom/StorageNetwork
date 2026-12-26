@@ -1,39 +1,39 @@
+import Image from "next/image";
 import { Phone } from "lucide-react";
 import { legible } from "@/app/fonts/legible";
 import { siteStyle } from "@/components/sites/SiteHero";
-import { networkLook } from "@/lib/site-look";
-import { NETWORK_BRAND, type ToteBusinessPlan } from "@/lib/tote-business";
+import { DISPLAY, type SiteLook } from "@/lib/site-look";
+import { NETWORK_BRAND, storefrontUrl, type ToteBusinessPlan } from "@/lib/tote-business";
 
 // The frame around a customer's own pages on a booking site (their rental,
-// their review): the business's header, a quiet footer.
+// their review, their agreement): dressed like the site they booked on, with
+// its color and artwork behind the page's title.
 
 export type ShellBusiness = {
   name: string;
   slug: string;
+  custom_domain?: string | null;
   plan: ToteBusinessPlan;
   logo_url: string | null;
-  brand_color: string;
-  city: string | null;
   contact_phone: string | null;
-  contact_email: string | null;
+  look: SiteLook;
+  /** The site's main color */
+  color: string;
 };
 
 export function telHref(phone: string) {
   return `tel:${phone.replace(/[^\d+]/g, "")}`;
 }
 
-export default function CustomerShell({ business: b, children }: { business: ShellBusiness; children: React.ReactNode }) {
+/** hero: the page's title, set beside the site's artwork, and what goes under both */
+export default function CustomerShell({ business: b, hero, children }: { business: ShellBusiness; hero?: { title: string; under: React.ReactNode }; children: React.ReactNode }) {
   const network = b.plan === "network";
-  const color = network ? NETWORK_BRAND.color : b.brand_color;
   const cityName = network ? b.name.replace(/^Storage Network\s*/, "") : "";
   return (
-    <div
-      className={`${legible.className} min-h-screen bg-[var(--page)] text-[#0E1A2B]`}
-      style={siteStyle(network ? networkLook(b.slug, b.city) : { font: "network", shape: "soft", ground: "#FFFFFF" }, color)}
-    >
-      <header className={network ? "bg-[var(--deep)] text-white" : "border-b border-[var(--line)] bg-white"}>
-        <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 py-3">
-          <a href="/" className="flex min-w-0 items-center gap-3">
+    <div className={`${legible.className} min-h-screen bg-[var(--page)] text-[#0E1A2B] print:bg-white`} style={siteStyle(b.look, b.color)}>
+      <header className={`relative overflow-hidden bg-[var(--ground)] text-[var(--ground-ink)] ${b.look.ground === "#FFFFFF" ? "border-b border-[var(--line)]" : ""}`}>
+        <div className="relative z-10 mx-auto flex max-w-2xl items-center gap-3 px-4 py-3">
+          <a href={storefrontUrl(b.slug, b.custom_domain)} className="flex min-h-11 min-w-0 items-center gap-3">
             {network ? (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -46,30 +46,47 @@ export default function CustomerShell({ business: b, children }: { business: She
               </>
             ) : (
               <>
-                {b.logo_url ? (
+                {b.logo_url && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={b.logo_url} alt="" className="h-10 w-10 shrink-0 rounded-[var(--r-btn)] object-contain" />
-                ) : (
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--r-btn)] text-lg font-black" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
-                    {b.name.charAt(0).toUpperCase()}
-                  </span>
+                  <img src={b.logo_url} alt="" className="h-11 w-11 shrink-0 rounded-[var(--r-in)] bg-white object-contain" />
                 )}
-                <span className="truncate text-lg font-extrabold">{b.name}</span>
+                <span className="truncate text-2xl" style={DISPLAY}>
+                  {b.name}
+                </span>
               </>
             )}
           </a>
           {b.contact_phone && (
             <a
               href={telHref(b.contact_phone)}
-              className={`ml-auto flex min-h-11 shrink-0 items-center gap-2 rounded-[var(--r-btn)] px-3 text-sm font-bold ${network ? "bg-white/10 hover:bg-white/15" : "bg-[var(--page)] hover:bg-[#E6EAF0]"}`}
+              className="ml-auto flex min-h-11 shrink-0 items-center gap-2 rounded-[var(--r-btn)] bg-white px-4 text-base font-bold text-[#0E1A2B] shadow-sm hover:bg-[#F1F4F8] print:hidden"
             >
               <Phone className="h-4 w-4" aria-hidden /> Call
             </a>
           )}
         </div>
+        {hero && (
+          <div className="relative mx-auto max-w-2xl px-4 pb-11 sm:pb-14">
+            <div className={`relative flex items-end ${b.look.art ? "min-h-[150px] sm:min-h-[210px]" : "pt-6"}`}>
+              {b.look.art && (
+                // Runs up behind the business's name, and fades out before the words under it
+                <div
+                  className="pointer-events-none absolute -right-4 -top-[34px] bottom-0 w-[56%] [mask-composite:intersect] [mask-image:linear-gradient(to_right,transparent,black_30%),linear-gradient(to_bottom,transparent,black_18%,black_80%,transparent)] sm:w-[52%] sm:[mask-image:linear-gradient(to_right,transparent,black_30%,black_85%,transparent),linear-gradient(to_bottom,transparent,black_18%,black_80%,transparent)]"
+                  aria-hidden
+                >
+                  <Image src={b.look.art} alt="" fill priority sizes="(min-width: 640px) 350px, 56vw" className="object-cover object-[60%_50%]" />
+                </div>
+              )}
+              <h1 className={`relative text-balance pt-3 text-[34px] leading-[1.05] sm:text-[48px] ${b.look.art ? "max-w-[62%]" : ""}`} style={DISPLAY}>
+                {hero.title}
+              </h1>
+            </div>
+            <div className="relative mt-3">{hero.under}</div>
+          </div>
+        )}
       </header>
-      <main className="mx-auto max-w-2xl px-4 pb-16 pt-8">{children}</main>
-      <footer className="pb-10 text-center text-sm text-[#56657B]">
+      <main className={`relative mx-auto max-w-2xl px-4 pb-16 ${hero ? "-mt-5" : "pt-8"}`}>{children}</main>
+      <footer className="px-4 pb-10 text-center text-sm text-[#56657B]">
         {network ? "A locally run part of Storage Network." : <>Bookings powered by <a href="https://storage-network.app/rentals" className="underline underline-offset-4">Storage Network</a>.</>}
       </footer>
     </div>
