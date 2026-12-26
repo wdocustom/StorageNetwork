@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { recentlyUpdatedPaths } from "./indexnow";
+import { recentlyUpdatedPaths, sendIndexNow } from "./indexnow";
 import { PAGE_UPDATED } from "./sitemap-dates";
 import { GET } from "@/app/api/cron/indexnow/route";
 import { NextRequest } from "next/server";
@@ -53,6 +53,14 @@ describe("GET /api/cron/indexnow", () => {
     const body = JSON.parse(String(init.body));
     expect(body).toMatchObject({ host: "storage-network.app", key: "376a5f40d65401f57410d6ba4dde902f" });
     expect(body.urlList).toContain("https://storage-network.app/plans/tote-racks");
+  });
+
+  it("tries the next engine when one turns it away", async () => {
+    const fetchMock = vi.fn(async (url: string) => new Response(null, { status: url.includes("bing") ? 200 : 429 }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await sendIndexNow(["https://storage-network.app/max"], "k")).toEqual({ status: 200, ok: true, tried: ["api.indexnow.org 429", "www.bing.com 200"] });
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("down"); }));
+    expect((await sendIndexNow(["https://storage-network.app/max"], "k")).ok).toBe(false);
   });
 
   it("rejects every call when CRON_SECRET is not configured", async () => {

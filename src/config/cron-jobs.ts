@@ -6,7 +6,8 @@
 // distinct schedule below (src/config/cron-jobs.test.ts checks this, and
 // that vercel.json no longer schedules any job).
 //
-// Schedules are UTC, standard 5-field cron.
+// Schedules are UTC, 5-field cron. Write weekdays as names (MON): Cloudflare
+// counts 1 as Sunday, other schedulers as Monday.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export interface CronJob {
@@ -25,7 +26,7 @@ export const CRON_JOBS: CronJob[] = [
   { path: "/api/cron/inventory-upsell", schedule: "0 15 * * *" },
   { path: "/api/cron/design-lead-comeback", schedule: "0 15 * * *" },
   { path: "/api/cron/send-contractor-agreements", schedule: "0 19 * * *" },
-  { path: "/api/cron/weekly-digest", schedule: "0 9 * * 1" },
+  { path: "/api/cron/weekly-digest", schedule: "0 9 * * MON" },
   { path: "/api/cron/waitlist-activation", schedule: "0 6 * * *" },
   // Tote rental businesses' numbers for success stories: where each started
   // (once) and each full Monday-to-Sunday week (once).
@@ -53,8 +54,6 @@ export const CRON_JOBS: CronJob[] = [
   // lands around the time of day they bought. Sends only while "upsell_mini"
   // is in MARKETING_CAMPAIGNS_ON.
   { path: "/api/cron/mini-upsell", schedule: "20 * * * *" },
-  // One-time: match installers' booking areas to the distance they set (migration 247).
-  { path: "/api/cron/service-area-updates", schedule: "20 * * * *" },
   { path: "/api/cron/plan-check-ins", schedule: "0 16 * * *" },
   // Referral partner payouts: pays cuts whose deposit has cleared (3+ days).
   { path: "/api/cron/referral-payouts", schedule: "0 16 * * *" },

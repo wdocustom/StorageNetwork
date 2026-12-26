@@ -31,18 +31,31 @@ export function recentlyUpdatedPaths(now: Date, days: number): string[] {
   return paths;
 }
 
-/** POST the paths to the shared IndexNow endpoint. 200/202 = accepted. */
-export async function submitIndexNow(paths: string[]): Promise<{ status: number; ok: boolean }> {
-  const urlList = paths.map((p) => `https://${INDEXNOW_HOST}${p}`);
-  const res = await fetch("https://api.indexnow.org/indexnow", {
-    method: "POST",
-    headers: { "Content-Type": "application/json; charset=utf-8" },
-    body: JSON.stringify({
-      host: INDEXNOW_HOST,
-      key: INDEXNOW_KEY,
-      keyLocation: `https://${INDEXNOW_HOST}/${INDEXNOW_KEY}.txt`,
-      urlList,
-    }),
-  });
-  return { status: res.status, ok: res.status === 200 || res.status === 202 };
+/** Any engine that takes a ping shares it with the others. The shared address
+ *  turns Cloudflare's servers away (429), so the engines' own come next. */
+const ENDPOINTS = ["https://api.indexnow.org/indexnow", "https://www.bing.com/indexnow", "https://yandex.com/indexnow", "https://search.seznam.cz/indexnow"];
+
+/** Send full URLs to the first engine that accepts them. `tried` is each answer, in order. */
+export async function sendIndexNow(urlList: string[], key: string): Promise<{ status: number; ok: boolean; tried: string[] }> {
+  const body = JSON.stringify({ host: INDEXNOW_HOST, key, keyLocation: `https://${INDEXNOW_HOST}/${key}.txt`, urlList });
+  const tried: string[] = [];
+  let status = 0;
+  for (const url of ENDPOINTS) {
+    try {
+      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json; charset=utf-8" }, body, signal: AbortSignal.timeout(8000) });
+      status = res.status;
+    } catch {
+      status = 0;
+    }
+    tried.push(`${new URL(url).host} ${status || "no answer"}`);
+    if (status === 200 || status === 202) return { status, ok: true, tried };
+  }
+  return { status, ok: false, tried };
 }
+
+/** Site paths, with the site's own key */
+export const submitIndexNow = (paths: string[]) =>
+  sendIndexNow(
+    paths.map((p) => `https://${INDEXNOW_HOST}${p}`),
+    INDEXNOW_KEY,
+  );

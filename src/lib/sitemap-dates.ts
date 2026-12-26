@@ -32,8 +32,8 @@ export const PAGE_UPDATED = {
   "/legal/privacy": "2026-06-11",
   "/legal/terms": "2026-06-11",
   "/legal/refunds": "2026-12-23",
-  "/rentals": "2026-12-06",
-  "/rentals/scale": "2026-12-20",
+  "/rentals": "2026-12-26",
+  "/rentals/scale": "2026-12-26",
   "/rentals/fit": "2026-12-22",
   "/max": "2026-12-22",
   /** The Sheds & Coops category (was /sheds-and-coops) */

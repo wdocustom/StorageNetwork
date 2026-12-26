@@ -4,6 +4,7 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { siteConfig } from "@/config/site";
 import { getCacheConfig, buildCacheHeader } from "@/lib/edge-config";
 import { needsDesignVisit } from "@/lib/design-visit";
+import { cleanSharedPath } from "@/lib/shared-link";
 import { isDemoSlug, slugFromHost } from "@/lib/tote-business";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -25,6 +26,15 @@ export async function middleware(request: NextRequest) {
     to.protocol = "https:";
     to.host = "storage-network.app";
     to.port = "";
+    return NextResponse.redirect(to, 308);
+  }
+
+  // Links pasted from Facebook and messaging apps can carry an invisible
+  // character on the end, which would be a page that doesn't exist.
+  const cleaned = cleanSharedPath(pathname);
+  if (cleaned !== pathname) {
+    const to = request.nextUrl.clone();
+    to.pathname = cleaned;
     return NextResponse.redirect(to, 308);
   }
 
