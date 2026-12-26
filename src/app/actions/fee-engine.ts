@@ -104,20 +104,6 @@ export interface SalesTaxResult {
   stateName: string;
 }
 
-export interface NetProfitResult {
-  totalPrice: number;
-  depositAmount: number;      // the customer deposit (installer-configurable, min 15%)
-  feeAmount: number;          // platform fee (15% network or 3% maintenance)
-  customerBalance: number;    // what customer owes at install (totalPrice - deposit)
-  installerTakeHome: number;  // installer's total after fees (totalPrice - fee)
-  estMaterials: number;
-  netProfit: number;
-  feeRate: number;
-  feeLabel: string;
-  // Legacy aliases (kept for backward compat with build page)
-  amountToCollect: number;    // = installerTakeHome
-}
-
 export interface BuildFeeBreakdown {
   networkFeePercent: string;
   networkFeeAmount: number;
@@ -306,62 +292,6 @@ export async function getEstimatedSalesTax(
   }
   const result = await getSalesTax(taxableAmount, stateCode, installerId);
   return { ...result, stateCode };
-}
-
-/**
- * Calculate the installer's true net profit after fees and materials.
- * Network leads: 15% fee. Direct leads: 3% maintenance fee.
- * Deposit uses installer's custom config (if set).
- */
-export async function getNetProfit(input: {
-  totalPrice: number;
-  materialCost: number;
-  source?: string;
-  installerId?: string;
-  /** When provided, use this deposit instead of re-computing from config */
-  actualDepositAmount?: number;
-}): Promise<NetProfitResult> {
-  const { totalPrice, materialCost, source, installerId, actualDepositAmount } = input;
-
-  const isDirectLead = isDirectLeadSource(source);
-  let feeRate: number;
-  let feeLabel: string;
-
-  if (!isDirectLead) {
-    feeRate = NETWORK_FEE_RATE;
-    feeLabel = "Network Lead Fee (15%)";
-  } else {
-    feeRate = MAINTENANCE_FEE_RATE;
-    feeLabel = "Maintenance Fee (3%)";
-  }
-
-  const feeAmount = roundMoney(totalPrice * feeRate);
-
-  // Use actual deposit if provided, otherwise compute from installer's config
-  let depositAmount: number;
-  if (actualDepositAmount !== undefined && actualDepositAmount > 0) {
-    depositAmount = actualDepositAmount;
-  } else {
-    const config = installerId ? await getInstallerDepositConfig(installerId) : null;
-    depositAmount = computeDeposit(totalPrice, config);
-  }
-
-  const customerBalance = calculateBalanceDue(totalPrice, depositAmount);
-  const installerTakeHome = roundMoney(totalPrice - feeAmount);
-  const netProfit = Math.max(0, roundMoney(installerTakeHome - materialCost));
-
-  return {
-    totalPrice,
-    depositAmount,
-    feeAmount,
-    customerBalance,
-    installerTakeHome,
-    amountToCollect: installerTakeHome, // legacy alias
-    estMaterials: materialCost,
-    netProfit,
-    feeRate,
-    feeLabel,
-  };
 }
 
 /**

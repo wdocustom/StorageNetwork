@@ -120,8 +120,9 @@ export default function MoneyCard({
           <span className="text-lg">{fmt(Math.max(0, extras.netProfit - discount))}</span>
         </p>
         <p className="mt-1 text-sm text-slate-400">
-          After {fmt(extras.materialCost)} in materials and the {Math.round(extras.feeRate * 100)}% {extras.feeRate > 0.1 ? "network" : "platform"} fee ({fmt(extras.feeAmount)}
-          {lead.deposit_paid ? ", taken from the deposit" : ""}).
+          After {fmt(extras.materialCost)} in materials
+          {extras.feeRate > 0 ? ` and the ${Math.round(extras.feeRate * 1000) / 10}% ${extras.feeRate > 0.1 ? "network" : "platform"} fee (${fmt(extras.feeAmount)}${lead.deposit_paid ? ", taken from the deposit" : ""})` : ". No platform fee on this job"}
+          {extras.partnerCut > 0 ? `, and ${fmt(extras.partnerCut)} to your referral partner` : ""}.
         </p>
       </div>
     </Card>

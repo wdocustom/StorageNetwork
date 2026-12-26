@@ -117,8 +117,8 @@ export default async function MorePage() {
         <Rows
           title="Your work"
           items={[
-            { href: "/dashboard/guides", label: "Guides and plans", detail: "How to build it, with cut lists", icon: BookOpen },
-            { href: "/dashboard/sales", label: "Sales and payouts", detail: "What you've earned and when it lands", icon: DollarSign },
+            { href: "/dashboard/guides", label: "Guides and plans", detail: "Build plans, videos and an install checklist", icon: BookOpen },
+            { href: "/dashboard/sales", label: "Sales", detail: "What you've earned and what's left to collect", icon: DollarSign },
             { href: "/dashboard/schedule", label: "Schedule", detail: timeOff ?? "Work days and days off", icon: CalendarOff, live: !!timeOff },
             { href: "/dashboard/inventory", label: "Inventory", detail: "Lumber and totes you have on hand", icon: Package },
             { href: "/dashboard/analytics", label: "Analytics", detail: "Who's visiting your link", icon: BarChart3 },

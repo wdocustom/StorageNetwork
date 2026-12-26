@@ -4,6 +4,7 @@ import { getServiceClient } from "@/lib/supabase-server";
 import { checkProTrial, type TrialStatus } from "@/lib/server/pro-trial";
 import { computeSetupStatus, type SetupStatus } from "@/lib/server/setup-status";
 import { loadOpenQuotes, type OpenQuote } from "@/lib/server/marketing";
+import { jobMoney, type JobMoneyFields } from "@/lib/job-money";
 import { computeBalanceDue, type BalanceFields } from "@/lib/lead-money";
 import { computeDashboardNudge, type DashboardNudge } from "@/lib/server/dashboard-nudge";
 
@@ -58,7 +59,7 @@ export async function loadToday(userId: string): Promise<TodayData> {
 
   const [profileRes, paidRes, activeRes, trial, setup, nudge, quotes] = await Promise.all([
     db.from("profiles").select(PROFILE_COLUMNS).eq("id", userId).single(),
-    db.from("leads").select("balance_due").eq("installer_id", userId).eq("payout_status", "paid"),
+    db.from("leads").select("estimated_price, discount_amount, source").eq("installer_id", userId).in("status", ["paid", "completed"]),
     // Same "active job" set as the Jobs tab: deposit taken (or built without
     // one and still owed), not paid off.
     db
@@ -75,7 +76,7 @@ export async function loadToday(userId: string): Promise<TodayData> {
 
   if (profileRes.error) console.error("[Today] profile:", profileRes.error.message);
 
-  const paid = (paidRes.data ?? []) as { balance_due: number | null }[];
+  const paid = (paidRes.data ?? []) as JobMoneyFields[];
   const jobs = ((activeRes.data ?? []) as (Omit<TodayJob, "balance_due"> & BalanceFields)[]).map(
     ({ id, customer_name, status, scheduled_at, ...money }): TodayJob => ({
       id,
@@ -91,7 +92,7 @@ export async function loadToday(userId: string): Promise<TodayData> {
     trial,
     setup,
     nudge,
-    revenue: Math.round(paid.reduce((sum, l) => sum + (l.balance_due || 0), 0)),
+    revenue: Math.round(paid.reduce((sum, l) => sum + jobMoney(l, 0).sales, 0)),
     jobsDone: paid.length,
     jobs,
     quotes,

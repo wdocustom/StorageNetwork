@@ -56,9 +56,9 @@ export const PAGES: PlatformPage[] = [
   { path: "/dashboard/marketing", name: "Marketing Tools", audience: "installer", description: "Booking link to share (with QR code), quotes to follow up on with a ready message, a post writer for Nextdoor, Facebook, Google and more, messages for people who went quiet, and step-by-step guides to get found locally." },
   { path: "/dashboard/inventory", name: "Smart Inventory", audience: "installer", description: "Track lumber inventory across jobs. AI-powered material scanning from receipts. See what you have in stock vs what you need for upcoming jobs." },
   { path: "/dashboard/analytics", name: "Analytics Dashboard", audience: "installer", description: "See page views, unique visitors, device breakdown, referrer sources, and conversion rates for your portfolio and design pages." },
-  { path: "/dashboard/sales", name: "Sales Insights", audience: "installer", description: "CRM-style dashboard showing completed orders, customer cards, financial summary, popular unit rankings, and operational pipeline." },
+  { path: "/dashboard/sales", name: "Sales", audience: "installer", description: "What you kept after materials and fees, by month, year or all time, what's still to collect, the sizes that sell most, every paid job, and a spreadsheet download for taxes." },
   { path: "/dashboard/referrals", name: "Referral Dashboard", audience: "installer", description: "Track all installers you've referred, bounty status, and payment history from the referral bounty program." },
-  { path: "/dashboard/guides", name: "Guides & Training", audience: "installer", description: "Installation checklist, training resources, and Jig Plans purchase ($9 digital download for building jigs)." },
+  { path: "/dashboard/guides", name: "Guides and plans", audience: "installer", description: "Build plans (tote racks, the $9 ladder jig, the Adirondack chair), an install-day checklist, and how-to videos." },
   { path: "/about", name: "About", audience: "both", description: "About Storage Network — the company, the founder, the mission." },
   { path: "/technology", name: "Technology", audience: "both", description: "Deep dive into the platform's tech: 3D configurator engine, automated cut-list generator, Stripe Connect payment infrastructure." },
   { path: "/community", name: "Community Forum", audience: "installer", description: "Private forum for installers to share tips, ask questions, show off builds, and connect with other builders on the network." },
@@ -244,10 +244,10 @@ export const FEATURES: PlatformFeature[] = [
   },
   {
     id: "sales-insights",
-    name: "Sales Insights / CRM",
+    name: "Sales",
     audience: "installer",
-    description: "Full sales dashboard showing completed orders, customer details, and financial summary.",
-    details: "Located at /dashboard/sales. Shows all completed orders with customer cards, popular unit rankings, operational pipeline status, total revenue, and search. Basically your CRM for the platform.",
+    description: "What you made on your paid jobs, after materials and platform fees.",
+    details: "Located at /dashboard/sales. Pick this month, this year or all time to see what you kept, how it adds up, sales by month and the rack sizes that sell most. Paid jobs can be searched and open their job ticket. Download for taxes saves a spreadsheet. Unpaid jobs are listed separately as still to collect.",
   },
 ];
 
