@@ -26,7 +26,7 @@ const TABS = [
     label: "Jobs",
     tour: "nav-jobs",
     icon: Briefcase,
-    match: (p: string) => p.startsWith("/dashboard/leads") || p.startsWith("/dashboard/sales"),
+    match: (p: string) => p.startsWith("/dashboard/leads"),
   },
   { href: "/dashboard/build", label: "Quote", icon: HardHat, tour: "nav-quote", match: (p: string) => p.startsWith("/dashboard/build") },
   {

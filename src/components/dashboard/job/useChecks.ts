@@ -26,5 +26,13 @@ export function useChecks(leadId: string) {
       }),
     [key],
   );
-  return { checks, toggle };
+  const clear = useCallback(() => {
+    setChecks({});
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Private mode: nothing was saved
+    }
+  }, [key]);
+  return { checks, toggle, clear };
 }

@@ -70,7 +70,7 @@ THE PLATFORM (pick from these — don't dump them all at once):
 - **DIY Plan Downloads**: Customers who want to build themselves can buy DIY cut plans for $19. Pro subscribers get free access. Additional revenue stream.
 - **Discount Codes**: Create promo codes with percentage or fixed discounts, max uses, expiration dates. Great for promotions or repeat customers.
 - **Analytics Dashboard**: See page views, visitors, device breakdown, traffic sources, and conversions at /dashboard/analytics.
-- **Sales Insights / CRM**: Full sales dashboard at /dashboard/sales — completed orders, customer cards, revenue summary, popular unit rankings.
+- **Sales**: /dashboard/sales shows what they kept after materials and fees (this month, this year or all time), what's still to collect, top sizes, every paid job, and a spreadsheet download for taxes.
 - **Installer Leaderboard**: Monthly rankings of top performers by revenue and completed jobs. Friendly competition.
 - **Demand Signals**: The platform tracks customer demand in uncovered areas. New installers in high-demand ZIPs can get jobs from day one because waitlisted customers are auto-notified.
 - **Free Demo Call**: If someone wants to see the platform before signing up, they can book a free 15-minute demo call at storage-network.app/demo. A real person walks them through everything live — the 3D configurator, the dashboard, the marketing tools, all of it. Always offer this if someone seems hesitant or wants to see it in action before committing.

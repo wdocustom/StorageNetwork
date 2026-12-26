@@ -143,7 +143,7 @@ export default function ShoppingList({
             <li className="py-2">2½″ outdoor pocket hole screws, 2″ and 3″ exterior deck screws, 2″ lag screws</li>
             <li className="py-2">Titebond III outdoor wood glue</li>
           </ul>
-          <Link href="/dashboard/guides#chair-plans" className={secondaryBtn}>
+          <Link href="/dashboard/guides?view=chair" className={secondaryBtn}>
             Chair build plans
           </Link>
         </Card>

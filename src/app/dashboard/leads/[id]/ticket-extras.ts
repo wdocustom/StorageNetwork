@@ -6,9 +6,9 @@ import "server-only";
 
 import { calculateMaterialCostServer } from "@/app/actions/calculate-materials";
 import { generateBuildManifestServer } from "@/app/actions/build-manifest";
-import { getNetProfit } from "@/app/actions/fee-engine";
 import { getInstallTracking, type InstallTrackingState } from "@/app/actions/install-tracking";
 import { loadLeadAddons, type LeadAddon } from "@/lib/server/lead-addons";
+import { jobMoney } from "@/lib/job-money";
 import { expandPresetUnits, type BuildManifest, type QuoteUnit } from "@/lib/buildEngine.types";
 import { calculateNetPurchaseList, normalizeInventory, type NetPurchaseItem } from "@/utils/inventoryManager";
 import { isInventoryRackUnit } from "@/utils/rackInventory";
@@ -37,19 +37,21 @@ export interface TicketExtras {
   materialCost: number;
   feeAmount: number;
   feeRate: number;
-  /** After materials and the platform fee, before any discount */
+  /** The referral partner's cut, when one sent the customer */
+  partnerCut: number;
+  /** After materials, the platform fee and any partner cut, before any discount */
   netProfit: number;
   tracking: InstallTrackingState | null;
   addons: LeadAddon[];
   tip: number;
 }
 
-export async function loadTicketExtras(lead: LeadDetail, installer: InstallerTicketData, deposit: number): Promise<TicketExtras> {
+export async function loadTicketExtras(lead: LeadDetail, installer: InstallerTicketData): Promise<TicketExtras> {
+  // Once paid, what's in the garage today has nothing to do with this job's cost
   const units = lead.quote_data ?? [];
-  const total = lead.estimated_price || 0;
   const [materials, manifest, tracking, addons] = await Promise.all([
     units.length
-      ? calculateMaterialCostServer(units as unknown as MaterialConfig[], installer.materialPrices, installer.inventory).catch((err) => {
+      ? calculateMaterialCostServer(units as unknown as MaterialConfig[], installer.materialPrices, lead.status === "paid" ? null : installer.inventory).catch((err) => {
           console.error("[JobTicket] materials:", err);
           return null;
         })
@@ -64,13 +66,9 @@ export async function loadTicketExtras(lead: LeadDetail, installer: InstallerTic
     lead.deposit_paid ? loadLeadAddons(lead.id) : null,
   ]);
 
-  const profit = await getNetProfit({
-    totalPrice: total,
-    materialCost: materials?.totalCost ?? 0,
-    source: lead.source ?? undefined,
-    installerId: lead.installer_id ?? undefined,
-    actualDepositAmount: deposit > 0 ? deposit : undefined,
-  });
+  const materialCost = materials?.totalCost ?? 0;
+  // The card takes the discount off itself, so an unsaved one can show
+  const profit = jobMoney({ ...lead, discount_amount: 0 }, materialCost, installer.feeOverride);
 
   const raw = materials?.rawCounts;
   const built = expandPresetUnits(units); // what the cut plan numbers its units by
@@ -89,10 +87,11 @@ export async function loadTicketExtras(lead: LeadDetail, installer: InstallerTic
             miniUnits: built.flatMap((u, i) => (u.unitType === "mini" ? [i + 1] : [])),
           }
         : null,
-    materialCost: materials?.totalCost ?? 0,
-    feeAmount: profit.feeAmount,
+    materialCost,
+    feeAmount: profit.fee,
+    partnerCut: profit.partner,
     feeRate: profit.feeRate,
-    netProfit: profit.netProfit,
+    netProfit: profit.kept,
     tracking: tracking?.tracking ?? null,
     addons: addons?.addons ?? [],
     tip: addons?.tip ?? 0,

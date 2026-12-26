@@ -25,10 +25,11 @@ import { LADDER_JIG_PLAN_ID } from "@/lib/ladder-jig";
 // No Stripe Connect — all revenue goes to platform.
 // ═══════════════════════════════════════════════════════════════════════════
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  ...stripeConfig(),
-  apiVersion: "2025-12-15.clover",
-});
+// Made on first use: the Guides page imports this file, and a build has no key
+let _stripe: Stripe | null = null;
+function getStripe(): Stripe {
+  return (_stripe ??= new Stripe(process.env.STRIPE_SECRET_KEY!, { ...stripeConfig(), apiVersion: "2025-12-15.clover" }));
+}
 
 const supabase = getServiceClient();
 
@@ -89,7 +90,7 @@ export async function createJigPlanCheckout(): Promise<{
   try {
     const baseUrl = siteConfig.baseUrl;
 
-    const session = await stripe.checkout.sessions.create({
+    const session = await getStripe().checkout.sessions.create({
       mode: "payment",
       line_items: [
         {
@@ -106,7 +107,7 @@ export async function createJigPlanCheckout(): Promise<{
         },
       ],
       success_url: `${baseUrl}/dashboard/guides?jig=success&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${baseUrl}/dashboard/guides?jig=cancelled`,
+      cancel_url: `${baseUrl}/dashboard/guides?view=jig`,
       metadata: {
         type: "jig_plan",
         user_id: user.id,
@@ -135,7 +136,7 @@ export async function verifyJigPlanPurchase(
   if (!user) return { success: false, verified: false };
 
   try {
-    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    const session = await getStripe().checkout.sessions.retrieve(sessionId);
 
     if (
       session.payment_status === "paid" &&

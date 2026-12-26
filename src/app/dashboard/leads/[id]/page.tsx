@@ -62,7 +62,7 @@ export default async function JobTicketPage({ params }: { params: Promise<{ id: 
         : Promise.resolve(0),
   ]);
 
-  const extras = await loadTicketExtras(lead, installer, deposit);
+  const extras = await loadTicketExtras(lead, installer);
 
   // A waitlisted customer's details never reach the browser, only the masks
   const shown: LeadDetail =

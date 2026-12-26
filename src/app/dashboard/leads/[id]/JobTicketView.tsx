@@ -51,6 +51,7 @@ export interface LeadDetail {
   balance_due: number | null;
   payout_status: string | null;
   fee_status: string | null;
+  partner_cut_cents?: number | null;
   photo_url: string | null;
   quote_data: QuoteUnit[] | null;
   created_at: string;

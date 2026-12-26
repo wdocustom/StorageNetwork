@@ -62,10 +62,14 @@ import { PLAN_REF_COOKIE, cleanReferralId } from "@/lib/plan-splits";
 // src/lib/plan-splits.ts). The referring installer rides in metadata.
 // ═══════════════════════════════════════════════════════════════════════════
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
+// Made on first use: pages import this file, and a build has no key
+let _stripe: Stripe | null = null;
+function getStripe(): Stripe {
+  return (_stripe ??= new Stripe(process.env.STRIPE_SECRET_KEY!, {
   ...stripeConfig(),
   apiVersion: "2025-12-15.clover",
-});
+}));
+}
 
 /**
  * Check if the current user has free DIY plan access.
@@ -345,7 +349,7 @@ export async function createDIYPlanCheckout(
     // (/plans/checkout) instead of sending the buyer to checkout.stripe.com.
     // Same session, metadata and webhook as before; when payment completes,
     // Stripe redirects the page to return_url.
-    const session = await createEmbeddedCheckoutSession(stripe, {
+    const session = await createEmbeddedCheckoutSession(getStripe(), {
       mode: "payment",
       // FRIDAY is once per email: the email it was checked for is the one
       // they pay with (Checkout shows a prefilled email read-only).
@@ -482,7 +486,7 @@ async function createMiniPlanCheckout(
     const accountEmail = await guidesAccountEmail(sourceTag, buyer);
     const name = totePlanName(design);
     const meta = await checkoutMetaSafe(rawMeta, rawVisitorId, price, true);
-    const session = await createEmbeddedCheckoutSession(stripe, {
+    const session = await createEmbeddedCheckoutSession(getStripe(), {
       mode: "payment",
       // Owner price: pay with the email that owns the 27-gal plans
       ...(owner && !viaFriend && !sale

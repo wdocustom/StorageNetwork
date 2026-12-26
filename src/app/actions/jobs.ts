@@ -38,46 +38,6 @@ async function requireLeadOwnership(
   return { userId: user.id };
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// updateOperationalStatus — Pipeline state toggle from CRM cards
-// Updates the installer-facing operational status independently of payment.
-// ═══════════════════════════════════════════════════════════════════════════
-
-export type OperationalStatus = "new" | "scheduled" | "completed";
-
-const VALID_OP_STATUSES: OperationalStatus[] = ["new", "scheduled", "completed"];
-
-export async function updateOperationalStatus(
-  leadId: string,
-  status: OperationalStatus
-): Promise<{ success: boolean; error?: string }> {
-  if (!leadId) return { success: false, error: "Lead ID is required." };
-  if (!VALID_OP_STATUSES.includes(status)) {
-    return { success: false, error: `Invalid status: ${status}` };
-  }
-
-  const auth = await requireLeadOwnership(leadId);
-  if ("error" in auth) return { success: false, error: auth.error };
-
-  const { error } = await supabase
-    .from("leads")
-    .update({
-      operational_status: status,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", leadId);
-
-  if (error) {
-    console.error("[OperationalStatus] DB error:", error);
-    return { success: false, error: "Failed to update status." };
-  }
-
-  const { logActivityInternal } = await import("@/app/actions/installer-activity");
-  await logActivityInternal(auth.userId, "job_status_update", { leadId, status });
-
-  return { success: true };
-}
-
 /** Convert DB material_pricing_config to MaterialPrices for the calculator. */
 function toMaterialPrices(mpc: MaterialPricingConfig | null | undefined): MaterialPrices | undefined {
   if (!mpc) return undefined;
