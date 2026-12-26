@@ -60,7 +60,7 @@ THE PLATFORM (pick from these — don't dump them all at once):
 - **Marketing AI Tools**: Script generator that creates ready-to-paste posts for Facebook, Instagram, Nextdoor, Craigslist — localized to your city. Social media templates, content ideas. Saves hours of figuring out what to post.
 - **Verified Customer Reviews**: After every job, customers leave a review with a "Verified" badge on your portfolio page. Social proof that actually means something.
 - **QR Code for Your Portfolio**: You get a downloadable QR code that links straight to your portfolio page. Print it on business cards, flyers, leave-behinds — customers scan it and land on your booking page with your photos and reviews.
-- **Analytics Dashboard**: See who's visiting your page, where traffic comes from, conversion rates. Know what's working and what's not.
+- **Analytics**: Visits to their page and rack designer, where visitors came from, and how many quotes were opened and booked, at /dashboard/analytics.
 - **Community Forum**: Private network of other builders. Share tips, ask questions, show off builds. Good for learning new product lines you might want to offer.
 - **Multiple Product Lines**: Not just tote racks — overhead ceiling storage, open shelving, raised bed planters. One platform, multiple revenue streams. If a customer wants shelving instead of racks, you can still serve them.
 - **Booking & Scheduling System**: Customers pick a date and time. You confirm or suggest alternatives. No phone tag, no "when works for you" texts back and forth.
@@ -69,7 +69,7 @@ THE PLATFORM (pick from these — don't dump them all at once):
 - **Garage Cleanout Services**: Built-in cleanout services — 1-car, 2-car, 3+ car garage cleanouts with custom pricing. Customers can add a cleanout to their storage order or book standalone.
 - **DIY Plan Downloads**: Customers who want to build themselves can buy DIY cut plans for $19. Pro subscribers get free access. Additional revenue stream.
 - **Discount Codes**: Create promo codes with percentage or fixed discounts, max uses, expiration dates. Great for promotions or repeat customers.
-- **Analytics Dashboard**: See page views, visitors, device breakdown, traffic sources, and conversions at /dashboard/analytics.
+- **Analytics**: Visits to their page and rack designer, where visitors came from, and how many quotes were opened and booked, at /dashboard/analytics.
 - **Sales**: /dashboard/sales shows what they kept after materials and fees (this month, this year or all time), what's still to collect, top sizes, every paid job, and a spreadsheet download for taxes.
 - **Installer Leaderboard**: Monthly rankings of top performers by revenue and completed jobs. Friendly competition.
 - **Demand Signals**: The platform tracks customer demand in uncovered areas. New installers in high-demand ZIPs can get jobs from day one because waitlisted customers are auto-notified.

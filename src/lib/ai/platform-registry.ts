@@ -55,7 +55,7 @@ export const PAGES: PlatformPage[] = [
   { path: "/dashboard/schedule", name: "Schedule & Availability", audience: "installer", description: "Set working days, blackout dates, and toggle customer-facing scheduling on/off. When scheduling is off, customers skip the calendar step." },
   { path: "/dashboard/marketing", name: "Marketing Tools", audience: "installer", description: "Booking link to share (with QR code), quotes to follow up on with a ready message, a post writer for Nextdoor, Facebook, Google and more, messages for people who went quiet, and step-by-step guides to get found locally." },
   { path: "/dashboard/inventory", name: "Smart Inventory", audience: "installer", description: "Count the lumber, plywood and hardware on your shelf, and get one shopping list for all your booked jobs." },
-  { path: "/dashboard/analytics", name: "Analytics Dashboard", audience: "installer", description: "See page views, unique visitors, device breakdown, referrer sources, and conversion rates for your portfolio and design pages." },
+  { path: "/dashboard/analytics", name: "Analytics", audience: "installer", description: "See visits to your page and rack designer over 7, 30 or 90 days, where visitors came from, and how many quotes were opened and booked." },
   { path: "/dashboard/sales", name: "Sales", audience: "installer", description: "What you kept after materials and fees, by month, year or all time, what's still to collect, the sizes that sell most, every paid job, and a spreadsheet download for taxes." },
   { path: "/dashboard/referrals", name: "Referral Dashboard", audience: "installer", description: "Track all installers you've referred, bounty status, and payment history from the referral bounty program." },
   { path: "/dashboard/guides", name: "Guides and plans", audience: "installer", description: "Build plans (tote racks, the $9 ladder jig, the Adirondack chair), an install-day checklist, and how-to videos." },
@@ -219,7 +219,7 @@ export const FEATURES: PlatformFeature[] = [
     name: "Community Forum",
     audience: "installer",
     description: "Private network of builders sharing tips, questions, and build photos.",
-    details: "Located at /community. Installers can create posts, comment, vote, and share images. Moderated by the team. Great for learning new techniques, troubleshooting builds, and connecting with other installers.",
+    details: "Located at /community (More, then Community). Installers can post a question or build with photos, reply, and mark posts helpful. Posts with new replies move to the top.",
   },
   {
     id: "leaderboard",
@@ -239,8 +239,8 @@ export const FEATURES: PlatformFeature[] = [
     id: "analytics",
     name: "Analytics Dashboard",
     audience: "installer",
-    description: "Track page views, visitors, conversions, and traffic sources for your portfolio and design pages.",
-    details: "Located at /dashboard/analytics. Shows unique visitors, page views, device breakdown (mobile vs desktop), referrer sources, hourly traffic patterns, and conversion tracking. Helps you understand what's working and where your customers are coming from.",
+    description: "Visits to your page and rack designer, where they came from, and how many quotes turned into jobs.",
+    details: "Located at /dashboard/analytics. Pick 7, 30 or 90 days. Shows page visits against the days before, a bar for each day, where visitors came from (Facebook, Google and so on), roughly where they live, quotes made, opened and booked, and the towns with the most jobs. What they earned is on /dashboard/sales.",
   },
   {
     id: "sales-insights",
@@ -286,7 +286,7 @@ export const FAQ: PlatformFaq[] = [
   { question: "Can I create discount codes?", answer: "Yes. You can create custom promo codes with percentage or fixed discounts, set max uses, expiration dates, and minimum order amounts. Great for promotions or repeat customer incentives.", audience: "installer" },
   { question: "What bestseller presets are available?", answer: "There are 6 bestseller presets: Indiana Joe (2×4+2×2+2×4), The Long Ranger (2×4+4×2), The Gass Station (1×4+4×2+1×4), Track Norris (4×2 drawer slides), The Rack City Roller (3×2 frame with wheels and top, no totes), and The Mayor of Rack City (4×2 frame with wheels and top, no totes). Installers can enable/disable each one and override pricing.", audience: "both" },
   { question: "Do you track lumber inventory?", answer: "Yes. The Smart Inventory Manager at /dashboard/inventory tracks your lumber stock across jobs. It gives you one shopping list for all your booked jobs, minus what's already on your shelf, and finishing a job updates the count.", audience: "installer" },
-  { question: "How do I see my analytics?", answer: "Your analytics dashboard at /dashboard/analytics shows page views, unique visitors, device breakdown, referrer sources, and conversion rates. You can see where your traffic comes from and what's converting.", audience: "installer" },
+  { question: "How do I see my analytics?", answer: "Open More, then Analytics (/dashboard/analytics). It shows visits to your page and rack designer, where they came from, and how many quotes were opened and booked.", audience: "installer" },
   { question: "What happens in areas with no installer?", answer: "Customers in uncovered areas join a waitlist. The platform tracks demand by ZIP code. When a new installer signs up in that area, all waitlisted customers are automatically notified and routed to them — so new installers in high-demand areas can get jobs from day one.", audience: "installer" },
 ];
 

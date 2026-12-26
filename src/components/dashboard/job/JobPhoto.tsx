@@ -7,28 +7,8 @@ import { useRef, useState } from "react";
 import Image from "next/image";
 import { Camera } from "lucide-react";
 import { uploadJobPhoto } from "@/app/actions/photo-upload";
+import { shrinkPhoto } from "@/lib/shrink-photo";
 import { Busy, Card, ErrorNote, secondaryBtn } from "@/components/dashboard/ui";
-
-/** Phone photos are huge: 1920px at most, as a JPEG */
-async function shrink(file: File): Promise<File> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new window.Image();
-    img.src = url;
-    await img.decode();
-    const scale = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(img.naturalWidth * scale);
-    canvas.height = Math.round(img.naturalHeight * scale);
-    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.8));
-    return blob ? new File([blob], "job.jpg", { type: "image/jpeg" }) : file;
-  } catch {
-    return file; // the browser can't read it; send it as it is
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 export default function JobPhoto({ leadId, photoUrl, onSaved }: { leadId: string; photoUrl: string | null; onSaved: () => void }) {
   const input = useRef<HTMLInputElement>(null);
@@ -45,7 +25,7 @@ export default function JobPhoto({ leadId, photoUrl, onSaved }: { leadId: string
     setError(null);
     try {
       const body = new FormData();
-      body.append("photo", await shrink(file));
+      body.append("photo", await shrinkPhoto(file, "job.jpg"));
       const r = await uploadJobPhoto(leadId, body);
       if (!r.success || !r.publicUrl) return setError(r.error || "The photo didn't save. Please try again.");
       setSaved(r.publicUrl);

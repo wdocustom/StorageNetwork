@@ -18,7 +18,7 @@ import TodayQuotes from "@/components/dashboard/TodayQuotes";
 import ShareLink from "@/components/dashboard/ShareLink";
 import RackDrawing from "@/components/build/RackDrawing";
 import { listQuoteRequests } from "@/app/actions/quote-requests";
-import { loadProfileViews } from "@/lib/server/dashboard-insights";
+import { loadVisitCount } from "@/lib/server/visits";
 import PageHeader from "@/components/dashboard/PageHeader";
 import ToteRentalsTile from "@/components/dashboard/ToteRentalsTile";
 import DesignerTile from "@/components/dashboard/DesignerTile";
@@ -190,9 +190,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 {jobsDone > 0 ? `${money}, ${jobsDone} ${jobsDone === 1 ? "job" : "jobs"}` : "None yet"}
               </Tile>
               <Tile href="/dashboard/analytics" icon={Eye} title="Page visits">
-                {profile?.slug ? (
+                {profile ? (
                   <Suspense fallback="Last 30 days">
-                    <Views slug={profile.slug} />
+                    <Views userId={profile.id} slug={profile.slug} />
                   </Suspense>
                 ) : (
                   "Set up your page"
@@ -226,9 +226,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   );
 }
 
-async function Views({ slug }: { slug: string }) {
-  const { views, before } = await loadProfileViews(slug).catch(() => ({ views: 0, before: 0 }));
-  return `${views.toLocaleString()} in 30 days${before && views > before ? `, up from ${before.toLocaleString()}` : ""}`;
+async function Views({ userId, slug }: { userId: string; slug: string | null }) {
+  const count = await loadVisitCount(userId, slug).catch(() => null);
+  if (!count) return "Last 30 days";
+  const { visits, before } = count;
+  return `${visits.toLocaleString()} in 30 days${before && visits > before ? `, up from ${before.toLocaleString()}` : ""}`;
 }
 
 const tile = "bg-slate-900 transition hover:bg-slate-800/70 active:scale-[0.99]";

@@ -1,6 +1,7 @@
 "use server";
 
 import { getServiceClient } from "@/lib/supabase-server";
+import { getAuthenticatedUser } from "@/lib/auth";
 import { randomUUID } from "crypto";
 import {
   enforceActionRateLimit,
@@ -12,14 +13,14 @@ const getSupabase = getServiceClient;
 const COMMUNITY_BUCKET = "community-images";
 
 // ── Create a new upload session ──────────────────────────────────────────
-export async function createUploadSession(
-  userId: string
-): Promise<{ token: string }> {
+export async function createUploadSession(): Promise<{ token: string }> {
+  const user = await getAuthenticatedUser();
+  if (!user) throw new Error("Sign in again to add photos.");
   const token = randomUUID();
 
   const { error } = await getSupabase().from("qr_upload_sessions").insert({
     token,
-    user_id: userId,
+    user_id: user.id,
   });
 
   if (error) {
@@ -75,11 +76,9 @@ export async function uploadToSession(
     "image/png",
     "image/webp",
     "image/gif",
-    "image/heic",
-    "image/heif",
   ];
-  if (file.type && !allowed.includes(file.type)) {
-    return { success: false, error: "Invalid image type." };
+  if (!allowed.includes(file.type)) {
+    return { success: false, error: "That photo can't be used. Try a JPEG or PNG." };
   }
   if (file.size > 10 * 1024 * 1024) {
     return { success: false, error: "Image must be under 10MB." };
@@ -92,19 +91,19 @@ export async function uploadToSession(
   if (!bucketData) {
     await getSupabase().storage.createBucket(COMMUNITY_BUCKET, {
       public: true,
-      fileSizeLimit: 10 * 1024 * 1024,
+      fileSizeLimit: 15 * 1024 * 1024,
     });
   }
 
   // Upload to a temp QR path
-  const ext = file.name.split(".").pop() || "jpg";
-  const storagePath = `qr-upload/${token}/${Date.now()}.${ext}`;
+  const ext = file.type.split("/")[1].replace("jpeg", "jpg");
+  const storagePath = `qr-upload/${token}/${randomUUID()}.${ext}`;
   const buffer = Buffer.from(await file.arrayBuffer());
 
   const { error: uploadError } = await getSupabase().storage
     .from(COMMUNITY_BUCKET)
     .upload(storagePath, buffer, {
-      contentType: file.type || "image/jpeg",
+      contentType: file.type,
       upsert: true,
     });
 
@@ -163,10 +162,4 @@ export async function getSessionImages(
       name: i.name,
     })),
   };
-}
-
-// ── Close/destroy session ────────────────────────────────────────────────
-export async function closeUploadSession(token: string): Promise<void> {
-  // Cascade delete removes images too
-  await getSupabase().from("qr_upload_sessions").delete().eq("token", token);
 }

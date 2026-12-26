@@ -58,9 +58,11 @@ export default async function MorePage() {
   const db = getServiceClient();
   const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
   const today = new Date().toISOString().slice(0, 10);
-  const [{ data: profile }, { count: posts }, { data: off }, { data: totes }] = await Promise.all([
+  const [{ data: profile }, { count: posts }, { count: replies }, { data: off }, { data: totes }] = await Promise.all([
     db.from("profiles").select("business_name, first_name, is_pro, is_admin, is_realtor, structure_only").eq("id", user.id).single(),
     db.from("posts").select("id", { count: "exact", head: true }).gte("created_at", weekAgo),
+    // Other people's replies to this installer's own posts
+    db.from("comments").select("id, posts!inner(author_id)", { count: "exact", head: true }).eq("posts.author_id", user.id).neq("author_id", user.id).gte("created_at", weekAgo),
     db.from("installer_blackout_dates").select("start_date, end_date").eq("installer_id", user.id).gte("end_date", today).order("start_date").limit(1).maybeSingle(),
     db.from("tote_businesses").select("status").eq("owner_id", user.id).maybeSingle(),
   ]);
@@ -121,7 +123,7 @@ export default async function MorePage() {
             { href: "/dashboard/sales", label: "Sales", detail: "What you've earned and what's left to collect", icon: DollarSign },
             { href: "/dashboard/schedule", label: "Schedule", detail: timeOff ?? "Work days and days off", icon: CalendarOff, live: !!timeOff },
             { href: "/dashboard/inventory", label: "Inventory", detail: "What to buy, and what's on your shelf", icon: Package },
-            { href: "/dashboard/analytics", label: "Analytics", detail: "Who's visiting your link", icon: BarChart3 },
+            { href: "/dashboard/analytics", label: "Analytics", detail: "Visits, where they came from, and quotes booked", icon: BarChart3 },
           ]}
         />
 
@@ -131,7 +133,7 @@ export default async function MorePage() {
             { href: "/dashboard/tote-rentals", label: "Tote rentals", detail: !totes ? "Rent moving totes too" : totes.status === "live" ? "Your rental business" : "Not live yet. Finish setting it up", icon: Boxes },
             { href: "/dashboard/referral-partners", label: "Referral partners", detail: "Give someone their own link to send you customers", icon: Handshake },
             { href: "/dashboard/referrals", label: "Invite installers", detail: "Your invite link and who has joined", icon: Share2 },
-            { href: "/community", label: "Community", detail: posts ? `${posts} new ${posts === 1 ? "post" : "posts"} this week` : "Talk with other installers", icon: Users, live: !!posts },
+            { href: "/community", label: "Community", detail: replies ? `${replies} ${replies === 1 ? "reply" : "replies"} to your posts this week` : posts ? `${posts} new ${posts === 1 ? "post" : "posts"} this week` : "Ask other installers anything", icon: Users, live: !!(replies || posts) },
             ...(profile?.is_realtor ? [{ href: "/realtors/dashboard", label: "Realtor portal", detail: "Your realtor account", icon: Building2 }] : []),
           ]}
         />
