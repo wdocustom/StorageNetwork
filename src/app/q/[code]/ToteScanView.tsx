@@ -59,7 +59,7 @@ export default function ToteScanView({ scan }: { scan: ToteScan }) {
           <h1 className="mt-4 text-3xl font-black">This tote is private</h1>
           <p className="mt-2 text-lg text-stone-600">
             It&apos;s part of someone&apos;s move, and only they can see what&apos;s inside. If it&apos;s yours, open your rental page from your booking email and
-            tap Scan a tote.
+            tap Scan a tote. Helping them pack? Ask them to send you the packing list.
           </p>
         </>
       )}
@@ -69,6 +69,7 @@ export default function ToteScanView({ scan }: { scan: ToteScan }) {
           <ToteContents
             key={scan.moveToteId}
             tote={scan}
+            rooms={scan.rooms}
             lid={scan.brand.color}
             next={
               <ScanTote from={scan.code} className="bg-slate-900 text-white hover:bg-slate-800">
@@ -153,6 +154,7 @@ function Open({ code, lid, brandName }: { code: string; lid: string; brandName: 
           {error}
         </p>
       )}
+      <p className="mt-4 text-stone-600">Helping someone else pack? Ask them to send you their packing list instead.</p>
       <h2 className="mb-3 mt-8 text-xl font-extrabold">How it works</h2>
       <PackingSteps lid={lid} />
       <p className="mt-4 flex items-start gap-2 text-stone-600">

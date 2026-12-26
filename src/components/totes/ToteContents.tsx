@@ -6,9 +6,12 @@
 // private link's key). Colors and corners come from the site around it.
 
 import { useRef, useState } from "react";
-import { Camera, Check, Loader2, Plus, Trash2 } from "lucide-react";
+import { Camera, Check, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { PhotoArt } from "@/components/totes/PackingArt";
-import { addMoveItems, deleteMoveItem, scanToteContents, updateMoveTote, type MoveItem } from "@/app/actions/tote-moves";
+import { RoomForm } from "@/components/totes/RoomForm";
+import { useFresh } from "@/components/totes/useFresh";
+import { roomChoices, sameRoom, type Room } from "@/lib/tote-rooms";
+import { addMoveItems, deleteMoveItem, getMoveTote, renameRoom, scanToteContents, updateMoveTote, type MoveItem } from "@/app/actions/tote-moves";
 
 const field =
   "w-full rounded-[var(--r-in,12px)] border border-[#C9D3E0] bg-white px-3.5 py-3 text-base text-[#0E1A2B] outline-none placeholder:text-[#66758A] focus:border-[var(--deep,#0E1A2B)] focus:ring-2 focus:ring-[#0E1A2B]/15";
@@ -35,8 +38,6 @@ async function photoBase64(file: File): Promise<string> {
   }
 }
 
-const ROOMS = ["Kitchen", "Living Room", "Bedroom", "Kids Bedroom", "Bathroom", "Office", "Garage", "Laundry", "Basement"];
-
 export interface ToteSoFar {
   moveToteId: string;
   nickname: string | null;
@@ -44,10 +45,12 @@ export interface ToteSoFar {
   items: MoveItem[];
 }
 
-export default function ToteContents({ tote, rental, lid, next: nextTote, readOnly = false, onChange }: { tote: ToteSoFar; rental?: string; lid: string; /** The button that scans the next one */ next?: React.ReactNode; readOnly?: boolean; onChange?: (t: Partial<ToteSoFar>) => void }) {
+export default function ToteContents({ tote, rooms: startRooms, rental, lid, next: nextTote, readOnly = false, onChange }: { tote: ToteSoFar; /** Rooms already on their totes */ rooms: Room[]; rental?: string; lid: string; /** The button that scans the next one */ next?: React.ReactNode; readOnly?: boolean; onChange?: (t: Partial<ToteSoFar>) => void }) {
   const [items, setItemsNow] = useState<MoveItem[]>(tote.items);
   const [meta, setMeta] = useState({ nickname: tote.nickname ?? "", room: tote.room ?? "" });
   const [savedMeta, setSavedMeta] = useState(meta);
+  const [rooms, setRooms] = useState(startRooms);
+  const [naming, setNaming] = useState<"add" | "rename" | null>(null);
   const [name, setName] = useState("");
   const [qty, setQty] = useState("1");
   const [scanning, setScanning] = useState<{ done: number; total: number } | null>(null);
@@ -61,22 +64,47 @@ export default function ToteContents({ tote, rental, lid, next: nextTote, readOn
   const itemRef = useRef<HTMLInputElement>(null);
   // Several photos save one after another: always add to the newest list
   const latest = useRef(items);
-  const setItems = (next: MoveItem[]) => {
+  // Counts changes made here, so a slower look at the server can't undo one
+  const changes = useRef(0);
+  const setItems = (all: MoveItem[]) => {
+    changes.current++;
+    const next = all.filter((i, n) => all.findIndex((x) => x.id === i.id) === n);
     latest.current = next;
     setItemsNow(next);
     onChange?.({ items: next });
   };
   const metaDirty = meta.nickname !== savedMeta.nickname || meta.room !== savedMeta.room;
   const keepMeta = (m: typeof meta) => {
+    changes.current++;
     setSavedMeta(m);
     onChange?.({ nickname: m.nickname || null, room: m.room || null });
   };
 
   const saveMeta = async (m = meta) => {
-    const r = await updateMoveTote(tote.moveToteId, m, rental).catch(() => ({ ok: false as const, error: "The name and room didn't save. Try again." }));
+    // Only what changed here: the other may just have been set on another phone
+    const changed = { ...(m.nickname !== savedMeta.nickname && { nickname: m.nickname }), ...(m.room !== savedMeta.room && { room: m.room }) };
+    const r = await updateMoveTote(tote.moveToteId, changed, rental).catch(() => ({ ok: false as const, error: "The name and room didn't save. Try again." }));
     if (r.ok) keepMeta(m);
     else setError(r.error);
+    return r;
   };
+
+  // Someone else may be packing this one too
+  const look = async () => {
+    if (scanning || busy) return;
+    const before = changes.current;
+    const now = await getMoveTote(tote.moveToteId, rental).catch(() => null);
+    if (!now || before !== changes.current) return;
+    setRooms(now.rooms);
+    const m = { nickname: now.tote.nickname ?? "", room: now.tote.room ?? "" };
+    // Not over a name they're typing
+    setMeta((cur) => (cur.nickname === savedMeta.nickname && cur.room === savedMeta.room ? m : cur));
+    setSavedMeta(m);
+    latest.current = now.tote.items;
+    setItemsNow(now.tote.items);
+    onChange?.({ items: now.tote.items, nickname: now.tote.nickname, room: now.tote.room });
+  };
+  useFresh(look, !readOnly);
 
   // One or more photos: each one's items are saved straight away; the
   // room and name typed above steer the categories, so save those first.
@@ -199,12 +227,32 @@ export default function ToteContents({ tote, rental, lid, next: nextTote, readOn
     );
   }
 
-  const rooms = Array.from(new Set([...(meta.room ? [meta.room] : []), ...ROOMS])).slice(0, 9);
-  const pickRoom = (room: string) => {
-    const m = { ...meta, room: room === meta.room ? "" : room };
+  // This tote only
+  const setRoom = async (room: string) => {
+    const m = { ...meta, room };
     setMeta(m);
-    saveMeta(m);
+    const r = await saveMeta(m);
+    if (r.ok) {
+      const others = rooms.map((x) => (x.name === meta.room ? { ...x, count: x.count - 1 } : x)).filter((x) => x.count > 0);
+      const into = others.find((x) => x.name === room);
+      setRooms(!room ? others : into ? others.map((x) => (x === into ? { ...x, count: x.count + 1 } : x)) : [...others, { name: room, count: 1 }]);
+    }
+    return r;
   };
+  const renameAll = async (to: string) => {
+    const from = meta.room;
+    const r = await renameRoom(tote.moveToteId, from, to, rental);
+    if (r.ok) {
+      setMeta((m) => ({ ...m, room: to }));
+      keepMeta({ ...savedMeta, room: to });
+      setRooms((l) => l.map((x) => (x.name === from ? { ...x, name: to } : x)));
+    }
+    return r;
+  };
+  const inRoom = rooms.find((r) => r.name === meta.room)?.count ?? 1;
+  // Typing a room they have picks it
+  const setTyped = (to: string) => setRoom(rooms.find((r) => sameRoom(r.name, to))?.name ?? to);
+  const bedroom = /bedroom$/i.test(meta.room);
   return (
     <>
       {!readOnly && (
@@ -263,18 +311,39 @@ export default function ToteContents({ tote, rental, lid, next: nextTote, readOn
           <fieldset className="mt-4">
             <legend className="text-lg font-extrabold">Which room is it going to?</legend>
             <div className="mt-2 flex flex-wrap gap-2">
-              {rooms.map((r) => (
+              {roomChoices(rooms, meta.room).map((r) => (
                 <button
                   key={r}
                   type="button"
                   aria-pressed={r === meta.room}
-                  onClick={() => pickRoom(r)}
+                  onClick={() => {
+                    setNaming(null);
+                    setRoom(r === meta.room ? "" : r);
+                  }}
                   className={`min-h-11 rounded-full px-4 font-bold ring-1 ${r === meta.room ? "bg-[var(--deep,#0E1A2B)] text-white ring-[var(--deep,#0E1A2B)]" : "bg-white ring-[#C9D3E0] hover:bg-[#F1F4F8]"}`}
                 >
                   {r}
                 </button>
               ))}
+              <button type="button" aria-expanded={naming === "add"} onClick={() => setNaming(naming === "add" ? null : "add")} className="flex min-h-11 items-center gap-1.5 rounded-full border border-dashed border-[#66758A] px-4 font-bold hover:bg-[#F1F4F8]">
+                <Plus className="h-4 w-4" aria-hidden /> Add a room
+              </button>
             </div>
+            {meta.room && !naming && (
+              <button type="button" onClick={() => setNaming("rename")} className="mt-1 flex min-h-11 items-center gap-2 font-bold underline underline-offset-4">
+                <Pencil className="h-4 w-4" aria-hidden /> {bedroom ? "Whose room is it? Name it" : `Rename ${meta.room}`}
+              </button>
+            )}
+            {naming === "add" && <RoomForm key="add" label="What's the room called?" onClose={() => setNaming(null)} saves={[{ text: "Add room", save: setTyped }]} />}
+            {naming === "rename" && meta.room && (
+              <RoomForm
+                key="rename"
+                label={bedroom ? "Whose room is it?" : `New name for ${meta.room}`}
+                start={meta.room}
+                onClose={() => setNaming(null)}
+                saves={inRoom > 1 ? [{ text: inRoom === 2 ? "Rename on both totes" : `Rename on all ${inRoom} totes`, save: renameAll }, { text: "Just this tote", save: setTyped }] : [{ text: "Save", save: renameAll }]}
+              />
+            )}
           </fieldset>
           <label className="mt-5 block text-lg font-extrabold">
             What do you call this tote?

@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   toteBooking: null as string | null,
   tote: {} as Record<string, unknown>,
   rental: null as Record<string, unknown> | null,
+  updates: [] as { patch: Record<string, unknown>; where: Record<string, unknown> }[],
   link: null as { id: string; move_id: string; nickname: string | null; room: string | null } | null,
 }));
 
@@ -48,6 +49,7 @@ vi.mock("@/lib/supabase-server", () => ({
       Object.assign(chain, {
         select: () => chain,
         neq: () => chain,
+        update: (patch: Record<string, unknown>) => (state.updates.push({ patch, where: filters }), chain),
         insert: (row: Record<string, unknown>) => {
           if (table === "tote_move_totes") state.link = { id: "mt-new", nickname: null, room: null, ...row, totes: { code: CODE }, tote_move_items: [] } as unknown as typeof state.link;
           return chain;
@@ -64,11 +66,12 @@ vi.mock("@/lib/supabase-server", () => ({
   }),
 }));
 
-import { getToteScan, scanRentalTote } from "./tote-moves";
+import { getMoveTote, getToteScan, renameRoom, scanRentalTote } from "./tote-moves";
 
 beforeEach(() => {
   state.cookie = undefined;
   state.session = undefined;
+  state.updates = [];
   state.toteBooking = null;
   state.tote = {};
   state.sessions = [];
@@ -194,5 +197,35 @@ describe("a phone holding an older list", () => {
     expect(await listed({ business_id: "another" })).toBe(false);
     state.toteBooking = "someone-elses";
     expect(await listed({})).toBe(false);
+  });
+});
+
+describe("several people, one list", () => {
+  beforeEach(() => {
+    state.link = { id: "mt1", move_id: "m-owner", nickname: null, room: "Bedroom", totes: { code: CODE }, tote_move_items: [] } as unknown as typeof state.link;
+  });
+
+  it("renames a room on every tote in the list, from any phone that has it", async () => {
+    state.cookie = OWNER;
+    expect(await renameRoom("mt1", "Bedroom", "  Emma's   room ")).toEqual({ ok: true });
+    expect(state.updates).toEqual([{ patch: { room: "Emma's room" }, where: { move_id: "m-owner", room: "Bedroom" } }]);
+  });
+
+  it("won't merge two rooms under one name, or save a blank one", async () => {
+    state.cookie = OWNER;
+    expect((await renameRoom("mt1", "Office", "bedroom")).ok).toBe(false);
+    expect((await renameRoom("mt1", "Bedroom", "  ")).ok).toBe(false);
+    expect(state.updates).toEqual([]);
+  });
+
+  it("shows and renames nothing for anyone else", async () => {
+    for (const cookie of [undefined, OTHER]) {
+      state.cookie = cookie;
+      expect((await renameRoom("mt1", "Bedroom", "Mine")).ok).toBe(false);
+      expect(await getMoveTote("mt1")).toBeNull();
+    }
+    expect(state.updates).toEqual([]);
+    state.cookie = OWNER;
+    expect(await getMoveTote("mt1")).toMatchObject({ tote: { code: CODE }, rooms: [{ name: "Bedroom", count: 1 }] });
   });
 });
