@@ -1,3 +1,4 @@
+import { emailButton } from "@/lib/emails/components/emailParts";
 import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 
@@ -30,9 +31,9 @@ export async function sendContractorAgreementInvite(
   } = data;
 
   const html = masterEmailLayout(
-    "Agreement Ready for Signature",
+    "Agreement ready for signature",
     `
-    <p style="margin:0 0 8px;color:#facc15;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;">
+    <p style="margin:0 0 8px;color:#facc15;font-size:13px;font-weight:700;">
       Agreement ready for signature
     </p>
     <p style="margin:0 0 18px;color:#ffffff;font-size:22px;font-weight:800;line-height:1.3;">
@@ -41,21 +42,21 @@ export async function sendContractorAgreementInvite(
 
     <p style="margin:0 0 16px;color:#ffffff;font-size:16px;">Hi ${escapeHtml(contractorName)},</p>
 
-    <p style="margin:0 0 18px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 18px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       ${escapeHtml(companySignerName)} has signed and sent you the agreement
       above for review. Click the button below to read the full terms and
       complete your signature.
     </p>
 
-    <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:24px;margin:0 0 28px;">
-      <p style="margin:0 0 6px;color:#a3a3a3;font-size:12px;text-transform:uppercase;letter-spacing:1px;">
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:24px;margin:0 0 28px;">
+      <p style="margin:0 0 6px;color:#a3a3a3;font-size:13px;">
         Effective date
       </p>
       <p style="margin:0 0 18px;color:#ffffff;font-size:16px;font-weight:700;">
         ${escapeHtml(effectiveDate)}
       </p>
 
-      <p style="margin:0 0 6px;color:#a3a3a3;font-size:12px;text-transform:uppercase;letter-spacing:1px;">
+      <p style="margin:0 0 6px;color:#a3a3a3;font-size:13px;">
         Signature on file from Storage-Network
       </p>
       <p style="margin:0 0 24px;color:#ffffff;font-size:16px;font-weight:700;">
@@ -63,25 +64,22 @@ export async function sendContractorAgreementInvite(
       </p>
 
       <div style="text-align:center;">
-        <a href="${signUrl}"
-           style="display:inline-block;background-color:#facc15;color:#000000;padding:14px 32px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:15px;">
-          Review &amp; Sign
-        </a>
+        ${emailButton(signUrl, "Review & sign")}
       </div>
     </div>
 
-    <p style="margin:0 0 18px;color:#a3a3a3;font-size:13px;line-height:1.7;">
+    <p style="margin:0 0 18px;color:#a3a3a3;font-size:14px;line-height:1.7;">
       The signing page asks you to type your full legal name to accept the
       terms. Your typed signature, along with the timestamp, is recorded as
       the binding acceptance of this agreement.
     </p>
 
-    <p style="margin:0 0 28px;color:#666;font-size:12px;line-height:1.6;">
+    <p style="margin:0 0 28px;color:#a3a3a3;font-size:13px;line-height:1.6;">
       If you weren't expecting this email, ignore it — the link is single-use
       and tied to your inbox. Questions? Reply to this message.
     </p>
 
-    <p style="margin:0;color:#555;font-size:13px;">— Storage-Network</p>
+    <p style="margin:0;color:#a3a3a3;font-size:14px;">— Storage-Network</p>
     `
   );
 
@@ -107,9 +105,9 @@ export async function sendContractorAgreementSignedReceipt(
   const { contractorName, agreementTitle, signedAt, typedSignature } = data;
 
   const html = masterEmailLayout(
-    "Agreement Signed",
+    "Agreement signed",
     `
-    <p style="margin:0 0 8px;color:#22c55e;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;">
+    <p style="margin:0 0 8px;color:#22c55e;font-size:13px;font-weight:700;">
       Signature recorded
     </p>
     <p style="margin:0 0 18px;color:#ffffff;font-size:22px;font-weight:800;line-height:1.3;">
@@ -118,20 +116,20 @@ export async function sendContractorAgreementSignedReceipt(
 
     <p style="margin:0 0 16px;color:#ffffff;font-size:16px;">Hi ${escapeHtml(contractorName)},</p>
 
-    <p style="margin:0 0 18px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 18px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       Thanks — your signature has been recorded. Keep this email as proof
       of acceptance. The terms above are now in effect between both parties.
     </p>
 
-    <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:24px;margin:0 0 28px;">
-      <p style="margin:0 0 6px;color:#a3a3a3;font-size:12px;text-transform:uppercase;letter-spacing:1px;">
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:24px;margin:0 0 28px;">
+      <p style="margin:0 0 6px;color:#a3a3a3;font-size:13px;">
         Signed by
       </p>
       <p style="margin:0 0 18px;color:#ffffff;font-size:16px;font-weight:700;">
         ${escapeHtml(typedSignature)}
       </p>
 
-      <p style="margin:0 0 6px;color:#a3a3a3;font-size:12px;text-transform:uppercase;letter-spacing:1px;">
+      <p style="margin:0 0 6px;color:#a3a3a3;font-size:13px;">
         Timestamp
       </p>
       <p style="margin:0;color:#ffffff;font-size:16px;font-weight:700;">
@@ -139,7 +137,7 @@ export async function sendContractorAgreementSignedReceipt(
       </p>
     </div>
 
-    <p style="margin:0;color:#555;font-size:13px;">— Storage-Network</p>
+    <p style="margin:0;color:#a3a3a3;font-size:14px;">— Storage-Network</p>
     `
   );
 

@@ -111,7 +111,7 @@ describe("submitQuoteRequest", () => {
     expect(sendTransactionalEmail).toHaveBeenCalledTimes(1);
     const email = sendTransactionalEmail.mock.calls[0][0] as { to: string; html: string };
     expect(email.to).toBe("inst@example.com");
-    expect(email.html).toContain(`/dashboard/build?from=${LEAD}&request=req-1`);
+    expect(email.html).toContain(`/dashboard/build?from=${LEAD}&amp;request=req-1`);
   });
 
   it("drops choices this installer doesn't offer", async () => {

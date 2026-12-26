@@ -1,5 +1,6 @@
 "use server";
 
+import { emailButton } from "@/lib/emails/components/emailParts";
 // ═══════════════════════════════════════════════════════════════════════════
 // Quote Requests — returning customers asking for a new quote
 //
@@ -247,31 +248,29 @@ async function notifyInstaller(p: {
   const requestsUrl = `${base}/dashboard/leads?tab=requests`;
   const safeName = escapeHtml(p.name);
   const wantsHtml = p.wants.length
-    ? `<ul style="margin:0 0 16px;padding-left:20px;color:#e2e8f0;font-size:14px;">${p.wants
+    ? `<ul style="margin:0 0 16px;padding-left:20px;color:#e5e5e5;font-size:15px;">${p.wants
         .map((w) => `<li style="margin:0 0 4px;">${escapeHtml(requestWantLabel(w, installer.services))}</li>`)
         .join("")}</ul>`
     : "";
   const notesHtml = p.notes
-    ? `<div style="background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px;margin:0 0 16px;color:#e2e8f0;font-size:14px;line-height:1.6;white-space:pre-wrap;">${escapeHtml(p.notes)}</div>`
+    ? `<div style="background:#111111;border:1px solid #262626;border-radius:12px;padding:16px;margin:0 0 16px;color:#e5e5e5;font-size:15px;line-height:1.6;white-space:pre-wrap;">${escapeHtml(p.notes)}</div>`
     : "";
   const contact = [p.email && escapeHtml(p.email), p.phone && escapeHtml(p.phone)].filter(Boolean).join(" · ");
 
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
   const html = emailShell(
-    "New Quote Request",
+    "New quote request",
     `
-    <p style="margin:0 0 16px;color:#e2e8f0;font-size:16px;">
+    <p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">
       <strong style="color:#facc15;">${safeName}</strong>, a past customer of yours, wants a new quote.
     </p>
     ${wantsHtml}
     ${notesHtml}
-    <p style="margin:0 0 24px;color:#94a3b8;font-size:13px;">${contact}</p>
+    <p style="margin:0 0 24px;color:#a3a3a3;font-size:14px;">${contact}</p>
     <div style="text-align:center;margin-bottom:16px;">
-      <a href="${buildUrl}" style="display:inline-block;background:#facc15;color:#0f172a;padding:14px 40px;border-radius:12px;font-weight:900;text-decoration:none;font-size:14px;text-transform:uppercase;letter-spacing:0.5px;">
-        Build Their Quote &rarr;
-      </a>
+      ${emailButton(buildUrl, "Build their quote")}
     </div>
-    <p style="margin:0;color:#64748b;font-size:12px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       Their details are filled in for you. Or see it in
       <a href="${requestsUrl}" style="color:#facc15;">Jobs / Leads &rarr; Requests</a>.
     </p>

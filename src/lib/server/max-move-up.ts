@@ -1,3 +1,4 @@
+import { emailButton } from "@/lib/emails/components/emailParts";
 import "server-only";
 
 import { randomBytes } from "node:crypto";
@@ -253,10 +254,10 @@ async function tellThem(c: Client, token: string, paidCents: number) {
     subject: "You're on MAX with Marketing: finish your booking site",
     html: emailShell(
       "Your booking site is ready to check",
-      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">You're on MAX with Marketing. We've started your booking site and dashboard with what we know about ${escapeHtml(c.name)}. Make your account, check your prices, and go live when you're ready. Until then, customers we find still go to your own website.</p>
-<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>Your billing, ${months > 1 ? `half off for ${months} months` : "first month half off"}</strong><br>${billing}</p>
-<p style="margin:24px 0;"><a href="${link}" style="display:inline-block;background:#FFC42E;color:#0E1A2B;font-weight:800;padding:12px 20px;border-radius:10px;text-decoration:none;">Open my business</a></p>
-<p style="margin:0;color:#94a3b8;font-size:13px;">Keep this link private. Questions? Reply to this email.</p>`,
+      `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">You're on MAX with Marketing. We've started your booking site and dashboard with what we know about ${escapeHtml(c.name)}. Make your account, check your prices, and go live when you're ready. Until then, customers we find still go to your own website.</p>
+<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;"><strong>Your billing, ${months > 1 ? `half off for ${months} months` : "first month half off"}</strong><br>${billing}</p>
+<div style="margin:24px 0;">${emailButton(link, "Open my business")}</div>
+<p style="margin:0;color:#a3a3a3;font-size:14px;">Keep this link private. Questions? Reply to this email.</p>`,
     ),
   });
 }

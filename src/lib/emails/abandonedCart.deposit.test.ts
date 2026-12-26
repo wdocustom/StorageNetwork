@@ -20,7 +20,7 @@ describe("abandoned-cart email deposit wording", () => {
   it("shows the installer's real percentage, not a hardcoded 15%", async () => {
     await sendAbandonedCartEmail("d@example.com", { ...base, totalPrice: 400, depositAmount: 160 });
     expect(sentHtml).toContain("Secure Deposit (40%)");
-    expect(sentHtml).toContain("40% Deposit");
+    expect(sentHtml).toContain("40% deposit");
     expect(sentHtml).not.toContain("15%");
     expect(sentHtml).toContain("$160.00");
     expect(sentHtml).toContain("$240.00");
@@ -35,7 +35,7 @@ describe("abandoned-cart email deposit wording", () => {
     await sendAbandonedCartEmail("d@example.com", { ...base, totalPrice: 1050, depositAmount: 200 });
     expect(sentHtml).toContain("Secure Deposit");
     expect(sentHtml).not.toMatch(/Secure Deposit \(\d+%\)/);
-    expect(sentHtml).toContain("Deposit Only");
+    expect(sentHtml).toContain("Deposit only");
     expect(sentHtml).toContain("$200.00");
   });
 });

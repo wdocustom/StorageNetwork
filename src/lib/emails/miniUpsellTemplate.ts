@@ -73,7 +73,7 @@ export function buildMiniUpsellEmail(d: MiniUpsellData, variant = 0): { subject:
     ? `
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;"><tr><td style="border-left:3px solid #facc15;padding:2px 0 2px 16px;">
 <p style="margin:0 0 6px;color:#ffffff;font-size:17px;line-height:1.5;">&ldquo;${escapeHtml(d.quote)}&rdquo;</p>
-<p style="margin:0;color:#a3a3a3;font-size:13px;line-height:1.5;">Verified buyer, 5 stars, about our full-size tote rack plans</p>
+<p style="margin:0;color:#a3a3a3;font-size:14px;line-height:1.5;">Verified buyer, 5 stars, about our full-size tote rack plans</p>
 </td></tr></table>`
     : "";
 
@@ -85,11 +85,11 @@ ${imageSlot({ url: PICTURE.path && `${base}${PICTURE.path}`, alt: PICTURE.alt, h
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px;"><tr><td bgcolor="#141414" style="background-color:#141414;border:1px solid #2e2e2e;border-radius:14px;padding:24px 20px;">
 <p style="margin:0 0 4px;color:#ffffff;font-size:18px;font-weight:800;line-height:1.3;">${escapeHtml(TOTE_PLAN_MINI.name)}</p>
 <p style="margin:0 0 8px;color:#facc15;font-size:40px;font-weight:800;line-height:1.1;">${owner} <span style="color:#a3a3a3;font-size:18px;font-weight:600;text-decoration:line-through;">${regular}</span></p>
-<p style="margin:0 0 14px;color:#e5e5e5;font-size:15px;line-height:1.55;">${escapeHtml(copy.price)}</p>
+<p style="margin:0 0 14px;color:#e5e5e5;font-size:16px;line-height:1.55;">${escapeHtml(copy.price)}</p>
 ${checkList(TOTE_PLAN_MINI.includes.map(escapeHtml))}
 <div style="height:20px;line-height:20px;font-size:20px;">&nbsp;</div>
 ${ctaButton({ href: url, ...CTA })}
-<p style="margin:12px 0 0;color:#a3a3a3;font-size:13px;line-height:1.5;text-align:center;">${escapeHtml(copy.under)}</p>
+<p style="margin:12px 0 0;color:#a3a3a3;font-size:14px;line-height:1.5;text-align:center;">${escapeHtml(copy.under)}</p>
 </td></tr></table>
 ${quote}
 ${paragraph(escapeHtml(copy.rush))}

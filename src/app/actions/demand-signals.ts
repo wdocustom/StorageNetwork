@@ -1,5 +1,6 @@
 "use server";
 
+import { emailButton } from "@/lib/emails/components/emailParts";
 import { rankInstallers } from "@/lib/installer-ranking";
 import { getServiceClient } from "@/lib/supabase-server";
 import { depositPercentLabel } from "@/lib/deposit-label";
@@ -270,57 +271,57 @@ async function sendWaitlistActivationEmail(
 
     const buildSummaryHtml = hasSavedBuild
       ? `
-        <p style="margin:0 0 12px;color:#facc15;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;">Your Saved Build — Ready to Go</p>
+        <p style="margin:0 0 12px;color:#facc15;font-size:13px;font-weight:700;">Your saved build — ready to go</p>
         <table style="width:100%;border-collapse:collapse;margin:0 0 8px;">
           ${quoteItems.map((u: Record<string, unknown>, i: number) => `
             <tr>
-              <td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.5;">
+              <td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.5;">
                 <span style="color:#facc15;font-weight:700;margin-right:8px;">${i + 1}.</span>${u.desc || `${u.cols}×${u.rows} Unit`}
               </td>
-              <td style="padding:14px 0;border-bottom:1px solid #222;text-align:right;color:#ffffff;font-weight:700;font-size:14px;white-space:nowrap;">${u.price ? `$${Number(u.price).toLocaleString()}` : ""}</td>
+              <td style="padding:14px 0;border-bottom:1px solid #262626;text-align:right;color:#ffffff;font-weight:700;font-size:15px;white-space:nowrap;">${u.price ? `$${Number(u.price).toLocaleString()}` : ""}</td>
             </tr>
           `).join("")}
           ${totalPrice > 0 ? `
             <tr>
-              <td style="padding:18px 0 0;color:#a3a3a3;font-size:13px;font-weight:600;vertical-align:bottom;">Total Estimate</td>
+              <td style="padding:18px 0 0;color:#a3a3a3;font-size:14px;font-weight:600;vertical-align:bottom;">Total estimate</td>
               <td style="padding:18px 0 0;text-align:right;color:#facc15;font-size:22px;font-weight:900;">$${totalPrice.toLocaleString()}</td>
             </tr>
             <tr>
-              <td style="padding:8px 0 0;color:#a3a3a3;font-size:13px;">${depositPct ? `Secure Deposit (${depositPct})` : "Secure Deposit"}</td>
-              <td style="padding:8px 0 0;text-align:right;color:#ffffff;font-size:14px;font-weight:700;">$${depositAmount.toLocaleString()}</td>
+              <td style="padding:8px 0 0;color:#a3a3a3;font-size:14px;">${depositPct ? `Secure Deposit (${depositPct})` : "Secure Deposit"}</td>
+              <td style="padding:8px 0 0;text-align:right;color:#ffffff;font-size:15px;font-weight:700;">$${depositAmount.toLocaleString()}</td>
             </tr>
           ` : ""}
         </table>
-        <div style="border-top:1px solid #222;margin:24px 0 28px;"></div>
+        <div style="border-top:1px solid #262626;margin:24px 0 28px;"></div>
       `
       : "";
 
-    const ctaText = hasSavedBuild ? "Complete My Order" : "Design My Storage System";
+    const ctaText = hasSavedBuild ? "Complete my order" : "Design my storage";
     const subjectLine = hasSavedBuild
       ? `${firstName}, your build is ready — an installer just joined your area`
       : `${firstName}, an installer is now in your area`;
 
     const emailHtml = masterEmailLayout(
-      "Your Wait Is Over",
+      "Your wait is over",
       `
       <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${firstName},</p>
-      <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+      <p style="margin:0 0 28px;color:#e5e5e5;font-size:16px;line-height:1.7;">
         A vetted Storage Network installer is now live in <strong style="color:#facc15;">ZIP ${signal.zip}</strong>. <strong style="color:#ffffff;">${installerName}</strong> can build your Heavy-Duty Tote System and lock in your install date.${hasSavedBuild ? " Your saved Custom 3D Design is one click away from confirmation." : ""}
       </p>
 
       ${buildSummaryHtml}
 
-      <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:32px;text-align:center;margin:0 0 28px;">
+      <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:32px;text-align:center;margin:0 0 28px;">
         <p style="margin:0 0 6px;color:#facc15;font-size:18px;font-weight:800;">${ctaText}</p>
-        <p style="margin:0 0 20px;color:#a3a3a3;font-size:13px;">${hasSavedBuild ? "Pick up right where you left off — your saved configuration loads instantly." : "Design your system in 30 seconds and lock in your install date."}</p>
-        <a href="${designUrl}" style="display:inline-block;background-color:#facc15;color:#000000;padding:14px 32px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:15px;">${ctaText}</a>
+        <p style="margin:0 0 20px;color:#a3a3a3;font-size:14px;">${hasSavedBuild ? "Pick up right where you left off — your saved configuration loads instantly." : "Design your system in 30 seconds and lock in your install date."}</p>
+        ${emailButton(designUrl, ctaText)}
       </div>
 
-      <table style="width:100%;font-size:11px;color:#555;margin:0 0 24px;">
+      <table style="width:100%;font-size:13px;color:#a3a3a3;margin:0 0 24px;">
         <tr>
-          <td style="text-align:center;padding:6px 8px;">🔒 Secure Checkout</td>
-          <td style="text-align:center;padding:6px 8px;">💰 ${depositPct ? `${depositPct} Deposit` : "Deposit Only"}</td>
-          <td style="text-align:center;padding:6px 8px;">✅ Pro-Installed</td>
+          <td style="text-align:center;padding:6px 8px;">Secure checkout</td>
+          <td style="text-align:center;padding:6px 8px;">${depositPct ? `${depositPct} deposit` : "Deposit only"}</td>
+          <td style="text-align:center;padding:6px 8px;">Pro-installed</td>
         </tr>
       </table>
 

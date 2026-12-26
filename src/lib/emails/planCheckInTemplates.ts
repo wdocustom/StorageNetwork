@@ -1,3 +1,4 @@
+import { emailButton } from "@/lib/emails/components/emailParts";
 import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 import { getAppUrl } from "@/lib/url-helper";
@@ -33,27 +34,25 @@ export function planCheckInHtml(d: PlanCheckInData): string {
   const item = (title: string, text: string) => `
     <tr>
       <td style="padding:0 10px 10px 0;vertical-align:top;color:#facc15;font-size:15px;">&#10003;</td>
-      <td style="padding:0 0 10px;color:#a3a3a3;font-size:14px;line-height:1.5;"><strong style="color:#fff;">${title}</strong> ${text}</td>
+      <td style="padding:0 0 10px;color:#a3a3a3;font-size:15px;line-height:1.5;"><strong style="color:#ffffff;">${title}</strong> ${text}</td>
     </tr>`;
 
   const intro =
     d.stage === 1
-      ? `Just making sure you have your <strong style="color:#fff;">${design}</strong> plans. Here&rsquo;s your permanent link: it works any time, on any device.`
-      : `Whenever you&rsquo;re ready to build, your <strong style="color:#fff;">${design}</strong> plans are right where you left them. They never expire.`;
+      ? `Just making sure you have your <strong style="color:#ffffff;">${design}</strong> plans. Here&rsquo;s your permanent link: it works any time, on any device.`
+      : `Whenever you&rsquo;re ready to build, your <strong style="color:#ffffff;">${design}</strong> plans are right where you left them. They never expire.`;
 
   const body = `
-    <p style="margin:0 0 8px;color:#fff;font-size:16px;">Hi ${first},</p>
-    <p style="margin:0 0 22px;color:#a3a3a3;font-size:15px;line-height:1.7;">${intro}</p>
+    <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${first},</p>
+    <p style="margin:0 0 22px;color:#e5e5e5;font-size:16px;line-height:1.7;">${intro}</p>
 
     <div style="text-align:center;margin:0 0 24px;">
-      <a href="${planUrl}" style="display:inline-block;background:#facc15;color:#000;font-weight:800;font-size:16px;text-decoration:none;padding:15px 36px;border-radius:10px;">
-        Open my plans
-      </a>
-      <p style="margin:12px 0 0;color:#888;font-size:12px;">Save this email so your link is always one tap away.</p>
+      ${emailButton(planUrl, "Open my plans")}
+      <p style="margin:12px 0 0;color:#a3a3a3;font-size:13px;">Save this email so your link is always one tap away.</p>
     </div>
 
-    <div style="background:#111;border-radius:12px;padding:20px 22px;margin-bottom:20px;border:1px solid #222;">
-      <p style="margin:0 0 12px;color:#facc15;font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;">What&rsquo;s inside</p>
+    <div style="background:#111111;border-radius:12px;padding:20px 22px;margin-bottom:20px;border:1px solid #262626;">
+      <p style="margin:0 0 12px;color:#facc15;font-size:13px;font-weight:700;">What&rsquo;s inside</p>
       <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
         ${item("Shopping list", "everything to buy, ready to take to the store.")}
         ${item("Cut list", "every board and length, so you cut once.")}
@@ -62,9 +61,9 @@ export function planCheckInHtml(d: PlanCheckInData): string {
       </table>
     </div>
 
-    <div style="background:#111;border-radius:12px;padding:18px 22px;margin-bottom:20px;border:1px solid #222;">
-      <p style="margin:0 0 6px;color:#fff;font-size:14px;font-weight:700;">Opening it on a new phone or computer?</p>
-      <p style="margin:0;color:#a3a3a3;font-size:13px;line-height:1.6;">
+    <div style="background:#111111;border-radius:12px;padding:18px 22px;margin-bottom:20px;border:1px solid #262626;">
+      <p style="margin:0 0 6px;color:#ffffff;font-size:15px;font-weight:700;">Opening it on a new phone or computer?</p>
+      <p style="margin:0;color:#a3a3a3;font-size:14px;line-height:1.6;">
         We&rsquo;ll email a 6-digit code to this address to confirm it&rsquo;s you, so your plans stay yours.
         All your plans are also under <a href="${libraryUrl}" style="color:#facc15;">My Builds</a>.
       </p>
@@ -72,7 +71,7 @@ export function planCheckInHtml(d: PlanCheckInData): string {
 
     ${toteRentalPitchBlock(app, "plans-checkin")}
 
-    <p style="margin:0;color:#777;font-size:12px;line-height:1.6;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;line-height:1.6;text-align:center;">
       ${d.stage === 1 ? "Trouble opening your plans, or questions before you start?" : "Questions before you start?"}
       Reply to this email or write to <a href="mailto:${CONTACT_EMAIL}" style="color:#facc15;">${CONTACT_EMAIL}</a> and we&rsquo;ll help.
     </p>

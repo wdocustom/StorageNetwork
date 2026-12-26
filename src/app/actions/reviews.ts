@@ -1,5 +1,6 @@
 "use server";
 
+import { emailButton } from "@/lib/emails/components/emailParts";
 import { getServiceClient } from "@/lib/supabase-server";
 import { requestQuoteUrl } from "@/lib/server/request-link";
 import { getAuthenticatedUser, verifyLeadOwnership } from "@/lib/auth";
@@ -369,43 +370,41 @@ export async function requestReview(input: { leadId: string }): Promise<{ succes
     : `<div style="width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,#facc15,#f59e0b);display:inline-flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;color:#1e293b;">${installerName.charAt(0).toUpperCase()}</div>`;
 
   const html = emailShell(
-    "How Did We Do?",
+    "How did we do?",
     `
-    <p style="margin:0 0 16px;color:#e2e8f0;font-size:16px;">Hi ${safeName},</p>
-    <p style="margin:0 0 24px;color:#94a3b8;font-size:15px;">
+    <p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Hi ${safeName},</p>
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;">
       Thank you for choosing us for your ${jobDescription}! We&rsquo;d love to hear about your experience.
     </p>
 
     <!-- Installer Card -->
-    <div style="background:linear-gradient(135deg,#1e293b,#334155);border-radius:16px;padding:24px;margin-bottom:24px;text-align:center;">
+    <div style="background:#111111;border-radius:16px;padding:24px;margin-bottom:24px;text-align:center;">
       <div style="margin-bottom:12px;">${avatarHtml}</div>
       <p style="margin:0 0 4px;color:#facc15;font-size:18px;font-weight:800;">${installerName}</p>
-      <p style="margin:0;color:#94a3b8;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:1px;">Your Installer</p>
+      <p style="margin:0;color:#a3a3a3;font-size:13px;font-weight:600;">Your installer</p>
     </div>
 
     <!-- Star Visual -->
     <div style="text-align:center;margin-bottom:24px;">
-      <p style="margin:0 0 12px;color:#94a3b8;font-size:14px;">Rate your experience:</p>
+      <p style="margin:0 0 12px;color:#a3a3a3;font-size:15px;">Rate your experience:</p>
       <div style="font-size:32px;letter-spacing:4px;">&#11088;&#11088;&#11088;&#11088;&#11088;</div>
     </div>
 
     <!-- CTA -->
     <div style="text-align:center;margin-bottom:24px;">
-      <a href="${reviewUrl}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:14px 36px;border-radius:10px;text-decoration:none;font-weight:700;font-size:14px;text-transform:uppercase;letter-spacing:0.5px;">
-        Leave a Review
-      </a>
+      ${emailButton(reviewUrl, "Leave a review")}
     </div>
 
-    <p style="margin:0 0 8px;color:#94a3b8;font-size:13px;text-align:center;">
+    <p style="margin:0 0 8px;color:#a3a3a3;font-size:14px;text-align:center;">
       It takes less than 30 seconds and helps other homeowners
       find great installers in their area.
     </p>
 
-    <p style="margin:0;color:#475569;font-size:12px;text-align:center;font-style:italic;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;font-style:italic;">
       No login required &mdash; just click the button above.
     </p>
     ${newQuoteUrl ? `
-    <p style="margin:24px 0 0;padding-top:20px;border-top:1px solid #334155;color:#94a3b8;font-size:13px;text-align:center;">
+    <p style="margin:24px 0 0;padding-top:20px;border-top:1px solid #262626;color:#a3a3a3;font-size:14px;text-align:center;">
       Need another rack, a top, wheels or overhead storage?
       <a href="${newQuoteUrl}" style="color:#facc15;font-weight:700;">Request a new quote</a>
     </p>

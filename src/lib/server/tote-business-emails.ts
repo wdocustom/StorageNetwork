@@ -1,3 +1,4 @@
+import { detailsTable, emailButton, noticeBox } from "@/lib/emails/components/emailParts";
 import { escapeHtml } from "@/lib/emails/giftTemplates";
 import { INSTALLER_TOTE_PRICE_CENTS, formatCents, storefrontUrl } from "@/lib/tote-business";
 import type { EmailBrand } from "@/lib/emails/components/masterEmailLayout";
@@ -12,15 +13,6 @@ import { bookingIcsPath, googleCalendarUrl, outlookCalendarUrl, mapsUrl, moveEve
 
 const fmtDate = (d: string) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-
-function detailsTable(rows: [string, string][]): string {
-  return `<table style="width:100%;font-size:14px;color:#cbd5e1;border-collapse:collapse;">${rows
-    .map(
-      ([k, v]) =>
-        `<tr style="border-top:1px solid #1e293b;"><td style="padding:8px 0;color:#94a3b8;">${k}</td><td style="padding:8px 0;text-align:right;color:#e2e8f0;">${v}</td></tr>`,
-    )
-    .join("")}</table>`;
-}
 
 export type BookingRow = {
   package_name: string;
@@ -54,7 +46,7 @@ export type BookingRow = {
 
 const withWindow = (date: string | null, w?: string | null) => (date ? `${fmtDate(date)}${w ? `, ${escapeHtml(w)}` : ""}` : "To be added");
 const mapLink = (address: string, zip?: string | null) =>
-  `<a href="${mapsUrl(address, zip)}" style="color:#93c5fd;text-decoration:underline;">${escapeHtml(address)}${zip ? `, ${escapeHtml(zip)}` : ""}</a>`;
+  `<a href="${mapsUrl(address, zip)}" style="color:#facc15;text-decoration:underline;">${escapeHtml(address)}${zip ? `, ${escapeHtml(zip)}` : ""}</a>`;
 /** The delivery address, opening in maps */
 const addressOf = (b: BookingRow) => (b.delivery_address ? mapLink(b.delivery_address, b.delivery_zip) : "To be added");
 /** "Pickup at" row, when it's not the delivery address */
@@ -103,14 +95,14 @@ function calendarButtons(biz: BizRow, b: BookingRow, appUrl: string): string {
   // One quiet row per event: open it straight in the customer's calendar
   const slug = biz.slug;
   const token = b.access_token;
-  const link = (href: string, label: string) => `<a href="${href}" style="color:#93c5fd;font-weight:600;">${label}</a>`;
+  const link = (href: string, label: string) => `<a href="${href}" style="color:#facc15;font-weight:600;">${label}</a>`;
   const row = (e: (typeof events)[number]) =>
     `${e.kind === "dropoff" ? "Drop-off" : "Pickup"}: ${[
       link(googleCalendarUrl(cal, e), "Google"),
       link(`${appUrl}${bookingIcsPath(slug, token, e.kind)}`, "Apple"),
       link(outlookCalendarUrl(cal, e), "Outlook"),
     ].join(" &middot; ")}`;
-  return `<p style="text-align:center;margin:20px 0 4px;font-size:13px;line-height:1.9;color:#94a3b8;">Add to your calendar<br>${events.map(row).join("<br>")}</p>`;
+  return `<p style="text-align:center;margin:20px 0 4px;font-size:14px;line-height:1.9;color:#a3a3a3;">Add to your calendar<br>${events.map(row).join("<br>")}</p>`;
 }
 
 /** The customer's booking page, on the business's own booking site. */
@@ -122,14 +114,14 @@ export function reviewPageUrl(slug: string, token: string, customDomain?: string
 }
 
 const button = (href: string, label: string) =>
-  `<div style="text-align:center;margin:24px 0 8px;"><a href="${href}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:12px 28px;border-radius:10px;text-decoration:none;font-weight:700;">${label}</a></div>`;
+  `<div style="text-align:center;margin:24px 0 8px;">${emailButton(href, label)}</div>`;
 
 /** "View your rental" for customer emails, when we know the page. */
 function bookingButton(biz: BizRow, b: BookingRow): string {
   if (!biz.slug || !b.access_token) return "";
   const page = bookingPageUrl(biz.slug, b.access_token, biz.custom_domain);
   const signed = b.agreement_signed_name
-    ? `<p style="text-align:center;margin:4px 0 0;font-size:14px;"><a href="${page}/agreement" style="color:#475569;">Your signed rental agreement</a></p>`
+    ? `<p style="text-align:center;margin:4px 0 0;font-size:15px;"><a href="${page}/agreement" style="color:#a3a3a3;">Your signed rental agreement</a></p>`
     : "";
   return button(page, "View your rental") + signed;
 }
@@ -137,9 +129,8 @@ function bookingButton(biz: BizRow, b: BookingRow): string {
 type GearNote = { note: string; early: string };
 /** To the owner, on top: what to buy, or who could be ready early for this booking (lib/tote-gear) */
 const buyNote = (gear?: GearNote | null) =>
-  gear ? yellowBox(gear.note) + (gear.early ? `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">${escapeHtml(`${gear.early} Open the booking to ask if they're ready early.`)}</p>` : "") : "";
-const yellowBox = (note: string) =>
-  note ? `<p style="margin:0 0 16px;padding:12px 14px;border-radius:10px;background-color:#facc15;color:#1e293b;font-size:15px;font-weight:700;">${escapeHtml(note)}</p>` : "";
+  gear ? yellowBox(gear.note) + (gear.early ? `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">${escapeHtml(`${gear.early} Open the booking to ask if they're ready early.`)}</p>` : "") : "";
+const yellowBox = (note: string) => (note ? noticeBox(escapeHtml(note)) : "");
 
 /** `buy`: for the owner only, what they need to buy for it. */
 export async function emailNewBooking(biz: BizRow, b: BookingRow, buy?: GearNote | null) {
@@ -164,7 +155,7 @@ export async function emailNewBooking(biz: BizRow, b: BookingRow, buy?: GearNote
         subject: `${b.paid ? "New paid booking" : "New booking request"}: ${b.customer_name}${b.delivery_date ? `, ${fmtDate(b.delivery_date)}` : ""}`,
         html: emailShell(
           "New booking request",
-          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> ${b.paid ? "booked and paid for" : "requested"} a rental.${
+          `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;"><strong>${escapeHtml(b.customer_name)}</strong> ${b.paid ? "booked and paid for" : "requested"} a rental.${
             b.delivery_address
               ? ""
               : b.delivery_date
@@ -179,7 +170,7 @@ export async function emailNewBooking(biz: BizRow, b: BookingRow, buy?: GearNote
             ...(b.customer_phone ? ([["Phone", escapeHtml(b.customer_phone)]] as [string, string][]) : []),
             ...(b.notes ? ([["Notes", escapeHtml(b.notes)]] as [string, string][]) : []),
           ])}
-          <div style="text-align:center;margin:24px 0;"><a href="${getAppUrl()}/rentals/dashboard" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:12px 28px;border-radius:10px;text-decoration:none;font-weight:700;">Confirm it in your dashboard &rarr;</a></div>`,
+          <div style="text-align:center;margin:24px 0;">${emailButton(`${getAppUrl()}/rentals/dashboard`, "Confirm it in your dashboard")}</div>`,
         ),
         replyTo: b.customer_email,
       }),
@@ -196,10 +187,10 @@ export async function emailNewBooking(biz: BizRow, b: BookingRow, buy?: GearNote
           subject: `We got your tote rental request — ${biz.name}`,
           html: brandShell(biz, emailShell)(
             b.paid ? "Booking paid" : "Request received",
-            `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${escapeHtml(b.customer_name)}, thanks for booking with <strong>${escapeHtml(biz.name)}</strong>. ${b.paid ? "Your payment went through. " : ""}We'll confirm your dates shortly.</p>
+            `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Hi ${escapeHtml(b.customer_name)}, thanks for booking with <strong>${escapeHtml(biz.name)}</strong>. ${b.paid ? "Your payment went through. " : ""}We'll confirm your dates shortly.</p>
             ${detailsTable(rows)}
             ${bookingButton(biz, b)}
-            ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
+            ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#a3a3a3;font-size:15px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
           ),
         }),
   );
@@ -220,7 +211,7 @@ function addMoveDetailsEmail(biz: BizRow, b: BookingRow, rows: [string, string][
     subject: reminder ? `Reminder: add your move details — ${biz.name}` : `Next step: add your move details — ${biz.name}`,
     html: emailShell(
       reminder ? "We still need your move details" : b.paid ? "You're booked. One more step." : "Request received. One more step.",
-      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${first}, ${
+      `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Hi ${first}, ${
         reminder ? `your totes from <strong>${escapeHtml(biz.name)}</strong> can't be scheduled yet.` : `thanks for booking with <strong>${escapeHtml(biz.name)}</strong>.${b.paid ? " Your payment went through." : ""}`
       } ${
         b.delivery_date
@@ -228,10 +219,10 @@ function addMoveDetailsEmail(biz: BizRow, b: BookingRow, rows: [string, string][
           : "Tell us when and where to bring your totes: your delivery date, addresses and phone number. It takes about a minute."
       }</p>
       ${button(page, "Add your move details")}
-      <p style="margin:0 0 20px;color:#94a3b8;font-size:13px;text-align:center;">We can't schedule your drop-off until you do.</p>
+      <p style="margin:0 0 20px;color:#a3a3a3;font-size:14px;text-align:center;">We can't schedule your drop-off until you do.</p>
       ${detailsTable(b.delivery_date ? rows : rows.filter(([k]) => k !== "Delivery" && k !== "Pickup"))}
-      ${b.agreement_signed_name ? `<p style="text-align:center;margin:16px 0 0;font-size:14px;"><a href="${page}/agreement" style="color:#94a3b8;">Your signed rental agreement</a></p>` : ""}
-      ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
+      ${b.agreement_signed_name ? `<p style="text-align:center;margin:16px 0 0;font-size:15px;"><a href="${page}/agreement" style="color:#a3a3a3;">Your signed rental agreement</a></p>` : ""}
+      ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#a3a3a3;font-size:15px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
     ),
   };
 }
@@ -271,7 +262,7 @@ export async function emailMoveDetails(biz: BizRow, b: BookingRow, updated: bool
         subject: `${updated ? "Move details changed" : "Move details in"}: ${b.customer_name}${b.delivery_date ? `, ${fmtDate(b.delivery_date)}` : ""}`,
         html: emailShell(
           updated ? "Move details changed" : "Ready to schedule",
-          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> ${updated ? "changed" : "added"} their move details.</p>
+          `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;"><strong>${escapeHtml(b.customer_name)}</strong> ${updated ? "changed" : "added"} their move details.</p>
           ${buyNote(buy)}
           ${detailsTable([
             ...rows,
@@ -293,7 +284,7 @@ export async function emailMoveDetails(biz: BizRow, b: BookingRow, updated: bool
       subject: `Got your move details — ${biz.name}`,
       html: brandShell(biz, emailShell)(
         "Got your move details",
-        `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Thanks, ${escapeHtml(b.customer_name.split(" ")[0])}. <strong>${escapeHtml(biz.name)}</strong> will confirm your drop-off shortly.</p>
+        `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Thanks, ${escapeHtml(b.customer_name.split(" ")[0])}. <strong>${escapeHtml(biz.name)}</strong> will confirm your drop-off shortly.</p>
         ${detailsTable(rows)}
         ${calendarButtons(biz, b, getAppUrl())}
         ${bookingButton(biz, b)}`,
@@ -316,7 +307,7 @@ export async function emailCustomerStatus(biz: BizRow, b: BookingRow, status: "c
     subject: confirmed ? `Your tote rental is confirmed — ${biz.name}` : `Your tote rental was cancelled — ${biz.name}`,
     html: brandShell(biz, emailShell)(
       confirmed ? "You're booked" : "Booking cancelled",
-      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${escapeHtml(b.customer_name)}, ${
+      `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Hi ${escapeHtml(b.customer_name)}, ${
         confirmed
           ? `<strong>${escapeHtml(biz.name)}</strong> confirmed your rental.`
           : `<strong>${escapeHtml(biz.name)}</strong> cancelled your rental request. Reply to this email if you have questions.`
@@ -329,7 +320,7 @@ export async function emailCustomerStatus(biz: BizRow, b: BookingRow, status: "c
       ])}
       ${confirmed ? calendarButtons(biz, b, getAppUrl()) : ""}
       ${confirmed ? bookingButton(biz, b) : ""}
-      ${confirmed ? `<p style="margin:8px 0 0;color:#94a3b8;font-size:14px;text-align:center;">Need another date or an extra week? Ask on that page.${labels ? " When your totes arrive, scan them there to keep a free list of what's in each one." : ""}</p>` : ""}`,
+      ${confirmed ? `<p style="margin:8px 0 0;color:#a3a3a3;font-size:15px;text-align:center;">Need another date or an extra week? Ask on that page.${labels ? " When your totes arrive, scan them there to keep a free list of what's in each one." : ""}</p>` : ""}`,
     ),
   });
 }
@@ -345,7 +336,7 @@ export async function emailPickupRequested(biz: BizRow, b: BookingRow & { access
     subject: `Ready for pickup: ${b.customer_name}`,
     html: emailShell(
       "Ready for pickup",
-      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> says their totes are ready to be picked up.</p>
+      `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;"><strong>${escapeHtml(b.customer_name)}</strong> says their totes are ready to be picked up.</p>
       ${detailsTable([
         ["Package", `${escapeHtml(b.package_name)} (${b.tote_count} totes)`],
         ["Scheduled pickup", withWindow(b.pickup_date, b.pickup_window)],
@@ -369,10 +360,10 @@ export async function emailEarlyPickup(biz: BizRow & { slug: string }, b: Bookin
     subject: `Done with your totes early? — ${biz.name}`,
     html: brandShell(biz, emailShell)(
       "Done with your totes early?",
-      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${escapeHtml(b.customer_name.split(" ")[0])}, if you're finished with your ${b.tote_count} totes, <strong>${escapeHtml(biz.name)}</strong> can pick them up sooner. Open your rental and tap “My totes are ready for pickup”, and they'll be in touch.</p>
+      `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Hi ${escapeHtml(b.customer_name.split(" ")[0])}, if you're finished with your ${b.tote_count} totes, <strong>${escapeHtml(biz.name)}</strong> can pick them up sooner. Open your rental and tap “My totes are ready for pickup”, and they'll be in touch.</p>
       ${button(bookingPageUrl(biz.slug, b.access_token, biz.custom_domain), "Open your rental")}
-      <p style="margin:16px 0 0;color:#e2e8f0;font-size:15px;">Still using them? Nothing to do. Your pickup stays ${day}.</p>
-      ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
+      <p style="margin:16px 0 0;color:#e5e5e5;font-size:16px;">Still using them? Nothing to do. Your pickup stays ${day}.</p>
+      ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#a3a3a3;font-size:15px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
     ),
   });
 }
@@ -391,8 +382,8 @@ export async function emailReviewRequest(biz: BizRow & { slug: string }, b: Book
     subject: `How did your move go? — ${biz.name}`,
     html: brandShell(biz, emailShell)(
       "How did we do?",
-      `<p style="margin:0 0 8px;color:#e2e8f0;font-size:15px;">Hi ${escapeHtml(b.customer_name.split(" ")[0])}, thanks for moving with <strong>${escapeHtml(biz.name)}</strong>. A quick review helps other people in your area find us.</p>
-      <p style="margin:0 0 4px;color:#94a3b8;font-size:14px;text-align:center;">Tap a star to rate us</p>
+      `<p style="margin:0 0 8px;color:#e5e5e5;font-size:16px;">Hi ${escapeHtml(b.customer_name.split(" ")[0])}, thanks for moving with <strong>${escapeHtml(biz.name)}</strong>. A quick review helps other people in your area find us.</p>
+      <p style="margin:0 0 4px;color:#a3a3a3;font-size:15px;text-align:center;">Tap a star to rate us</p>
       <div style="text-align:center;margin:0 0 8px;">${[1, 2, 3, 4, 5].map(star).join("")}</div>
       ${button(url, "Leave a review")}`,
     ),
@@ -418,7 +409,7 @@ const steps = (items: string[]) =>
   `<table role="presentation" style="width:100%;margin:4px 0 8px;border-collapse:collapse;">${items
     .map(
       (t, i) =>
-        `<tr><td style="width:30px;padding:6px 0;vertical-align:top;"><span style="display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:11px;background-color:#facc15;color:#1e293b;font-size:12px;font-weight:800;">${i + 1}</span></td><td style="padding:6px 0;color:#e2e8f0;font-size:14px;">${t}</td></tr>`,
+        `<tr><td style="width:38px;padding:6px 0;vertical-align:top;"><span style="display:inline-block;width:26px;height:26px;border:1px solid #facc15;border-radius:14px;color:#facc15;font-weight:800;font-size:14px;line-height:26px;text-align:center;">${i + 1}</span></td><td style="padding:6px 0;color:#e5e5e5;font-size:15px;">${t}</td></tr>`,
     )
     .join("")}</table>`;
 
@@ -439,7 +430,7 @@ export async function emailNeedsApproval(biz: BizRow, b: BookingRow, totesShort:
         subject: `Needs your OK: ${b.customer_name}, ${b.tote_count} totes${b.delivery_date ? ` from ${fmtDate(b.delivery_date)}` : ""}`,
         html: emailShell(
           "A booking needs your OK",
-          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> wants to book, but you're <strong>${totesShort} ${totesShort === 1 ? "tote" : "totes"} short</strong> on some of those days. We didn't turn them away. Approve it if you can make it work, and we'll email them a link to pay.</p>
+          `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;"><strong>${escapeHtml(b.customer_name)}</strong> wants to book, but you're <strong>${totesShort} ${totesShort === 1 ? "tote" : "totes"} short</strong> on some of those days. We didn't turn them away. Approve it if you can make it work, and we'll email them a link to pay.</p>
           ${buyNote(buy)}
           ${detailsTable([...rentalRows(b), ["Email", escapeHtml(b.customer_email)]])}
           ${button(`${getAppUrl()}/rentals/dashboard?tab=bookings`, "Approve or decline")}`,
@@ -457,7 +448,7 @@ export async function emailNeedsApproval(biz: BizRow, b: BookingRow, totesShort:
         subject: `We got your request — ${biz.name}`,
         html: brandShell(biz, emailShell)(
           "Request received",
-          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${first}, thanks for choosing <strong>${escapeHtml(biz.name)}</strong>. Your dates are popular, so we're making sure your totes are ready. You haven't been charged.</p>
+          `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Hi ${first}, thanks for choosing <strong>${escapeHtml(biz.name)}</strong>. Your dates are popular, so we're making sure your totes are ready. You haven't been charged.</p>
           ${steps([
             `${escapeHtml(biz.name)} confirms your totes, usually within a day.`,
             "You get an email with a secure link to pay and lock in your booking.",
@@ -465,7 +456,7 @@ export async function emailNeedsApproval(biz: BizRow, b: BookingRow, totesShort:
           ])}
           ${detailsTable(rentalRows(b))}
           ${button(bookingPageUrl(biz.slug, b.access_token, biz.custom_domain), "View your request")}
-          ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
+          ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#a3a3a3;font-size:15px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
         ),
       }),
     );
@@ -488,7 +479,7 @@ export async function emailBookingReady(biz: BizRow & { slug: string }, b: Booki
     ...(o.payOnline ? [`Pay ${formatCents(b.price_cents ?? 0)} by card. It's secure and takes a minute.`] : []),
     ...(!b.delivery_address ? ["Tell us where to bring your totes."] : []),
   ];
-  const cta = o.payOnline ? `${o.mustSign ? "Sign and pay" : "Pay"} ${formatCents(b.price_cents ?? 0)}` : o.mustSign ? "Sign your rental agreement" : "View your booking";
+  const cta = o.payOnline ? (o.mustSign ? "Sign and pay" : "Pay for my rental") : o.mustSign ? "Sign your rental agreement" : "View your booking";
   const intro =
     o.kind === "approved"
       ? `Good news: <strong>${escapeHtml(biz.name)}</strong> has your totes. Your booking is approved.`
@@ -503,13 +494,13 @@ export async function emailBookingReady(biz: BizRow & { slug: string }, b: Booki
       : `${o.kind === "approved" ? "You're approved" : "Your tote rental is booked"} — ${biz.name}`,
     html: brandShell(biz, emailShell)(
       o.kind === "approved" ? "You're approved" : "You're booked",
-      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${first}, ${intro}${todo.length ? ` ${todo.length === 1 ? "One quick step left" : "A couple of quick steps left"}:` : ""}</p>
+      `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Hi ${first}, ${intro}${todo.length ? ` ${todo.length === 1 ? "One quick step left" : "A couple of quick steps left"}:` : ""}</p>
       ${todo.length ? steps(todo) : ""}
       ${button(page, cta)}
-      ${o.payOnline ? `<p style="margin:0 0 20px;color:#94a3b8;font-size:13px;text-align:center;">&#128274; Secure checkout by Stripe. Your totes are set aside for your dates.</p>` : ""}
+      ${o.payOnline ? `<p style="margin:0 0 20px;color:#a3a3a3;font-size:14px;text-align:center;">Secure checkout by Stripe. Your totes are set aside for your dates.</p>` : ""}
       ${detailsTable(rentalRows(b))}
       ${b.delivery_address ? calendarButtons(biz, b, getAppUrl()) : ""}
-      ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
+      ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#a3a3a3;font-size:15px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
     ),
   });
 }
@@ -528,7 +519,7 @@ export async function emailBookingPaid(biz: BizRow & { slug: string }, b: Bookin
       subject: `Payment received — ${biz.name}`,
       html: brandShell(biz, emailShell)(
         "Paid. You're all set.",
-        `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Thanks, ${escapeHtml(b.customer_name.split(" ")[0])}. Your payment to <strong>${escapeHtml(biz.name)}</strong> went through${
+        `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Thanks, ${escapeHtml(b.customer_name.split(" ")[0])}. Your payment to <strong>${escapeHtml(biz.name)}</strong> went through${
           confirmed ? " and your rental is confirmed" : ""
         }.${b.delivery_address ? "" : " Last step: tell us where to bring your totes."}</p>
         ${detailsTable(rows)}
@@ -545,7 +536,7 @@ export async function emailBookingPaid(biz: BizRow & { slug: string }, b: Bookin
         subject: `Paid: ${b.customer_name}, ${formatCents(b.price_cents ?? 0)}`,
         html: emailShell(
           "Booking paid",
-          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> paid for their rental${confirmed ? ". It's confirmed on your schedule." : "."}</p>
+          `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;"><strong>${escapeHtml(b.customer_name)}</strong> paid for their rental${confirmed ? ". It's confirmed on your schedule." : "."}</p>
           ${detailsTable(rows)}
           ${button(`${getAppUrl()}/rentals/dashboard?tab=bookings`, "Open your bookings")}`,
         ),
@@ -590,28 +581,28 @@ export function planComparison(picked: "network" | "own_brand", plans: Record<"n
   const col = (key: "network" | "own_brand") => {
     const p = plans[key];
     const mine = key === picked;
-    return `<td style="vertical-align:top;width:50%;padding:16px;border-radius:12px;background-color:${mine ? "#1e293b" : "#0f172a"};border:${mine ? "2px solid #facc15" : "1px solid #1e293b"};">
-      ${mine ? `<div style="display:inline-block;background-color:#facc15;color:#1e293b;font-size:11px;font-weight:800;padding:2px 8px;border-radius:10px;margin-bottom:8px;">Your pick</div>` : `<div style="height:22px;margin-bottom:8px;"></div>`}
-      <div style="color:#f8fafc;font-weight:800;font-size:15px;">${p.name}</div>
-      <div style="color:#facc15;font-weight:800;font-size:24px;margin:4px 0;">$${p.priceCents / 100}<span style="color:#94a3b8;font-size:13px;font-weight:600;">/month</span></div>
-      <div style="color:#cbd5e1;font-size:13px;margin-bottom:8px;">${p.pitch}</div>
-      ${p.points.map((t) => `<div style="color:#94a3b8;font-size:13px;padding:2px 0;">&#10003; ${escapeHtml(t)}</div>`).join("")}
+    return `<td style="vertical-align:top;width:50%;padding:16px;border-radius:12px;background-color:#111111;border:${mine ? "2px solid #facc15" : "1px solid #262626"};">
+      ${mine ? `<div style="display:inline-block;border:1px solid #facc15;color:#facc15;font-size:13px;font-weight:800;padding:1px 8px;border-radius:10px;margin-bottom:8px;">Your pick</div>` : `<div style="height:22px;margin-bottom:8px;"></div>`}
+      <div style="color:#ffffff;font-weight:800;font-size:15px;">${p.name}</div>
+      <div style="color:#facc15;font-weight:800;font-size:24px;margin:4px 0;">$${p.priceCents / 100}<span style="color:#a3a3a3;font-size:14px;font-weight:600;">/month</span></div>
+      <div style="color:#e5e5e5;font-size:14px;margin-bottom:8px;">${p.pitch}</div>
+      ${p.points.map((t) => `<div style="color:#a3a3a3;font-size:14px;padding:2px 0;">&#10003; ${escapeHtml(t)}</div>`).join("")}
     </td>`;
   };
-  return `<p style="margin:0 0 4px;color:#f8fafc;font-size:16px;font-weight:700;">Your plan</p>
-    <p style="margin:0 0 12px;color:#94a3b8;font-size:14px;">Both plans include your booking site, unlimited bookings, card payments straight to you, city page listings and realtor gift deliveries. The difference is whose name customers see. You can switch in your dashboard until you start your plan.</p>
+  return `<p style="margin:0 0 4px;color:#ffffff;font-size:16px;font-weight:700;">Your plan</p>
+    <p style="margin:0 0 12px;color:#a3a3a3;font-size:15px;">Both plans include your booking site, unlimited bookings, card payments straight to you, city page listings and realtor gift deliveries. The difference is whose name customers see. You can switch in your dashboard until you start your plan.</p>
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:separate;border-spacing:8px 0;margin:0 -8px 12px;"><tr>${col("network")}${col("own_brand")}</tr></table>
-    <div style="background-color:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px 16px;margin:0 0 32px;">
-      <div style="color:#f8fafc;font-weight:800;font-size:15px;">Let bookings pay your plan</div>
-      <div style="color:#94a3b8;font-size:13px;margin-top:4px;">On either plan, pick 5 to 25% of each card booking to go toward your monthly charge. Once bookings cover it, the rest are all yours. Set it in your dashboard.</div>
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:14px 16px;margin:0 0 32px;">
+      <div style="color:#ffffff;font-weight:800;font-size:15px;">Let bookings pay your plan</div>
+      <div style="color:#a3a3a3;font-size:14px;margin-top:4px;">On either plan, pick 5 to 25% of each card booking to go toward your monthly charge. Once bookings cover it, the rest are all yours. Set it in your dashboard.</div>
     </div>`;
 }
 
 /** An installer's price, in place of the plan comparison. */
 function installerRateNote(): string {
-  return `<div style="background-color:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px 16px;margin:0 0 32px;">
-      <div style="color:#f8fafc;font-weight:800;font-size:15px;">Your installer rate: ${formatCents(INSTALLER_TOTE_PRICE_CENTS)}/month</div>
-      <div style="color:#94a3b8;font-size:13px;margin-top:4px;">Nothing to pay until you go live. Cancel any time.</div>
+  return `<div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:14px 16px;margin:0 0 32px;">
+      <div style="color:#ffffff;font-weight:800;font-size:15px;">Your installer rate: ${formatCents(INSTALLER_TOTE_PRICE_CENTS)}/month</div>
+      <div style="color:#a3a3a3;font-size:14px;margin-top:4px;">Nothing to pay until you go live. Cancel any time.</div>
     </div>`;
 }
 
@@ -629,10 +620,10 @@ export async function welcomeEmail(biz: WelcomeBiz): Promise<{ subject: string; 
   const steps = welcomeSteps(dashboard, biz.fromPack)
     .map(
       (s, i) => `<tr>
-        <td style="vertical-align:top;padding:14px 14px 14px 0;width:32px;"><div style="width:28px;height:28px;border-radius:14px;background-color:#facc15;color:#1e293b;font-weight:800;font-size:14px;line-height:28px;text-align:center;">${i + 1}</div></td>
-        <td style="vertical-align:top;padding:14px 0;border-bottom:1px solid #1e293b;">
-          <a href="${s.href}" style="color:#f8fafc;font-weight:700;font-size:15px;text-decoration:none;">${s.title}</a>
-          <div style="color:#94a3b8;font-size:14px;margin-top:2px;">${s.body}</div>
+        <td style="vertical-align:top;padding:14px 14px 14px 0;width:32px;"><div style="display:inline-block;width:26px;height:26px;border:1px solid #facc15;border-radius:14px;color:#facc15;font-weight:800;font-size:14px;line-height:26px;text-align:center;">${i + 1}</div></td>
+        <td style="vertical-align:top;padding:14px 0;border-bottom:1px solid #262626;">
+          <a href="${s.href}" style="color:#ffffff;font-weight:700;font-size:15px;text-decoration:none;">${s.title}</a>
+          <div style="color:#a3a3a3;font-size:15px;margin-top:2px;">${s.body}</div>
         </td>
       </tr>`,
     )
@@ -642,24 +633,24 @@ export async function welcomeEmail(biz: WelcomeBiz): Promise<{ subject: string; 
     subject: `Welcome to Storage Network — ${shown} is set up`,
     html: emailShell(
       "Your tote rental business is set up",
-      `<p style="margin:0 0 20px;color:#e2e8f0;font-size:15px;">${hi}your booking site is ready to look at and make yours.${biz.fromPack ? " The partners from your lead pack are in Sales, with follow-ups set." : ""}</p>
-      <div style="background-color:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:18px;text-align:center;margin:0 0 28px;">
-        <div style="color:#94a3b8;font-size:13px;">Your preview link</div>
+      `<p style="margin:0 0 20px;color:#e5e5e5;font-size:16px;">${hi}your booking site is ready to look at and make yours.${biz.fromPack ? " The partners from your lead pack are in Sales, with follow-ups set." : ""}</p>
+      <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:18px;text-align:center;margin:0 0 28px;">
+        <div style="color:#a3a3a3;font-size:14px;">Your preview link</div>
         <a href="${biz.previewUrl}" style="color:#facc15;font-size:20px;font-weight:800;">See your booking site</a>
-        <div style="color:#94a3b8;font-size:13px;margin-top:8px;">Anyone with this link can see your draft. Your public address, <span style="color:#e2e8f0;">${siteLabel}</span>, works once you go live.</div>
+        <div style="color:#a3a3a3;font-size:14px;margin-top:8px;">Anyone with this link can see your draft. Your public address, <span style="color:#e5e5e5;">${siteLabel}</span>, works once you go live.</div>
       </div>
-      <div style="text-align:center;margin:0 0 32px;"><a href="${dashboard}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:14px 32px;border-radius:10px;text-decoration:none;font-weight:800;font-size:16px;">Open your dashboard &rarr;</a></div>
+      <div style="text-align:center;margin:0 0 32px;">${emailButton(dashboard, "Open your dashboard")}</div>
       ${biz.installer ? installerRateNote() : planComparison(biz.plan, TOTE_BUSINESS_PLANS)}
-      <p style="margin:0 0 4px;color:#f8fafc;font-size:16px;font-weight:700;">Five steps to your first booking</p>
+      <p style="margin:0 0 4px;color:#ffffff;font-size:16px;font-weight:700;">Five steps to your first booking</p>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">${steps}</table>
-      <div style="text-align:center;margin:28px 0 24px;"><a href="${dashboard}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:12px 28px;border-radius:10px;text-decoration:none;font-weight:700;">Go to your dashboard &rarr;</a></div>
-      <p style="margin:0 0 8px;color:#f8fafc;font-size:15px;font-weight:700;">Once you're live</p>
-      <ul style="margin:0 0 20px;padding-left:18px;color:#cbd5e1;font-size:14px;">
-        <li style="margin-bottom:6px;"><strong style="color:#e2e8f0;">Print your branding kit</strong> for flyers and tote labels with your booking QR code.</li>
-        <li style="margin-bottom:6px;"><strong style="color:#e2e8f0;">Turn on realtor gifts</strong> to get paid delivering totes that agents send their clients.</li>
-        <li><strong style="color:#e2e8f0;">Set up the tote manager</strong> (free with your plan) to track every tote with its own QR label.</li>
+      <div style="text-align:center;margin:28px 0 24px;">${emailButton(dashboard, "Go to your dashboard")}</div>
+      <p style="margin:0 0 8px;color:#ffffff;font-size:16px;font-weight:700;">Once you're live</p>
+      <ul style="margin:0 0 20px;padding-left:18px;color:#e5e5e5;font-size:15px;">
+        <li style="margin-bottom:6px;"><strong style="color:#e5e5e5;">Print your branding kit</strong> for flyers and tote labels with your booking QR code.</li>
+        <li style="margin-bottom:6px;"><strong style="color:#e5e5e5;">Turn on realtor gifts</strong> to get paid delivering totes that agents send their clients.</li>
+        <li><strong style="color:#e5e5e5;">Set up the tote manager</strong> (free with your plan) to track every tote with its own QR label.</li>
       </ul>
-      <p style="margin:0;color:#94a3b8;font-size:13px;">Questions? Just reply to this email.</p>`,
+      <p style="margin:0;color:#a3a3a3;font-size:14px;">Questions? Just reply to this email.</p>`,
     ),
   };
 }
@@ -693,10 +684,10 @@ export async function setupEmail(step: 1 | 2 | 3, biz: SetupBiz): Promise<{ subj
   const preview = storefrontPreviewUrl(app, biz);
   const unsubscribeUrl = `${app}/api/unsubscribe-setup?b=${biz.id}&k=${signSetupUnsubscribe(biz.id)}`;
   const name = escapeHtml(biz.name);
-  const p = (t: string) => `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">${t}</p>`;
+  const p = (t: string) => `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">${t}</p>`;
   const link = (href: string, label: string) => `<a href="${href}" style="color:#facc15;font-weight:700;">${label}</a>`;
   const button = (href: string, label: string) =>
-    `<div style="text-align:center;margin:24px 0;"><a href="${href}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:14px 32px;border-radius:10px;text-decoration:none;font-weight:800;font-size:16px;">${label}</a></div>`;
+    `<div style="text-align:center;margin:24px 0;">${emailButton(href, label)}</div>`;
   const { promoFooter } = await import("@/lib/emails/marketingLayout");
   const footer = promoFooter({
     reason: "You're getting this because you set up a booking site on Storage Network.",
@@ -775,13 +766,13 @@ export async function emailToteMessage(biz: { name: string; contact_email: strin
     subject: `Question from ${m.name}`,
     html: emailShell(
       "A question from your booking site",
-      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;white-space:pre-wrap;">${escapeHtml(m.body)}</p>
+      `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;white-space:pre-wrap;">${escapeHtml(m.body)}</p>
       ${detailsTable([
         ["From", escapeHtml(m.name)],
         ["Email", escapeHtml(m.email)],
         ...(m.phone ? ([["Phone", escapeHtml(m.phone)]] as [string, string][]) : []),
       ])}
-      <p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Reply to this email to answer ${escapeHtml(m.name)}.</p>`,
+      <p style="margin:16px 0 0;color:#a3a3a3;font-size:15px;">Reply to this email to answer ${escapeHtml(m.name)}.</p>`,
     ),
     replyTo: m.email,
   });
@@ -806,7 +797,7 @@ export type EmailPhoto = { url: string; at: string };
 function damagePhotos(p: DamageEmail["photos"]): string {
   if (!p || (!p.damage.length && !p.before)) return "";
   const img = ({ url, at }: EmailPhoto, caption: string) =>
-    `<td style="padding:4px;vertical-align:top;width:50%;"><a href="${escapeHtml(url)}"><img src="${escapeHtml(url)}" alt="${escapeHtml(caption)}" width="250" style="display:block;width:100%;max-width:250px;border-radius:8px;border:1px solid #334155;"></a><p style="margin:6px 0 0;font-size:12px;color:#94a3b8;text-align:center;">${escapeHtml(caption)}<br><span style="font-size:11px;color:#64748b;">Taken ${escapeHtml(at)}</span></p></td>`;
+    `<td style="padding:4px;vertical-align:top;width:50%;"><a href="${escapeHtml(url)}"><img src="${escapeHtml(url)}" alt="${escapeHtml(caption)}" width="250" style="display:block;width:100%;max-width:250px;border-radius:8px;border:1px solid #262626;"></a><p style="margin:6px 0 0;font-size:13px;color:#a3a3a3;text-align:center;">${escapeHtml(caption)}<br><span style="font-size:13px;color:#a3a3a3;">Taken ${escapeHtml(at)}</span></p></td>`;
   const cells = [...(p.before ? [img(p.before, "When it went out to you")] : []), ...p.damage.map((u, i) => img(u, p.damage.length > 1 ? `The damage (${i + 1})` : "The damage"))];
   const rows: string[] = [];
   for (let i = 0; i < cells.length; i += 2) rows.push(`<tr>${cells[i]}${cells[i + 1] ?? '<td style="width:50%;"></td>'}</tr>`);
@@ -825,16 +816,16 @@ export async function emailDamageNotice(biz: BizRow, d: DamageEmail & { charge_o
     subject: `A tote came back damaged — ${biz.name}`,
     html: brandShell(biz, emailShell)(
       "A tote came back damaged",
-      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${first}, when <strong>${escapeHtml(biz.name)}</strong> inspected the totes from your rental, tote <strong>${escapeHtml(d.tote_code)}</strong> was damaged beyond normal wear, so it can't be rented again.</p>
-      <p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">As your rental agreement allows, we'll charge the damaged-tote fee to your card on file${d.card_last4 ? ` ending in ${escapeHtml(d.card_last4)}` : ""} on <strong>${escapeHtml(d.charge_on)}</strong>.</p>
+      `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Hi ${first}, when <strong>${escapeHtml(biz.name)}</strong> inspected the totes from your rental, tote <strong>${escapeHtml(d.tote_code)}</strong> was damaged beyond normal wear, so it can't be rented again.</p>
+      <p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">As your rental agreement allows, we'll charge the damaged-tote fee to your card on file${d.card_last4 ? ` ending in ${escapeHtml(d.card_last4)}` : ""} on <strong>${escapeHtml(d.charge_on)}</strong>.</p>
       ${detailsTable([
         ["Damaged tote", escapeHtml(d.tote_code)],
         ["Fee", formatCents(d.amount_cents)],
         ["Charged on", escapeHtml(d.charge_on)],
       ])}
       ${damagePhotos(d.photos)}
-      ${biz.slug && d.access_token ? `<p style="text-align:center;margin:16px 0 0;font-size:14px;"><a href="${bookingPageUrl(biz.slug, d.access_token, biz.custom_domain)}/agreement" style="color:#94a3b8;">Your signed rental agreement</a></p>` : ""}
-      <p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Think this is a mistake? Reply to this email${biz.contact_phone ? ` or call ${escapeHtml(biz.contact_phone)}` : ""} before then and we'll look again.</p>`,
+      ${biz.slug && d.access_token ? `<p style="text-align:center;margin:16px 0 0;font-size:15px;"><a href="${bookingPageUrl(biz.slug, d.access_token, biz.custom_domain)}/agreement" style="color:#a3a3a3;">Your signed rental agreement</a></p>` : ""}
+      <p style="margin:16px 0 0;color:#a3a3a3;font-size:15px;">Think this is a mistake? Reply to this email${biz.contact_phone ? ` or call ${escapeHtml(biz.contact_phone)}` : ""} before then and we'll look again.</p>`,
     ),
   });
 }
@@ -851,13 +842,13 @@ export async function emailDamageReceipt(biz: BizRow, d: DamageEmail) {
     subject: `Receipt: damaged tote fee — ${biz.name}`,
     html: brandShell(biz, emailShell)(
       "Damaged tote fee",
-      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${first}, we charged the damaged-tote fee to your card on file, as we let you know.</p>
+      `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Hi ${first}, we charged the damaged-tote fee to your card on file, as we let you know.</p>
       ${detailsTable([
         ["Damaged tote", escapeHtml(d.tote_code)],
         ["Charged", formatCents(d.amount_cents)],
       ])}
       ${damagePhotos(d.photos)}
-      ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
+      ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#a3a3a3;font-size:15px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
     ),
   });
 }
@@ -872,8 +863,8 @@ export async function emailDamageFailed(biz: BizRow, d: DamageEmail & { reason: 
     subject: `Damage charge didn't go through: ${d.customer_name}`,
     html: emailShell(
       "Damage charge didn't go through",
-      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">We couldn't charge <strong>${escapeHtml(d.customer_name)}</strong>'s card on file ${formatCents(d.amount_cents)} for damaged tote ${escapeHtml(d.tote_code)}: ${escapeHtml(d.reason)}</p>
-      <p style="margin:0 0 16px;color:#94a3b8;font-size:14px;">Reach out to them at ${escapeHtml(d.customer_email)} to collect it another way.</p>
+      `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">We couldn't charge <strong>${escapeHtml(d.customer_name)}</strong>'s card on file ${formatCents(d.amount_cents)} for damaged tote ${escapeHtml(d.tote_code)}: ${escapeHtml(d.reason)}</p>
+      <p style="margin:0 0 16px;color:#a3a3a3;font-size:15px;">Reach out to them at ${escapeHtml(d.customer_email)} to collect it another way.</p>
       ${button(`${getAppUrl()}/rentals/dashboard?tab=totes`, "Open your totes")}`,
     ),
     replyTo: d.customer_email,
@@ -906,10 +897,10 @@ export async function emailMaxMarketingUnlock(
         subject: "You're on: Leads Only",
         html: emailShell(
           "You're on",
-          `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Thanks for starting Leads Only. We're looking in your area now. When someone's ready to book, you'll get an email with their name, how to reach them, their move date and what they need. Reach out the same day if you can.</p>
-<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Leads Only works with your own website, so it has no booking site or dashboard. If you meant to get those too, that's MAX with Marketing. You can switch on your leads page, and what you just paid counts toward it.</p>
-<p style="margin:24px 0;"><a href="${page}" style="display:inline-block;background:#FFC42E;color:#0E1A2B;font-weight:800;padding:12px 20px;border-radius:10px;text-decoration:none;">Your leads page</a></p>
-<p style="margin:0;color:#94a3b8;font-size:13px;">Bookmark that page and keep it private. Manage billing from the bottom of it any time.</p>`,
+          `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Thanks for starting Leads Only. We're looking in your area now. When someone's ready to book, you'll get an email with their name, how to reach them, their move date and what they need. Reach out the same day if you can.</p>
+<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Leads Only works with your own website, so it has no booking site or dashboard. If you meant to get those too, that's MAX with Marketing. You can switch on your leads page, and what you just paid counts toward it.</p>
+<div style="margin:24px 0;">${emailButton(page, "Your leads page")}</div>
+<p style="margin:0;color:#a3a3a3;font-size:14px;">Bookmark that page and keep it private. Manage billing from the bottom of it any time.</p>`,
         ),
       });
     }
@@ -937,10 +928,10 @@ export async function emailChangeRequested(biz: BizRow, b: BookingRow, c: { what
     subject: `Change asked for: ${b.customer_name}`,
     html: emailShell(
       "A customer asked for a change",
-      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;"><strong>${escapeHtml(b.customer_name)}</strong> would like: <strong>${escapeHtml(c.what)}</strong>${c.price_cents ? ` for <strong>${formatCents(c.price_cents)}</strong> more` : ""}. Nothing changes until you say yes.</p>
-      ${c.note ? `<p style="margin:0 0 16px;color:#cbd5e1;font-size:15px;">They wrote: "${escapeHtml(c.note)}"</p>` : ""}
+      `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;"><strong>${escapeHtml(b.customer_name)}</strong> would like: <strong>${escapeHtml(c.what)}</strong>${c.price_cents ? ` for <strong>${formatCents(c.price_cents)}</strong> more` : ""}. Nothing changes until you say yes.</p>
+      ${c.note ? `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">They wrote: "${escapeHtml(c.note)}"</p>` : ""}
       ${button(`${getAppUrl()}/rentals/dashboard?tab=bookings`, "Say yes or no")}
-      <p style="margin:0 0 8px;color:#94a3b8;font-size:14px;">Their booking now:</p>
+      <p style="margin:0 0 8px;color:#a3a3a3;font-size:15px;">Their booking now:</p>
       ${detailsTable(rentalRows(b))}`,
     ),
   });
@@ -972,11 +963,11 @@ export async function emailChangeAnswered(
     subject: `${subject} — ${biz.name}`,
     html: brandShell(biz, emailShell)(
       title,
-      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">Hi ${first}, ${line}</p>
-      ${c.reply ? `<p style="margin:0 0 16px;color:#cbd5e1;font-size:15px;">They wrote: "${escapeHtml(c.reply)}"</p>` : ""}
+      `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Hi ${first}, ${line}</p>
+      ${c.reply ? `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">They wrote: "${escapeHtml(c.reply)}"</p>` : ""}
       ${button(bookingPageUrl(biz.slug, b.access_token, biz.custom_domain), cta)}
       ${detailsTable(rentalRows(b))}
-      ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
+      ${biz.contact_phone ? `<p style="margin:16px 0 0;color:#a3a3a3;font-size:15px;">Questions? Call ${escapeHtml(biz.contact_phone)} or reply to this email.</p>` : ""}`,
     ),
   });
 }

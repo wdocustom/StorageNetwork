@@ -1,5 +1,6 @@
 "use server";
 
+import { emailButton } from "@/lib/emails/components/emailParts";
 import { claimServiceZips, takenNote } from "@/lib/server/tote-zip-claims";
 
 import { getAuthenticatedUser } from "@/lib/auth";
@@ -198,15 +199,15 @@ export async function emailMaxClientLink(id: string): Promise<Result> {
     subject: state.needsPayment ? `Start Leads Only for ${c.name}` : "Your leads page",
     replyTo: "support@storage-network.app",
     html: emailShell(
-      "Leads Only",
-      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">We find people near you who are about to need moving totes, talk with them, and send you the ones who are ready to book: their contact info, move date, how many totes, and what they care about.</p>
-<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">${
+      "Leads only",
+      `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">We find people near you who are about to need moving totes, talk with them, and send you the ones who are ready to book: their contact info, move date, how many totes, and what they care about.</p>
+<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">${
         state.needsPayment
           ? `It's ${MAX_CLIENT_PRICE_LABEL}, cancel anytime. Start on your page below and we'll begin looking in your area right away.`
           : "Every lead comes to this email, and they're all on your page below. Bookmark it."
       }</p>
-<p style="margin:24px 0;"><a href="${escapeHtml(link)}" style="display:inline-block;background:#FFC42E;color:#0E1A2B;font-weight:800;padding:12px 20px;border-radius:10px;text-decoration:none;">${state.needsPayment ? "Start Leads Only" : "See your leads"}</a></p>
-<p style="margin:0;color:#94a3b8;font-size:13px;">Keep this link private: anyone with it can see your leads. Questions? Reply to this email.</p>`,
+<div style="margin:24px 0;">${emailButton(link, state.needsPayment ? "Start Leads Only" : "See your leads")}</div>
+<p style="margin:0;color:#a3a3a3;font-size:14px;">Keep this link private: anyone with it can see your leads. Questions? Reply to this email.</p>`,
     ),
   });
   return r.success ? { ok: true } : { ok: false, error: "The email didn't go through. Try again." };

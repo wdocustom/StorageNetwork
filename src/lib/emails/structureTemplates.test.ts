@@ -34,7 +34,7 @@ describe("the invitation to build", () => {
     expect(m.subject).toBe("Ann Lee wants you to build their coop");
     expect(m.replyTo).toBe("ann@example.com");
     expect(m.html).toContain(`https://storage-network.app/build/${TOKEN}`);
-    expect(m.html).toContain(`https://storage-network.app/join?build=${TOKEN}&next=designer`);
+    expect(m.html).toContain(`https://storage-network.app/join?build=${TOKEN}&amp;next=designer`);
     expect(m.html).toContain("Free to join");
   });
   it("escapes what people typed", async () => {

@@ -1,3 +1,4 @@
+import { emailButton } from "@/lib/emails/components/emailParts";
 // ═══════════════════════════════════════════════════════════════════════════
 // Quote Email API — Send AI-configured build to customer's email
 //
@@ -105,40 +106,38 @@ export async function POST(req: NextRequest) {
     : `${getAppUrl()}/design`;
 
   const html = emailShell(
-    "Your Custom Storage Design",
+    "Your custom storage design",
     `
     <div style="text-align: center; margin-bottom: 24px;">
-      <h1 style="color: #ffffff; font-size: 24px; margin: 0 0 8px;">Your Storage Design is Ready</h1>
-      <p style="color: #a8a29e; font-size: 14px; margin: 0;">Built just for you</p>
+      <p style="color:#ffffff; font-size: 20px; font-weight: 800; margin: 0 0 8px;">Your storage design is ready</p>
+      <p style="color:#a3a3a3; font-size:15px; margin: 0;">Built just for you</p>
     </div>
 
-    <div style="background: #1e293b; border-radius: 12px; padding: 24px; margin-bottom: 24px;">
-      <p style="color: #a8a29e; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin: 0 0 8px;">Your Build</p>
-      <p style="color: #ffffff; font-size: 18px; font-weight: 800; margin: 0 0 16px;">${description}</p>
+    <div style="background:#111111; border-radius: 12px; padding: 24px; margin-bottom: 24px;">
+      <p style="color:#a3a3a3; font-size:13px;  margin: 0 0 8px;">Your build</p>
+      <p style="color:#ffffff; font-size: 18px; font-weight: 800; margin: 0 0 16px;">${description}</p>
 
-      <div style="border-top: 1px solid #334155; padding-top: 16px;">
+      <div style="border-top: 1px solid #262626; padding-top: 16px;">
         <table style="width: 100%; border-collapse: collapse;">
-          ${config.cols && config.rows ? `<tr><td style="color: #a8a29e; font-size: 13px; padding: 4px 0;">Size</td><td style="color: #ffffff; font-size: 13px; text-align: right;">${config.cols} columns × ${config.rows} tiers</td></tr>` : ""}
-          ${config.toteType ? `<tr><td style="color: #a8a29e; font-size: 13px; padding: 4px 0;">Totes</td><td style="color: #ffffff; font-size: 13px; text-align: right;">${config.toteType === "GM" ? "Greenmade (Costco)" : "HDX (Home Depot)"}${config.toteColor === "clear" ? " — Clear" : ""}</td></tr>` : ""}
-          ${config.hasWheels ? `<tr><td style="color: #a8a29e; font-size: 13px; padding: 4px 0;">Casters</td><td style="color: #ffffff; font-size: 13px; text-align: right;">Industrial swivel wheels</td></tr>` : ""}
-          ${config.hasTop ? `<tr><td style="color: #a8a29e; font-size: 13px; padding: 4px 0;">Countertop</td><td style="color: #ffffff; font-size: 13px; text-align: right;">Plywood top surface</td></tr>` : ""}
+          ${config.cols && config.rows ? `<tr><td style="color:#a3a3a3; font-size:14px; padding: 4px 0;">Size</td><td style="color:#ffffff; font-size:14px; text-align: right;">${config.cols} columns × ${config.rows} tiers</td></tr>` : ""}
+          ${config.toteType ? `<tr><td style="color:#a3a3a3; font-size:14px; padding: 4px 0;">Totes</td><td style="color:#ffffff; font-size:14px; text-align: right;">${config.toteType === "GM" ? "Greenmade (Costco)" : "HDX (Home Depot)"}${config.toteColor === "clear" ? " — Clear" : ""}</td></tr>` : ""}
+          ${config.hasWheels ? `<tr><td style="color:#a3a3a3; font-size:14px; padding: 4px 0;">Casters</td><td style="color:#ffffff; font-size:14px; text-align: right;">Industrial swivel wheels</td></tr>` : ""}
+          ${config.hasTop ? `<tr><td style="color:#a3a3a3; font-size:14px; padding: 4px 0;">Countertop</td><td style="color:#ffffff; font-size:14px; text-align: right;">Plywood top surface</td></tr>` : ""}
         </table>
       </div>
 
-      <div style="border-top: 1px solid #334155; margin-top: 16px; padding-top: 16px; text-align: center;">
-        <p style="color: #a8a29e; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin: 0 0 4px;">Estimated Price</p>
-        <p style="color: #facc15; font-size: 28px; font-weight: 900; margin: 0;">$${price}</p>
-        <p style="color: #57534e; font-size: 11px; margin: 4px 0 0;">Final pricing shown in the 3D designer with your local installer's rates</p>
+      <div style="border-top: 1px solid #262626; margin-top: 16px; padding-top: 16px; text-align: center;">
+        <p style="color:#a3a3a3; font-size:13px;  margin: 0 0 4px;">Estimated price</p>
+        <p style="color:#facc15; font-size: 28px; font-weight: 900; margin: 0;">$${price}</p>
+        <p style="color:#a3a3a3; font-size:13px; margin: 4px 0 0;">Final pricing shown in the 3D designer with your local installer's rates</p>
       </div>
     </div>
 
     <div style="text-align: center; margin-bottom: 24px;">
-      <a href="${fullUrl}" style="display: inline-block; background: #facc15; color: #0f172a; padding: 14px 32px; border-radius: 12px; text-decoration: none; font-weight: 900; font-size: 14px; text-transform: uppercase; letter-spacing: 1px;">
-        View My Design in 3D →
-      </a>
+      ${emailButton(fullUrl, "View my design in 3D")}
     </div>
 
-    <p style="color: #57534e; font-size: 12px; text-align: center;">
+    <p style="color:#a3a3a3; font-size:13px; text-align: center;">
       Click the button above to see your storage unit in 3D, customize it further, and book professional installation.
     </p>
     `

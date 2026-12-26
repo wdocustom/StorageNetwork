@@ -188,31 +188,31 @@ export async function POST(req: NextRequest) {
 
       if (stats.leadsReceived > 0 && stats.jobsCompleted === 0) {
         cta = {
-          label: "View Your Leads",
+          label: "View your leads",
           href: `${appUrl}/dashboard/leads`,
           reason: `You have ${stats.leadsReceived} new lead${stats.leadsReceived > 1 ? "s" : ""} waiting. Follow up to close the deal!`,
         };
       } else if (stats.socialShares === 0) {
         cta = {
-          label: "Create a Facebook Post",
+          label: "Create a Facebook post",
           href: `${appUrl}/dashboard/marketing`,
           reason: "Post in a local Facebook buy/sell group to get your first customer this week.",
         };
       } else if (stats.quotesCreated === 0) {
         cta = {
-          label: "Build a Quote",
+          label: "Build a quote",
           href: `${appUrl}/dashboard/build`,
           reason: "Got someone interested? Pick a size, add totes and wheels, and send them a price in a couple of minutes.",
         };
       } else if (stats.jobsCompleted > 0) {
         cta = {
-          label: "Share Your Success",
+          label: "Share your success",
           href: `${appUrl}/dashboard/marketing`,
           reason: "You completed a job this week! Share it on social media to attract more customers.",
         };
       } else {
         cta = {
-          label: "Share Your Link",
+          label: "Share your link",
           href: `${appUrl}/dashboard/marketing`,
           reason: "Copy your booking link and post it on Facebook or send it via text.",
         };

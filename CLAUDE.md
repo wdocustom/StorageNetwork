@@ -81,8 +81,8 @@ booking updates and other service emails keep their own rules.
   text, buttons at least 44px tall. No scripts, web fonts or forms.
 - Black `#000000`, yellow `#facc15`, white text, system fonts, logo at
   `/landing_page_logo.png`. Must stay readable when a mail app forces its own
-  dark or light mode; Gmail recolors dark text on light buttons, so see
-  `imageButton` in `src/lib/emails/marketingTemplates.ts`.
+  dark or light mode; Gmail recolors dark text on light buttons, so
+  buttons are pictures: use `emailButton`.
 - Under 102KB (Gmail clips there); aim for under 50KB. It must make sense
   with images off: offer, price and CTA are always live text or alt text.
 - Escape every customer value with `escapeHtml`.
@@ -121,6 +121,17 @@ booking updates and other service emails keep their own rules.
 - Nothing goes to customers until the user approves that specific email.
   Ship new campaigns switched off, and test-send only to the user.
 - Test eligibility, opt-outs, no double sends, and HTML size.
+
+## All emails, service ones too
+
+- One look: every email sits on `emailPage`
+  (`src/lib/emails/components/masterEmailLayout.ts`), through
+  `masterEmailLayout`/`emailShell` or `marketingShell`, and uses the pieces in
+  `components/emailParts.ts` (`emailButton`, `secondaryLink`, `detailsTable`,
+  `eyebrow`, `noticeBox`). Don't write buttons or rows by hand.
+- A new button label goes in `components/buttonLabels.ts`; then run
+  `node scripts/email-buttons.mjs` to draw its picture.
+- Sentence case, no all-caps labels, no emoji. Never dark text on yellow.
 
 ## Privacy and secrets
 

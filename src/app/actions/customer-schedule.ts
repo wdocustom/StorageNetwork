@@ -1,5 +1,6 @@
 "use server";
 
+import { emailButton } from "@/lib/emails/components/emailParts";
 // ═══════════════════════════════════════════════════════════════════════════
 // Customer self-scheduling — pick (or change) the install date after paying
 // the deposit.
@@ -333,21 +334,19 @@ async function notifyInstaller(
   const ticketUrl = `${getAppUrl()}/dashboard/leads/${lead.id}`;
 
   const html = email.emailShell(
-    isChange ? "Install Date Changed" : "Install Date Booked",
+    isChange ? "Install date changed" : "Install date booked",
     `
-    <p style="margin:0 0 16px;color:#e2e8f0;font-size:16px;">
+    <p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">
       <strong style="color:#facc15;">${escapeHtml(name)}</strong> ${isChange ? "moved" : "picked"} their install date:
     </p>
-    <div style="background:#1e293b;border:1px solid #334155;border-radius:16px;padding:20px;text-align:center;margin:0 0 24px;">
+    <div style="background:#111111;border:1px solid #262626;border-radius:16px;padding:20px;text-align:center;margin:0 0 24px;">
       <p style="margin:0;color:#facc15;font-size:22px;font-weight:900;">${escapeHtml(when)}</p>
     </div>
-    <p style="margin:0 0 24px;color:#94a3b8;font-size:14px;line-height:1.6;">
+    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.6;">
       It's on your schedule. If that doesn't work, reschedule from the Job Ticket and they'll be notified.
     </p>
     <div style="text-align:center;">
-      <a href="${ticketUrl}" style="display:inline-block;background:#facc15;color:#0f172a;padding:14px 40px;border-radius:12px;font-weight:900;text-decoration:none;font-size:14px;text-transform:uppercase;letter-spacing:0.5px;">
-        Open Job Ticket &rarr;
-      </a>
+      ${emailButton(ticketUrl, "Open job ticket")}
     </div>
     `
   );

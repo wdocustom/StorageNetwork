@@ -1,3 +1,4 @@
+import { emailButton } from "@/lib/emails/components/emailParts";
 // ═══════════════════════════════════════════════════════════════════════════
 // Tote rental launch call: confirmation to the business owner and a heads-up
 // to the platform owner, who sends the Google Meet invite.
@@ -32,25 +33,22 @@ export function formatCallTime(time: string): string {
 }
 
 const row = (k: string, v: string) =>
-  `<tr style="border-top:1px solid #1e293b;"><td style="padding:10px 0;color:#94a3b8;font-size:14px;">${k}</td><td style="padding:10px 0;text-align:right;color:#e2e8f0;font-size:14px;">${v}</td></tr>`;
-
-const button = (href: string, label: string) =>
-  `<a href="${href}" style="display:inline-block;background:#FFC42E;color:#0E1A2B;padding:14px 28px;border-radius:10px;text-decoration:none;font-weight:800;font-size:15px;">${label}</a>`;
+  `<tr style="border-top:1px solid #262626;"><td style="padding:10px 0;color:#a3a3a3;font-size:15px;">${k}</td><td style="padding:10px 0;text-align:right;color:#e5e5e5;font-size:15px;">${v}</td></tr>`;
 
 export async function sendLaunchCallConfirmation(d: LaunchCallEmailData) {
   const first = escapeHtml(d.name.split(" ")[0] || d.name);
   const when = `${formatCallDate(d.date)} at ${formatCallTime(d.time)}`;
   const body = `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${first},</p>
-    <p style="margin:0 0 24px;color:#cbd5e1;font-size:15px;line-height:1.6;">Your launch call is booked. We'll go through your dashboard together and get ${escapeHtml(d.businessName)} ready to take bookings.</p>
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.6;">Your launch call is booked. We'll go through your dashboard together and get ${escapeHtml(d.businessName)} ready to take bookings.</p>
     <table style="width:100%;border-collapse:collapse;margin:0 0 24px;">
       ${row("When", when)}
       ${row("Length", "About 15 minutes")}
       ${row("Where", "Google Meet")}
     </table>
-    <p style="margin:0 0 24px;color:#cbd5e1;font-size:15px;line-height:1.6;">You'll get the Google Meet link by email before the call. Have your dashboard open if you can.</p>
-    <div style="text-align:center;margin:0 0 24px;">${button(d.calendarLink, "Add to Google Calendar")}</div>
-    <p style="margin:0;color:#94a3b8;font-size:13px;text-align:center;">Need a different time? Reply to this email.</p>`;
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.6;">You'll get the Google Meet link by email before the call. Have your dashboard open if you can.</p>
+    <div style="text-align:center;margin:0 0 24px;">${emailButton(d.calendarLink, "Add to Google Calendar")}</div>
+    <p style="margin:0;color:#a3a3a3;font-size:14px;text-align:center;">Need a different time? Reply to this email.</p>`;
   return sendTransactionalEmail({
     to: d.email,
     toName: d.name,
@@ -66,14 +64,14 @@ export async function sendLaunchCallOwnerNotice(d: LaunchCallEmailData) {
     <table style="width:100%;border-collapse:collapse;margin:0 0 20px;">
       ${row("Business", `${escapeHtml(d.businessName)}${d.businessCity ? `, ${escapeHtml(d.businessCity)}` : ""}`)}
       ${row("Owner", escapeHtml(d.name))}
-      ${row("Email", `<a href="mailto:${escapeHtml(d.email)}" style="color:#FFC42E;">${escapeHtml(d.email)}</a>`)}
-      ${d.phone ? row("Phone", `<a href="tel:${escapeHtml(d.phone)}" style="color:#FFC42E;">${escapeHtml(d.phone)}</a>`) : ""}
+      ${row("Email", `<a href="mailto:${escapeHtml(d.email)}" style="color:#facc15;">${escapeHtml(d.email)}</a>`)}
+      ${d.phone ? row("Phone", `<a href="tel:${escapeHtml(d.phone)}" style="color:#facc15;">${escapeHtml(d.phone)}</a>`) : ""}
       ${row("When", when)}
     </table>
-    ${d.notes ? `<p style="margin:0 0 20px;color:#cbd5e1;font-size:14px;line-height:1.6;"><b style="color:#fff;">They want help with:</b><br>${escapeHtml(d.notes).replace(/\n/g, "<br>")}</p>` : ""}
-    <p style="margin:0 0 20px;color:#cbd5e1;font-size:14px;line-height:1.6;">Send them the Google Meet invite: open the calendar link, it has them as a guest, and add Google Meet video conferencing before you save.</p>
-    <div style="text-align:center;margin:0 0 16px;">${button(d.calendarLink, "Create the Meet invite")}</div>
-    <p style="margin:0;text-align:center;font-size:13px;"><a href="${d.adminUrl}" style="color:#94a3b8;">See their business in admin</a></p>`;
+    ${d.notes ? `<p style="margin:0 0 20px;color:#e5e5e5;font-size:15px;line-height:1.6;"><b style="color:#ffffff;">They want help with:</b><br>${escapeHtml(d.notes).replace(/\n/g, "<br>")}</p>` : ""}
+    <p style="margin:0 0 20px;color:#e5e5e5;font-size:15px;line-height:1.6;">Send them the Google Meet invite: open the calendar link, it has them as a guest, and add Google Meet video conferencing before you save.</p>
+    <div style="text-align:center;margin:0 0 16px;">${emailButton(d.calendarLink, "Create the Meet invite")}</div>
+    <p style="margin:0;text-align:center;font-size:14px;"><a href="${d.adminUrl}" style="color:#a3a3a3;">See their business in admin</a></p>`;
   return sendTransactionalEmail({
     to: OWNER_EMAIL,
     toName: "Storage Network",
