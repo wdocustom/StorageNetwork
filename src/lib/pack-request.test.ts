@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildLeadPackEmail } from "@/lib/emails/leadPackTemplate";
 import { stepOf } from "@/lib/outreach-steps";
 import { businessName, publicSite, readEntry } from "./pack-entry";
-import { packArea, packEmail } from "./pack-request";
+import { emailHost, emailKey, nameCore, packArea, packEmail, sameBusiness, samePlace } from "./pack-request";
 
 describe("what they typed", () => {
   it("knows a website, an Instagram, a name and a page we can't open", () => {
@@ -40,12 +40,43 @@ describe("what they typed", () => {
   });
 });
 
+describe("one free pack per business", () => {
+  const b = (name: string, area = "Mesa, AZ", website: string | null = null, instagram: string | null = null) => ({ name, area, website, instagram });
+  it("sees through another spelling, a missing website or a different page", () => {
+    const first = b("Saguaro Totes", "Mesa, AZ", "https://saguarototes.com/", "saguarototes");
+    expect(sameBusiness(first, b("The Saguaro Tote Rentals LLC"))).toBe(true);
+    expect(sameBusiness(first, b("Anything", "Tulsa, OK", "https://www.saguarototes.com/prices"))).toBe(true);
+    expect(sameBusiness(first, b("Anything", "Mesa, AZ", null, "SaguaroTotes"))).toBe(true);
+    expect(sameBusiness(first, b("saguaro bins", "85201"))).toBe(true);
+  });
+  it("keeps different businesses apart", () => {
+    const first = b("Saguaro Totes", "Mesa, AZ", "https://saguarototes.com/");
+    expect(sameBusiness(first, b("Saguaro Totes", "Mesa, AZ", "https://saguarobins.com/"))).toBe(false);
+    expect(sameBusiness(first, b("Saguaro Totes", "Tulsa, OK"))).toBe(false);
+    expect(sameBusiness(first, b("Copper Totes"))).toBe(false);
+    // Named after the city: the rest of the name counts
+    expect(sameBusiness(b("Mesa Tote Rentals"), b("Mesa Moving Bins"))).toBe(false);
+    expect(sameBusiness(b("Mesa Tote Rentals"), b("Mesa Tote Rental LLC"))).toBe(true);
+    expect(nameCore("Totes", "Mesa, AZ")).not.toBe("");
+  });
+  it("knows the same inbox and the same area", () => {
+    expect(emailKey("J.Doe+two@GoogleMail.com")).toBe("jdoe@gmail.com");
+    expect(emailKey("j.doe+x@totes.com")).toBe("j.doe@totes.com");
+    expect(emailHost("me@saguarototes.com")).toBe("saguarototes.com");
+    expect(emailHost("me@yahoo.com")).toBeNull();
+    expect(samePlace({ area: "Mesa, AZ" }, { area: "85201", zip: "85201" })).toBe(true);
+    expect(samePlace({ area: "Mesa, AZ" }, { area: "Tulsa, OK" })).toBe(false);
+    expect(samePlace({ area: "Mesa, AZ" }, { area: "Phoenix Valley" })).toBeNull();
+  });
+});
+
 describe("the email", () => {
-  const mail = buildLeadPackEmail({ requestId: "r1", business: "Bob & Sons", area: "Mesa, AZ", url: "https://storage-network.app/rentals/for/abc", leads: 24, groups: [{ title: "Movers", leads: 7 }, { title: "None", leads: 0 }] });
+  const mail = buildLeadPackEmail({ requestId: "r1", business: "Bob & Sons", area: "Mesa, AZ", url: "https://storage-network.app/rentals/for/abc", leads: 24, expires: "2027-02-09T12:00:00Z", groups: [{ title: "Movers", leads: 7 }, { title: "None", leads: 0 }] });
   it("has the link, the counts and a way out, escaped", () => {
     expect(mail.html).toContain("Bob &amp; Sons");
     expect(mail.html).toContain("https://storage-network.app/rentals/for/abc");
     expect(mail.html).toContain("from=pack");
+    expect(mail.text).toContain("until February 9");
     expect(mail.text).toContain("Movers: 7");
     expect(mail.text).not.toContain("None");
     expect(mail.html.length).toBeLessThan(50_000);

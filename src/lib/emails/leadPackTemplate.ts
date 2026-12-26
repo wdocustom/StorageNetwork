@@ -12,6 +12,8 @@ export interface LeadPackEmail {
   area: string;
   url: string;
   leads: number;
+  /** When the link stops working (ISO) */
+  expires: string | null;
   /** "Listing agents and real estate teams", 5 */
   groups: { title: string; leads: number }[];
 }
@@ -22,7 +24,8 @@ export function buildLeadPackEmail(d: LeadPackEmail): { subject: string; html: s
   const more = ["A message to send each kind of partner", "A sketch of your own booking site"];
   const headline = `${d.leads} local leads for ${d.business}`;
   const intro = `Your lead pack is ready. These are ${place} businesses whose customers need moving totes, and we checked every website.`;
-  const note = "Your link works for 45 days, and only people you share it with can find it.";
+  const until = d.expires && new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", timeZone: "America/Chicago" }).format(new Date(d.expires));
+  const note = `${until ? `Your link works until ${until}` : "Save your link"}, and only people you share it with can find it. It's one free pack per business, so keep the leads you like.`;
   const footer = {
     reason: "You're getting this because someone entered this email on storage-network.app/rentals to get a lead pack. If it wasn't you, you can ignore it.",
     stillGet: "You can still ask for a lead pack any time.",

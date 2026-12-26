@@ -55,6 +55,10 @@ export function businessName(raw: unknown): string | null {
 /** What came of asking for a pack */
 export type PackOutcome =
   | { state: "sent"; leads: number; withContact: number | null }
+  /** They already have one: the same link, emailed again */
+  | { state: "again"; business: string }
+  /** This business (or person) has had their free pack */
+  | { state: "used"; who: "business" | "person" }
   /** Saved: it'll be emailed when it's built */
   | { state: "later" }
   | { state: "member" }

@@ -95,7 +95,7 @@ const COMPARE: [string, Cell, Cell][] = [
 ];
 
 const FAQ: [string, string][] = [
-  ["Is the lead pack really free?", "Yes. There's no card and nothing to sign up for. We make it so you can see how we find partners and customers, and you keep the list either way."],
+  ["Is the lead pack really free?", "Yes. There's no card and nothing to sign up for. We make it so you can see how we find partners and customers, and you keep the list either way. It's one pack per business."],
   ["What do I need to start?", "Totes and a vehicle. Everything else is here."],
   ["Who gets the money?", "You. Payments go to your own Stripe account, and we take no cut. Stripe's card fee applies."],
   ["Is there a contract?", `No. ${formatCents(city.priceCents)} or ${formatCents(own.priceCents)} a month, flat. Cancel from your dashboard. No setup fee.`],

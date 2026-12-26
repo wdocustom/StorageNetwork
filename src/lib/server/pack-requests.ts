@@ -9,7 +9,7 @@ import { hostOf, parseModelJson, snapshotFacts, themeColor, type SnapshotFacts }
 import { normalizeLeadPack } from "@/lib/lead-pack";
 import { pagesToRead, pageText, reportedDetails } from "@/lib/pack-details";
 import { businessName, type PackOutcome } from "@/lib/pack-entry";
-import { SITE_FACTS_PROMPT, packArea, packEmail } from "@/lib/pack-request";
+import { MAX_BUSINESSES, MAX_PEOPLE, MAX_SENDS, SITE_FACTS_PROMPT, emailHost, emailKey, nameCore, packArea, packEmail, sameBusiness, samePlace, type Known } from "@/lib/pack-request";
 import { igHandle, prospectKey } from "@/lib/tote-prospects";
 import { gemini, getPage } from "@/lib/server/gemini";
 import { leadPackUrl } from "@/lib/server/lead-packs";
@@ -58,6 +58,7 @@ export interface PackAsk {
   shown?: unknown;
 }
 
+const COLUMNS = "id, name, area, status, updated_at, pack_token, attempts";
 interface Prospect {
   id: string;
   name: string;
@@ -78,17 +79,62 @@ const tellUs = (p: { name: string; area: string }, email: string, what: string) 
     }).then(() => undefined, (e) => console.error("[pack-request] notice failed:", e)),
   );
 
-/** Is this pack still good to send: up for another week, not taken, no plan already agreed? */
-async function packState(token: string | null): Promise<"good" | "none" | "member" | "talking"> {
-  if (!token) return "none";
-  const { data } = await db().from("tote_lead_packs").select("pack, expires_at, business_id").eq("token", token).maybeSingle();
+/**
+ * "good": send it. "used": it ran out after they had it, so no new one.
+ * "none": there isn't one, or it ran out before anyone saw it.
+ */
+async function packState(p: Prospect | null): Promise<"good" | "used" | "none" | "member" | "talking"> {
+  if (!p?.pack_token) return "none";
+  const { data } = await db().from("tote_lead_packs").select("pack, expires_at, views, business_id").eq("token", p.pack_token).maybeSingle();
   if (!data) return "none";
   if (data.business_id) return "member";
   if ((data.pack as { plan?: string | null } | null)?.plan) return "talking";
-  return Date.parse(data.expires_at as string) > Date.now() + 7 * DAY ? "good" : "none";
+  if (Date.parse(data.expires_at as string) > Date.now() + DAY / 2) return "good";
+  if ((data.views as number) > 0) return "used";
+  return (await count(db().from("tote_pack_requests").select("id", { count: "exact", head: true }).eq("prospect_id", p.id).gt("sends", 0))) ? "used" : "none";
 }
 
 const count = async (q: PromiseLike<{ count: number | null }>) => (await q).count ?? 0;
+
+type Who = Known & { zip: string | null };
+
+/** This business among everyone we've made (or tried to make) a pack for */
+async function known(who: Who, email: string): Promise<Prospect | null> {
+  // No website given, but their email is at one
+  const host = hostOf(who.website) ?? emailHost(email);
+  const me: Known = { ...who, website: who.website ?? (host ? `https://${host}/` : null) };
+  // The database narrows it down; sameBusiness decides. Only letters, digits, dots and dashes go into the filter.
+  const word = who.name.toLowerCase().replace(/['\u2019]/g, "").split(/[^a-z0-9]+/).filter((w) => w.length > 2 && nameCore(who.name, who.area).includes(w)).sort((a, b) => b.length - a.length)[0];
+  const site = host?.replace(/[^a-z0-9.-]/g, "");
+  const ig = who.instagram?.replace(/[^a-z0-9._]/gi, "");
+  const either = (name: string, handle: boolean) => [site && `website.ilike.%${site}%`, handle && ig && `instagram.ilike."${ig}"`, word && `${name}.ilike.%${word}%`].filter(Boolean).join(",");
+  const same = (x: Known) => sameBusiness(who, x) || sameBusiness(me, x);
+  const inProspects = either("name", true);
+  if (inProspects) {
+    const { data } = await db().from("tote_prospects").select(`${COLUMNS}, zip, website, instagram`).or(inProspects).limit(500);
+    const hits = ((data ?? []) as unknown as (Prospect & Known)[]).filter(same);
+    const hit = hits.find((x) => x.pack_token) ?? hits[0];
+    if (hit) return hit;
+  }
+  // Packs made by hand have no prospect yet: make one, so requests can hang off it
+  const inPacks = either("business_name", false);
+  if (!inPacks) return null;
+  const { data } = await db().from("tote_lead_packs").select("token, business_name, area, website").or(inPacks).order("created_at", { ascending: false }).limit(500);
+  const pack = ((data ?? []) as { token: string; business_name: string; area: string | null; website: string | null }[]).find((x) => same({ name: x.business_name, area: x.area ?? "", website: x.website, instagram: null }));
+  if (!pack) return null;
+  const row = { key: prospectKey({ ...who, website: pack.website ?? who.website }), name: pack.business_name, area: pack.area ?? who.area, zip: who.zip, website: pack.website ?? who.website, instagram: who.instagram, source: "rentals_page", status: "ready", pack_token: pack.token };
+  const { data: made } = await db().from("tote_prospects").insert(row).select(COLUMNS).maybeSingle();
+  return (made as Prospect | null) ?? null;
+}
+
+interface Asked {
+  id: string;
+  prospect_id: string;
+  email_key: string;
+  status: string;
+  sends: number;
+  tote_prospects: (Prospect & { zip: string | null }) | null;
+}
 
 /** Save the request, build the pack now if it isn't there, and email the link */
 export async function askForPack(ask: PackAsk): Promise<PackOutcome> {
@@ -101,27 +147,47 @@ export async function askForPack(ask: PackAsk): Promise<PackOutcome> {
   if (isDisposableEmail(email)) return { state: "error", error: "Use an email you check. We send your lead pack there." };
 
   const since = new Date(Date.now() - DAY).toISOString();
-  const requests = () => db().from("tote_pack_requests").select("id", { count: "exact", head: true }).gte("created_at", since);
-  const [today, theirs] = await Promise.all([count(requests()), count(requests().eq("email", email))]);
-  if (theirs >= 5) return { state: "error", error: "You've asked for a few lead packs today. Check your inbox and spam folder, or try again tomorrow." };
+  const today = await count(db().from("tote_pack_requests").select("id", { count: "exact", head: true }).gte("created_at", since));
   if (today >= MAX_PER_DAY) return { state: "error", error: "We've made all the lead packs we can today. Try again tomorrow." };
 
   const shown = snapshotFacts(ask.shown);
-  const who = { name, area: place.area, zip: place.zip, website: ask.website, instagram: igHandle(ask.instagram) };
+  const who: Who = { name, area: place.area, zip: place.zip, website: ask.website, instagram: igHandle(ask.instagram) };
+  const person = emailKey(email);
+  const { data: before } = await db().from("tote_pack_requests").select(`id, prospect_id, email_key, status, sends, tote_prospects(${COLUMNS}, zip)`).eq("email_key", person).limit(200);
+  // What this person has had, or has coming
+  const asked = ((before ?? []) as unknown as Asked[]).filter((r) => r.tote_prospects);
+  const theirs = asked.filter((r) => r.sends > 0 || ((r.status === "waiting" || r.status === "sending") && r.tote_prospects!.status !== "skipped"));
+
   const reason = await whyNoPack(who);
-  const p = await prospectFor(who, reason?.text ?? null, shown);
+  // This business under any name we know it by; or this person's pack for the same area, whatever they call it now
+  const match = (await known(who, email)) ?? theirs.find((r) => samePlace(who, r.tote_prospects!))?.tote_prospects ?? null;
+  const have = await packState(match);
+  const mine = match && theirs.find((r) => r.prospect_id === match.id);
+
+  if (reason?.why !== "member" && have !== "member" && have !== "talking") {
+    if (have === "used") return { state: "used", who: "business" };
+    if (!mine) {
+      if (new Set(theirs.map((r) => r.prospect_id)).size >= MAX_BUSINESSES) return { state: "used", who: "person" };
+      if (have === "good") {
+        const { data } = await db().from("tote_pack_requests").select("email_key").eq("prospect_id", match!.id).gt("sends", 0).limit(200);
+        if (new Set((data ?? []).map((r) => r.email_key as string)).size >= MAX_PEOPLE) return { state: "used", who: "business" };
+      }
+    } else if (mine.sends >= MAX_SENDS) return { state: "used", who: "business" };
+  }
+
+  const p = await prospectFor(who, reason?.text ?? null, shown, match);
   if (!p) return { state: "error", error: "That didn't save. Try again." };
-
-  const have = await packState(p.pack_token);
   const held: PackOutcome | null =
-    reason?.why === "member" || have === "member" ? { state: "member" } : have === "talking" ? { state: "talking" } : reason ? { state: "taken", area: place.area.split(",")[0] } : null;
+    reason?.why === "member" || have === "member" ? { state: "member" } : have === "talking" ? { state: "talking" } : reason && have !== "good" ? { state: "taken", area: place.area.split(",")[0] } : null;
 
-  const { data: mine } = await db().from("tote_pack_requests").select("id").eq("prospect_id", p.id).eq("email", email).eq("status", "waiting").limit(1).maybeSingle();
-  let requestId = mine?.id as string | undefined;
-  if (!requestId) {
+  // One row per person and business: asking again reuses it
+  const status = held ? "held" : "waiting";
+  let requestId = asked.find((r) => r.prospect_id === p.id)?.id;
+  if (requestId) await db().from("tote_pack_requests").update({ status, tries: 0, email }).eq("id", requestId).neq("status", "sending");
+  else {
     const { data, error } = await db()
       .from("tote_pack_requests")
-      .insert({ prospect_id: p.id, email, status: held ? "held" : "waiting", reason: held ? (reason?.text ?? held.state) : null })
+      .insert({ prospect_id: p.id, email, email_key: person, status, reason: held ? (reason?.text ?? held.state) : null })
       .select("id")
       .single();
     if (error || !data) return { state: "error", error: "That didn't save. Try again." };
@@ -140,24 +206,23 @@ export async function askForPack(ask: PackAsk): Promise<PackOutcome> {
   }
   const sent = (await sendAskedPacks(p.id)).find((x) => x.id === requestId);
   if (!sent) return { state: "later" };
-  tellUs(who, email, `Their pack was sent: ${sent.url}`);
+  tellUs(who, email, `${have === "good" ? "They already had a pack, so the same one was sent" : "Their pack was sent"}: ${sent.url}`);
   // A sketch of their site, for when they open it. The hourly job makes it if this doesn't finish.
   after(() => sketchPack(sent.token).catch((e) => console.error("[pack-request] sketch:", e)));
-  return { state: "sent", leads: sent.leads, withContact: sent.withContact };
+  return have === "good" ? { state: "again", business: p.name } : { state: "sent", leads: sent.leads, withContact: sent.withContact };
 }
 
 /** The business's prospect row, made or brought up to date */
-async function prospectFor(who: { name: string; area: string; zip: string | null; website: string | null; instagram: string | null }, skip: string | null, shown: SnapshotFacts | null): Promise<Prospect | null> {
-  const columns = "id, name, area, status, updated_at, pack_token, attempts";
+async function prospectFor(who: Who, skip: string | null, shown: SnapshotFacts | null, match: Prospect | null): Promise<Prospect | null> {
   const key = prospectKey(who);
   const now = new Date().toISOString();
-  const find = async () => (await db().from("tote_prospects").select(columns).eq("key", key).maybeSingle()).data as Prospect | null;
-  const had = await find();
+  const find = async () => (await db().from("tote_prospects").select(COLUMNS).eq("key", key).maybeSingle()).data as Prospect | null;
+  const had = match ?? (await find());
   if (had) {
     // Nothing built yet: what they just told us is better than what we had
     if (!skip && (had.status === "skipped" || had.status === "failed" || had.status === "queued")) {
       const patch = { name: who.name, area: who.area, zip: who.zip, status: "queued", attempts: 0, skip_reason: null, last_error: null, updated_at: now };
-      const { data } = await db().from("tote_prospects").update(patch).eq("id", had.id).eq("status", had.status).select(columns).maybeSingle();
+      const { data } = await db().from("tote_prospects").update(patch).eq("id", had.id).eq("status", had.status).select(COLUMNS).maybeSingle();
       return (data as Prospect | null) ?? find();
     }
     return had;
@@ -176,7 +241,7 @@ async function prospectFor(who: { name: string; area: string; zip: string | null
       status: skip ? "skipped" : "queued",
       skip_reason: skip,
     })
-    .select(columns)
+    .select(COLUMNS)
     .maybeSingle();
   // Two at once: the other one saved it
   return (data as Prospect | null) ?? find();
@@ -194,7 +259,7 @@ export interface SentPack {
 export async function sendAskedPacks(prospectId?: string): Promise<SentPack[]> {
   let q = db()
     .from("tote_pack_requests")
-    .select("id, email, tries, tote_prospects!inner(name, area, status, pack_token)")
+    .select("id, email, tries, sends, tote_prospects!inner(name, area, status, pack_token)")
     .eq("status", "waiting")
     .eq("tote_prospects.status", "ready")
     .lt("tries", MAX_TRIES)
@@ -202,12 +267,12 @@ export async function sendAskedPacks(prospectId?: string): Promise<SentPack[]> {
     .limit(20);
   if (prospectId) q = q.eq("prospect_id", prospectId);
   const { data } = await q;
-  const rows = (data ?? []) as unknown as { id: string; email: string; tries: number; tote_prospects: { name: string; area: string; pack_token: string | null } }[];
+  const rows = (data ?? []) as unknown as { id: string; email: string; tries: number; sends: number; tote_prospects: { name: string; area: string; pack_token: string | null } }[];
   const out = await Promise.all(
     rows.map(async (r): Promise<SentPack | null> => {
       const token = r.tote_prospects.pack_token;
       if (!token) return null;
-      const { data: row } = await db().from("tote_lead_packs").select("pack").eq("token", token).maybeSingle();
+      const { data: row } = await db().from("tote_lead_packs").select("pack, expires_at").eq("token", token).maybeSingle();
       const n = row ? normalizeLeadPack(row.pack) : null;
       if (!n?.ok) return null;
       // Ours to send: nobody else's run has it
@@ -216,8 +281,8 @@ export async function sendAskedPacks(prospectId?: string): Promise<SentPack[]> {
       const groups = n.pack.groups;
       const all = groups.flatMap((g) => g.leads);
       const url = leadPackUrl(token);
-      const sent = await sendLeadPackEmail(r.email, { requestId: r.id, business: n.pack.business.name, area: n.pack.business.area || r.tote_prospects.area, url, leads: all.length, groups: groups.map((g) => ({ title: g.title, leads: g.leads.length })) }).catch(() => ({ success: false }));
-      await db().from("tote_pack_requests").update(sent.success ? { status: "sent", sent_at: new Date().toISOString() } : { status: "waiting" }).eq("id", r.id);
+      const sent = await sendLeadPackEmail(r.email, { requestId: r.id, business: n.pack.business.name, area: n.pack.business.area || r.tote_prospects.area, url, leads: all.length, expires: (row!.expires_at as string | null) ?? null, groups: groups.map((g) => ({ title: g.title, leads: g.leads.length })) }).catch(() => ({ success: false }));
+      await db().from("tote_pack_requests").update(sent.success ? { status: "sent", sends: r.sends + 1, sent_at: new Date().toISOString() } : { status: "waiting" }).eq("id", r.id);
       return sent.success ? { id: r.id, token, url, leads: all.length, withContact: all.filter((l) => l.phone || l.email).length } : null;
     }),
   );

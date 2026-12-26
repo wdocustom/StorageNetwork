@@ -148,7 +148,7 @@ export default function PackMaker() {
             )}
           </button>
           {oops}
-          <p className="mt-3 text-base leading-snug text-[#56657B]">Your Instagram, Facebook or Google page works for the screenshot. Free, with no card and nothing to sign up for.</p>
+          <p className="mt-3 text-base leading-snug text-[#56657B]">Your Instagram, Facebook or Google page works for the screenshot. One free pack per business, with no card and nothing to sign up for.</p>
         </form>
       )}
 
@@ -192,13 +192,15 @@ export default function PackMaker() {
 
       {step === "done" && outcome && (
         <div role="status">
-          {(outcome.state === "sent" || outcome.state === "later") && (
+          {(outcome.state === "sent" || outcome.state === "again" || outcome.state === "later") && (
             <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FFC42E]">
               <MailCheck className="h-7 w-7" aria-hidden />
             </span>
           )}
           <h2 ref={heading} tabIndex={-1} className={`${title} [overflow-wrap:anywhere]`}>
             {outcome.state === "sent" && `Check your email. ${outcome.leads} leads are waiting.`}
+            {outcome.state === "again" && `You already have a lead pack for ${outcome.business}.`}
+            {outcome.state === "used" && (outcome.who === "business" ? "This business has had its free lead pack." : "You've had your free lead packs.")}
             {outcome.state === "later" && "Your lead pack is on its way."}
             {outcome.state === "member" && "You're already on Storage Network."}
             {outcome.state === "taken" && `We already work with a tote rental business in ${outcome.area}.`}
@@ -210,6 +212,12 @@ export default function PackMaker() {
                 We sent the link to <strong className="text-[#0E1A2B]">{email}</strong>.{outcome.withContact ? ` ${outcome.withContact} of them have a phone number or email you can use today.` : ""} Not there in a few minutes? Look in spam.
               </>
             )}
+            {outcome.state === "again" && (
+              <>
+                We sent the same link to <strong className="text-[#0E1A2B]">{email}</strong>. It&apos;s one free pack per business, so the leads haven&apos;t changed.
+              </>
+            )}
+            {outcome.state === "used" && "It's one each, so we don't make new ones. With MAX with Marketing, we look for new people near you every day and talk with them for you."}
             {outcome.state === "later" && (
               <>
                 It&apos;s taking longer than usual. We&apos;ll send the link to <strong className="text-[#0E1A2B]">{email}</strong> as soon as it&apos;s built. You can close this page.
@@ -225,7 +233,7 @@ export default function PackMaker() {
             </Link>
           ) : (
             <a href="#max" className={`${main} mt-5`}>
-              {outcome.state === "taken" ? "See what we do" : "See how we do it for you"}
+              {outcome.state === "used" ? "See MAX with Marketing" : outcome.state === "taken" ? "See what we do" : "See how we do it for you"}
             </a>
           )}
           {(outcome.state === "sent" || outcome.state === "later") && (
