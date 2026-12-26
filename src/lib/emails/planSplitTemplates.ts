@@ -96,7 +96,7 @@ export function planSplitEmailContent(data: PlanSplitEmailData): { subject: stri
       ${ctaButton(`${appUrl}/plans`, "See the DIY Plans")}
     </div>
     <p style="margin:0 0 24px;color:#737373;font-size:13px;text-align:center;">
-      Track every split in <a href="${appUrl}/dashboard/profile?tab=account" style="color:#facc15;text-decoration:none;">your account &rarr; DIY Plan Earnings</a>.
+      Track every split in <a href="${appUrl}/dashboard/profile?view=earnings" style="color:#facc15;text-decoration:none;">your account &rarr; DIY Plan Earnings</a>.
     </p>
 
     <p style="margin:0;color:#555;font-size:12px;text-align:center;">

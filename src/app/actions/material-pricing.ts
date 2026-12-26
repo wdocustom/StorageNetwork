@@ -1,5 +1,6 @@
 "use server";
 
+import { isSelf } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { roundMoney } from "@/utils/mathHelpers";
 
@@ -57,6 +58,7 @@ const SIMPLE_KEYS = [
 
 /** Load installer's material pricing config. */
 export async function getMaterialPricing(installerId: string): Promise<Result> {
+  if (!(await isSelf(installerId))) return { success: false, error: "Please sign in again." };
   if (!installerId) return { success: false, error: "No installer ID." };
 
   try {
@@ -82,6 +84,7 @@ export async function saveMaterialPricing(
   installerId: string,
   config: MaterialPricingConfig,
 ): Promise<Result> {
+  if (!(await isSelf(installerId))) return { success: false, error: "Please sign in again." };
   if (!installerId) return { success: false, error: "No installer ID." };
 
   try {
@@ -142,6 +145,7 @@ export async function saveMaterialPricing(
 
 /** Reset material pricing to defaults (clear all custom values). */
 export async function resetMaterialPricing(installerId: string): Promise<Result> {
+  if (!(await isSelf(installerId))) return { success: false, error: "Please sign in again." };
   if (!installerId) return { success: false, error: "No installer ID." };
 
   try {

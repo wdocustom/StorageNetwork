@@ -114,7 +114,7 @@ export default async function BuilderToday({ userId, banner }: { userId: string;
           )}
 
           {profile && !profile.stripe_account_id && (
-            <Link href="/dashboard/profile" className="flex items-center gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/[0.06] px-4 py-3">
+            <Link href="/dashboard/profile?view=payouts" className="flex items-center gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/[0.06] px-4 py-3">
               <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
               <span className="min-w-0 flex-1 text-sm text-stone-200">Connect Stripe so customer deposits reach your bank.</span>
               <span className="text-xs font-bold text-amber-300">Connect</span>

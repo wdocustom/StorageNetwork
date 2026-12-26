@@ -1,15 +1,14 @@
 "use client";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// DIY PLAN EARNINGS — account tab card for installers who've received a
+// DIY PLAN EARNINGS: the Settings screen for installers who've received a
 // plan-sale split (referrals from their designer / quote page / quote
-// email, or sales of their bestseller designs). Renders nothing for
-// everyone else.
+// email, or sales of their bestseller designs). Everyone else
+// has no row for it.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { useEffect, useState } from "react";
-import { Hammer } from "lucide-react";
-import { getMyPlanEarnings, type MyPlanEarnings } from "@/app/actions/plan-split-earnings";
+import { Card } from "@/components/dashboard/ui";
+import type { MyPlanEarnings } from "@/app/actions/plan-split-earnings";
 import { BESTSELLER_PRESETS } from "@/lib/presets";
 import { useCurrency } from "@/components/currency/CurrencyContext";
 
@@ -28,54 +27,41 @@ export const STATUS_STYLE: Record<string, string> = {
   failed: "bg-red-500/10 text-red-400",
 };
 
-export default function PlanEarningsCard() {
+const RESULT = { paid: "Paid", pending: "On the way", failed: "On the way" } as const;
+
+export default function PlanEarningsCard({ data }: { data: MyPlanEarnings }) {
   const usd = useCurrency().usdSymbol;
-  const [data, setData] = useState<MyPlanEarnings | null>(null);
-
-  useEffect(() => {
-    getMyPlanEarnings().then(setData).catch(() => setData(null));
-  }, []);
-
-  if (!data) return null;
-
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
-      <div className="mb-1 flex items-center gap-2">
-        <Hammer className="h-4 w-4 text-yellow-400" />
-        <h2 className="text-sm font-bold uppercase tracking-wider text-white">DIY Plan Earnings</h2>
-      </div>
-      <p className="mb-4 text-xs text-stone-500">
-        Your share of DIY build plans bought through your links or built from your bestseller designs, paid to your
-        Stripe account.
-      </p>
-
-      <div className="mb-4 grid grid-cols-3 gap-2">
-        {[
-          ["Paid to you", money(data.paidCents, usd)],
-          ["On the way", money(data.owedCents, usd)],
-          ["Plan sales", String(data.sales)],
-        ].map(([label, value]) => (
-          <div key={label} className="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">{label}</p>
-            <p className="mt-0.5 text-lg font-black text-white">{value}</p>
-          </div>
-        ))}
-      </div>
-
-      <ul className="divide-y divide-slate-800 rounded-xl border border-slate-800">
+    <>
+      <Card>
+        <p className="text-slate-300">Your share of build plans sold through your links or from your designs, paid to your Stripe account.</p>
+        <dl className="mt-4 flex justify-between gap-3">
+          {[
+            ["Paid to you", money(data.paidCents, usd)],
+            ["On the way", money(data.owedCents, usd)],
+            ["Plans sold", String(data.sales)],
+          ].map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-sm text-slate-400">{label}</dt>
+              <dd className="text-xl font-extrabold text-white">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
+      <ul className="divide-y divide-slate-800 rounded-2xl bg-slate-900">
         {data.recent.map((r) => (
-          <li key={r.id} className="flex items-center gap-3 px-3 py-2 text-xs">
-            <span className="w-16 shrink-0 text-stone-500">
-              {new Date(r.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+          <li key={r.id} className="flex items-center gap-3 px-4 py-3">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-bold text-white">{splitLabel(r.reason, r.bestsellers)}</span>
+              <span className="block text-sm text-slate-400">{new Date(r.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
             </span>
-            <span className="min-w-0 flex-1 truncate text-stone-300">{splitLabel(r.reason, r.bestsellers)}</span>
-            <span className="font-bold text-white">{money(r.cents, usd)}</span>
-            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold capitalize ${STATUS_STYLE[r.status]}`}>
-              {r.status === "failed" ? "pending" : r.status}
+            <span className="text-right">
+              <span className="block font-bold text-white">{money(r.cents, usd)}</span>
+              <span className={`block text-sm ${r.status === "paid" ? "text-emerald-400" : "text-slate-400"}`}>{RESULT[r.status]}</span>
             </span>
           </li>
         ))}
       </ul>
-    </div>
+    </>
   );
 }

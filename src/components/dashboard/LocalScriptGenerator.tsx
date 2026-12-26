@@ -83,7 +83,7 @@ export default function LocalScriptGenerator({
             <p className="mt-0.5 text-xs text-stone-500">
               Please update your{" "}
               <Link
-                href="/dashboard/profile"
+                href="/dashboard/profile?view=details"
                 className="font-bold text-yellow-400 underline hover:text-yellow-300"
               >
                 City & State in Settings

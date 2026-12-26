@@ -99,7 +99,7 @@ export default function QuietLeads({ installer, userId }: { installer: Installer
         </button>
       </div>
       <BottomDrawer isOpen={codes} onClose={() => setCodes(false)} title="Discount codes">
-        <DiscountCodesCard userId={userId} embedded />
+        <DiscountCodesCard userId={userId} />
       </BottomDrawer>
     </div>
   );

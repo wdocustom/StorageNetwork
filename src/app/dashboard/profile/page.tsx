@@ -3,9 +3,12 @@ import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { getManualServiceZips } from "@/app/actions/territory";
 import { getMyAffiliateStatus } from "@/app/actions/affiliate-program";
+import { getMyPlanEarnings } from "@/app/actions/plan-split-earnings";
 import { getMyPromoterStatus } from "@/app/actions/promoter-program";
+import { getPlatformDefaults } from "@/app/actions/platform-defaults";
 import { getStripeStatus } from "@/app/actions/stripe-connect";
-import SettingsView, { type Profile, type StripeStatus } from "./SettingsView";
+import type { Profile, StripeStatus } from "@/components/dashboard/settings/types";
+import SettingsView from "./SettingsView";
 import { SETTINGS_PROFILE_COLUMNS } from "./columns";
 
 // Settings — everything but the live Stripe check loads here in one parallel
@@ -23,17 +26,19 @@ export default async function SettingsPage() {
     error: "Failed to check Stripe status",
   }));
 
-  const [profileRes, manualZips, affiliate, promoter] = await Promise.all([
+  const [profileRes, standard, manualZips, affiliate, promoter, earnings] = await Promise.all([
     getServiceClient().from("profiles").select(SETTINGS_PROFILE_COLUMNS).eq("id", user.id).single(),
+    getPlatformDefaults(),
     getManualServiceZips(user.id).catch(() => []),
     getMyAffiliateStatus().catch(() => ({ application: null, isPartner: false, hasAgreement: false })),
     getMyPromoterStatus().catch(() => ({ application: null, isPromoter: false, hasAgreement: false })),
+    getMyPlanEarnings().catch(() => null),
   ]);
 
   if (!profileRes.data) {
     console.error("[Settings] profile:", profileRes.error?.message);
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 px-4 text-center text-sm text-red-400">
+      <div className="flex min-h-screen items-center justify-center bg-slate-950 px-4 text-center text-red-300">
         Couldn&apos;t load your settings. Please refresh the page.
       </div>
     );
@@ -41,7 +46,7 @@ export default async function SettingsPage() {
 
   return (
     <SettingsView
-      initial={{ profile: profileRes.data as unknown as Profile, manualZips, affiliate, promoter }}
+      initial={{ profile: profileRes.data as unknown as Profile, standard, manualZips, affiliate, promoter, earnings }}
       stripeStatus={stripeStatus}
     />
   );

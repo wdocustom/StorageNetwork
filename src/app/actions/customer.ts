@@ -32,7 +32,10 @@ export interface AvailabilityResult {
 }
 
 const INSTALLER_SELECT =
-  "id, business_name, slug, stripe_account_id, avatar_url, phone, lead_time_days, working_days, scheduling_enabled, max_monthly_leads, current_month_leads, leads_reset_at, is_pro, logo_url, pricing_config, services_config, is_suspended, completed_jobs, pro_trial_ends_at, stripe_subscription_id, currency";
+  "id, business_name, slug, stripe_account_id, avatar_url, phone, lead_time_days, working_days, scheduling_enabled, max_monthly_leads, current_month_leads, leads_reset_at, is_pro, logo_url, pricing_config, services_config, active, is_suspended, completed_jobs, pro_trial_ends_at, stripe_subscription_id, currency";
+
+/** Suspended by us, or closed by the installer in Settings */
+const isClosed = (data: Record<string, unknown>) => data.is_suspended === true || data.active === false;
 
 /**
  * Detect soft-lock state: trial expired but is_pro kept true for active jobs.
@@ -167,6 +170,7 @@ export async function checkAvailability(
         .from("profiles")
         .select(INSTALLER_SELECT)
         .eq("service_zip", trimmed)
+        .neq("active", false)
         .neq("is_suspended", true)
         .order("is_pro", { ascending: false, nullsFirst: false })
         .order("completed_jobs", { ascending: false, nullsFirst: false })
@@ -264,6 +268,7 @@ export async function rerouteToLocalInstaller(
       .select(INSTALLER_SELECT)
       .eq("service_zip", trimmed)
       .neq("id", originalInstallerId)
+      .neq("active", false)
       .neq("is_suspended", true)
       .order("is_pro", { ascending: false, nullsFirst: false })
       .order("completed_jobs", { ascending: false, nullsFirst: false })
@@ -308,7 +313,7 @@ export async function getInstallerById(
         return toResult(null, "Installer not found.");
       }
 
-      if ((data as Record<string, unknown>).is_suspended === true || isSoftLocked(data as Record<string, unknown>)) {
+      if (isClosed(data as Record<string, unknown>) || isSoftLocked(data as Record<string, unknown>)) {
         return toResult(null, "This installer is not currently active.");
       }
 
@@ -342,7 +347,7 @@ export async function getInstallerBySlug(
       }
 
       // Suspended, inactive, or soft-locked installers should not accept new leads
-      if (data.is_pro === false || (data as Record<string, unknown>).is_suspended === true || isSoftLocked(data as Record<string, unknown>)) {
+      if (data.is_pro === false || isClosed(data as Record<string, unknown>) || isSoftLocked(data as Record<string, unknown>)) {
         return toResult(null, "This installer is not currently active.");
       }
 
@@ -374,7 +379,7 @@ export async function getInstallerByRef(
         return toResult(null, "Installer not found.");
       }
 
-      if ((data as Record<string, unknown>).is_suspended === true || isSoftLocked(data as Record<string, unknown>)) {
+      if (isClosed(data as Record<string, unknown>) || isSoftLocked(data as Record<string, unknown>)) {
         return toResult(null, "This installer is not currently active.");
       }
 

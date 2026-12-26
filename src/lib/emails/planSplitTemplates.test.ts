@@ -16,7 +16,7 @@ describe("plan split earnings email", () => {
     expect(html).toContain("from an Interactive Build Guide sale");
     expect(html).toContain("every DIY plan sale from your link pays you $5 &mdash; $6.50 when the plan includes your own bestseller");
     expect(html).toMatch(/href="[^"]+\/plans"/);
-    expect(html).toContain("/dashboard/profile?tab=account");
+    expect(html).toContain("/dashboard/profile?view=earnings");
   });
 
   it("names the bestseller and mentions sharing when the split was shared", () => {

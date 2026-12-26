@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Bell, BellOff, Loader2, Send, Share, X } from "lucide-react";
+import { Busy, Card, primaryBtn, secondaryBtn } from "@/components/dashboard/ui";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 
 // What a notification is sent for — kept in one place for both surfaces.
@@ -9,7 +10,7 @@ const EVENTS = "new bookings, payments, customers opening your quotes, quote req
 // Tote rental businesses (the rentals dashboard)
 const RENTAL_EVENTS = "new bookings, move details, totes ready for pickup, reviews and messages";
 
-/** Settings → Account: the on/off switch for this device, plus a test send. */
+/** Settings, Notifications: the on/off switch for this device, plus a test send. */
 export function PushSettingsCard({ app }: { app?: "rentals" } = {}) {
   const { state, busy, enable, disable, test } = usePushNotifications(app);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -22,8 +23,8 @@ export function PushSettingsCard({ app }: { app?: "rentals" } = {}) {
     setNote(
       r.ok
         ? r.testSent
-          ? { ok: true, text: "Done — a test notification is on its way." }
-          : { ok: false, text: "Turned on, but the test notification couldn't be sent. Tap Send a test to retry." }
+          ? { ok: true, text: "Done. A test notification is on its way." }
+          : { ok: false, text: "Turned on, but the test notification couldn't be sent. Tap Send a test to try again." }
         : { ok: false, text: r.error },
     );
   };
@@ -32,53 +33,34 @@ export function PushSettingsCard({ app }: { app?: "rentals" } = {}) {
     setTesting(true);
     const error = await test();
     setTesting(false);
-    setNote(error ? { ok: false, text: error } : { ok: true, text: "Sent — check your notifications." });
+    setNote(error ? { ok: false, text: error } : { ok: true, text: "Sent. Check your notifications." });
   };
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
-      {app !== "rentals" && (
-        <div className="mb-2 flex items-center gap-2">
-          <Bell className="h-4 w-4 text-yellow-400" />
-          <h2 className="text-sm font-bold text-white">Notifications</h2>
-        </div>
-      )}
-      <p className="mb-4 text-xs text-stone-400">Get a notification on this device for {app === "rentals" ? RENTAL_EVENTS : EVENTS}.</p>
-
+    <Card>
+      <p className="mb-4 text-slate-300">Get a notification on this device for {app === "rentals" ? RENTAL_EVENTS : EVENTS}.</p>
       {state === "on" ? (
-        <div className="flex gap-2">
-          <button
-            onClick={sendTest}
-            disabled={testing}
-            className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-yellow-400 py-3 text-sm font-bold text-slate-950 transition hover:bg-yellow-300 disabled:opacity-50"
-          >
-            {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            Send a test
+        <div className="space-y-2">
+          <button type="button" onClick={sendTest} disabled={testing} className={secondaryBtn}>
+            <Busy on={testing}>Send a test</Busy>
           </button>
-          <button
-            onClick={disable}
-            disabled={busy}
-            className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800 py-3 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:opacity-50"
-          >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <BellOff className="h-4 w-4" />}
-            Turn off
+          <button type="button" onClick={disable} disabled={busy} className={secondaryBtn}>
+            <Busy on={busy}>Turn off on this device</Busy>
           </button>
         </div>
       ) : state === "off" ? (
-        <button
-          onClick={turnOn}
-          disabled={busy}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-yellow-400 py-3 text-sm font-bold text-slate-950 transition hover:bg-yellow-300 disabled:opacity-50"
-        >
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bell className="h-4 w-4" />}
-          Turn on notifications
+        <button type="button" onClick={turnOn} disabled={busy} className={primaryBtn}>
+          <Busy on={busy}>Turn on notifications</Busy>
         </button>
       ) : (
         <StateHint state={state} />
       )}
-
-      {note && <p className={`mt-3 text-xs ${note.ok ? "text-emerald-400" : "text-amber-400"}`}>{note.text}</p>}
-    </div>
+      {note && (
+        <p role="status" className={`mt-3 font-medium ${note.ok ? "text-emerald-400" : "text-yellow-400"}`}>
+          {note.text}
+        </p>
+      )}
+    </Card>
   );
 }
 
@@ -177,11 +159,11 @@ export function PushPrompt({ app }: { app?: "rentals" } = {}) {
 function StateHint({ state }: { state: string }) {
   const text =
     state === "needs-install"
-      ? "On iPhone, add the app to your Home Screen (Share → Add to Home Screen), open it from there, then come back here."
+      ? "On iPhone, add the app to your Home Screen (tap Share, then Add to Home Screen), open it from there, then come back here."
       : state === "denied"
         ? "Notifications are blocked for this site. Allow them in your browser's site settings, then reload."
         : state === "not-configured"
           ? "Notifications aren't set up on the app yet."
           : "This browser doesn't support notifications.";
-  return <p className="rounded-lg bg-slate-800 px-3 py-2.5 text-xs text-stone-400">{text}</p>;
+  return <p className="text-slate-300">{text}</p>;
 }

@@ -30,6 +30,8 @@ export interface UpdateProfileInput {
 export interface UpdateProfileResult {
   success: boolean;
   zips_covered: number;
+  /** The ZIPs that can book after the save */
+  zips?: string[];
   error?: string;
 }
 
@@ -66,7 +68,16 @@ export async function updateInstallerProfile(
     .eq("id", installer_id)
     .single();
 
-  const isZipChanging = currentProfile?.service_zip !== service_zip;
+  // The home ZIP used to be editable on its own, which left the covered area
+  // around the old one. So compare with the area's own home ZIP as well.
+  const { data: homeRow } = await supabase
+    .from("territory_zips")
+    .select("zip")
+    .eq("installer_id", installer_id)
+    .eq("is_home_zip", true)
+    .limit(1)
+    .maybeSingle();
+  const isZipChanging = currentProfile?.service_zip !== service_zip || (!!homeRow && homeRow.zip !== service_zip);
 
   // ── Country guard ──
   // A Stripe account's country is permanent, and every charge settles in its
@@ -192,7 +203,7 @@ export async function updateInstallerProfile(
     console.error("[Installer] Demand signal activation failed (non-fatal):", err);
   });
 
-  return { success: true, zips_covered: coveredZips.length };
+  return { success: true, zips_covered: coveredZips.length, zips: coveredZips };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

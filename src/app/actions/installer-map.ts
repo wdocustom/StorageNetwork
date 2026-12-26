@@ -38,6 +38,7 @@ export const getMapInstallers = unstable_cache(
         "id, business_name, slug, city, state, service_zip, service_radius_miles, is_pro, avatar_url, is_suspended"
       )
       .not("service_zip", "is", null)
+      .neq("active", false)
       .eq("is_suspended", false);
 
     if (error || !data) {

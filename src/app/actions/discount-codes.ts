@@ -1,5 +1,6 @@
 "use server";
 
+import { isSelf } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { roundMoney } from "@/utils/mathHelpers";
 
@@ -159,6 +160,7 @@ export async function incrementDiscountCodeUsage(
 export async function getInstallerDiscountCodes(
   installerId: string
 ): Promise<{ success: boolean; codes?: DiscountCode[]; error?: string }> {
+  if (!(await isSelf(installerId))) return { success: false, error: "Please sign in again." };
   const { data, error } = await supabase
     .from("discount_codes")
     .select("*")
@@ -182,6 +184,7 @@ export async function createDiscountCode(input: {
   minUnits?: number | null;
 }): Promise<{ success: boolean; code?: DiscountCode; error?: string }> {
   const { installerId, code, discountType, discountValue, maxUses, expiresAt, minUnits } = input;
+  if (!(await isSelf(installerId))) return { success: false, error: "Please sign in again." };
 
   if (!code?.trim()) {
     return { success: false, error: "Code is required." };
@@ -224,6 +227,7 @@ export async function toggleDiscountCode(
   installerId: string,
   active: boolean
 ): Promise<{ success: boolean; error?: string }> {
+  if (!(await isSelf(installerId))) return { success: false, error: "Please sign in again." };
   const { error } = await supabase
     .from("discount_codes")
     .update({ active })
@@ -241,6 +245,7 @@ export async function deleteDiscountCode(
   codeId: string,
   installerId: string
 ): Promise<{ success: boolean; error?: string }> {
+  if (!(await isSelf(installerId))) return { success: false, error: "Please sign in again." };
   const { error } = await supabase
     .from("discount_codes")
     .delete()

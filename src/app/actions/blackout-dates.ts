@@ -1,5 +1,6 @@
 "use server";
 
+import { isSelf } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 
 const supabase = getServiceClient();
@@ -42,6 +43,7 @@ export async function addBlackoutDate(
   endDate: string,
   reason?: string
 ): Promise<{ success: boolean; error?: string }> {
+  if (!(await isSelf(installerId))) return { success: false, error: "Please sign in again." };
   try {
     const { error } = await supabase
       .from("installer_blackout_dates")
@@ -65,6 +67,7 @@ export async function removeBlackoutDate(
   installerId: string,
   id: string
 ): Promise<{ success: boolean; error?: string }> {
+  if (!(await isSelf(installerId))) return { success: false, error: "Please sign in again." };
   try {
     const { error } = await supabase
       .from("installer_blackout_dates")

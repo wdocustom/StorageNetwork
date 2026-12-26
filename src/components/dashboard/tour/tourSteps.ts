@@ -6,11 +6,11 @@
 //      `data-tour="..."` attribute at its call site. The tour never draws a
 //      fake UI to point at.
 //   2. Nothing has to be finished. A step only asks the installer to reach
-//      the real entry point (tap Pricing, tap Quote), never to save a price
+//      the real entry point (tap the gear, tap Quote), never to save a price
 //      or send a quote.
 //
 // tourSteps.test.ts checks that every `target` below still exists as a
-// data-tour (or CollapsibleSection tourId) somewhere in src/, so renaming a
+// data-tour somewhere in src/, so renaming a
 // target without updating this list fails the build instead of stalling the
 // tour.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -76,15 +76,23 @@ export const INSTALLER_TOUR_STEPS: TourStep[] = [
   {
     id: "profile-photo",
     title: "Add your photo",
-    body: "Tap the camera to upload a photo or your logo. It's the face on your profile page, your quotes and your QR code.",
+    body: "Tap the circle to add a photo or your logo. It's the face on your page, your quotes and your QR code.",
     target: "profile-photo",
+    advance: "next",
+    route: "/dashboard/profile",
+  },
+  {
+    id: "custom-pricing",
+    title: "Your prices",
+    body: "What you charge for each slot, tote and add-on. These fill in every quote you build and your customers' design page. Anything you leave alone uses the standard price.",
+    target: "custom-pricing",
     advance: "next",
     route: "/dashboard/profile",
   },
   {
     id: "profile-details",
     title: "Your business details",
-    body: "Business name, phone, ZIP, street address, city and state. Your address sets delivery distances, and customers need your city and state to find you. Tap Save Changes when you've filled them in.",
+    body: "Your name, phone and address. Your address sets delivery distances, and customers need your city and state to find you.",
     target: "profile-details",
     advance: "next",
     route: "/dashboard/profile",
@@ -92,40 +100,15 @@ export const INSTALLER_TOUR_STEPS: TourStep[] = [
   {
     id: "service-area",
     title: "Service area",
-    body: "How far you'll travel from your home ZIP. Customers inside this radius can book you. Add extra ZIPs if you cover more.",
+    body: "Your home ZIP and how far you'll go. You can add extra ZIP codes too.",
     target: "service-area",
-    advance: "next",
-    route: "/dashboard/profile",
-  },
-  {
-    id: "pricing-tab",
-    title: "Your prices",
-    body: "Tap Pricing.",
-    target: "settings-tab-pricing",
-    advance: "tap",
-    route: "/dashboard/profile",
-  },
-  {
-    id: "custom-pricing",
-    title: "Price your units",
-    body: "Custom Pricing is what you charge per slot, tote, wheels, top and add-on. These prices fill in every quote you build and your customers' design page. Tap to open it.",
-    target: "custom-pricing",
-    advance: "tap",
-    route: "/dashboard/profile",
-  },
-  {
-    id: "custom-pricing-body",
-    title: "Set them once",
-    body: "Change any price and save. Anything you leave alone uses the platform default. Delivery fees, your deposit and discount codes are on this tab too.",
-    target: "custom-pricing-body",
     advance: "next",
     route: "/dashboard/profile",
   },
   {
     id: "payouts",
     title: "Get paid",
-    body: "Customer deposits are paid through Stripe. Connect it here so they land in your bank account. You can also do it from the Account tab.",
-    missingBody: "Customer deposits are paid through Stripe. Connect it from the Account tab here in Settings so they land in your bank account.",
+    body: "Customers pay through Stripe. Connect it here so the money lands in your bank account.",
     target: "payouts",
     advance: "next",
     route: "/dashboard/profile",

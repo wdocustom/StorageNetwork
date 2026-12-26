@@ -272,7 +272,7 @@ export default function PromoterPortalPage() {
               </p>
             </div>
             <Link
-              href="/dashboard/profile"
+              href="/dashboard/profile?view=payouts"
               className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-yellow-400 py-2.5 text-sm font-bold uppercase tracking-wider text-gray-950 hover:bg-yellow-300"
             >
               <Handshake className="h-4 w-4" /> Connect Stripe in Profile

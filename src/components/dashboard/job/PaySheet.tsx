@@ -259,7 +259,7 @@ export default function PaySheet(p: PaySheetProps) {
           </div>
 
           {!p.stripeReady && (
-            <Link href="/dashboard/profile?tab=account" className="block rounded-xl bg-slate-950 px-4 py-3.5 text-slate-300 hover:text-white">
+            <Link href="/dashboard/profile?view=payouts" className="block rounded-xl bg-slate-950 px-4 py-3.5 text-slate-300 hover:text-white">
               Want to take cards and send payment links? <span className="font-bold text-yellow-400">Connect Stripe</span>
             </Link>
           )}

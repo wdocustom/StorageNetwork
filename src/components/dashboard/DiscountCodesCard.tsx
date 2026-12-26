@@ -1,352 +1,191 @@
 "use client";
 
+// The installer's discount codes: Settings, and the drawer in Marketing's
+// "offer something" step.
+
 import { useCallback, useEffect, useState } from "react";
-import {
-  Tag,
-  Plus,
-  Trash2,
-  Loader2,
-  ToggleLeft,
-  ToggleRight,
-  AlertCircle,
-} from "lucide-react";
-import {
-  getInstallerDiscountCodes,
-  createDiscountCode,
-  toggleDiscountCode,
-  deleteDiscountCode,
-  type DiscountCode,
-} from "@/app/actions/discount-codes";
+import { Loader2 } from "lucide-react";
+import { createDiscountCode, deleteDiscountCode, getInstallerDiscountCodes, toggleDiscountCode, type DiscountCode } from "@/app/actions/discount-codes";
+import { Busy, CopyButton, ErrorNote, inputCls, primaryBtn, secondaryBtn } from "@/components/dashboard/ui";
+import { Choices } from "@/components/dashboard/marketing/ui";
+import { Field, MoneyInput, NumberInput, Switch, asNumber, plain } from "@/components/dashboard/settings/kit";
 import { useCurrency } from "@/components/currency/CurrencyContext";
 
-interface DiscountCodesCardProps {
-  userId: string;
-  embedded?: boolean;
-}
+const KINDS = [
+  ["percent", "Percent off"],
+  ["fixed", "Money off"],
+] as const;
+const EMPTY = { code: "", type: "percent" as "percent" | "fixed", value: "", uses: "", ends: "", units: "" };
+const smallBtn = "min-h-11 rounded-lg px-2 text-sm font-semibold text-slate-300 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-yellow-400";
 
-export default function DiscountCodesCard({ userId, embedded }: DiscountCodesCardProps) {
-  const __sym = useCurrency().symbol;
-  const [codes, setCodes] = useState<DiscountCode[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+/** The end of the picked day where the installer is, not midnight in London */
+const endOfDay = (day: string) => new Date(`${day}T23:59:59`).toISOString();
 
-  // New code form state
-  const [newCode, setNewCode] = useState("");
-  const [discountType, setDiscountType] = useState<"percent" | "fixed">("percent");
-  const [discountValue, setDiscountValue] = useState("");
-  const [maxUses, setMaxUses] = useState("");
-  const [expiresAt, setExpiresAt] = useState("");
-  const [minUnits, setMinUnits] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState("");
+export default function DiscountCodesCard({ userId }: { userId: string }) {
+  const { symbol } = useCurrency();
+  const [codes, setCodes] = useState<DiscountCode[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [v, setV] = useState(EMPTY);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const fetchCodes = useCallback(async () => {
-    const result = await getInstallerDiscountCodes(userId);
-    if (result.success) {
-      setCodes(result.codes || []);
-    }
-    setLoading(false);
+  const load = useCallback(async () => {
+    setFailed(false);
+    const r = await getInstallerDiscountCodes(userId).catch(() => null);
+    if (r?.success) setCodes(r.codes ?? []);
+    else setFailed(true);
   }, [userId]);
-
   useEffect(() => {
-    fetchCodes();
-  }, [fetchCodes]);
+    load();
+  }, [load]);
 
-  async function handleCreate() {
-    if (!newCode.trim() || !discountValue) return;
-    setError("");
-    setCreating(true);
-
-    const result = await createDiscountCode({
+  const create = async () => {
+    const value = asNumber(v.value);
+    if (!v.code) return setError("Give your code a name, like SAVE10.");
+    if (!value) return setError("Fill in how much it takes off.");
+    setBusy(true);
+    setError(null);
+    const r = await createDiscountCode({
       installerId: userId,
-      code: newCode.trim(),
-      discountType,
-      discountValue: Number(discountValue),
-      maxUses: maxUses ? Number(maxUses) : null,
-      expiresAt: expiresAt || null,
-      minUnits: minUnits ? Number(minUnits) : null,
-    });
+      code: v.code,
+      discountType: v.type,
+      discountValue: value,
+      maxUses: Number(v.uses) || null,
+      expiresAt: v.ends ? endOfDay(v.ends) : null,
+      minUnits: Number(v.units) > 1 ? Number(v.units) : null,
+    }).catch(() => null);
+    setBusy(false);
+    if (!r?.success || !r.code) return setError(r?.error || "That didn't save. Please try again.");
+    setCodes([r.code, ...(codes ?? [])]);
+    setV(EMPTY);
+    setAdding(false);
+  };
 
-    setCreating(false);
+  const change = async (code: DiscountCode, to: "on" | "off" | "gone") => {
+    setError(null);
+    const r = await (to === "gone" ? deleteDiscountCode(code.id, userId) : toggleDiscountCode(code.id, userId, to === "on")).catch(() => null);
+    if (!r?.success) return setError(r?.error || "That didn't work. Please try again.");
+    setDeleting(null);
+    setCodes((c) => (c ?? []).flatMap((x) => (x.id !== code.id ? [x] : to === "gone" ? [] : [{ ...x, active: to === "on" }])));
+  };
 
-    if (result.success && result.code) {
-      setCodes([result.code, ...codes]);
-      setNewCode("");
-      setDiscountValue("");
-      setMaxUses("");
-      setExpiresAt("");
-      setMinUnits("");
-      setShowForm(false);
-    } else {
-      setError(result.error || "Failed to create code.");
-    }
-  }
-
-  async function handleToggle(code: DiscountCode) {
-    const result = await toggleDiscountCode(code.id, userId, !code.active);
-    if (result.success) {
-      setCodes(codes.map((c) => (c.id === code.id ? { ...c, active: !c.active } : c)));
-    }
-  }
-
-  async function handleDelete(code: DiscountCode) {
-    const result = await deleteDiscountCode(code.id, userId);
-    if (result.success) {
-      setCodes(codes.filter((c) => c.id !== code.id));
-    }
-  }
-
-  const body = (
-    <>
-      <div className="mb-4 flex items-center justify-end">
-        <button
-          onClick={() => setShowForm(!showForm)}
-          className="flex items-center gap-1 rounded-lg bg-yellow-400/10 px-3 py-1.5 text-[11px] font-bold text-yellow-400 transition-colors hover:bg-yellow-400/20"
-        >
-          <Plus className="h-3 w-3" />
-          New Code
+  if (failed)
+    return (
+      <div className="space-y-3">
+        <ErrorNote>Couldn&apos;t load your codes.</ErrorNote>
+        <button type="button" onClick={load} className={secondaryBtn}>
+          Try again
         </button>
       </div>
+    );
+  if (!codes) return <Loader2 className="mx-auto my-6 h-6 w-6 animate-spin text-slate-400" aria-label="Loading your codes" />;
 
-      <p className="mb-4 text-xs text-stone-500">
-        Create discount codes to share with your customers. Codes only apply to orders placed through your booking link.
-      </p>
-
-      {/* ── Create Form ────────────────────────────────────────────── */}
-      {showForm && (
-        <div className="mb-4 rounded-xl border border-slate-700 bg-slate-800/50 p-4 space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-[10px] font-bold uppercase text-stone-500">
-                Code *
-              </label>
-              <input
-                type="text"
-                value={newCode}
-                onChange={(e) => setNewCode(e.target.value.toUpperCase().replace(/\s/g, ""))}
-                placeholder="SAVE10"
-                maxLength={20}
-                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm font-mono text-white placeholder-stone-600 focus:border-yellow-400/50 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[10px] font-bold uppercase text-stone-500">
-                Type
-              </label>
-              <select
-                value={discountType}
-                onChange={(e) => setDiscountType(e.target.value as "percent" | "fixed")}
-                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white focus:border-yellow-400/50 focus:outline-none"
-              >
-                <option value="percent">Percentage (%)</option>
-                <option value="fixed">Fixed ($)</option>
-              </select>
-            </div>
+  const first = codes.length === 0;
+  return (
+    <div className="space-y-3">
+      {adding || first ? (
+        <div className="space-y-4 rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+          <p className="text-slate-300">Customers type the code when they book from your link.</p>
+          <Field label="Code">
+            <input
+              value={v.code}
+              maxLength={20}
+              placeholder="SAVE10"
+              autoCapitalize="characters"
+              autoComplete="off"
+              onChange={(e) => setV({ ...v, code: e.target.value.toUpperCase().replace(/\s/g, "") })}
+              className={`${inputCls} font-bold`}
+            />
+          </Field>
+          <div className="flex flex-wrap items-center gap-3">
+            <Choices label="Kind of discount" value={v.type} options={KINDS} onChange={(type) => setV({ ...v, type })} />
+            <MoneyInput label="How much off" value={v.value} onChange={(value) => setV({ ...v, value })} suffix={v.type === "percent" ? "%" : undefined} placeholder={v.type === "percent" ? "10" : "25"} className="w-28" />
           </div>
-
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className="mb-1 block text-[10px] font-bold uppercase text-stone-500">
-                {discountType === "percent" ? "Percent Off *" : "Amount Off *"}
-              </label>
-              <div className="relative">
-                <input
-                  type="number"
-                  value={discountValue}
-                  onChange={(e) => setDiscountValue(e.target.value)}
-                  placeholder={discountType === "percent" ? "10" : "25"}
-                  min="1"
-                  max={discountType === "percent" ? "100" : undefined}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 pr-8 text-sm text-white placeholder-stone-600 focus:border-yellow-400/50 focus:outline-none"
-                />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-stone-500">
-                  {discountType === "percent" ? "%" : "$"}
-                </span>
+          <details>
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-yellow-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-yellow-400">Set limits</summary>
+            <div className="space-y-4 pt-2">
+              <Field label="Last day it works">
+                <input type="date" value={v.ends} min={today()} onChange={(e) => setV({ ...v, ends: e.target.value })} className={`${inputCls} [color-scheme:dark]`} />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Times it can be used">
+                  <NumberInput label="Times it can be used" value={v.uses} onChange={(uses) => setV({ ...v, uses })} placeholder="No limit" className="w-full" />
+                </Field>
+                <Field label="Fewest racks in the order">
+                  <NumberInput label="Fewest racks in the order" value={v.units} onChange={(units) => setV({ ...v, units })} placeholder="Any" className="w-full" />
+                </Field>
               </div>
             </div>
-            <div>
-              <label className="mb-1 block text-[10px] font-bold uppercase text-stone-500">
-                Max Uses
-              </label>
-              <input
-                type="number"
-                value={maxUses}
-                onChange={(e) => setMaxUses(e.target.value)}
-                placeholder="Unlimited"
-                min="1"
-                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white placeholder-stone-600 focus:border-yellow-400/50 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[10px] font-bold uppercase text-stone-500">
-                Expires
-              </label>
-              <input
-                type="date"
-                value={expiresAt}
-                onChange={(e) => setExpiresAt(e.target.value)}
-                min={new Date().toISOString().split("T")[0]}
-                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white focus:border-yellow-400/50 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[10px] font-bold uppercase text-stone-500">
-                Min Units
-              </label>
-              <input
-                type="number"
-                value={minUnits}
-                onChange={(e) => setMinUnits(e.target.value)}
-                placeholder="Any"
-                min="2"
-                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white placeholder-stone-600 focus:border-yellow-400/50 focus:outline-none"
-              />
-              {minUnits && Number(minUnits) >= 2 && (
-                <p className="mt-1 text-[10px] text-stone-600">Requires {minUnits}+ units in order</p>
-              )}
-            </div>
-          </div>
-
-          {error && (
-            <div className="flex items-center gap-1.5 text-xs text-red-400">
-              <AlertCircle className="h-3 w-3" />
-              {error}
-            </div>
-          )}
-
-          <div className="flex items-center gap-2 pt-1">
-            <button
-              onClick={handleCreate}
-              disabled={creating || !newCode.trim() || !discountValue}
-              className="flex items-center gap-1.5 rounded-lg bg-yellow-400 px-4 py-2 text-xs font-bold text-gray-950 transition-colors hover:bg-yellow-300 disabled:opacity-50"
-            >
-              {creating ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              ) : (
-                <Plus className="h-3 w-3" />
-              )}
-              {creating ? "Creating..." : "Create Code"}
-            </button>
-            <button
-              onClick={() => {
-                setShowForm(false);
-                setError("");
-              }}
-              className="rounded-lg px-3 py-2 text-xs text-stone-400 transition-colors hover:bg-slate-800 hover:text-white"
-            >
+          </details>
+          <ErrorNote>{error}</ErrorNote>
+          <button type="button" onClick={create} disabled={busy} className={primaryBtn}>
+            <Busy on={busy}>Make this code</Busy>
+          </button>
+          {!first && (
+            <button type="button" onClick={() => setAdding(false)} className={secondaryBtn}>
               Cancel
             </button>
-          </div>
-        </div>
-      )}
-
-      {/* ── Codes List ─────────────────────────────────────────────── */}
-      {loading ? (
-        <div className="flex items-center justify-center py-8">
-          <Loader2 className="h-5 w-5 animate-spin text-stone-500" />
-        </div>
-      ) : codes.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-700 py-8 text-center">
-          <Tag className="mx-auto mb-2 h-6 w-6 text-stone-600" />
-          <p className="text-sm text-stone-500">No discount codes yet</p>
-          <p className="mt-1 text-[11px] text-stone-600">
-            Create one to share with your customers.
-          </p>
+          )}
         </div>
       ) : (
-        <div className="space-y-2">
-          {codes.map((code) => {
-            const isExpired = code.expires_at && new Date(code.expires_at) < new Date();
-            const isMaxed = code.max_uses !== null && code.current_uses >= code.max_uses;
+        <>
+          <button type="button" onClick={() => setAdding(true)} className={secondaryBtn}>
+            New code
+          </button>
+          <ErrorNote>{error}</ErrorNote>
+        </>
+      )}
 
+      {codes.length > 0 && (
+        <ul className="divide-y divide-slate-800 rounded-2xl bg-slate-900 ring-1 ring-slate-800">
+          {codes.map((c) => {
+            const ended = !!c.expires_at && new Date(c.expires_at) < new Date();
+            const used = c.max_uses !== null && c.current_uses >= c.max_uses;
+            const works = c.active && !ended && !used;
+            const facts = [
+              ended ? "Ended" : used ? "All used up" : !c.active ? "Off" : null,
+              c.max_uses !== null ? `Used ${c.current_uses} of ${c.max_uses} times` : c.current_uses ? `Used ${c.current_uses} ${c.current_uses === 1 ? "time" : "times"}` : "Not used yet",
+              c.min_units ? `${c.min_units} or more racks` : null,
+              c.expires_at && !ended ? `Works through ${new Date(c.expires_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : null,
+            ].filter(Boolean);
             return (
-              <div
-                key={code.id}
-                className={`flex items-center gap-3 rounded-xl border px-4 py-3 ${
-                  code.active && !isExpired && !isMaxed
-                    ? "border-slate-700 bg-slate-800/50"
-                    : "border-slate-800 bg-slate-900/50 opacity-60"
-                }`}
-              >
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm font-bold text-white">
-                      {code.code}
-                    </span>
-                    <span className="rounded bg-yellow-400/10 px-1.5 py-0.5 text-[10px] font-bold text-yellow-400">
-                      {code.discount_type === "percent"
-                        ? `${code.discount_value}% OFF`
-                        : `${__sym}${code.discount_value} OFF`}
-                    </span>
-                    {isExpired && (
-                      <span className="rounded bg-red-500/10 px-1.5 py-0.5 text-[9px] font-bold text-red-400">
-                        EXPIRED
-                      </span>
-                    )}
-                    {isMaxed && (
-                      <span className="rounded bg-stone-700 px-1.5 py-0.5 text-[9px] font-bold text-stone-400">
-                        MAXED
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-3 text-[10px] text-stone-500">
-                    <span>{code.current_uses}{code.max_uses !== null ? `/${code.max_uses}` : ""} uses</span>
-                    {code.min_units && (
-                      <span>{code.min_units}+ units req.</span>
-                    )}
-                    {code.expires_at && (
-                      <span>
-                        Expires {new Date(code.expires_at).toLocaleDateString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
-                      </span>
-                    )}
-                  </div>
+              <li key={c.id} className="px-4 py-3">
+                <div className="flex items-center gap-3">
+                  <span className={`min-w-0 flex-1 ${works ? "" : "opacity-60"}`}>
+                    <span className="block break-words text-lg font-extrabold text-white">{c.code}</span>
+                    <span className="block text-slate-300">{c.discount_type === "percent" ? `${plain(c.discount_value)}% off` : `${symbol}${plain(c.discount_value)} off`}</span>
+                  </span>
+                  {!ended && !used && <Switch label={`${c.code} on`} on={c.active} onChange={(on) => change(c, on ? "on" : "off")} />}
                 </div>
-
-                <button
-                  onClick={() => handleToggle(code)}
-                  className="p-1 text-stone-500 transition-colors hover:text-white"
-                  title={code.active ? "Deactivate" : "Activate"}
-                >
-                  {code.active ? (
-                    <ToggleRight className="h-5 w-5 text-emerald-400" />
-                  ) : (
-                    <ToggleLeft className="h-5 w-5" />
-                  )}
-                </button>
-
-                <button
-                  onClick={() => handleDelete(code)}
-                  className="p-1 text-stone-500 transition-colors hover:text-red-400"
-                  title="Delete"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
+                <p className="text-sm text-slate-400">{facts.join(". ")}</p>
+                {deleting === c.id ? (
+                  <div className="mt-2 flex gap-2">
+                    <button type="button" onClick={() => change(c, "gone")} className={`${secondaryBtn} !bg-red-500/20 !text-red-200 hover:!bg-red-500/30`}>
+                      Delete it
+                    </button>
+                    <button type="button" onClick={() => setDeleting(null)} className={secondaryBtn}>
+                      Keep it
+                    </button>
+                  </div>
+                ) : (
+                  <div className="-mx-2 flex">
+                    {works && <CopyButton text={c.code} label="Copy" className={smallBtn} />}
+                    <button type="button" onClick={() => setDeleting(c.id)} className={smallBtn}>
+                      Delete
+                    </button>
+                  </div>
+                )}
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
-    </>
-  );
-
-  if (embedded) return body;
-
-  return (
-    <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
-      <div className="mb-4 flex items-center gap-2">
-        <Tag className="h-4 w-4 text-yellow-400" />
-        <h2 className="text-xs font-bold uppercase tracking-wider text-stone-400">
-          Discount Codes
-        </h2>
-        <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-stone-500">
-          {codes.filter((c) => c.active).length} active
-        </span>
-      </div>
-      {body}
-    </section>
+    </div>
   );
 }

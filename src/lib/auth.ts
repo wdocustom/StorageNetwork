@@ -46,6 +46,12 @@ export async function getAuthenticatedUser(): Promise<{
   return { id: claims.sub, email: claims.email };
 }
 
+/** Is the caller signed in as this installer? For actions that take an installer id. */
+export async function isSelf(userId: string): Promise<boolean> {
+  const user = await getAuthenticatedUser();
+  return !!user && user.id === userId;
+}
+
 /**
  * Verify that the authenticated user owns the given lead.
  * Returns the user ID if authorized, null otherwise.
