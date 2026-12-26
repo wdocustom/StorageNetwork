@@ -11,7 +11,7 @@ vi.mock("@/app/actions/fee-engine", () => ({ getDepositAmount: vi.fn() }));
 vi.mock("@/app/actions/discount-codes", () => ({ validateDiscountCode: vi.fn() }));
 vi.mock("@/lib/email", () => ({ sendInstallScheduledNotice: vi.fn() }));
 vi.mock("@/app/actions/calculate-materials", () => ({ calculateMaterialCostServer: vi.fn() }));
-vi.mock("@/app/actions/inventory", () => ({ updateInventoryAfterJob: vi.fn(), getInstallerInventory: vi.fn() }));
+vi.mock("@/lib/server/inventory", () => ({ updateInventoryAfterJob: vi.fn(), getInstallerInventory: vi.fn() }));
 
 let leadRow: Record<string, unknown>;
 

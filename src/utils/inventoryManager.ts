@@ -294,31 +294,11 @@ export function calculateNetPurchaseList(
     }
   } else if (raw.lumber_boards > 0) {
     // No part lengths — simple board count (rare fallback)
-    fullBoardsUsed = Math.min(fullBoardsRemaining, raw.lumber_boards);
+    // (lumber_boards includes the rail boards, which are added below)
+    const frameBoards = Math.max(0, raw.lumber_boards - (raw.rails_2x4_boards ?? 0));
+    fullBoardsUsed = Math.min(fullBoardsRemaining, frameBoards);
     fullBoardsRemaining -= fullBoardsUsed;
-    boardsToBuy = raw.lumber_boards - fullBoardsUsed;
-  }
-
-  const totalLumberSaved = offcutsUsed + fullBoardsUsed;
-
-  if (boardsToBuy > 0) {
-    const savingsNote = totalLumberSaved > 0
-      ? ` — ${offcutsUsed > 0 ? `${offcutsUsed} from offcuts` : ""}${offcutsUsed > 0 && fullBoardsUsed > 0 ? ", " : ""}${fullBoardsUsed > 0 ? `${fullBoardsUsed} from stock` : ""}`
-      : "";
-    items.push({
-      name: "2×4 Lumber (8ft)",
-      detail: `Cut to length per plan${savingsNote}`,
-      qty: boardsToBuy,
-      covered: false,
-    });
-  } else if (raw.lumber_boards > 0 && totalLumberSaved > 0) {
-    coveredCount++;
-    items.push({
-      name: "2×4 Lumber (8ft)",
-      detail: `In stock — all parts covered`,
-      qty: 0,
-      covered: true,
-    });
+    boardsToBuy = frameBoards - fullBoardsUsed;
   }
 
   // ── 2×4 Rail Pieces (inventory-tracked) ───────────────────────────────
@@ -352,6 +332,35 @@ export function calculateNetPurchaseList(
     const totalFromFresh = railBoardsToBuy * yieldPerBoard;
     const piecesStillNeeded = railPiecesNeeded - railPiecesFromStock;
     newRailPieces = Math.max(0, totalFromFresh - piecesStillNeeded);
+  }
+
+  // Rails are ripped from full boards, so those are on the list too
+  const railBoardsUsed = Math.min(fullBoardsRemaining, railBoardsToBuy);
+  fullBoardsRemaining -= railBoardsUsed;
+  fullBoardsUsed += railBoardsUsed;
+  boardsToBuy += railBoardsToBuy - railBoardsUsed;
+
+  // ── The one lumber line: frame boards plus rail boards ─────────────────
+  const totalLumberSaved = offcutsUsed + fullBoardsUsed;
+
+  if (boardsToBuy > 0) {
+    const savingsNote = totalLumberSaved > 0
+      ? ` — ${offcutsUsed > 0 ? `${offcutsUsed} from offcuts` : ""}${offcutsUsed > 0 && fullBoardsUsed > 0 ? ", " : ""}${fullBoardsUsed > 0 ? `${fullBoardsUsed} from stock` : ""}`
+      : "";
+    items.push({
+      name: "2×4 Lumber (8ft)",
+      detail: `Cut to length per plan${railBoardsToBuy > 0 ? `, ${railBoardsToBuy} to rip for rails` : ""}${savingsNote}`,
+      qty: boardsToBuy,
+      covered: false,
+    });
+  } else if (raw.lumber_boards > 0 && totalLumberSaved > 0) {
+    coveredCount++;
+    items.push({
+      name: "2×4 Lumber (8ft)",
+      detail: `In stock — all parts covered`,
+      qty: 0,
+      covered: true,
+    });
   }
 
   // ── Plywood (full sheets + strips) ───────────────────────────────────
@@ -401,14 +410,22 @@ export function calculateNetPurchaseList(
 
   // Remaining strips after this job
   const totalStructSheets = structSheetsToBuy + fullSheetsUsedForStruct;
+  // Standard strips are cut down for mini rails only when the mini ones run
+  // out. What's left stays standard, so it's counted once.
+  const standardUsedForMini = Math.min(
+    standardInventoryAfterStandard,
+    Math.max(0, (raw.plywood_strips_mini ?? 0) - inventory.plywood_strips_mini)
+  );
   const stripsAfter =
     availableStrips +
     totalStructSheets * BOX_SIZES.plywood_strips_per_struct_sheet -
-    raw.plywood_strips;
+    raw.plywood_strips -
+    standardUsedForMini;
 
   const totalMiniStructSheets = miniStructSheetsToBuy + fullSheetsUsedForMini;
   const miniStripsAfter =
-    availableMiniStrips +
+    inventory.plywood_strips_mini +
+    standardUsedForMini +
     totalMiniStructSheets * BOX_SIZES.plywood_mini_strips_per_struct_sheet -
     (raw.plywood_strips_mini ?? 0);
 

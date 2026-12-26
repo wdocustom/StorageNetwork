@@ -449,6 +449,7 @@ export default function StepSummary({
               leadTimeDays={props.installerLeadTime}
               workingDays={props.installerWorkingDays}
               blackoutDates={props.blackoutDates}
+              blockAvailability={props.blockAvailability}
               selectedDate={props.scheduledDate}
               onSelectDate={props.onScheduledDateChange}
             />

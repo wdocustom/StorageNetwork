@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Calendar, Sun, Sunset } from "lucide-react";
+import { dayBlocks } from "@/lib/install-slots";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // NativeScheduler — Installer-Aware Calendar Picker
 //
 // Blocks off dates within the installer's lead_time_days window and only
-// allows selection on their working_days. No external calendar dependency.
+// allows days they work (their usual week, plus or minus single days). No external calendar dependency.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -66,34 +67,23 @@ export default function NativeScheduler({
     return d;
   }, [today, leadTimeDays]);
 
-  // Working day set for quick lookup (convert to JS day indices)
-  const workingDayIndices = useMemo(() => {
-    const map: Record<string, number> = {
-      Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6,
-    };
-    return new Set(workingDays.map((d) => map[d] ?? -1));
-  }, [workingDays]);
-
-  // Check if a date string is within any blackout range
-  const isBlackedOut = useMemo(() => {
+  const isOpen = useMemo(() => {
     return (dateStr: string): boolean => {
-      for (const range of blackoutDates) {
-        if (dateStr >= range.start_date && dateStr <= range.end_date) {
-          return true;
-        }
-      }
-      return false;
+      const open = dayBlocks(dateStr, { workingDays, blackouts: blackoutDates, blocks: blockAvailability });
+      return open.morning || open.afternoon;
     };
-  }, [blackoutDates]);
+  }, [workingDays, blackoutDates, blockAvailability]);
 
-  // Auto-select first available date on mount
+  // Start on the first open date. Time off can arrive after the calendar
+  // does, so a date picked here moves if it turns out to be closed.
+  const picked = useRef<string | null>(null);
   useEffect(() => {
-    if (selectedDate) return; // already selected
+    if (selectedDate && (selectedDate !== picked.current || isOpen(selectedDate))) return;
     const d = new Date(firstAvailable);
-    // Walk forward until we find a working day that's not blacked out (max 60 day scan)
     for (let i = 0; i < 60; i++) {
       const dateStr = toDateStr(d);
-      if (workingDayIndices.has(d.getDay()) && !isBlackedOut(dateStr)) {
+      if (isOpen(dateStr)) {
+        picked.current = dateStr;
         onSelectDate(dateStr);
         // Ensure calendar shows this month
         setViewMonth(d.getMonth());
@@ -102,7 +92,7 @@ export default function NativeScheduler({
       }
       d.setDate(d.getDate() + 1);
     }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Build calendar grid for current view month
   const calendarDays = useMemo(() => {
@@ -140,15 +130,11 @@ export default function NativeScheduler({
       const d = new Date(viewYear, viewMonth, day);
       const dateStr = toDateStr(d);
       const isPastLeadTime = d >= firstAvailable;
-      const isWorkDay = workingDayIndices.has(d.getDay());
-      const isNotBlackedOut = !isBlackedOut(dateStr);
-      const blocks = blockAvailability[dateStr];
-      const hasAnyBlock = !blocks || blocks.morning || blocks.afternoon;
       days.push({
         date: d,
         dayOfMonth: day,
         isCurrentMonth: true,
-        isAvailable: isPastLeadTime && isWorkDay && isNotBlackedOut && hasAnyBlock,
+        isAvailable: isPastLeadTime && isOpen(dateStr),
         isSelected: dateStr === selectedDate,
         isToday: d.getTime() === today.getTime(),
         dateStr,
@@ -171,7 +157,7 @@ export default function NativeScheduler({
     }
 
     return days;
-  }, [viewYear, viewMonth, firstAvailable, workingDayIndices, isBlackedOut, blockAvailability, selectedDate, today]);
+  }, [viewYear, viewMonth, firstAvailable, isOpen, selectedDate, today]);
 
   function prevMonth() {
     if (viewMonth === 0) {
@@ -244,7 +230,11 @@ export default function NativeScheduler({
         {calendarDays.map((day, i) => (
           <button
             key={i}
-            onClick={() => day.isAvailable && onSelectDate(day.dateStr)}
+            onClick={() => {
+              if (!day.isAvailable) return;
+              picked.current = null;
+              onSelectDate(day.dateStr);
+            }}
             disabled={!day.isAvailable}
             className={`
               relative flex h-10 items-center justify-center rounded-lg text-sm transition-all

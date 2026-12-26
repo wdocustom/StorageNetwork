@@ -161,7 +161,7 @@ export default function BookingModal({
   useEffect(() => {
     if (!isOpen || !installerId) return;
     const today = new Date().toISOString().split("T")[0];
-    const future = new Date(Date.now() + 90 * 86400000).toISOString().split("T")[0];
+    const future = new Date(Date.now() + 180 * 86400000).toISOString().split("T")[0];
     getBlackoutDates(installerId).then((result) => {
       if (result.success) {
         setBlackoutDates(result.dates.map(d => ({ start_date: d.start_date, end_date: d.end_date })));

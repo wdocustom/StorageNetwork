@@ -173,6 +173,7 @@ export interface ConfiguratorSidebarProps {
   installerLeadTime: number;
   installerWorkingDays: string[];
   blackoutDates: { start_date: string; end_date: string }[];
+  blockAvailability: Record<string, { morning: boolean; afternoon: boolean }>;
 
   // Discount code (inline in sidebar)
   discountInput: string;

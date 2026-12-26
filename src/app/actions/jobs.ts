@@ -5,7 +5,7 @@ import { getServiceClient } from "@/lib/supabase-server";
 import { sendInstallScheduledNotice } from "@/lib/email";
 import { calculateMaterialCostServer } from "@/app/actions/calculate-materials";
 import type { MaterialConfig, MaterialPrices } from "@/utils/calculateMaterials";
-import { updateInventoryAfterJob, getInstallerInventory } from "@/app/actions/inventory";
+import { updateInventoryAfterJob, getInstallerInventory } from "@/lib/server/inventory";
 import type { MaterialPricingConfig } from "@/app/actions/material-pricing";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getDepositAmount } from "@/app/actions/fee-engine";

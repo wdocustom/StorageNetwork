@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { checkSlot, canCustomerChange, effectiveLeadTime, type SlotRules } from "./install-slots";
+import { checkSlot, canCustomerChange, dayBlocks, effectiveLeadTime, firstOpenDay, type SlotRules } from "./install-slots";
 
 // 2026-10-01 is a Thursday.
 const TODAY = "2026-10-01";
@@ -61,5 +61,24 @@ describe("canCustomerChange", () => {
   });
   it("blocks changes inside 48 hours", () => {
     expect(canCustomerChange("2026-10-03", now)).toBe(false);
+  });
+});
+
+describe("single days set apart from the usual week", () => {
+  const sat = "2026-10-10";
+  it("opens a day they don't usually work", () => {
+    const r = rules({ blocks: { [sat]: { morning: true, afternoon: false } } });
+    expect(checkSlot(sat, "morning", r, TODAY).ok).toBe(true);
+    expect(checkSlot(sat, "afternoon", r, TODAY).ok).toBe(false);
+  });
+  it("keeps time off closed even on a day they opened", () => {
+    const r = rules({ blocks: { [sat]: { morning: true, afternoon: true } }, blackouts: [{ start_date: sat, end_date: sat }] });
+    expect(dayBlocks(sat, r)).toEqual({ morning: false, afternoon: false });
+    expect(checkSlot(sat, null, r, TODAY).ok).toBe(false);
+  });
+  it("finds the first day a customer can pick", () => {
+    expect(firstOpenDay(rules(), TODAY)).toBe("2026-10-06"); // Tue, 5 days out
+    expect(firstOpenDay(rules({ blackouts: [{ start_date: "2026-10-06", end_date: "2026-10-09" }] }), TODAY)).toBe("2026-10-12");
+    expect(firstOpenDay(rules({ workingDays: [] }), TODAY)).toBeNull();
   });
 });

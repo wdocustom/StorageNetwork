@@ -31,7 +31,9 @@ export function useBookingForm({ installerId }: UseBookingFormParams) {
   const [scheduledDate, setScheduledDate] = useState<string | null>(null);
   const [blackoutDates, setBlackoutDates] = useState<{ start_date: string; end_date: string }[]>([]);
 
-  // Fetch blackout dates when installer is known
+  const [blockAvailability, setBlockAvailability] = useState<Record<string, { morning: boolean; afternoon: boolean }>>({});
+
+  // Time off and single-day changes, once the installer is known
   useEffect(() => {
     if (!installerId) return;
     (async () => {
@@ -40,6 +42,13 @@ export function useBookingForm({ installerId }: UseBookingFormParams) {
       if (result.success) {
         setBlackoutDates(result.dates.map((d: { start_date: string; end_date: string }) => ({ start_date: d.start_date, end_date: d.end_date })));
       }
+    })();
+    (async () => {
+      const { getBlockAvailability } = await import("@/app/actions/schedule-overrides");
+      const { addDays, MAX_BOOKING_DAYS } = await import("@/lib/install-slots");
+      const today = new Date().toISOString().slice(0, 10);
+      const result = await getBlockAvailability(installerId, today, addDays(today, MAX_BOOKING_DAYS));
+      if (result.success) setBlockAvailability(result.blocks);
     })();
   }, [installerId]);
 
@@ -79,6 +88,7 @@ export function useBookingForm({ installerId }: UseBookingFormParams) {
     showScanWizard, setShowScanWizard,
     scheduledDate, setScheduledDate,
     blackoutDates,
+    blockAvailability,
     setCustomerInfo,
   };
 }

@@ -11,13 +11,14 @@ vi.mock("@/lib/auth", () => ({
   getAuthenticatedUser: async () => (signedInAs ? { id: signedInAs } : null),
   isSelf: async (id: string) => signedInAs === id,
 }));
-vi.mock("@/lib/cache", () => ({ invalidateInstallerCacheForUser: vi.fn(async () => {}) }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn(), unstable_cache: (f: unknown) => f }));
+vi.mock("@/lib/cache", () => ({ TtlCache: class {}, invalidateInstallerCacheForUser: vi.fn(async () => {}) }));
 vi.mock("@/lib/supabase-server", () => ({
   getServiceClient: () => ({
     from: (table: string) => {
       const chain: Record<string, unknown> = {};
       for (const m of ["select", "eq", "order"]) chain[m] = () => chain;
-      for (const op of ["update", "insert", "delete"]) chain[op] = (values: unknown) => (writes.push({ table, op, values }), chain);
+      for (const op of ["update", "insert", "upsert", "delete"]) chain[op] = (values: unknown) => (writes.push({ table, op, values }), chain);
       const answer = async () => ({ data: row, error: null });
       chain.single = answer;
       chain.maybeSingle = answer;
@@ -30,7 +31,7 @@ vi.mock("@/lib/supabase-server", () => ({
 import { updateInstallerPricing, resetInstallerPricing } from "./pricing";
 import { saveMaterialPricing, resetMaterialPricing } from "./material-pricing";
 import { createDiscountCode, toggleDiscountCode, deleteDiscountCode, getInstallerDiscountCodes } from "./discount-codes";
-import { addBlackoutDate, removeBlackoutDate } from "./blackout-dates";
+import { addTimeOff, removeTimeOff, saveScheduleSettings, setDay } from "./schedule";
 import { closeAccount, saveDelivery, saveDeposit, saveSalesTax } from "./settings";
 import { checkDelivery, checkDeposit } from "@/lib/settings-rules";
 import { PRICE_KEYS, PRESET_DISABLED_KEYS, ownPriceCount } from "@/lib/pricing-keys";
@@ -54,8 +55,6 @@ describe("only the owner can change settings", () => {
       toggleDiscountCode("c", "me", true),
       deleteDiscountCode("c", "me"),
       getInstallerDiscountCodes("me"),
-      addBlackoutDate("me", "2027-01-01", "2027-01-02"),
-      removeBlackoutDate("me", "b"),
     ]);
     expect(results.map((r) => r.success)).toEqual(results.map(() => false));
     expect(writes).toEqual([]);
@@ -70,6 +69,34 @@ describe("only the owner can change settings", () => {
     expect((await createDiscountCode(code)).success).toBe(true);
     expect((await saveSalesTax(false)).ok).toBe(true);
     expect(writes.map((w) => w.op)).toEqual(["insert", "update"]);
+  });
+});
+
+describe("schedule", () => {
+  it("needs a sign-in, and changes only the signed-in installer's calendar", async () => {
+    signedInAs = null;
+    const results = await Promise.all([addTimeOff("2099-01-01", "2099-01-02"), removeTimeOff("b"), setDay("2099-01-01", null), saveScheduleSettings({ noticeDays: 2 })]);
+    expect(results.every((r) => !r.success)).toBe(true);
+    expect(writes).toEqual([]);
+    signedInAs = "me";
+    await setDay("2099-01-03", { morning: true, afternoon: false });
+    expect(writes[0].values).toMatchObject({ installer_id: "me", date: "2099-01-03", morning_available: true, afternoon_available: false });
+  });
+  it("turns down dates and settings that make no sense", async () => {
+    const results = await Promise.all([
+      addTimeOff("2099-01-05", "2099-01-01"),
+      addTimeOff("2001-01-01", "2001-01-02"),
+      setDay("2001-01-01", null),
+      saveScheduleSettings({ workingDays: [] }),
+      saveScheduleSettings({ workingDays: ["Funday"] }),
+      saveScheduleSettings({ noticeDays: 0 }),
+    ]);
+    expect(results.every((r) => !r.success)).toBe(true);
+    expect(writes).toEqual([]);
+  });
+  it("saves the week in order", async () => {
+    expect((await saveScheduleSettings({ workingDays: ["Sat", "Mon"], noticeDays: 2 })).success).toBe(true);
+    expect(writes[0].values).toEqual({ working_days: ["Mon", "Sat"], lead_time_days: 2 });
   });
 });
 

@@ -54,7 +54,7 @@ export const PAGES: PlatformPage[] = [
   { path: "/dashboard/profile", name: "Profile & Pricing Settings", audience: "installer", description: "Configure business name, avatar, portfolio photos, bio, service area, and ALL pricing — per-slot rates, per-tote costs, add-on prices, preset pricing overrides, feature toggles (mini totes, shelving, overhead, planters)." },
   { path: "/dashboard/schedule", name: "Schedule & Availability", audience: "installer", description: "Set working days, blackout dates, and toggle customer-facing scheduling on/off. When scheduling is off, customers skip the calendar step." },
   { path: "/dashboard/marketing", name: "Marketing Tools", audience: "installer", description: "Booking link to share (with QR code), quotes to follow up on with a ready message, a post writer for Nextdoor, Facebook, Google and more, messages for people who went quiet, and step-by-step guides to get found locally." },
-  { path: "/dashboard/inventory", name: "Smart Inventory", audience: "installer", description: "Track lumber inventory across jobs. AI-powered material scanning from receipts. See what you have in stock vs what you need for upcoming jobs." },
+  { path: "/dashboard/inventory", name: "Smart Inventory", audience: "installer", description: "Count the lumber, plywood and hardware on your shelf, and get one shopping list for all your booked jobs." },
   { path: "/dashboard/analytics", name: "Analytics Dashboard", audience: "installer", description: "See page views, unique visitors, device breakdown, referrer sources, and conversion rates for your portfolio and design pages." },
   { path: "/dashboard/sales", name: "Sales", audience: "installer", description: "What you kept after materials and fees, by month, year or all time, what's still to collect, the sizes that sell most, every paid job, and a spreadsheet download for taxes." },
   { path: "/dashboard/referrals", name: "Referral Dashboard", audience: "installer", description: "Track all installers you've referred, bounty status, and payment history from the referral bounty program." },
@@ -121,7 +121,7 @@ export const FEATURES: PlatformFeature[] = [
     name: "Smart Inventory Manager",
     audience: "installer",
     description: "Track your lumber inventory across jobs from the installer dashboard.",
-    details: "Located at /dashboard/inventory. Tracks lumber stock across all your jobs. AI-powered material scanning from receipts — snap a photo of your lumber yard receipt and the system reads it automatically. Shows what you have in stock vs what you need for upcoming builds. Helps you avoid over-buying and know exactly what to grab at the store.",
+    details: "Located at /dashboard/inventory. Counts the lumber, plywood, casters and screws on your shelf, plus leftover 2x4 pieces by length. Shows one shopping list for all your booked jobs, minus what you already have. Finishing a job takes its materials off the count automatically.",
   },
   {
     id: "customer-inventory",
@@ -285,7 +285,7 @@ export const FAQ: PlatformFaq[] = [
   { question: "Is there a community or forum?", answer: "Yes. There's a private community forum at storage-network.app/community where installers share tips, ask questions, post build photos, and connect with other builders.", audience: "installer" },
   { question: "Can I create discount codes?", answer: "Yes. You can create custom promo codes with percentage or fixed discounts, set max uses, expiration dates, and minimum order amounts. Great for promotions or repeat customer incentives.", audience: "installer" },
   { question: "What bestseller presets are available?", answer: "There are 6 bestseller presets: Indiana Joe (2×4+2×2+2×4), The Long Ranger (2×4+4×2), The Gass Station (1×4+4×2+1×4), Track Norris (4×2 drawer slides), The Rack City Roller (3×2 frame with wheels and top, no totes), and The Mayor of Rack City (4×2 frame with wheels and top, no totes). Installers can enable/disable each one and override pricing.", audience: "both" },
-  { question: "Do you track lumber inventory?", answer: "Yes. The Smart Inventory Manager at /dashboard/inventory tracks your lumber stock across jobs. It has AI-powered receipt scanning — snap a photo of your lumber yard receipt and it reads it automatically. Shows what's in stock vs what you need.", audience: "installer" },
+  { question: "Do you track lumber inventory?", answer: "Yes. The Smart Inventory Manager at /dashboard/inventory tracks your lumber stock across jobs. It gives you one shopping list for all your booked jobs, minus what's already on your shelf, and finishing a job updates the count.", audience: "installer" },
   { question: "How do I see my analytics?", answer: "Your analytics dashboard at /dashboard/analytics shows page views, unique visitors, device breakdown, referrer sources, and conversion rates. You can see where your traffic comes from and what's converting.", audience: "installer" },
   { question: "What happens in areas with no installer?", answer: "Customers in uncovered areas join a waitlist. The platform tracks demand by ZIP code. When a new installer signs up in that area, all waitlisted customers are automatically notified and routed to them — so new installers in high-demand areas can get jobs from day one.", audience: "installer" },
 ];
