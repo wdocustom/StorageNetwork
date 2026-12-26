@@ -8,6 +8,7 @@ import type { InstallerPricing } from "@/types/viewModels";
 import type { ServiceOffering } from "@/config/services";
 import { recordAnonymousDemand } from "@/app/actions/demand-signals";
 import { zipCache, installerCache } from "@/lib/cache";
+import { rankInstallers } from "@/lib/installer-ranking";
 import { postalKey, INVALID_POSTAL_MESSAGE } from "@/lib/geo/postal";
 
 export interface AvailabilityResult {
@@ -32,7 +33,7 @@ export interface AvailabilityResult {
 }
 
 const INSTALLER_SELECT =
-  "id, business_name, slug, stripe_account_id, avatar_url, phone, lead_time_days, working_days, scheduling_enabled, max_monthly_leads, current_month_leads, leads_reset_at, is_pro, logo_url, pricing_config, services_config, active, is_suspended, completed_jobs, pro_trial_ends_at, stripe_subscription_id, currency";
+  "id, business_name, slug, service_zip, stripe_account_id, avatar_url, phone, lead_time_days, working_days, scheduling_enabled, max_monthly_leads, current_month_leads, leads_reset_at, is_pro, logo_url, pricing_config, services_config, active, is_suspended, completed_jobs, pro_trial_ends_at, stripe_subscription_id, currency";
 
 /** Suspended by us, or closed by the installer in Settings */
 const isClosed = (data: Record<string, unknown>) => data.is_suspended === true || data.active === false;
@@ -101,10 +102,7 @@ function toResult(
  * Uses service_zips array first, falls back to service_zip exact match.
  * Returns full installer context needed for booking flow.
  *
- * Tiered priority ranking (shared territories):
- * 1. is_pro DESC — Pro installers beat Basic
- * 2. completed_jobs DESC — experience wins
- * 3. current_month_leads ASC — fair monthly distribution
+ * When several installers cover it, src/lib/installer-ranking.ts picks.
  *
  * The DB query is cached for 60s per ZIP to absorb viral traffic.
  * Lead-cap mutations still execute normally.
@@ -120,16 +118,12 @@ export async function checkAvailability(
   return zipCache.getOrFetch(`avail:${trimmed}`, async () => {
     try {
       // Primary: search the service_zips array (covers radius)
-      // Tiered priority: is_pro DESC, completed_jobs DESC, current_month_leads ASC
       const { data: matches, error } = await supabase
         .from("profiles")
         .select(INSTALLER_SELECT)
         .contains("service_zips", [trimmed])
         .neq("active", false)
-        .neq("is_suspended", true)
-        .order("is_pro", { ascending: false, nullsFirst: false })
-        .order("completed_jobs", { ascending: false, nullsFirst: false })
-        .order("current_month_leads", { ascending: true, nullsFirst: true });
+        .neq("is_suspended", true);
 
       if (!error && matches && matches.length > 0) {
         // Batch reset stale lead counters in one query (avoids N+1)
@@ -152,7 +146,7 @@ export async function checkAvailability(
         }
 
         // Find the first installer who isn't at capacity and isn't soft-locked
-        for (const installer of matches) {
+        for (const installer of rankInstallers(matches, trimmed)) {
           if (isSoftLocked(installer as Record<string, unknown>)) continue;
           const currentLeads = (installer.current_month_leads as number) ?? 0;
           const maxLeads = (installer.max_monthly_leads as number) ?? 25;
@@ -171,13 +165,10 @@ export async function checkAvailability(
         .select(INSTALLER_SELECT)
         .eq("service_zip", trimmed)
         .neq("active", false)
-        .neq("is_suspended", true)
-        .order("is_pro", { ascending: false, nullsFirst: false })
-        .order("completed_jobs", { ascending: false, nullsFirst: false })
-        .order("current_month_leads", { ascending: true, nullsFirst: true });
+        .neq("is_suspended", true);
 
       if (!fbErr && fallbackMatches && fallbackMatches.length > 0) {
-        for (const installer of fallbackMatches) {
+        for (const installer of rankInstallers(fallbackMatches, trimmed)) {
           if (isSoftLocked(installer as Record<string, unknown>)) continue;
           const currentLeads = (installer.current_month_leads as number) ?? 0;
           const maxLeads = (installer.max_monthly_leads as number) ?? 25;
@@ -226,10 +217,7 @@ export async function rerouteToLocalInstaller(
       .contains("service_zips", [trimmed])
       .neq("id", originalInstallerId)
       .neq("active", false)
-      .neq("is_suspended", true)
-      .order("is_pro", { ascending: false, nullsFirst: false })
-      .order("completed_jobs", { ascending: false, nullsFirst: false })
-      .order("current_month_leads", { ascending: true, nullsFirst: true });
+      .neq("is_suspended", true);
 
     if (!error && matches && matches.length > 0) {
       // Batch reset stale lead counters in one query (avoids N+1)
@@ -250,7 +238,7 @@ export async function rerouteToLocalInstaller(
         }
       }
 
-      for (const installer of matches) {
+      for (const installer of rankInstallers(matches, trimmed)) {
         if (isSoftLocked(installer as Record<string, unknown>)) continue;
         const currentLeads = (installer.current_month_leads as number) ?? 0;
         const maxLeads = (installer.max_monthly_leads as number) ?? 25;
@@ -269,13 +257,10 @@ export async function rerouteToLocalInstaller(
       .eq("service_zip", trimmed)
       .neq("id", originalInstallerId)
       .neq("active", false)
-      .neq("is_suspended", true)
-      .order("is_pro", { ascending: false, nullsFirst: false })
-      .order("completed_jobs", { ascending: false, nullsFirst: false })
-      .order("current_month_leads", { ascending: true, nullsFirst: true });
+      .neq("is_suspended", true);
 
     if (!fbErr && fallbackMatches && fallbackMatches.length > 0) {
-      for (const installer of fallbackMatches) {
+      for (const installer of rankInstallers(fallbackMatches, trimmed)) {
         if (isSoftLocked(installer as Record<string, unknown>)) continue;
         const currentLeads = (installer.current_month_leads as number) ?? 0;
         const maxLeads = (installer.max_monthly_leads as number) ?? 25;

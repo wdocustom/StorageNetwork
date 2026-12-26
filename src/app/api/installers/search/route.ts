@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase-server";
 import { zipCache } from "@/lib/cache";
+import { rankInstallers } from "@/lib/installer-ranking";
 import { postalKey } from "@/lib/geo/postal";
 
 const INSTALLER_SELECT =
-  "id, business_name, stripe_account_id, avatar_url, phone, lead_time_days, working_days, tier, is_pro, is_suspended, completed_jobs, current_month_leads, max_monthly_leads";
+  "id, business_name, service_zip, stripe_account_id, avatar_url, phone, lead_time_days, working_days, tier, is_pro, is_suspended, completed_jobs, current_month_leads, max_monthly_leads";
 
 const CACHE_HEADERS = {
   "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
@@ -31,8 +32,7 @@ function toInstallerResponse(inst: Record<string, unknown>) {
  * GET /api/installers/search?zip=68105
  *
  * Public endpoint: searches for installers by ZIP code.
- * Returns the highest-priority installer via tiered ranking:
- * is_pro DESC, completed_jobs DESC, current_month_leads ASC
+ * Returns the best match (src/lib/installer-ranking.ts)
  */
 export async function GET(req: NextRequest) {
   const supabase = getServiceClient();
@@ -52,13 +52,10 @@ export async function GET(req: NextRequest) {
         .select(INSTALLER_SELECT)
         .contains("service_zips", [zip])
         .neq("active", false)
-        .neq("is_suspended", true)
-        .order("is_pro", { ascending: false, nullsFirst: false })
-        .order("completed_jobs", { ascending: false, nullsFirst: false })
-        .order("current_month_leads", { ascending: true, nullsFirst: true });
+        .neq("is_suspended", true);
 
       if (!error && matches && matches.length > 0) {
-        for (const inst of matches) {
+        for (const inst of rankInstallers(matches, zip)) {
           const current = (inst.current_month_leads as number) ?? 0;
           const max = (inst.max_monthly_leads as number) ?? 25;
           if (current < max) {
@@ -78,13 +75,10 @@ export async function GET(req: NextRequest) {
         .select(INSTALLER_SELECT)
         .eq("service_zip", zip)
         .neq("active", false)
-        .neq("is_suspended", true)
-        .order("is_pro", { ascending: false, nullsFirst: false })
-        .order("completed_jobs", { ascending: false, nullsFirst: false })
-        .order("current_month_leads", { ascending: true, nullsFirst: true });
+        .neq("is_suspended", true);
 
       if (!fbErr && fbMatches && fbMatches.length > 0) {
-        for (const inst of fbMatches) {
+        for (const inst of rankInstallers(fbMatches, zip)) {
           const current = (inst.current_month_leads as number) ?? 0;
           const max = (inst.max_monthly_leads as number) ?? 25;
           if (current < max) {
