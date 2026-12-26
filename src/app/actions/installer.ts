@@ -6,25 +6,19 @@ import { getAuthenticatedUser } from "@/lib/auth";
 import zipcodes from "@/lib/zipcodes";
 import { sendWaitlistAlert, sendWaitlistCustomerConfirmation } from "@/lib/email";
 import { recordWaitlistDemand, activateDemandSignals } from "@/app/actions/demand-signals";
-import {
-  checkTerritoryAvailability,
-  assignTerritoryCluster,
-  releaseTerritoryCluster,
-  expandTerritoryCluster,
-} from "@/app/actions/territory";
+import { invalidateInstallerCacheForUser } from "@/lib/cache";
+import { saveServiceArea } from "@/lib/server/service-area";
+import { areaZips } from "@/lib/geo/service-area";
 import { parsePostalCode, postalKey, INVALID_POSTAL_MESSAGE } from "@/lib/geo/postal";
 import { currencyForCountry } from "@/lib/geo/currency";
-import { sameCountryRadius } from "@/lib/geo/territory-tiers";
 import { currencyForInstaller } from "@/lib/server/currency-lookup";
 
 const supabase = getServiceClient();
 
 export interface UpdateProfileInput {
   installer_id: string;
-  business_name?: string;
   service_zip: string;
   service_radius_miles: number;
-  service_settings?: Record<string, unknown>;
 }
 
 export interface UpdateProfileResult {
@@ -32,178 +26,74 @@ export interface UpdateProfileResult {
   zips_covered: number;
   /** The ZIPs that can book after the save */
   zips?: string[];
+  /** The ones past their distance, added by hand */
+  extras?: string[];
   error?: string;
 }
 
+/** How many ZIPs a distance would cover, shown while they move the slider. */
+export async function countServiceArea(zip: string, miles: number): Promise<number | null> {
+  const user = await getAuthenticatedUser();
+  const key = postalKey(zip);
+  if (!user || !key || !Number.isFinite(miles) || !zipcodes.lookup(key)) return null;
+  return areaZips(key, miles).length;
+}
+
 /**
- * Update an installer's profile and auto-compute the service_zips
- * array using zipcodes.radius() based on their base ZIP and radius.
+ * Save an installer's home ZIP and how far they'll go. Every ZIP within that
+ * distance can book them.
  */
 export async function updateInstallerProfile(
   input: UpdateProfileInput
 ): Promise<UpdateProfileResult> {
   const { installer_id, service_radius_miles } = input;
+  const fail = (error: string): UpdateProfileResult => ({ success: false, zips_covered: 0, error });
 
-  // Auth check: verify the caller is the installer being updated
   const user = await getAuthenticatedUser();
-  if (!user) return { success: false, zips_covered: 0, error: "Not authenticated." };
-  if (user.id !== installer_id) return { success: false, zips_covered: 0, error: "Not authorized." };
+  if (!user) return fail("Not authenticated.");
+  if (user.id !== installer_id) return fail("Not authorized.");
+  if (!Number.isFinite(service_radius_miles)) return fail("Pick how far you'll go.");
 
-  // Validate the base ZIP / postal code
   const postal = parsePostalCode(input.service_zip);
-  if (!postal) {
-    return { success: false, zips_covered: 0, error: INVALID_POSTAL_MESSAGE };
-  }
+  if (!postal) return fail(INVALID_POSTAL_MESSAGE);
   const service_zip = postal.key;
+  if (!zipcodes.lookup(service_zip)) return fail("ZIP / postal code not found.");
 
-  const zipInfo = zipcodes.lookup(service_zip);
-  if (!zipInfo) {
-    return { success: false, zips_covered: 0, error: "ZIP / postal code not found." };
-  }
-
-  // ── Fetch current profile to detect ZIP change ──
-  const { data: currentProfile } = await supabase
+  const { data: before, error: readError } = await supabase
     .from("profiles")
-    .select("service_zip, country, stripe_account_id")
+    .select("service_zip, service_zips, country, stripe_account_id, business_name")
     .eq("id", installer_id)
     .single();
-
-  // The home ZIP used to be editable on its own, which left the covered area
-  // around the old one. So compare with the area's own home ZIP as well.
-  const { data: homeRow } = await supabase
-    .from("territory_zips")
-    .select("zip")
-    .eq("installer_id", installer_id)
-    .eq("is_home_zip", true)
-    .limit(1)
-    .maybeSingle();
-  const isZipChanging = currentProfile?.service_zip !== service_zip || (!!homeRow && homeRow.zip !== service_zip);
+  if (readError || !before) return fail("Couldn't save your service area. Please try again.");
 
   // ── Country guard ──
   // A Stripe account's country is permanent, and every charge settles in its
   // currency. Once an installer has connected Stripe they can't move their
   // home base across the border; before that, the move just re-derives
   // country + currency.
-  const currentCountry = (currentProfile?.country as string | null) ?? "US";
-  const isCountryChanging = currentCountry !== postal.country;
-  if (isCountryChanging && currentProfile?.stripe_account_id) {
-    return {
-      success: false,
-      zips_covered: 0,
-      error:
-        "Your payout account is set up in a different country, so your home base can't move across the US–Canada border. Contact support to switch countries.",
-    };
+  const isCountryChanging = ((before.country as string | null) ?? "US") !== postal.country;
+  if (isCountryChanging && before.stripe_account_id) {
+    return fail("Your payout account is set up in a different country, so your home base can't move across the US–Canada border. Contact support to switch countries.");
   }
 
-  // ── Validate new ZIP exists (shared territories — no exclusivity block) ──
-  if (isZipChanging) {
-    const territoryCheck = await checkTerritoryAvailability(service_zip, installer_id);
-    if (!territoryCheck.available) {
-      return {
-        success: false,
-        zips_covered: 0,
-        error: territoryCheck.reason || "Invalid ZIP code.",
-      };
-    }
-  }
-
-  // Clamp radius to reasonable bounds
-  const radius = Math.max(1, Math.min(service_radius_miles, 85));
-
-  // ── Handle territory cluster reassignment if ZIP changed ──
-  let coveredZips: string[];
-
-  if (isZipChanging) {
-    // Release old cluster, then assign new one
-    try {
-      await releaseTerritoryCluster(installer_id);
-    } catch (releaseErr) {
-      console.error("[Installer] Failed to release old territory:", releaseErr);
-      return {
-        success: false,
-        zips_covered: 0,
-        error: "Failed to update territory. Please try again.",
-      };
-    }
-
-    const clusterResult = await assignTerritoryCluster(installer_id, service_zip);
-    if (!clusterResult.success) {
-      // Re-claim old territory if new assignment failed
-      if (currentProfile?.service_zip) {
-        await assignTerritoryCluster(installer_id, currentProfile.service_zip).catch(() => {});
-      }
-      return {
-        success: false,
-        zips_covered: 0,
-        error: clusterResult.error || "Failed to claim new territory. Your old territory has been restored.",
-      };
-    }
-
-    coveredZips = clusterResult.assignedZips ?? [service_zip];
-  } else {
-    // ZIP didn't change — keep existing territory, just update other fields
-    const { data: existingTerritory } = await supabase
-      .from("territory_zips")
-      .select("zip")
-      .eq("installer_id", installer_id);
-
-    coveredZips = existingTerritory?.map((r) => r.zip) ?? [];
-
-    if (coveredZips.length <= 1) {
-      // Incomplete cluster (only home ZIP or none) — expand territory
-      // This heals profiles where onboarding partially failed or territory
-      // was created before the cluster expansion system existed.
-      try {
-        const expanded = await expandTerritoryCluster(installer_id, service_zip);
-        coveredZips = expanded.assignedZips;
-      } catch {
-        // Expansion failed — fall back to radius computation
-        coveredZips = sameCountryRadius(service_zip, radius);
-        if (coveredZips.length === 0) coveredZips = [service_zip];
-      }
-    }
-  }
-
-  const zipGeo = zipcodes.lookup(service_zip);
-
-  const updateData: Record<string, unknown> = {
-    service_zip,
-    service_radius_miles: radius,
-    service_zips: coveredZips,
-    service_settings: input.service_settings ?? {},
-    latitude: zipGeo?.latitude ?? null,
-    longitude: zipGeo?.longitude ?? null,
+  const saved = await saveServiceArea(supabase, installer_id, service_zip, service_radius_miles, {
+    // Moving home starts the area over, extras included
+    keepExtras: before.service_zip === service_zip,
     ...(isCountryChanging && {
-      country: postal.country,
-      currency: currencyForCountry(postal.country),
+      profile: { country: postal.country, currency: currencyForCountry(postal.country) },
     }),
-  };
+  });
+  if (!saved.ok) return fail(saved.error);
 
-  if (input.business_name !== undefined) {
-    updateData.business_name = input.business_name;
-  }
-
-  const { error } = await supabase
-    .from("profiles")
-    .update(updateData)
-    .eq("id", installer_id);
-
-  if (error) {
-    return {
-      success: false,
-      zips_covered: 0,
-      error: "Failed to save profile. Please try again.",
-    };
-  }
-
-  // Activate demand signals: email waitlisted customers in the new coverage area
-  // Fire-and-forget — don't block the profile update response
-  const installerName = input.business_name || "A local installer";
-  activateDemandSignals(installer_id, coveredZips, installerName).catch((err) => {
+  // Tell people waiting in the ZIPs this just added. Don't hold up the save.
+  const had = new Set((before.service_zips as string[] | null) ?? []);
+  const added = saved.zips.filter((z) => !had.has(z));
+  activateDemandSignals(installer_id, added, (before.business_name as string | null) || "A local installer").catch((err) => {
     console.error("[Installer] Demand signal activation failed (non-fatal):", err);
   });
 
-  return { success: true, zips_covered: coveredZips.length, zips: coveredZips };
+  await invalidateInstallerCacheForUser(installer_id);
+  return { success: true, zips_covered: saved.zips.length, zips: saved.zips, extras: saved.extras };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

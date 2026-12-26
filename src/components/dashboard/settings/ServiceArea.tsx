@@ -1,15 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import { updateInstallerProfile } from "@/app/actions/installer";
+import { countServiceArea, updateInstallerProfile } from "@/app/actions/installer";
 import { addServiceZip, removeServiceZip, type ManualServiceZip } from "@/app/actions/territory";
 import { Busy, Card, ErrorNote, inputCls, secondaryBtn } from "@/components/dashboard/ui";
 import { POSTAL_INPUT_MAX_LENGTH, isValidPostalCode, parsePostalCode, sanitizePostalInput } from "@/lib/geo/postal";
 import { Field, SaveBar } from "./kit";
 import type { ScreenProps } from "./types";
 
-export default function ServiceArea({ profile, done, patch, extra, setExtra }: ScreenProps & { extra: ManualServiceZip[]; setExtra: (zips: ManualServiceZip[]) => void }) {
+export default function ServiceArea({
+  profile,
+  done,
+  patch,
+  extra,
+  setExtra,
+  outdated,
+  setOutdated,
+}: ScreenProps & {
+  extra: ManualServiceZip[];
+  setExtra: (zips: ManualServiceZip[]) => void;
+  /** Their area was made before the distance set it, so the two don't match */
+  outdated: boolean;
+  setOutdated: (v: boolean) => void;
+}) {
   const [zip, setZip] = useState(profile.service_zip ?? "");
   const [miles, setMiles] = useState(profile.service_radius_miles ?? 25);
   const [newZip, setNewZip] = useState("");
@@ -18,14 +32,30 @@ export default function ServiceArea({ profile, done, patch, extra, setExtra }: S
   const count = profile.service_zips?.length ?? 0;
   const home = parsePostalCode(zip)?.key ?? zip;
   const changed = home !== (profile.service_zip ?? "") || miles !== (profile.service_radius_miles ?? 25);
+  const [covers, setCovers] = useState<{ key: string; n: number } | null>(null);
+  const previewing = (changed || outdated) && isValidPostalCode(zip);
+  const previewKey = `${home}|${miles}`;
+
+  // Extras stay when only the distance changes, so they count too
+  useEffect(() => {
+    if (!previewing) return;
+    const t = setTimeout(async () => {
+      const n = await countServiceArea(home, miles).catch(() => null);
+      if (n !== null) setCovers({ key: previewKey, n });
+    }, 250);
+    return () => clearTimeout(t);
+  }, [previewing, previewKey, home, miles]);
+
+  const fees = profile.delivery_fee_config;
+  const feeReach = fees?.enabled ? Math.max(0, ...(fees.tiers ?? []).filter((t) => t.enabled).map((t) => t.max_miles)) : 0;
 
   const save = async () => {
     if (!isValidPostalCode(zip)) return "Enter the ZIP or postal code you work from.";
     const r = await updateInstallerProfile({ installer_id: profile.id, service_zip: zip, service_radius_miles: miles });
     if (!r.success) return r.error || "That didn't save. Please try again.";
-    // Moving to a new home ZIP starts the area over, extras included
-    setExtra(extra.filter((e) => r.zips?.includes(e.zip)));
-    done({ service_zip: home, service_radius_miles: miles, service_zips: r.zips }, `Customers in ${r.zips_covered.toLocaleString()} ZIP codes can book you`);
+    setExtra(extra.filter((e) => r.extras?.includes(e.zip)));
+    setOutdated(false);
+    done({ service_zip: home, service_radius_miles: miles, service_zips: r.zips }, `Saved. ${r.zips_covered.toLocaleString()} ZIP codes covered`);
   };
 
   const add = async () => {
@@ -71,16 +101,24 @@ export default function ServiceArea({ profile, done, patch, extra, setExtra }: S
             </label>
           </div>
         </Card>
-        {count > 0 && (
-          <p className="px-1 text-slate-300">
-            Customers in <strong className="text-white">{count.toLocaleString()} ZIP codes</strong> can book you right now.
-          </p>
-        )}
+        <div className="space-y-2 px-1 text-slate-300" aria-live="polite">
+          {count > 0 && (
+            <p>
+              Customers in <strong className="text-white">{count.toLocaleString()} ZIP codes</strong> can book you right now.
+            </p>
+          )}
+          {previewing && covers?.key === previewKey && (
+            <p>
+              Save to cover {covers.n === 1 ? "just your own ZIP code" : <>all <strong className="text-white">{covers.n.toLocaleString()} ZIP codes</strong></>} within {miles} miles.
+            </p>
+          )}
+          {feeReach > 0 && feeReach < miles && <p className="text-yellow-300">Your delivery fees stop at {feeReach} miles. Jobs farther out won&apos;t have one until you add a distance under Delivery.</p>}
+        </div>
       </div>
 
       {profile.service_zip && (
         <Card title="Extra ZIP codes">
-          <p className="text-slate-300">Add one your area misses. It has to be within your distance, or within your farthest delivery fee.</p>
+          <p className="text-slate-300">For a customer past your distance. It has to be within your farthest delivery fee.</p>
           <form
             className="mt-3 flex gap-2"
             onSubmit={(e) => {
@@ -112,7 +150,7 @@ export default function ServiceArea({ profile, done, patch, extra, setExtra }: S
           )}
         </Card>
       )}
-      <SaveBar changed={changed} onSave={save} />
+      <SaveBar changed={changed} offer={outdated} onSave={save} />
     </>
   );
 }

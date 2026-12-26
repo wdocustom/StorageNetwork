@@ -198,6 +198,8 @@ export async function getDemandPreviewForZip(
   };
 }
 
+const ZIPS_PER_QUERY = 200;
+
 interface WaitlistSignalForEmail {
   id: string;
   customer_email: string | null;
@@ -364,6 +366,15 @@ export async function activateDemandSignals(
 ): Promise<{ notified: number }> {
   if (!coveredZips || coveredZips.length === 0) return { notified: 0 };
 
+  // A wide area can hold a couple thousand ZIPs, too many for one query
+  if (coveredZips.length > ZIPS_PER_QUERY) {
+    let notified = 0;
+    for (let i = 0; i < coveredZips.length; i += ZIPS_PER_QUERY) {
+      notified += (await activateDemandSignals(installerId, coveredZips.slice(i, i + ZIPS_PER_QUERY), installerName)).notified;
+    }
+    return { notified };
+  }
+
   // Fetch all unresolved waitlist signals in the new coverage area
   const { data: waitlistSignals, error } = await supabase
     .from("demand_signals")
@@ -462,6 +473,8 @@ export async function sweepUnresolvedWaitlistMatches(): Promise<{
       .from("profiles")
       .select("id, business_name, first_name, last_name")
       .contains("service_zips", [signal.zip])
+      .neq("active", false)
+      .neq("is_suspended", true)
       .limit(5);
 
     const candidates = installers ?? [];
@@ -505,6 +518,8 @@ export async function sweepUnresolvedWaitlistMatches(): Promise<{
       .from("profiles")
       .select("id")
       .contains("service_zips", [anon.zip])
+      .neq("active", false)
+      .neq("is_suspended", true)
       .limit(1);
     if (!cover || cover.length === 0) continue;
 
