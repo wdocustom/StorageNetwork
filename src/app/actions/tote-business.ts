@@ -16,7 +16,8 @@ import { ensurePackDetails } from "@/lib/server/pack-details";
 import { claimServiceZips, clampRadius, takenNote, zipsInRadius } from "@/lib/server/tote-zip-claims";
 import { PAYDOWN_COLUMNS, paydownShareFor, paydownStatus, reversePaydown, type PaydownBiz } from "@/lib/server/tote-paydown";
 import { introSpotTaken, introSpotsLeft } from "@/lib/server/intro-spots";
-import { SITE_HOST_HEADER, hostsFor, withoutWww } from "@/lib/site-domain";
+import { withoutWww } from "@/lib/site-domain";
+import { storefrontReturnBase } from "@/lib/server/storefront-base";
 import { forgetSiteDomain } from "@/lib/server/site-domains";
 import { isStorefrontPreview, storefrontPreviewUrl } from "@/lib/server/storefront-preview";
 import { claimPackForBusiness, packSignup, type PackSignup } from "@/lib/server/lead-packs";
@@ -39,6 +40,9 @@ import { bookingPush, isTotePushKind, messagePush, TOTE_PUSH_KINDS, type TotePus
 import { bookingStripe, businessStripeAccount, finalizeToteBookingPayment } from "@/lib/server/tote-booking-payments";
 import { introCoupon } from "@/lib/server/tote-business-billing";
 import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
+import { closeRentalMove, hasToteLabels } from "@/lib/server/tote-moves";
+import { endChanges } from "@/lib/server/tote-changes";
+import { CHANGE_COLUMNS, type ToteChange } from "@/lib/tote-changes";
 import { announceToteBusiness } from "@/lib/server/indexnow";
 import Stripe from "stripe";
 import zipcodes from "@/lib/zipcodes";
@@ -230,6 +234,8 @@ export interface ToteBusinessBooking {
   entered_by_owner?: boolean;
   /** The customer was emailed a link to sign and pay */
   pay_requested_at?: string | null;
+  /** What they asked to change: waiting on the owner, or said yes to and not paid yet */
+  changes?: ToteChange[];
 }
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -1066,7 +1072,16 @@ export async function listMyBookings(): Promise<ToteBusinessBooking[]> {
     .neq("payment_status", "pending")
     .order("delivery_date", { ascending: true })
     .limit(500);
-  return (data ?? []) as ToteBusinessBooking[];
+  const { data: changes } = await db()
+    .from("tote_booking_changes")
+    .select(`booking_id, ${CHANGE_COLUMNS}`)
+    .eq("business_id", id)
+    .or("status.eq.open,payment.eq.due")
+    .order("created_at")
+    .limit(500);
+  const by = new Map<string, ToteChange[]>();
+  for (const c of (changes ?? []) as unknown as (ToteChange & { booking_id: string })[]) by.set(c.booking_id, [...(by.get(c.booking_id) ?? []), c]);
+  return ((data ?? []) as ToteBusinessBooking[]).map((b) => (by.has(b.id) ? { ...b, changes: by.get(b.id) } : b));
 }
 
 export async function setBookingStatus(
@@ -1117,6 +1132,8 @@ export async function setBookingStatus(
         },
         { stripeAccount: account, idempotencyKey: `tote-booking-refund-${bookingId}` },
       );
+      // What they paid for extra weeks goes back too (a retry doesn't refund twice)
+      await endChanges(bookingId, true);
       refunded = true;
     } catch (err) {
       console.error("[ToteBusiness] refund failed:", err);
@@ -1148,7 +1165,7 @@ export async function setBookingStatus(
   if (error) return { ok: false, error: "Couldn't update the booking." };
 
   // Picked up or cancelled: its totes are back on the shelf, and out of the
-  // customer's move inventory.
+  // customer's packing list.
   if (tracksTotes && (next === "returned" || next === "cancelled")) {
     const { data: back } = await supabase
       .from("totes")
@@ -1159,6 +1176,10 @@ export async function setBookingStatus(
     const ids = (back ?? []).map((t) => t.id as string);
     if (ids.length) await supabase.from("tote_move_totes").update({ released_at: now }).in("tote_id", ids).is("released_at", null);
   }
+
+  // Their packing list stays, read-only; a question about changing it is moot
+  if (next === "returned" || next === "cancelled") await endChanges(bookingId, next === "cancelled").catch((err: unknown) => console.error("[ToteBusiness] ending changes failed:", err));
+  if (next === "returned" || next === "cancelled") await closeRentalMove(bookingId).catch((err: unknown) => console.error("[ToteBusiness] packing list close failed:", err));
 
   // A network location: confirming records any cut not taken by card as
   // owed; cancelling voids the cut (refunded with the application fee).
@@ -1171,7 +1192,7 @@ export async function setBookingStatus(
   if (next === "confirmed" || next === "cancelled") {
     const { data: biz } = await supabase.from("tote_businesses").select("plan, name, city, slug, logo_url, custom_domain, contact_email, contact_phone").eq("id", id).single();
     if (biz) {
-      await emailCustomerStatus({ ...biz, name: displayName(biz) }, b, next).catch((err: unknown) => console.error("[ToteBusiness] status email failed:", err));
+      await emailCustomerStatus({ ...biz, name: displayName(biz) }, b, next, await hasToteLabels(id).catch(() => false)).catch((err: unknown) => console.error("[ToteBusiness] status email failed:", err));
     }
   }
   return { ok: true, status: next };
@@ -2271,22 +2292,6 @@ export async function startMaxMarketing(plan: "monthly" | "annual", goLive = fal
 /** "Mar 4" for a YYYY-MM-DD date. */
 function fmtShortDate(date: string): string {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-}
-
-/** Where Stripe sends the customer back: the storefront they booked on. */
-async function storefrontReturnBase(slug: string): Promise<string> {
-  const { headers } = await import("next/headers");
-  const h = await headers();
-  // On their own domain (the worker entry sets this header, and drops any a visitor sends)
-  const own = h.get(SITE_HOST_HEADER);
-  if (own) {
-    const { data } = await db().from("tote_businesses").select("custom_domain").eq("slug", slug).maybeSingle();
-    if (data?.custom_domain && hostsFor(own).includes(data.custom_domain as string)) return `https://${own}`;
-  }
-  const host = h.get("host")?.toLowerCase() ?? "";
-  if (host === `${slug}.${TOTE_BUSINESS_ROOT_DOMAIN}`) return `https://${host}`;
-  const { getAppUrl } = await import("@/lib/url-helper");
-  return `${getAppUrl()}/t/${slug}`;
 }
 
 /** The storefront calls this when the customer returns from Stripe. */

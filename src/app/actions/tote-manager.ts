@@ -338,7 +338,7 @@ export async function startTotesAddon(): Promise<Result<{ url: string }>> {
           currency: "usd",
           unit_amount: TOTES_ADDON_PRICE_CENTS,
           recurring: { interval: "month" },
-          product_data: { name: "Storage Network — Tote manager", description: "QR codes for every tote, tote tracking, and customer move inventory" },
+          product_data: { name: "Storage Network — Tote manager", description: "QR codes for every tote, tote tracking, and customer packing lists" },
         },
       },
     ],
@@ -513,7 +513,7 @@ export async function getCheckIn(bookingId: string): Promise<Result<CheckIn>> {
 
 /**
  * A scanned tote is back from this order: on the shelf again, out of the
- * customer's move inventory. Works before or after the booking is marked
+ * customer's packing list. Works before or after the booking is marked
  * picked up (picking up puts every tote back on the shelf at once).
  */
 export async function scanToteIn(bookingId: string, scanned: string): Promise<Result<CheckIn & { code: string; toteId: string; already?: boolean }>> {

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Search, X } from "lucide-react";
 import type { MoveTote } from "@/app/actions/tote-moves";
+import ScanTote from "./ScanTote";
 import { formatToteCode } from "@/lib/tote-codes";
 
 const NO_ROOM = "No room yet";
@@ -64,11 +65,12 @@ export default function MoveSearch({ totes }: { totes: MoveTote[] }) {
 
   return (
     <>
-      <h1 className="text-3xl font-black">My move</h1>
+      <h1 className="text-3xl font-black">My packing list</h1>
       <p className="mt-1 text-stone-600">
-        {totes.length} {totes.length === 1 ? "tote" : "totes"}, {count} items listed.
-        {totes.some((t) => !t.returned) ? " Scan another tote to add it." : " These totes went back to the rental company; your lists are kept here."}
+        {totes.length ? `${totes.length} ${totes.length === 1 ? "tote" : "totes"}, ${count} ${count === 1 ? "item" : "items"} listed.` : "Nothing listed yet."}
+        {!totes.length || totes.some((t) => !t.returned) ? "" : " These totes went back to the rental company; your lists are kept here."}
       </p>
+      {(!totes.length || totes.some((t) => !t.returned)) && <ScanTote className="mt-4 bg-slate-900 text-white hover:bg-slate-800">Scan a tote</ScanTote>}
       <label className="mt-5 flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-3.5 focus-within:border-slate-900">
         <Search className="h-5 w-5 shrink-0 text-stone-400" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find anything, e.g. coffee maker" aria-label="Find an item" className="min-w-0 flex-1 bg-transparent py-3 text-base outline-none" />
@@ -115,7 +117,7 @@ export default function MoveSearch({ totes }: { totes: MoveTote[] }) {
                       {item.quantity > 1 ? ` ×${item.quantity}` : ""}
                     </span>
                     <span className="block truncate text-sm text-stone-500">
-                      {[tote.nickname ?? `Tote ${formatToteCode(tote.code)}`, tote.room, item.category].filter(Boolean).join(" · ")}
+                      {[tote.nickname, tote.room, item.category].filter(Boolean).join(", ")}
                     </span>
                   </span>
                   <span className="shrink-0 font-mono text-sm font-bold">{tote.returned ? "returned" : formatToteCode(tote.code)}</span>
@@ -128,7 +130,7 @@ export default function MoveSearch({ totes }: { totes: MoveTote[] }) {
         byRoom.map(([r, list]) => (
           <section key={r} className="mt-5">
             <h2 className="text-lg font-extrabold">
-              {r} <span className="font-semibold text-stone-500">· {list.length}</span>
+              {r} <span className="font-semibold text-stone-500">{list.length}</span>
             </h2>
             <ul className="mt-2 space-y-2">
               {list.map((t) => (

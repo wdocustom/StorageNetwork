@@ -38,7 +38,7 @@ export default async function ReviewPage({ params, searchParams }: Props) {
         />
       ) : (
         <p className="rounded-[var(--r)] bg-white p-6 text-[#3F5068] ring-1 ring-[var(--line)]">
-          {c.booking.status === "cancelled" ? "This rental was cancelled." : "You can leave a review once your totes have been delivered."}
+          {c.booking.status === "cancelled" ? "This rental was cancelled." : "You can leave a review once your totes are packed or picked up."}
         </p>
       )}
     </CustomerShell>

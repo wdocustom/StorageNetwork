@@ -22,7 +22,7 @@ export default async function AgreementPage({ params, searchParams }: Props) {
   const s = await getStorefront((await params).slug, (await searchParams).preview);
   if (!s) notFound();
   return (
-    <CustomerShell business={{ ...s.business, slug: s.business.slug }}>
+    <CustomerShell business={{ ...s.business, look: s.look, color: s.brand }}>
       <div className="mb-4 flex justify-end print:hidden">
         <PrintButton />
       </div>

@@ -10,7 +10,7 @@
 
 export const TOTE_PUSH_KINDS = [
   { kind: "booking", label: "New bookings", hint: "Package, totes, length and what was paid" },
-  { kind: "details", label: "Move details", hint: "When a customer sets or changes their drop-off" },
+  { kind: "details", label: "Move details", hint: "When a customer sets their drop-off, or asks to change something" },
   { kind: "pickup", label: "Ready for pickup", hint: "When a customer's totes are packed" },
   { kind: "review", label: "Reviews", hint: "Each new review, with the stars" },
   { kind: "message", label: "Booking site messages", hint: "Questions sent from your booking site" },
@@ -53,6 +53,10 @@ export function detailsPush(b: { name: string; updated: boolean; date: string; w
     title: `${b.updated ? "Tote move changed" : "Tote drop-off set"}: ${b.name}`,
     body: join([`Drop-off ${when(b.date, b.window)}`, street(b.address), b.buy ?? (!b.updated && "Confirm it")]),
   };
+}
+
+export function changePush(c: { name: string; what: string; cents: number }): TotePush {
+  return { title: `Tote change asked for: ${c.name}`, body: clip(`${c.what}${c.cents ? `, ${money(c.cents)}` : ""}. Say yes or no.`) };
 }
 
 export function pickupPush(b: { name: string; totes: number; date: string | null; window?: string | null; address: string | null }): TotePush {

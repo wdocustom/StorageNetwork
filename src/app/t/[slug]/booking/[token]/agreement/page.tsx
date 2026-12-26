@@ -25,7 +25,7 @@ export default async function SignedAgreementPage({ params }: Props) {
   return (
     <CustomerShell business={a.business}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <a href="../" className="font-semibold underline underline-offset-4">
+        <a href={`../${token}`} className="font-semibold underline underline-offset-4">
           Back to your rental
         </a>
         <PrintButton />

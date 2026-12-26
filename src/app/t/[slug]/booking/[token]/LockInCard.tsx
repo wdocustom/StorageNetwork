@@ -89,13 +89,12 @@ export default function LockInCard({ data, token }: { data: CustomerBooking; tok
   return (
     <section className="overflow-hidden rounded-[var(--r)] bg-white ring-1 ring-[var(--line)]" aria-labelledby="lock-in">
       <div className="px-5 pb-6 pt-6 sm:px-7" style={{ background: "var(--brand)", color: "var(--brand-ink)" }}>
-        <p className="text-sm font-extrabold uppercase tracking-wider opacity-80">{steps.length > 1 ? `${steps.length} quick steps` : "One quick step"}</p>
-        <h2 id="lock-in" className="mt-1 text-[28px] font-extrabold leading-tight tracking-tight sm:text-[32px]">
+        <h2 id="lock-in" className="text-[28px] font-extrabold leading-tight tracking-tight sm:text-[32px]">
           Lock in your totes
         </h2>
         <p className="mt-1 text-lg opacity-90">
           {b.tote_count} totes, {b.package_name}
-          {b.pay_due ? ` · ${formatCents(b.price_cents)}` : ""}
+          {b.pay_due ? `, ${formatCents(b.price_cents)}` : ""}. {steps.length > 1 ? "Two quick steps." : "One quick step."}
         </p>
       </div>
 

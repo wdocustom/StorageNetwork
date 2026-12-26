@@ -1,5 +1,5 @@
-// /q — the customer's moves. Signed in by email: every move they've paid
-// for, current and past (college, military: people who move often). On a
+// /q — the customer's moves. Signed in by email: every packing list
+// they have, current and past (college, military: people who move often). On a
 // device with a move's private link: that move. Search covers returned
 // totes too: their lists are kept, read-only.
 export const dynamic = "force-dynamic";
@@ -57,7 +57,7 @@ export default async function MyMovePage({ searchParams }: { searchParams: Promi
             <p className="mt-2 text-lg text-stone-600">
               {signedIn
                 ? "No moves on this email yet. Scan the QR code on a rental tote to start one."
-                : "Scan the QR code on any of your rental totes to start, or sign in to see moves you've already inventoried."}
+                : "Scan the QR code on any of your rental totes to start, or sign in to see the lists you've already made."}
             </p>
           </>
         )}

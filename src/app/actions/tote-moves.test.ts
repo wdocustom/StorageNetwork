@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { encodeToteSerial } from "@/lib/tote-codes";
-import { hashMoveToken } from "@/lib/server/tote-moves";
+import { hashMoveToken, rentalMoveToken } from "@/lib/server/tote-moves";
 
 const CODE = encodeToteSerial(77);
 const OWNER = "a".repeat(64);
@@ -11,6 +11,9 @@ const state = vi.hoisted(() => ({
   session: undefined as string | undefined,
   sessions: [] as { token_hash: string; email: string; used_at: string | null; expires_at: string }[],
   moves: [] as { id: string; email: string; access_token_hash: string; paid_at: string | null }[],
+  toteBooking: null as string | null,
+  tote: {} as Record<string, unknown>,
+  rental: null as Record<string, unknown> | null,
   link: null as { id: string; move_id: string; nickname: string | null; room: string | null } | null,
 }));
 
@@ -32,22 +35,28 @@ vi.mock("@/lib/supabase-server", () => ({
       const result = () => {
         if (table === "totes") {
           return filters.code === CODE
-            ? { id: "t1", code: CODE, status: "out", tote_businesses: { plan: "network", name: "Joe", city: "dallas", slug: "dallas", logo_url: null, brand_color: "#FFC42E", contact_phone: null, totes_addon_status: "active" } }
+            ? { id: "t1", code: CODE, status: "out", business_id: "b1", booking_id: state.toteBooking, ...state.tote, tote_businesses: { plan: "network", name: "Joe", city: "dallas", slug: "dallas", logo_url: null, brand_color: "#FFC42E", contact_phone: null } }
             : null;
         }
-        if (table === "tote_moves") return state.moves.find((m) => (filters.id ? m.id === filters.id : m.access_token_hash === filters.access_token_hash)) ?? null;
+        if (table === "tote_moves") return state.moves.find((m) => (filters.id ? m.id === filters.id : filters.booking_id ? (m as { booking_id?: string }).booking_id === filters.booking_id : m.access_token_hash === filters.access_token_hash)) ?? null;
         if (table === "tote_customer_sessions") return state.sessions.find((x) => x.token_hash === filters.token_hash) ?? null;
         if (table === "tote_move_totes") return state.link;
+        if (table === "tote_business_bookings") return state.rental;
         if (table === "tote_code_history") return null;
         return null;
       };
       Object.assign(chain, {
         select: () => chain,
+        neq: () => chain,
+        insert: (row: Record<string, unknown>) => {
+          if (table === "tote_move_totes") state.link = { id: "mt-new", nickname: null, room: null, ...row, totes: { code: CODE }, tote_move_items: [] } as unknown as typeof state.link;
+          return chain;
+        },
         eq: (k: string, v: unknown) => ((filters[k] = v), chain),
         is: () => chain,
         not: () => chain,
         limit: () => chain,
-        order: async () => ({ data: table === "tote_move_items" ? [{ id: "i1", name: "Coffee maker", quantity: 1, category: "Kitchen" }] : [] }),
+        order: async () => ({ data: table === "tote_move_items" ? [{ id: "i1", name: "Coffee maker", quantity: 1, category: "Kitchen" }] : table === "tote_move_totes" && state.link ? [state.link] : [] }),
         maybeSingle: async () => ({ data: result() }),
       });
       return chain;
@@ -55,11 +64,13 @@ vi.mock("@/lib/supabase-server", () => ({
   }),
 }));
 
-import { getToteScan } from "./tote-moves";
+import { getToteScan, scanRentalTote } from "./tote-moves";
 
 beforeEach(() => {
   state.cookie = undefined;
   state.session = undefined;
+  state.toteBooking = null;
+  state.tote = {};
   state.sessions = [];
   state.moves = [
     { id: "m-owner", email: "owner@x.com", access_token_hash: hashMoveToken(OWNER), paid_at: "2026-12-01" },
@@ -124,5 +135,64 @@ describe("signing back in by email", () => {
     expect((await getToteScan(CODE)).kind).toBe("private");
     state.sessions = [{ token_hash: hashMoveToken(SESSION), email: "owner@x.com", used_at: "2026-12-01", expires_at: "2026-01-01T00:00:00Z" }];
     expect((await getToteScan(CODE)).kind).toBe("private");
+  });
+});
+
+describe("scanning a tote from the rental page", () => {
+  const RENTAL = "00000003-0000-4000-8000-000000000000";
+  const LABEL = `https://storage-network.app/q/${CODE}`;
+  beforeEach(() => {
+    state.link = null;
+    state.rental = { id: "bk1", business_id: "b1", customer_email: "owner@x.com", access_token: RENTAL, status: "delivered", payment_status: "paid", delivery_date: "2026-12-01", pickup_date: "2027-01-01", tote_businesses: { slug: "joe" } };
+    state.moves = [{ id: "m-rental", email: "owner@x.com", access_token_hash: hashMoveToken(rentalMoveToken(RENTAL)), paid_at: "2026-12-01", booking_id: "bk1" } as (typeof state.moves)[number]];
+  });
+
+  it("puts the tote in their list from the label's link, and opens it again after", async () => {
+    const r = await scanRentalTote("joe", RENTAL, LABEL);
+    expect(r).toMatchObject({ ok: true, open: "mt-new", list: { totes: [{ code: CODE }] } });
+    state.link = { ...state.link!, id: "kept" };
+    expect(await scanRentalTote("joe", RENTAL, CODE)).toMatchObject({ ok: true, open: "kept" });
+  });
+
+  it("refuses totes that aren't theirs", async () => {
+    state.toteBooking = "someone-elses";
+    expect((await scanRentalTote("joe", RENTAL, LABEL)).ok).toBe(false);
+    state.toteBooking = null;
+    state.tote = { business_id: "another" };
+    expect((await scanRentalTote("joe", RENTAL, LABEL)).ok).toBe(false);
+    state.tote = { status: "retired" };
+    expect((await scanRentalTote("joe", RENTAL, LABEL)).ok).toBe(false);
+    expect(state.link).toBeNull();
+  });
+
+  it("refuses a tote in someone else's list, without saying what's in it", async () => {
+    state.link = { id: "x", move_id: "m-other", nickname: "Secret", room: null };
+    const r = await scanRentalTote("joe", RENTAL, LABEL);
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(r)).not.toContain("Secret");
+  });
+
+  it("only works on their own rental, once it's open, with a real label", async () => {
+    expect((await scanRentalTote("other-shop", RENTAL, LABEL)).ok).toBe(false);
+    expect((await scanRentalTote("joe", RENTAL, "https://example.com/menu")).ok).toBe(false);
+    state.rental!.status = "returned";
+    expect((await scanRentalTote("joe", RENTAL, LABEL)).ok).toBe(false);
+  });
+});
+
+describe("a phone holding an older list", () => {
+  const listed = async (booking: Record<string, unknown>) => {
+    state.link = null;
+    state.cookie = OWNER;
+    Object.assign(state.moves[0], { business_id: "b1", booking_id: "bk1", tote_business_bookings: { status: "delivered" } }, booking);
+    const scan = await getToteScan(CODE);
+    return scan.kind === "open" && scan.hasMove;
+  };
+  it("adds a scanned tote only to a rental it belongs to", async () => {
+    expect(await listed({})).toBe(true);
+    expect(await listed({ tote_business_bookings: { status: "returned" } })).toBe(false);
+    expect(await listed({ business_id: "another" })).toBe(false);
+    state.toteBooking = "someone-elses";
+    expect(await listed({})).toBe(false);
   });
 });

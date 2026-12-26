@@ -3,11 +3,13 @@
 // One booking: how to reach them, when and where, what they booked, and the
 // one next step, which stays on screen at the bottom.
 
+import { useState } from "react";
 import { Check, FileSignature, Loader2, Mail, MapPin, MessageSquare, Phone, QrCode } from "lucide-react";
 import { NEXT_BOOKING_STATUSES, TOTE_BUSINESS_ROOT_DOMAIN, type BookingStatus } from "@/lib/tote-business";
 import type { ToteBusinessBooking } from "@/app/actions/tote-business";
 import { mapsUrl } from "@/lib/tote-booking-links";
-import { isPacked, needsOk, nextStop, stopsOf } from "@/lib/tote-agenda";
+import { describeChange, type ToteChange } from "@/lib/tote-changes";
+import { asksChange, isPacked, needsOk, nextStop, stopsOf } from "@/lib/tote-agenda";
 import { reachBtn, shortDay, smsHref, telHref, weekDay } from "./area-ui";
 
 const money = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
@@ -23,6 +25,7 @@ const STATUS: Record<BookingStatus, [string, string]> = {
 const ACTION: Partial<Record<BookingStatus, string>> = { confirmed: "Confirm", delivered: "Mark delivered", returned: "Mark picked up" };
 
 const main = "flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl px-3 text-base font-extrabold disabled:opacity-60";
+const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 const yellow = "bg-yellow-400 text-slate-950 hover:bg-yellow-300";
 const quiet = "bg-slate-800 text-slate-100 hover:bg-slate-700";
 
@@ -39,6 +42,8 @@ export default function BookingPage({
   scanning,
   loaded,
   onApprove,
+  onAnswer,
+  onChangePaid,
   onMove,
   onLoad,
   onCheckIn,
@@ -59,6 +64,10 @@ export default function BookingPage({
   scanning: boolean;
   loaded: number;
   onApprove: () => void;
+  /** Yes or no to a change they asked for. short: say yes even though it leaves too few totes. */
+  onAnswer: (c: ToteChange, yes: boolean, reply: string, anyway: boolean) => Promise<{ short?: number }>;
+  /** They paid for a change some other way */
+  onChangePaid: (c: ToteChange) => void;
   onMove: (next: BookingStatus, opts?: { skipScan?: boolean }) => void;
   onLoad: () => void;
   /** Scan totes back in at pickup */
@@ -67,7 +76,9 @@ export default function BookingPage({
   const first = b.customer_name.split(" ")[0];
   const asks = needsOk(b);
   const packed = isPacked(b);
-  const [status, dot] = asks ? ["Needs your OK", "bg-amber-400"] : packed ? ["Packed and ready for pickup", "bg-yellow-400"] : STATUS[b.status];
+  const change = asksChange(b) ? b.changes!.find((c) => c.status === "open")! : null;
+  const owed = (b.changes ?? []).filter((c) => c.payment === "due");
+  const [status, dot] = asks ? ["Needs your OK", "bg-amber-400"] : change ? ["Asked for a change", "bg-amber-400"] : packed ? ["Packed and ready for pickup", "bg-yellow-400"] : STATUS[b.status];
   const ended = b.status === "returned" ? b.returned_at : b.status === "cancelled" ? b.cancelled_at : null;
   const pay =
     b.payment_status === "paid" ? "Paid" : b.payment_status === "refunded" ? "Refunded" : b.status === "cancelled" ? "Not paid" : b.pay_requested_at ? "Due, pay link sent" : "Due";
@@ -151,6 +162,18 @@ export default function BookingPage({
           </p>
         </div>
       )}
+
+      {change && <ChangeAsk key={change.id} c={change} b={b} first={first} busy={busy} onAnswer={onAnswer} />}
+      {owed.map((c) => (
+        <div key={c.id} className="rounded-2xl bg-slate-900 px-4 pb-1 pt-4 text-sm">
+          <p>
+            <b className="text-base">{money(c.price_cents)} still to pay</b> for {lower(describeChange(c))}. {first} can pay it from their rental page.
+          </p>
+          <button type="button" disabled={busy} onClick={() => onChangePaid(c)} className="min-h-11 rounded-lg font-bold text-yellow-400 underline-offset-4 hover:underline disabled:opacity-60">
+            They paid me another way
+          </button>
+        </div>
+      ))}
 
       {buy && <p className="rounded-2xl bg-amber-400/10 p-4 text-sm font-bold text-amber-100 ring-1 ring-amber-400/30">{buy}</p>}
       {early}
@@ -271,5 +294,89 @@ export default function BookingPage({
         </div>
       )}
     </div>
+  );
+}
+
+/** What they'd like to change, next to what it is now, with yes and no. */
+function ChangeAsk({
+  c,
+  b,
+  first,
+  busy,
+  onAnswer,
+}: {
+  c: ToteChange;
+  b: ToteBusinessBooking;
+  first: string;
+  busy: boolean;
+  onAnswer: (c: ToteChange, yes: boolean, reply: string, anyway: boolean) => Promise<{ short?: number }>;
+}) {
+  const [reply, setReply] = useState("");
+  const [short, setShort] = useState(0);
+  const at = (d: string | null, w: string | null) => [d && weekDay(d), w].filter(Boolean).join(", ");
+  const to = (a: string | null, z: string | null) => [a, z].filter(Boolean).join(", ");
+  const rows = (
+    [
+      [c.delivery_date || c.delivery_window, "Drop-off", at(b.delivery_date, b.delivery_window), at(c.delivery_date ?? b.delivery_date, c.delivery_window ?? b.delivery_window)],
+      [c.pickup_date || c.pickup_window, "Pickup", at(b.pickup_date, b.pickup_window), at(c.pickup_date ?? b.pickup_date, c.pickup_window ?? b.pickup_window)],
+      [c.delivery_address, "Drop-off at", to(b.delivery_address, b.delivery_zip), to(c.delivery_address, c.delivery_zip)],
+      [c.pickup_address, "Pickup at", to(b.pickup_address ?? b.delivery_address, b.pickup_address ? b.pickup_zip : b.delivery_zip), to(c.pickup_address, c.pickup_zip)],
+    ] as [unknown, string, string, string][]
+  ).filter(([on]) => on);
+  const answer = async (yes: boolean) => setShort((await onAnswer(c, yes, reply, short > 0)).short ?? 0);
+  return (
+    <section className="rounded-2xl bg-amber-400/10 p-4 ring-1 ring-amber-400/30" aria-labelledby="ask-title">
+      <h2 id="ask-title" className="text-lg font-extrabold text-amber-100">
+        {c.kind === "longer" ? `${first} wants to keep the totes ${c.add_days === 7 ? "another week" : `${c.add_days / 7} more weeks`}` : c.kind === "dates" ? `${first} asked for a new date or time` : `${first} asked to change the address`}
+      </h2>
+      <dl className="mt-2 space-y-2">
+        {rows.map(([, k, was, will]) => (
+          <div key={k}>
+            <dt className="text-sm text-amber-100/80">{k}</dt>
+            <dd>
+              <span className="block text-sm text-slate-400 line-through">
+                <span className="sr-only">Now </span>
+                {was}
+              </span>
+              <span className="block font-bold">
+                <span className="sr-only">Would be </span>
+                {will}
+              </span>
+            </dd>
+          </div>
+        ))}
+        {c.price_cents > 0 && (
+          <div>
+            <dt className="text-sm text-amber-100/80">Adds</dt>
+            <dd className="font-bold">
+              {money(c.price_cents)}{b.payment_status === "paid" ? ", paid by card from their rental page" : ", added to their total"}
+            </dd>
+          </div>
+        )}
+      </dl>
+      {c.note && <p className="mt-2 text-sm">They wrote: &ldquo;{c.note}&rdquo;</p>}
+      <input
+        value={reply}
+        onChange={(e) => setReply(e.target.value)}
+        maxLength={300}
+        placeholder={`Add a note to ${first} (optional)`}
+        aria-label={`Note to ${first}`}
+        className="mt-3 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-3 text-base outline-none placeholder:text-slate-500 focus:border-yellow-400"
+      />
+      {short > 0 && (
+        <p className="mt-3 text-sm font-bold text-amber-100" role="alert">
+          That leaves you {short} {short === 1 ? "tote" : "totes"} short on some of those days. You can still say yes if you can make it work.
+        </p>
+      )}
+      <div className="mt-3 flex gap-2">
+        <button type="button" disabled={busy} onClick={() => answer(false)} className={`${main} ${quiet}`}>
+          Say no
+        </button>
+        <button type="button" disabled={busy} onClick={() => answer(true)} className={`${main} ${yellow} !flex-[2]`}>
+          {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} {short ? "Say yes anyway" : "Say yes"}
+        </button>
+      </div>
+      <p className="mt-2 text-sm text-amber-100/80">We email {first} your answer.</p>
+    </section>
   );
 }
