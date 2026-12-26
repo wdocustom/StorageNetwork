@@ -13,6 +13,7 @@ import { GEMINI_MODEL, describeAIError } from "@/lib/ai-provider";
 import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
 import { codeFromScan, normalizeToteCode } from "@/lib/tote-codes";
+import { cleanRoom, roomsOf, sameRoom, type Room } from "@/lib/tote-rooms";
 import { packingOpen, usToday, type RentalDates } from "@/lib/tote-changes";
 import { displayName, storefrontUrl, titleCase, type ToteBusinessPlan } from "@/lib/tote-business";
 import {
@@ -57,7 +58,7 @@ export type ToteScan =
   /** Not in a list yet. hasMove: this visitor has a list it belongs in */
   | { kind: "open"; code: string; brand: ScanBrand; hasMove: boolean }
   | { kind: "private"; code: string; brand: ScanBrand }
-  | { kind: "mine"; code: string; brand: ScanBrand; moveToteId: string; nickname: string | null; room: string | null; items: MoveItem[] };
+  | { kind: "mine"; code: string; brand: ScanBrand; moveToteId: string; nickname: string | null; room: string | null; items: MoveItem[]; rooms: Room[] };
 
 async function limit(action: string, n = 30): Promise<string | null> {
   try {
@@ -209,7 +210,14 @@ export async function getToteScan(rawCode: string): Promise<ToteScan> {
     nickname: (link.nickname as string | null) ?? null,
     room: (link.room as string | null) ?? null,
     items: (items ?? []) as MoveItem[],
+    rooms: await roomsIn(link.move_id as string),
   };
+}
+
+/** Rooms on the totes in a list */
+async function roomsIn(moveId: string): Promise<Room[]> {
+  const { data } = await db().from("tote_move_totes").select("room").eq("move_id", moveId).is("released_at", null).order("claimed_at");
+  return roomsOf((data ?? []) as { room: string | null }[]);
 }
 
 /**
@@ -320,9 +328,33 @@ export async function updateMoveTote(moveToteId: string, input: { nickname?: str
   if (!(await ownedMoveTote(moveToteId, rental))) return { ok: false, error: "This tote isn't in your list." };
   const patch: Record<string, unknown> = {};
   if (input.nickname !== undefined) patch.nickname = input.nickname.replace(/\s+/g, " ").trim().slice(0, 40) || null;
-  if (input.room !== undefined) patch.room = input.room.replace(/\s+/g, " ").trim().slice(0, 40) || null;
+  if (input.room !== undefined) patch.room = cleanRoom(input.room) || null;
+  if (!Object.keys(patch).length) return { ok: true };
   await db().from("tote_move_totes").update(patch).eq("id", moveToteId);
   return { ok: true };
+}
+
+/** A tote as it is now: someone else may be packing it from another phone. Null: not theirs, or gone back. */
+export async function getMoveTote(moveToteId: string, rental?: string): Promise<{ tote: MoveTote; rooms: Room[] } | null> {
+  const { data } = await db().from("tote_move_totes").select(LIST_TOTE).eq("id", moveToteId).is("released_at", null).maybeSingle();
+  const row = data as unknown as Record<string, unknown> | null;
+  if (!row || !(await canAccessMove(row.move_id as string, await viewer(rental)))) return null;
+  return { tote: asMoveTote(row), rooms: await roomsIn(row.move_id as string) };
+}
+
+/** Rename a room on every tote going to it ("Bedroom" becomes "Emma's room"). moveToteId: any tote in the list */
+export async function renameRoom(moveToteId: string, from: string, toIn: string, rental?: string): Promise<Result> {
+  const rl = await limit("tote-move-items", 120);
+  if (rl) return { ok: false, error: rl };
+  const to = cleanRoom(String(toIn ?? ""));
+  if (!to || !from) return { ok: false, error: "Type a name for the room." };
+  const { data: link } = await db().from("tote_move_totes").select("move_id").eq("id", moveToteId).is("released_at", null).maybeSingle();
+  if (!link || !(await canAccessMove(link.move_id as string, await viewer(rental)))) return { ok: false, error: "This tote isn't in your list." };
+  // Two rooms under one name can't be told apart again
+  const taken = (await roomsIn(link.move_id as string)).find((r) => r.name !== from && sameRoom(r.name, to));
+  if (taken) return { ok: false, error: `You already have a room called ${taken.name}. Pick another name.` };
+  const { error } = await db().from("tote_move_totes").update({ room: to }).eq("move_id", link.move_id).eq("room", from).is("released_at", null);
+  return error ? { ok: false, error: "That didn't save. Try again." } : { ok: true };
 }
 
 export async function addMoveItems(moveToteId: string, items: { name: string; quantity?: number; category?: string }[], rental?: string): Promise<Result<{ items: MoveItem[] }>> {
@@ -489,6 +521,7 @@ export async function scanToteContents(
     .not("category", "is", null)
     .limit(500);
   const known = Array.from(new Set((used ?? []).map((r) => r.category as string))).slice(0, 40);
+  const rooms = (await roomsIn(move.id)).map((r) => r.name).slice(0, 30);
   const room = (link.room as string | null)?.trim() || "";
   const name = (link.nickname as string | null)?.trim() || "";
 
@@ -511,7 +544,7 @@ Rules:
 - List EVERY visible item, even partly visible ones. Estimate quantities.
 - Use specific, everyday names people would search for (2–4 words): "kids rain boots", not "footwear".
 - Categories: 1–3 words, Title Case, chosen for ${room ? `the room/person above (e.g. a child's bedroom → Toys, Kids Clothing, Books, Bedding)` : "where these items are used"}.${known.length ? ` Reuse one of these existing categories whenever it fits: ${known.join(", ")}.` : ""}
-- toteName: a short label for this tote. room: ${room ? `"${room}"` : "the room these items most likely belong in"}.
+- toteName: a short label for this tote. room: ${room ? `"${room}"` : `the room these items most likely belong in${rooms.length ? `. Rooms this family already uses: ${rooms.join(", ")}. Use one of those, spelled the same, when it clearly fits; if two people's rooms could both fit, use the general one (Bedroom)` : ""}`}.
 - If the photo is blurry, still do your best.`,
             },
           ],

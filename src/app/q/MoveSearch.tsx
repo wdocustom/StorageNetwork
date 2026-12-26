@@ -2,8 +2,11 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
 import type { MoveTote } from "@/app/actions/tote-moves";
+import { RoomHeading } from "@/components/totes/RoomForm";
+import { useFresh } from "@/components/totes/useFresh";
 import ScanTote from "./ScanTote";
 import { formatToteCode } from "@/lib/tote-codes";
 
@@ -25,6 +28,9 @@ function ToteLink({ tote, className, children }: { tote: MoveTote; className: st
  * by room or category; totes grouped by the room they're going to.
  */
 export default function MoveSearch({ totes }: { totes: MoveTote[] }) {
+  const router = useRouter();
+  // Someone else may be packing too
+  useFresh(() => router.refresh(), !totes.length || totes.some((t) => !t.returned));
   const [q, setQ] = useState("");
   const [room, setRoom] = useState<string | null>(null);
   const [category, setCategory] = useState<string | null>(null);
@@ -129,9 +135,15 @@ export default function MoveSearch({ totes }: { totes: MoveTote[] }) {
       ) : (
         byRoom.map(([r, list]) => (
           <section key={r} className="mt-5">
-            <h2 className="text-lg font-extrabold">
-              {r} <span className="font-semibold text-stone-500">{list.length}</span>
-            </h2>
+            <RoomHeading
+              room={r}
+              count={list.length}
+              tote={r === NO_ROOM ? undefined : list.find((t) => !t.returned)?.moveToteId}
+              onRenamed={(to) => {
+                if (room === r) setRoom(to);
+                router.refresh();
+              }}
+            />
             <ul className="mt-2 space-y-2">
               {list.map((t) => (
                 <li key={t.moveToteId}>
