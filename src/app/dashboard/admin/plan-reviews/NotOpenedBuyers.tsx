@@ -47,12 +47,12 @@ export default function NotOpenedBuyers() {
                     {b.name && <p className="truncate text-xs text-stone-500">{b.email}</p>}
                     <p className="mt-1 text-xs text-stone-400">
                       {b.designName}
-                      {b.product === "mini" ? " (Mini)" : ""} · bought {fmt(b.purchasedAt)} · {b.days} days ago
+                      {b.product === "mini" ? " (Mini)" : ""}, bought {fmt(b.purchasedAt)}, {b.days} days ago
                     </p>
                     <p className="mt-1 text-xs text-amber-300">{b.reason}</p>
                     <p className="mt-1 text-xs text-stone-500">
                       {b.sent.length
-                        ? b.sent.map((s) => `${s.stage === 1 ? "1st" : "2nd"} check-in sent ${fmt(s.at)}`).join(" · ")
+                        ? b.sent.map((s) => `${s.stage === 1 ? "1st" : "2nd"} check-in sent ${fmt(s.at)}`).join(", ")
                         : `No check-in yet (first goes out at 14 days)`}
                     </p>
                   </div>

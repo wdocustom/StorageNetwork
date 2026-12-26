@@ -26,10 +26,10 @@ export default function HalfOff({ businessId, when, saved, nextAt }: { businessI
   };
   return (
     <details className="mt-3">
-      <summary className="min-h-10 cursor-pointer text-sm font-bold text-yellow-300">Give half off</summary>
+      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold text-yellow-400 [&::-webkit-details-marker]:hidden">Give half off</summary>
       <label className="mt-1 block text-sm text-slate-300">
         {when === "now" ? "Next bills at half off" : "Months at half off when they start MAX with Marketing"}
-        <select value={months} onChange={(e) => setMonths(Number(e.target.value))} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-base">
+        <select value={months} onChange={(e) => setMonths(Number(e.target.value))} className="mt-1 block min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-base">
           {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
             <option key={n} value={n}>
               {n}
@@ -39,11 +39,11 @@ export default function HalfOff({ businessId, when, saved, nextAt }: { businessI
       </label>
       {covers && <p className="mt-2 text-sm text-slate-300">{covers}</p>}
       <div className="mt-2 flex flex-wrap gap-2">
-        <button type="button" disabled={busy} onClick={() => run(months)} className="min-h-11 rounded-lg bg-yellow-400 px-4 text-sm font-bold text-slate-950 hover:bg-yellow-300 disabled:opacity-60">
-          {busy ? "Saving…" : "Save half off"}
+        <button type="button" disabled={busy} onClick={() => run(months)} className="min-h-11 rounded-xl bg-yellow-400 px-4 text-sm font-bold text-slate-950 hover:bg-yellow-300 disabled:opacity-60">
+          {busy ? "Saving" : "Save half off"}
         </button>
         {when === "later" && saved && (
-          <button type="button" disabled={busy} onClick={() => run(0)} className="min-h-11 rounded-lg bg-slate-800 px-4 text-sm font-bold text-slate-200 hover:bg-slate-700 disabled:opacity-60">
+          <button type="button" disabled={busy} onClick={() => run(0)} className="min-h-11 rounded-xl bg-slate-800 px-4 text-sm font-bold text-slate-200 hover:bg-slate-700 disabled:opacity-60">
             Take it back
           </button>
         )}

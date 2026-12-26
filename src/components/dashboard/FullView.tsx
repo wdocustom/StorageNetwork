@@ -58,20 +58,24 @@ export function useView<T extends string>(views: readonly T[], hold?: (leave: ()
 
 export default function FullView({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode }) {
   const back = useRef<HTMLButtonElement>(null);
+  // Kept in a ref: a page that passes a new function each render would
+  // otherwise lose the box being typed in to the back button
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     const prev = document.body.style.overflow;
     const from = document.activeElement as HTMLElement | null;
     document.body.style.overflow = "hidden";
     back.current?.focus({ preventScroll: true });
     // A drawer or QR code open on top closes first
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && document.querySelectorAll('[role="dialog"]').length === 1 && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && document.querySelectorAll('[role="dialog"]').length === 1 && close.current();
     window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
       from?.focus?.({ preventScroll: true });
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 flex flex-col bg-slate-950">

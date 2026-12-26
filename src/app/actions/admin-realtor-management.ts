@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // Admin Realtor Management
 //
-// Server actions powering /dashboard/admin/realtors and its detail subpage.
+// The realtor part of a person's admin page (/dashboard/admin/people/[id]).
 // Mirrors the shape of admin-user-management.ts (which is installer/affiliate
 // flavored) but with realtor-specific aggregates: gift counts, revenue,
 // fulfillment-stage breakdown, and a flag-based suspend toggle.
@@ -18,24 +18,17 @@
 // pulling the trigger.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { isSelf } from "@/lib/auth";
+import { adminId } from "@/lib/server/admin-gate";
 import { getServiceClient } from "@/lib/supabase-server";
 
 // ── Admin guard helper ─────────────────────────────────────────────────────
 
-async function assertAdmin(adminUserId: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (!(await isSelf(adminUserId))) return { ok: false, error: "Not authorized." };
-  const supabase = getServiceClient();
-  const { data } = await supabase
-    .from("profiles")
-    .select("is_admin")
-    .eq("id", adminUserId)
-    .single();
-  if (!data?.is_admin) return { ok: false, error: "Not authorized." };
-  return { ok: true };
+async function assertAdmin(): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const id = await adminId();
+  return id ? { ok: true, id } : { ok: false, error: "Not authorized." };
 }
 
-// ── List view ──────────────────────────────────────────────────────────────
+// ── A realtor ──────────────────────────────────────────────────────────────
 
 export interface RealtorAdminRow {
   id: string;
@@ -54,136 +47,6 @@ export interface RealtorAdminRow {
   gifts_in_flight: number;     // scheduled/assigned/delivered (in progress)
   gifts_completed: number;     // returned
   gifts_cancelled: number;
-}
-
-export interface ListRealtorsAdminInput {
-  /** Free-text match against email, first/last name, brokerage. */
-  search?: string;
-  /** 1-indexed page. */
-  page?: number;
-  /** Default 25, max 100. */
-  pageSize?: number;
-}
-
-export interface ListRealtorsAdminResult {
-  ok: boolean;
-  error?: string;
-  rows: RealtorAdminRow[];
-  total: number;
-  page: number;
-  pageSize: number;
-}
-
-export async function listRealtorsAdmin(
-  adminUserId: string,
-  input: ListRealtorsAdminInput = {}
-): Promise<ListRealtorsAdminResult> {
-  const guard = await assertAdmin(adminUserId);
-  if (!guard.ok) {
-    return { ok: false, error: guard.error, rows: [], total: 0, page: 1, pageSize: 25 };
-  }
-
-  const page = Math.max(1, input.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, input.pageSize ?? 25));
-  const supabase = getServiceClient();
-
-  // Base query for realtors with optional search.
-  let query = supabase
-    .from("profiles")
-    .select(
-      "id, email, first_name, last_name, realtor_brokerage, realtor_license, is_suspended, is_pro, created_at, last_login_at",
-      { count: "exact" }
-    )
-    .eq("is_realtor", true)
-    .order("created_at", { ascending: false })
-    .range((page - 1) * pageSize, page * pageSize - 1);
-
-  if (input.search) {
-    const q = input.search.trim().toLowerCase();
-    if (q) {
-      // ILIKE against the four most useful columns. Each %q% gets wrapped
-      // by PostgREST's `.or()`.
-      query = query.or(
-        `email.ilike.%${q}%,first_name.ilike.%${q}%,last_name.ilike.%${q}%,realtor_brokerage.ilike.%${q}%`
-      );
-    }
-  }
-
-  const { data: profiles, count, error } = await query;
-  if (error) {
-    console.error("[Admin] listRealtorsAdmin profiles query failed:", error);
-    return { ok: false, error: error.message, rows: [], total: 0, page, pageSize };
-  }
-  if (!profiles || profiles.length === 0) {
-    return { ok: true, rows: [], total: count ?? 0, page, pageSize };
-  }
-
-  // Pull every gift belonging to the page's realtors in one round-trip
-  // and aggregate in JS. For pageSize=25 this is fine; if pages get
-  // significantly larger, move to a SQL view.
-  const realtorIds = profiles.map((p) => p.id as string);
-  const { data: gifts } = await supabase
-    .from("tote_rental_gifts")
-    .select("realtor_id, status, amount_cents")
-    .in("realtor_id", realtorIds);
-
-  // Pre-bucket so per-row aggregation is O(1).
-  const byRealtor = new Map<string, RealtorAdminRow["gifts_total"] extends number ? {
-    total: number;
-    revenue: number;
-    inFlight: number;
-    completed: number;
-    cancelled: number;
-  } : never>();
-
-  for (const g of gifts ?? []) {
-    const id = g.realtor_id as string;
-    const bucket = byRealtor.get(id) ?? {
-      total: 0,
-      revenue: 0,
-      inFlight: 0,
-      completed: 0,
-      cancelled: 0,
-    };
-    bucket.total += 1;
-    // `paid` and beyond count toward revenue (pending_payment doesn't).
-    const status = g.status as string;
-    if (status !== "pending_payment" && status !== "cancelled") {
-      bucket.revenue += (g.amount_cents as number) || 0;
-    }
-    if (status === "scheduled" || status === "assigned" || status === "delivered") {
-      bucket.inFlight += 1;
-    } else if (status === "returned") {
-      bucket.completed += 1;
-    } else if (status === "cancelled") {
-      bucket.cancelled += 1;
-    }
-    byRealtor.set(id, bucket);
-  }
-
-  const rows: RealtorAdminRow[] = profiles.map((p) => {
-    const id = p.id as string;
-    const agg = byRealtor.get(id) ?? { total: 0, revenue: 0, inFlight: 0, completed: 0, cancelled: 0 };
-    return {
-      id,
-      email: (p.email as string) ?? "",
-      first_name: (p.first_name as string | null) ?? null,
-      last_name: (p.last_name as string | null) ?? null,
-      realtor_brokerage: (p.realtor_brokerage as string | null) ?? null,
-      realtor_license: (p.realtor_license as string | null) ?? null,
-      is_suspended: !!p.is_suspended,
-      is_pro: !!p.is_pro,
-      created_at: p.created_at as string,
-      last_login_at: (p.last_login_at as string | null) ?? null,
-      gifts_total: agg.total,
-      gifts_revenue_cents: agg.revenue,
-      gifts_in_flight: agg.inFlight,
-      gifts_completed: agg.completed,
-      gifts_cancelled: agg.cancelled,
-    };
-  });
-
-  return { ok: true, rows, total: count ?? rows.length, page, pageSize };
 }
 
 // ── Detail view ────────────────────────────────────────────────────────────
@@ -213,10 +76,9 @@ export interface RealtorAdminDetail {
 }
 
 export async function getRealtorAdminDetail(
-  adminUserId: string,
   realtorId: string
 ): Promise<{ ok: boolean; error?: string; detail?: RealtorAdminDetail }> {
-  const guard = await assertAdmin(adminUserId);
+  const guard = await assertAdmin();
   if (!guard.ok) return { ok: false, error: guard.error };
 
   const supabase = getServiceClient();
@@ -318,60 +180,6 @@ export async function getRealtorAdminDetail(
   };
 }
 
-// ── Lock / unlock toggle ───────────────────────────────────────────────────
-//
-// Reuses the platform-wide profiles.is_suspended column. Middleware already
-// enforces it (src/middleware.ts:79-83). Setting it true blocks the realtor
-// from the (authed) routes immediately on next request.
-
-export async function setRealtorSuspended(
-  adminUserId: string,
-  realtorId: string,
-  suspended: boolean,
-  reason: string | null = null
-): Promise<{ ok: boolean; error?: string }> {
-  const guard = await assertAdmin(adminUserId);
-  if (!guard.ok) return guard;
-
-  if (adminUserId === realtorId) {
-    return { ok: false, error: "You cannot suspend your own account." };
-  }
-
-  const supabase = getServiceClient();
-
-  // Verify the target is a realtor (defense — the URL is /admin/realtors/[id]
-  // but a malicious actor could pass any UUID).
-  const { data: target } = await supabase
-    .from("profiles")
-    .select("id, is_realtor, is_admin")
-    .eq("id", realtorId)
-    .maybeSingle();
-  if (!target) return { ok: false, error: "User not found." };
-  if (target.is_admin) {
-    return { ok: false, error: "Cannot suspend an admin account from this tool." };
-  }
-  if (!target.is_realtor) {
-    return { ok: false, error: "Target is not a realtor." };
-  }
-
-  const { error } = await supabase
-    .from("profiles")
-    .update({
-      is_suspended: suspended,
-      // `suspension_reason` is used by the pro-subscription payment path;
-      // for manual locks we tag it "manual" so the existing logic can
-      // distinguish recovery flows from admin actions.
-      suspension_reason: suspended ? (reason ?? "manual") : null,
-    })
-    .eq("id", realtorId);
-
-  if (error) {
-    console.error("[Admin] setRealtorSuspended update failed:", error);
-    return { ok: false, error: error.message };
-  }
-  return { ok: true };
-}
-
 // ── Deletion preflight (realtor-flavored) ──────────────────────────────────
 //
 // Distinct from getUserDeletionPreflight (which surfaces installer/affiliate
@@ -406,7 +214,6 @@ export interface RealtorDeletionPreflight {
 }
 
 export async function getRealtorDeletionPreflight(
-  adminUserId: string,
   realtorId: string
 ): Promise<RealtorDeletionPreflight> {
   const empty: RealtorDeletionPreflight = {
@@ -424,7 +231,7 @@ export async function getRealtorDeletionPreflight(
     },
   };
 
-  const guard = await assertAdmin(adminUserId);
+  const guard = await assertAdmin();
   if (!guard.ok) return { ...empty, error: guard.error };
 
   const supabase = getServiceClient();
@@ -440,7 +247,7 @@ export async function getRealtorDeletionPreflight(
   const blockers: string[] = [];
   const warnings: string[] = [];
 
-  if (target.id === adminUserId) blockers.push("You cannot delete your own account.");
+  if (target.id === guard.id) blockers.push("You cannot delete your own account.");
   if (target.is_admin) {
     blockers.push("Target is an admin. Remove the is_admin flag in the DB first.");
   }

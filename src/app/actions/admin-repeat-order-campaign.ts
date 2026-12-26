@@ -19,15 +19,6 @@ async function requireAdmin(): Promise<void> {
   if (!data?.is_admin) throw new Error("Admin access required");
 }
 
-export async function isRepeatOrderCampaignAdmin(): Promise<boolean> {
-  try {
-    await requireAdmin();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export async function runRepeatOrderCampaignAdmin(input: {
   mode: "dry-run" | "test" | "send";
   testTo?: string;

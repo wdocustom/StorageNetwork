@@ -227,10 +227,10 @@ export function formatAgreementConfig(c: AgreementConfig): string {
   }
   // tiered
   const tierLines = c.tiers.map((t, i) => {
-    const upper = t.max_active === null ? "and beyond" : `up to ${t.max_active} active`;
+    const upper = t.max_active === null ? "and beyond" : i === 0 ? `${t.max_active} active recruits` : `to ${t.max_active}`;
     const previousMax = i > 0 ? c.tiers[i - 1].max_active ?? 0 : 0;
-    const lower = i === 0 ? "your first" : `${previousMax + 1}st`;
-    return `${formatDollars(t.amount_cents)}/month for ${lower} ${upper === "and beyond" ? "active recruit and beyond" : upper}`;
+    const lower = i === 0 ? "your first" : `number ${previousMax + 1}`;
+    return `${formatDollars(t.amount_cents)}/month for ${i > 0 ? "recruit " : ""}${lower} ${upper === "and beyond" ? (i === 0 ? "active recruit and beyond" : "and beyond") : upper}`;
   });
   return `Tiered: ${tierLines.join("; then ")}.${bonus}`;
 }

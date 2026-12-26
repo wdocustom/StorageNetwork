@@ -23,10 +23,10 @@ export default function StoriesClient({ initial }: { initial: AdminStoryBusiness
   const selected = businesses.find((b) => b.id === selectedId) ?? null;
   const update = (id: string, patch: Partial<AdminStoryBusiness>) => setBusinesses((bs) => bs.map((b) => (b.id === id ? { ...b, ...patch } : b)));
 
-  if (!businesses.length) return <p className="mt-8 text-stone-400">No tote rental businesses yet.</p>;
+  if (!businesses.length) return <p className="rounded-2xl bg-slate-900 p-4 text-slate-300">No tote rental businesses yet.</p>;
 
   return (
-    <div className="mt-8 grid gap-6 lg:grid-cols-[260px_1fr]">
+    <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
       <ul className="space-y-1.5">
         {businesses.map((b) => (
           <li key={b.id}>

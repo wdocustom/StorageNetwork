@@ -148,7 +148,7 @@ export async function getPlanSplitsAdmin(): Promise<PlanSplitsAdmin | null> {
   return {
     totals: { ...sums(rows), sales: new Set(rows.map((r) => r.stripe_session_id)).size, failed: rows.filter((r) => r.status === "failed").length },
     byInstaller,
-    rows: rows.slice(0, 200).map((r) => ({ ...r, bestsellers: r.bestsellers ?? [], recipientName: names.get(r.recipient_id) ?? "Installer" })),
+    rows: rows.map((r) => ({ ...r, bestsellers: r.bestsellers ?? [], recipientName: names.get(r.recipient_id) ?? "Installer" })),
   };
 }
 

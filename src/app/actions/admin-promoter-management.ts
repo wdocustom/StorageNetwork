@@ -462,3 +462,26 @@ export async function setPromoterSuspended(
   }
   return { success: true };
 }
+
+// ── G. terminatePromoterAgreement ──────────────────────────────────────────
+// New sales stop earning (the webhook only pays active agreements). Payouts
+// already recorded are untouched.
+
+export async function terminatePromoterAgreement(agreementId: string): Promise<{ success: boolean; error?: string }> {
+  const auth = await requireAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const now = new Date().toISOString();
+  const { data, error } = await db()
+    .from("promoter_agreements")
+    .update({ status: "terminated", terminated_at: now, updated_at: now })
+    .eq("id", agreementId)
+    .in("status", ["active", "proposed", "paused"])
+    .select("id")
+    .maybeSingle();
+  if (error) {
+    console.error("[Promoter.admin] terminate failed:", error);
+    return { success: false, error: "Couldn't end the agreement. Try again." };
+  }
+  return data ? { success: true } : { success: false, error: "This agreement has already ended." };
+}

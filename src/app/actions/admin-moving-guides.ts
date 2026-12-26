@@ -16,15 +16,6 @@ async function requireAdmin(): Promise<void> {
   if (!data?.is_admin) throw new Error("Admin access required");
 }
 
-export async function isMovingGuidesAdmin(): Promise<boolean> {
-  try {
-    await requireAdmin();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export interface AdminGuideRow {
   id: string;
   market: string;

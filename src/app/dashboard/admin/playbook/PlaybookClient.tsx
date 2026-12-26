@@ -30,10 +30,10 @@ export default function PlaybookClient({ initial }: { initial: ChangeSummary[] }
   const [changes, setChanges] = useState(initial);
   const [busy, setBusy] = useState<string | null>(null);
 
-  if (changes.length === 0) return <p className="mt-8 text-sm text-stone-400">No changes yet. Grokbot&apos;s first ones will show here.</p>;
+  if (changes.length === 0) return <p className="rounded-2xl bg-slate-900 p-4 text-slate-300">No changes yet. Grokbot&apos;s first ones will show here.</p>;
 
   return (
-    <ul className="mt-8 space-y-3">
+    <ul className="space-y-3">
       {changes.map((c) => (
         <li key={c.id} className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">

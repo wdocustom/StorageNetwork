@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Activity, BarChart3, BookOpen, Boxes, Building2, CalendarOff, ChevronRight, Compass, Crown, DollarSign, Eye, Handshake, Package, Share2, Users, type LucideIcon } from "lucide-react";
+import { Activity, BarChart3, BookOpen, Boxes, Building2, CalendarOff, ChevronRight, Compass, Crown, DollarSign, Eye, Handshake, Package, Share2, Shield, Users, type LucideIcon } from "lucide-react";
 import { PRO_FREE_PROMO } from "@/config/pro-pricing";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
@@ -142,6 +142,7 @@ export default async function MorePage() {
           <Rows
             title="Admin"
             items={[
+              { href: "/dashboard/admin", label: "Admin", detail: "What needs you, people, outreach and payouts", icon: Shield },
               { href: "/dashboard/platform-analytics", label: "Platform analytics", detail: "Every installer and visitor", icon: Activity },
               // Undo with ?view=admin on any page
               { href: "/dashboard?view=installer", label: "View as installer", detail: "Add ?view=admin to any page to go back", icon: Eye },

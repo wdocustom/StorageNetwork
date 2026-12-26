@@ -9,23 +9,11 @@
 
 import { Card } from "@/components/dashboard/ui";
 import type { MyPlanEarnings } from "@/app/actions/plan-split-earnings";
-import { BESTSELLER_PRESETS } from "@/lib/presets";
+import { splitLabel } from "@/lib/plan-split-label";
 import { useCurrency } from "@/components/currency/CurrencyContext";
 
 /** Plan-split earnings are paid by the platform in USD — "US$" on a CAD dashboard. */
 export const money = (cents: number, sym = "$") => `${sym}${(cents / 100).toFixed(2)}`;
-
-export function splitLabel(reason: "referral" | "bestseller", bestsellers: string[]): string {
-  if (reason === "referral") return "Referral";
-  const names = bestsellers.map((id) => BESTSELLER_PRESETS.find((p) => p.id === id)?.name ?? id);
-  return names.join(" + ") || "Bestseller";
-}
-
-export const STATUS_STYLE: Record<string, string> = {
-  paid: "bg-emerald-500/10 text-emerald-400",
-  pending: "bg-yellow-400/10 text-yellow-300",
-  failed: "bg-red-500/10 text-red-400",
-};
 
 const RESULT = { paid: "Paid", pending: "On the way", failed: "On the way" } as const;
 

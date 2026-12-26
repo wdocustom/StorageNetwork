@@ -53,52 +53,6 @@ function errMsg(err: unknown, fallback: string): string {
 
 // ── Per-installer outreach / comp state ─────────────────────────────────────
 
-export interface InstallerOutreachMeta {
-  pro_comped: boolean;
-  pro_comped_at: string | null;
-  last_outreach_at: string | null;
-  outreach_count: number;
-}
-
-/**
- * Comp + outreach state for every installer, keyed by id. Kept separate from
- * getAdminPlatformUsers so the user list still loads if migration 145 hasn't
- * been applied yet — this just comes back empty.
- */
-export async function getInstallerOutreachMeta(): Promise<
-  { success: true; meta: Record<string, InstallerOutreachMeta> } | { success: false; error: string }
-> {
-  try {
-    await requireAdmin();
-    const meta: Record<string, InstallerOutreachMeta> = {};
-    const blank = (): InstallerOutreachMeta => ({
-      pro_comped: false,
-      pro_comped_at: null,
-      last_outreach_at: null,
-      outreach_count: 0,
-    });
-
-    const [{ data: comped, error: compErr }, { data: sends, error: sendErr }] = await Promise.all([
-      db().from("profiles").select("id, pro_comped_at").eq("pro_comped", true),
-      db().from("installer_outreach_emails").select("installer_id, sent_at").order("sent_at", { ascending: false }),
-    ]);
-    if (compErr) console.warn("[Outreach] comp lookup failed (migration 145 applied?):", compErr.message);
-    if (sendErr) console.warn("[Outreach] send log lookup failed (migration 145 applied?):", sendErr.message);
-
-    for (const row of comped ?? []) {
-      meta[row.id] = { ...blank(), pro_comped: true, pro_comped_at: row.pro_comped_at ?? null };
-    }
-    for (const row of sends ?? []) {
-      const m = (meta[row.installer_id] ??= blank());
-      m.outreach_count++;
-      if (!m.last_outreach_at) m.last_outreach_at = row.sent_at; // rows are newest-first
-    }
-    return { success: true, meta };
-  } catch (err) {
-    return { success: false, error: errMsg(err, "Failed to load outreach state.") };
-  }
-}
-
 // ── Gemini draft generator ──────────────────────────────────────────────────
 
 interface InstallerContextRow {
