@@ -554,6 +554,7 @@ export default function DesignConfigurator({
     installerLeadTime: effectiveLeadTime,
     installerWorkingDays: installer.data?.routing.workingDays ?? ["Mon", "Tue", "Wed", "Thu", "Fri"],
     blackoutDates: booking.blackoutDates,
+    blockAvailability: booking.blockAvailability,
     // Discount code (inline in sidebar)
     discountInput: pricingState.discountInput,
     onDiscountInputChange: (v) => { pricingState.setDiscountInput(v); pricingState.setDiscountError(""); },

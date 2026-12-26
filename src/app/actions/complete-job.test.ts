@@ -13,7 +13,7 @@ vi.mock("@/app/actions/discount-codes", () => ({ validateDiscountCode: vi.fn() }
 vi.mock("@/app/actions/installer-activity", () => ({ logActivityInternal: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/email", () => ({ sendInstallScheduledNotice: vi.fn() }));
 vi.mock("@/app/actions/calculate-materials", () => ({ calculateMaterialCostServer: vi.fn() }));
-vi.mock("@/app/actions/inventory", () => ({ updateInventoryAfterJob: (...a: unknown[]) => syncInventory(...a), getInstallerInventory: vi.fn() }));
+vi.mock("@/lib/server/inventory", () => ({ updateInventoryAfterJob: (...a: unknown[]) => syncInventory(...a), getInstallerInventory: vi.fn() }));
 
 let lead: Record<string, unknown>;
 vi.mock("@/lib/supabase-server", () => ({

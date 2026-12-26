@@ -1,5 +1,6 @@
 "use server";
 
+import { dayBlocks } from "@/lib/install-slots";
 import { z } from "zod/v4";
 import { calculateWeight } from "@/utils/scheduling";
 import { validateServiceArea } from "@/app/actions/installer";
@@ -294,18 +295,33 @@ export async function submitNetworkLead(input: SubmitQuoteInput): Promise<{
       ...(input.build_snapshot_url ? { build_snapshot_url: input.build_snapshot_url } : {}),
     };
 
-    // ── Scheduling Guard: blackout dates + 3 points/day max ─────────────
+    // ── Scheduling Guard: open days + 3 points/day max ─────────────
     if (input.scheduled_at && input.installer_id) {
-      // Check blackout dates
-      const { data: blackout } = await supabase
-        .from("installer_blackout_dates")
-        .select("id")
-        .eq("installer_id", input.installer_id)
-        .lte("start_date", input.scheduled_at)
-        .gte("end_date", input.scheduled_at)
-        .limit(1);
-
-      if (blackout && blackout.length > 0) {
+      // The same open days their calendar shows
+      const day = input.scheduled_at.slice(0, 10);
+      const [{ data: off }, { data: set }, { data: week }] = await Promise.all([
+        supabase
+          .from("installer_blackout_dates")
+          .select("start_date, end_date")
+          .eq("installer_id", input.installer_id)
+          .lte("start_date", day)
+          .gte("end_date", day)
+          .limit(1),
+        supabase
+          .from("installer_schedule_overrides")
+          .select("morning_available, afternoon_available")
+          .eq("installer_id", input.installer_id)
+          .eq("date", day)
+          .maybeSingle(),
+        supabase.from("profiles").select("working_days").eq("id", input.installer_id).maybeSingle(),
+      ]);
+      const days = week?.working_days as string[] | null | undefined;
+      const open = dayBlocks(day, {
+        workingDays: days?.length ? days : ["Mon", "Tue", "Wed", "Thu", "Fri"],
+        blackouts: (off ?? []) as { start_date: string; end_date: string }[],
+        blocks: set ? { [day]: { morning: !!set.morning_available, afternoon: !!set.afternoon_available } } : {},
+      });
+      if (!open.morning && !open.afternoon) {
         return {
           success: false,
           error: "This installer is unavailable on the selected date. Please choose another date.",
@@ -335,7 +351,7 @@ export async function submitNetworkLead(input: SubmitQuoteInput): Promise<{
       if (currentWeight + newJobWeight > 3) {
         return {
           success: false,
-          error: `This date is fully booked (${currentWeight}/3 points used). Please select another date.`,
+          error: "That date is fully booked. Please choose another date.",
         };
       }
     }

@@ -6,7 +6,7 @@
 // the same rules the calendar applies:
 //   • on or after today + lead time (3 days minimum when wheels are ordered,
 //     same as BookingModal's caster rule)
-//   • on one of the installer's working days
+//   • on one of the installer's working days, or a day they opened themselves
 //   • not inside a blackout range
 //   • the chosen block (morning/afternoon) not switched off for that date
 // Pure — no I/O — so it can be unit-tested.
@@ -29,7 +29,7 @@ export const MAX_BOOKING_DAYS = 180;
 /** A booked date can be changed by the customer until this long before it. */
 export const CHANGE_CUTOFF_HOURS = 48;
 
-function addDays(dateStr: string, days: number): string {
+export function addDays(dateStr: string, days: number): string {
   const d = new Date(`${dateStr}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
@@ -38,6 +38,31 @@ function addDays(dateStr: string, days: number): string {
 export function effectiveLeadTime(rules: Pick<SlotRules, "leadTimeDays" | "hasWheels">): number {
   const base = Math.max(0, rules.leadTimeDays || 0);
   return rules.hasWheels ? Math.max(base, 3) : base;
+}
+
+/**
+ * Which halves of a day are open. Time off closes it, then what the installer
+ * set for that one date, then their usual week. Every calendar uses this.
+ */
+export function dayBlocks(
+  date: string,
+  rules: Pick<SlotRules, "workingDays" | "blackouts" | "blocks">
+): { morning: boolean; afternoon: boolean } {
+  if (rules.blackouts.some((r) => date >= r.start_date && date <= r.end_date)) return { morning: false, afternoon: false };
+  const set = rules.blocks[date];
+  if (set) return { morning: set.morning, afternoon: set.afternoon };
+  const works = rules.workingDays.includes(DAY_NAMES[new Date(`${date}T12:00:00Z`).getUTCDay()]);
+  return { morning: works, afternoon: works };
+}
+
+/** The first day a customer could pick, or null when nothing is open. */
+export function firstOpenDay(rules: SlotRules, today: string): string | null {
+  for (let n = effectiveLeadTime(rules); n <= MAX_BOOKING_DAYS; n++) {
+    const date = addDays(today, n);
+    const open = dayBlocks(date, rules);
+    if (open.morning || open.afternoon) return date;
+  }
+  return null;
 }
 
 /**
@@ -59,14 +84,14 @@ export function checkSlot(
   if (date > addDays(today, MAX_BOOKING_DAYS)) {
     return { ok: false, error: "That date is too far out. Please pick an earlier date." };
   }
+  const blocks = rules.blocks[date];
   const weekday = DAY_NAMES[new Date(`${date}T12:00:00Z`).getUTCDay()];
-  if (!rules.workingDays.includes(weekday)) {
+  if (!blocks && !rules.workingDays.includes(weekday)) {
     return { ok: false, error: "Your installer doesn't work that day. Please pick another date." };
   }
   if (rules.blackouts.some((r) => date >= r.start_date && date <= r.end_date)) {
     return { ok: false, error: "Your installer isn't available that date. Please pick another." };
   }
-  const blocks = rules.blocks[date];
   if (blocks) {
     if (!blocks.morning && !blocks.afternoon) {
       return { ok: false, error: "That date is fully booked. Please pick another." };

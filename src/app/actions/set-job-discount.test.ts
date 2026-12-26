@@ -36,7 +36,7 @@ vi.mock("@/app/actions/calculate-materials", () => ({
   calculateMaterialCostServer: vi.fn(),
 }));
 
-vi.mock("@/app/actions/inventory", () => ({
+vi.mock("@/lib/server/inventory", () => ({
   updateInventoryAfterJob: vi.fn(),
   getInstallerInventory: vi.fn(),
 }));

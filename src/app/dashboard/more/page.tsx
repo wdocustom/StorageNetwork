@@ -120,7 +120,7 @@ export default async function MorePage() {
             { href: "/dashboard/guides", label: "Guides and plans", detail: "Build plans, videos and an install checklist", icon: BookOpen },
             { href: "/dashboard/sales", label: "Sales", detail: "What you've earned and what's left to collect", icon: DollarSign },
             { href: "/dashboard/schedule", label: "Schedule", detail: timeOff ?? "Work days and days off", icon: CalendarOff, live: !!timeOff },
-            { href: "/dashboard/inventory", label: "Inventory", detail: "Lumber and totes you have on hand", icon: Package },
+            { href: "/dashboard/inventory", label: "Inventory", detail: "What to buy, and what's on your shelf", icon: Package },
             { href: "/dashboard/analytics", label: "Analytics", detail: "Who's visiting your link", icon: BarChart3 },
           ]}
         />

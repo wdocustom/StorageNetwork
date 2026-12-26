@@ -5,7 +5,7 @@
 // *calendar date*: every writer (submit-lead, payments, scheduleJob) stores a
 // bare "YYYY-MM-DD", which Postgres widens to midnight UTC, and every reader
 // that does capacity math keys off that UTC date prefix
-// (`scheduled_at.startsWith(dateStr)` in utils/scheduling + AvailabilityManager).
+// (`scheduled_at.startsWith(dateStr)` in utils/scheduling).
 //
 // Rendering it with `new Date(iso).toLocaleDateString()` re-interprets midnight
 // UTC in the viewer's zone, so anyone west of UTC sees the *previous* day — an
