@@ -34,7 +34,7 @@ const RUNS: { icon: React.ReactNode; title: string; body: string; shot: string; 
     title: "Live bookings",
     body: "Requests, confirmations and payments land on your phone. Confirm, deliver, mark picked up.",
     shot: "bookings",
-    alt: "Bookings: each customer's package, drop-off and pickup, with Mark picked up",
+    alt: "Bookings: the week's drop-offs and pickups, new requests and today's stops",
   },
   {
     icon: <QrCode className="h-5 w-5" />,
@@ -55,7 +55,7 @@ const RUNS: { icon: React.ReactNode; title: string; body: string; shot: string; 
     title: "Pricing tiers",
     body: "Packages by home size and rental length. Change a price and your site updates.",
     shot: "pricing",
-    alt: "Pricing packages: Studio and Home, by tote count and weeks",
+    alt: "Pricing: four packages by tote count, each with a price for 1 and 2 weeks",
   },
   {
     icon: <ChartNoAxesCombined className="h-5 w-5" />,
@@ -193,7 +193,7 @@ export default function RentalsScalePage() {
             <p className="mt-6 text-lg font-bold">You run the totes. We bring the customers.</p>
           </div>
           <div className="mx-auto w-full max-w-[320px]">
-            <Screen name="max" alt="MAX with Marketing on the dashboard, ready to unlock" />
+            <Screen name="max" alt="A MAX lead who's ready to book, with their move date and how to reach them" />
           </div>
         </div>
       </section>

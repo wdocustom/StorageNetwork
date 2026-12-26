@@ -2,6 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import zipcodes from "@/lib/zipcodes";
 import { getServiceClient } from "@/lib/supabase-server";
+import { INDEXNOW_HOST, sendIndexNow } from "@/lib/indexnow";
 import { regionSlug } from "@/lib/server/region-pages";
 import { isDemoSlug } from "@/lib/tote-business";
 
@@ -16,9 +17,7 @@ import { isDemoSlug } from "@/lib/tote-business";
 // outside production, nothing is sent.
 // ═══════════════════════════════════════════════════════════════════════════
 
-const HOST = "storage-network.app";
-const BASE = `https://${HOST}`;
-const ENDPOINT = "https://api.indexnow.org/indexnow";
+const BASE = `https://${INDEXNOW_HOST}`;
 
 export function indexNowKey(): string | null {
   const k = process.env.INDEXNOW_KEY?.trim();
@@ -30,17 +29,8 @@ export async function submitToIndexNow(urls: string[]): Promise<void> {
   const key = indexNowKey();
   const list = Array.from(new Set(urls.filter((u) => u.startsWith(`${BASE}/`) || u === BASE))).slice(0, 10_000);
   if (!key || !list.length || process.env.VERCEL_ENV === "preview" || process.env.NODE_ENV !== "production") return;
-  try {
-    const res = await fetch(ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify({ host: HOST, key, keyLocation: `${BASE}/${key}.txt`, urlList: list }),
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok && res.status !== 202) console.error("[IndexNow] submit failed:", res.status);
-  } catch (err) {
-    console.error("[IndexNow] submit failed:", err);
-  }
+  const { ok, tried } = await sendIndexNow(list, key);
+  if (!ok) console.error("[IndexNow] submit failed:", tried.join(", "));
 }
 
 /**

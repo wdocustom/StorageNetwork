@@ -17,6 +17,10 @@ describe("cron jobs", () => {
     expect([...crons].sort()).toEqual([...expected].sort());
   });
 
+  it("names weekdays, since Cloudflare counts 1 as Sunday", () => {
+    for (const j of CRON_JOBS) expect(j.schedule.split(" ")[4], j.path).not.toMatch(/\d/);
+  });
+
   it("every trigger runs at least one job", () => {
     const crons: string[] = readJsonc("wrangler.jsonc").triggers.crons;
     for (const c of crons) expect(jobsForSchedule(c).length).toBeGreaterThan(0);
