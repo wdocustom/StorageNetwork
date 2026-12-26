@@ -30,7 +30,7 @@ function secret(): string {
 
 // Each link kind signs under its own purpose, so a quote-request link can't
 // be replayed as a scheduling link (or vice versa).
-type LinkPurpose = "quote-request" | "schedule" | "track";
+type LinkPurpose = "quote-request" | "schedule" | "track" | "community-emails";
 
 function sign(purpose: LinkPurpose, leadId: string): string {
   return createHmac("sha256", secret()).update(`${purpose}:${leadId}`).digest("base64url").slice(0, 24);
@@ -107,6 +107,15 @@ export function trackInstallUrl(leadId: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** Token that turns off an installer's community emails: `<profileId>.<signature>`. */
+export function signCommunityToken(profileId: string): string {
+  return signToken("community-emails", profileId);
+}
+
+export function verifyCommunityToken(token: string | null | undefined): string | null {
+  return verifyToken("community-emails", token);
 }
 
 /** The email's "Add to calendar" button — opens the customer's own calendar. */

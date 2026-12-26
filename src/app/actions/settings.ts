@@ -51,6 +51,10 @@ export async function saveSalesTax(on: boolean): Promise<Saved> {
   return save({ sales_tax_enabled: on === true });
 }
 
+export async function saveCommunityEmails(on: boolean): Promise<Saved> {
+  return save({ community_emails: on === true });
+}
+
 /** Hides the installer from customers. Their data is kept. */
 export async function closeAccount(): Promise<Saved> {
   return save({ active: false, updated_at: new Date().toISOString() });

@@ -4,8 +4,10 @@
 // lib/server/community has the reads.
 
 import { randomUUID } from "crypto";
+import { after } from "next/server";
 import { MAX_TEXT, MAX_TITLE, POST_PHOTOS, REPLY_PHOTOS } from "@/lib/community";
 import { getMember, type Member } from "@/lib/server/community";
+import { emailAboutReply } from "@/lib/server/community-emails";
 import { getServiceClient } from "@/lib/supabase-server";
 
 const BUCKET = "community-images";
@@ -109,6 +111,7 @@ export async function addReply(input: { postId: string; parentId: string | null;
     console.error("[Community] addReply:", error?.message);
     return fail("Your reply didn't go up. Try again.");
   }
+  after(() => emailAboutReply({ replyId: data.id, hasPhotos: input.hasPhotos === true }));
   return { ok: true, id: data.id };
 }
 

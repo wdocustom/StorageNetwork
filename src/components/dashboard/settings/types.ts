@@ -43,6 +43,8 @@ export interface Profile {
   portfolio_photos: PortfolioPhoto[] | null;
   services_config: ServiceOffering[] | null;
   show_reviews: boolean | null;
+  /** Email when someone replies to them in the community */
+  community_emails: boolean;
   pricing_config: InstallerPricing | null;
   material_pricing_config: MaterialPricingConfig | null;
 }
