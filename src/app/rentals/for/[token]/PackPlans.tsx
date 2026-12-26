@@ -37,6 +37,7 @@ export default function PackPlans({
   agreed,
   introOpen,
   go,
+  cover,
 }: {
   name: string;
   partners: number;
@@ -47,6 +48,8 @@ export default function PackPlans({
   agreed: boolean;
   introOpen: boolean;
   go: (plan: PackPlan) => string;
+  /** How many bookings, at which price, cover a month of MAX with Marketing */
+  cover: { bookings: number; price: number };
 }) {
   const own = TOTE_BUSINESS_PLANS.own_brand;
   const city = TOTE_BUSINESS_PLANS.network;
@@ -54,9 +57,9 @@ export default function PackPlans({
   const site = "Booking site that takes payment";
   const dash = "Dashboard: bookings, totes, schedule";
   const find = "We find and talk with customers";
-  const brand = "Your own name and logo";
+  const brand = "Your own name, logo and domain";
   // The same rows on every card, so the difference is plain
-  const has = (...on: string[]) => [site, dash, find, brand].map((label) => ({ label, on: on.includes(label) }));
+  const has = (...on: string[]) => [site, dash, brand, find].map((label) => ({ label, on: on.includes(label) }));
   const all: Plan[] = [
     {
       id: "max",
@@ -99,7 +102,7 @@ export default function PackPlans({
   const card = (p: Plan) => {
     const pick = p.id === rec.plan;
     return (
-      <div key={p.id} className={`flex flex-col rounded-3xl bg-white p-6 sm:p-7 ${pick ? "ring-[3px] ring-[#0E1A2B]" : "ring-1 ring-[#DCE3EC]"}`}>
+      <div key={p.id} className={`flex flex-col rounded-3xl bg-white p-6 ${pick ? "ring-[3px] ring-[#0E1A2B]" : "ring-1 ring-[#DCE3EC]"}`}>
         {pick && <p className="mb-3 self-start rounded-md bg-[#FFC42E] px-2 py-0.5 text-sm font-extrabold">{agreed ? "The plan we talked about" : `Our pick for ${name}`}</p>}
         <h3 className="text-2xl font-extrabold">{p.name}</h3>
         <p className="mt-2 flex items-baseline gap-2">
@@ -129,23 +132,69 @@ export default function PackPlans({
       </div>
     );
   };
+  const max = all[0];
+  // MAX with Marketing leads across the page unless they told us another plan
+  const lead = (
+    <div className="grid gap-8 rounded-3xl bg-[#FFC42E] p-6 sm:p-9 lg:grid-cols-[1fr_1.1fr] lg:items-center lg:gap-12">
+      <div>
+        <p className="self-start text-lg font-extrabold">{agreed ? "The plan we talked about" : "Best value"}</p>
+        <h3 className="mt-1 text-[32px] font-extrabold leading-tight sm:text-[40px]">{max.name}</h3>
+        <p className="mt-4 flex flex-wrap items-baseline gap-x-3">
+          <s className="text-2xl font-bold">{usd(MAX_MARKETING_MONTHLY_CENTS)}</s>
+          <span className="text-[60px] font-extrabold leading-none tabular-nums">{usd(max.price)}</span>
+        </p>
+        <p className="mt-2 text-lg font-bold">{max.note}. Your booking site plan is included.</p>
+        <p className="mt-4 text-lg leading-snug">{rec.reason}</p>
+      </div>
+      <div>
+        <ul className="grid gap-x-6 gap-y-2.5 text-lg font-semibold leading-snug sm:grid-cols-2">
+          {[
+            "We find people near you who are about to move",
+            "We talk with them and sell the rental",
+            "Your booking site, on your own domain",
+            "Payments, agreements and reminders",
+            "Totes, bookings and schedule in one place",
+            `These ${partners} partners in your Sales list`,
+          ].map((x) => (
+            <li key={x} className="flex gap-2.5">
+              <Check className="mt-1 h-5 w-5 shrink-0" strokeWidth={3} aria-hidden />
+              {x}
+            </li>
+          ))}
+        </ul>
+        <a href={go("max")} className="mt-7 flex min-h-16 items-center justify-center gap-2 rounded-xl bg-[#0E1A2B] px-4 text-xl font-extrabold text-white hover:bg-[#1B2D48] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0E1A2B]/40">
+          {max.button} <ArrowRight className="h-5 w-5 shrink-0" aria-hidden />
+        </a>
+        <p className="mt-3 text-base font-semibold">
+          {cover.bookings} {cover.bookings === 1 ? "booking" : "bookings"} at {usd(cover.price)} {cover.bookings === 1 ? "covers" : "cover"} a full month. No contract.
+        </p>
+      </div>
+    </div>
+  );
+  const top = rec.plan === "max";
+  const rest = plans.slice(1);
   return (
-    <section id="plans" className="my-16 scroll-mt-6 sm:my-20" aria-labelledby="plans-h">
-      <h2 id="plans-h" className="max-w-2xl text-[32px] font-extrabold leading-[1.08] tracking-tight sm:text-[44px]">
-        Pick your plan. Your pack comes with you.
-      </h2>
-      <p className="mt-4 max-w-2xl text-xl leading-relaxed text-[#3F5068]">Your {known} {known.includes(" and ") ? "are" : "is"} filled in for you. Booking sites are free to set up, and you pay when you go live. Leads Only is paid when you sign up.</p>
-      {agreed ? (
-        <>
-          <div className="mt-8 max-w-xl">{card(plans[0])}</div>
+    <section id="plans" className="scroll-mt-0 border-y border-[#DCE3EC] bg-white" aria-labelledby="plans-h">
+      <div className="mx-auto max-w-5xl px-4 py-16 sm:py-24">
+        <h2 id="plans-h" className="max-w-2xl text-[34px] font-extrabold leading-[1.06] tracking-tight sm:text-[48px]">
+          Pick your plan. Your pack comes with you.
+        </h2>
+        <p className="mt-4 max-w-2xl text-xl leading-relaxed text-[#3F5068]">
+          Your {known} {known.includes(" and ") ? "are" : "is"} filled in for you. Booking sites are free to set up, and you pay when you go live. Leads Only is paid when you sign up.
+        </p>
+        <div className="mt-8">{top ? lead : <div className="max-w-xl">{card(plans[0])}</div>}</div>
+        {agreed ? (
           <details className="mt-6">
-            <summary className="min-h-11 cursor-pointer text-lg font-bold underline underline-offset-4">See the other plans</summary>
-            <div className="mt-4 grid gap-4 md:grid-cols-2">{plans.slice(1).map(card)}</div>
+            <summary className="flex min-h-11 cursor-pointer items-center text-lg font-bold underline underline-offset-4">See the other plans</summary>
+            <div className="mt-4 grid gap-4 md:grid-cols-3">{rest.map(card)}</div>
           </details>
-        </>
-      ) : (
-        <div className="mt-8 grid gap-4 md:grid-cols-2">{plans.map(card)}</div>
-      )}
+        ) : (
+          <>
+            <h3 className="mt-12 text-2xl font-extrabold">Or take part of it</h3>
+            <div className="mt-4 grid gap-4 md:grid-cols-3">{rest.map(card)}</div>
+          </>
+        )}
+      </div>
     </section>
   );
 }

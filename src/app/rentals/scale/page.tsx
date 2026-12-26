@@ -67,7 +67,7 @@ const RUNS: { icon: React.ReactNode; title: string; body: string; shot: string; 
   {
     icon: <Smartphone className="h-5 w-5" />,
     title: "All from your phone",
-    body: "Your booking site, branding kit and dashboard. Run it from the truck.",
+    body: "Your booking site on your own domain, your branding kit and your dashboard. Run it from the truck.",
     shot: "home",
     alt: "The dashboard home: bookings, totes, pricing, sales and settings",
   },

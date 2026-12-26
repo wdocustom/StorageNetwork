@@ -48,7 +48,7 @@ ${businesses}
 ## Start a tote rental business
 
 - [Start a tote rental business](${BASE}/rentals): Storage Network runs the back office for moving tote rental businesses (booking site, online payments, scheduling, customer emails, signed rental agreements, reviews, marketing). The business brings totes and a vehicle.
-- Pricing: ${formatCents(own_brand.priceCents)}/month (${own_brand.name.toLowerCase()}: your name, logo and colors) or ${formatCents(network.priceCents)}/month (${network.name}). Optionally, a share of each card booking (5 to 25%) pays toward the plan, up to its price. No contract, no setup fee. Payments go to the business's own Stripe account.
+- Pricing: ${formatCents(own_brand.priceCents)}/month (${own_brand.name.toLowerCase()}: your name, logo and colors, and your own domain name if you have one) or ${formatCents(network.priceCents)}/month (${network.name}). Optionally, a share of each card booking (5 to 25%) pays toward the plan, up to its price. No contract, no setup fee. Payments go to the business's own Stripe account.
 - Tote manager (QR codes on every tote, tracking, scan photos, damage charges): a ${formatCents(TOTES_ADDON_PRICE_CENTS)}/month value, included free with every plan.
 - [Leads Only](${BASE}/max): for tote rental businesses with their own website and booking. Storage Network finds people nearby who are about to move, talks with them from its own account, and hands the business the ones ready to book. No booking site or dashboard (MAX with Marketing, ${formatCents(MAX_MARKETING_MONTHLY_CENTS)}/month, includes those). $179/month, cancel anytime.
 - [Business Blueprint](${BASE}/blueprint): step-by-step playbook for starting a tote rental business.

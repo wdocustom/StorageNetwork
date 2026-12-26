@@ -256,7 +256,7 @@ function PlanPath({ stage, prices: p }: { stage: Exclude<FitStage, "3-network">;
   const go = STAGE_CTA[stage]!;
   const plan =
     stage === "1" || stage === "2"
-        ? { name: "Own-Brand", full: p.own, intro: p.ownIntro, what: stage === "1" ? "Your own booking site with card payments, signed agreements, scheduling and customer emails, under your name and logo." : "Your booking site at yourname.storage-network.app with your logo and color. Point your website's Book button at it." }
+        ? { name: "Own-Brand", full: p.own, intro: p.ownIntro, what: stage === "1" ? "Your own booking site with card payments, signed agreements, scheduling and customer emails, under your name and logo." : "Your booking site with your logo and color, at book.yourname.com next to the website you have. Or point your website's Book button at it." }
         : { name: "City Site", full: p.city, intro: p.cityIntro, what: "Storage Network <your city>, featured on your city's main page and matched to movers by ZIP code." };
   return (
     <div className="grid gap-10 lg:grid-cols-[1.15fr_1fr]">
@@ -296,7 +296,7 @@ function PlanPath({ stage, prices: p }: { stage: Exclude<FitStage, "3-network">;
           {stage !== "2" && stage !== "1" && (
             <li className="py-4">
               <p className="font-bold">Own-Brand: {p.own}/month</p>
-              <p className="text-base text-[#3F5068]">Your name, logo and color on your booking site.</p>
+              <p className="text-base text-[#3F5068]">Your name, logo and color on your booking site, on your own domain if you have one.</p>
             </li>
           )}
           {stage !== "3-volume" && (

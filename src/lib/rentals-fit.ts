@@ -162,7 +162,7 @@ export function handCounts(stage: FitStage): { today: number; network: number } 
 
 /** Where each stage's main button goes (Stage 3B: the partnering form on the page). */
 export const STAGE_CTA: Record<FitStage, { label: string; href: string } | null> = {
-  "1": { label: "Start for $0 a month", href: "/rentals/join?plan=own_brand&from=fit" },
+  "1": { label: "Build my site free", href: "/rentals/join?plan=own_brand&from=fit" },
   "2": { label: "Start my booking site", href: "/rentals/join?plan=own_brand&from=fit" },
   "3-volume": { label: "Claim my city", href: "/rentals/join?plan=network&from=fit" },
   "3-network": null,

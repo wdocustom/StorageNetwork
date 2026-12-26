@@ -83,7 +83,7 @@ export const TOTE_BUSINESS_PLANS: Record<ToteBusinessPlan, { name: string; price
     name: "Your own brand",
     priceCents: 8900,
     pitch: "Your business name, logo and colors on your own booking site.",
-    points: ["yourname.storage-network.app", "Your logo and brand color", "Link your own website"],
+    points: ["yourname.storage-network.app", "Your logo and brand color", "Use your own domain name, or link your website"],
   },
 };
 

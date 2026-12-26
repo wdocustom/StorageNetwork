@@ -10,6 +10,7 @@ import StickyStart from "./StickyStart";
 import FunnelBeacon from "./FunnelBeacon";
 import EarningsSlider from "./EarningsSlider";
 import NetworkMap from "./NetworkMap";
+import OwnDomain from "@/components/rentals/OwnDomain";
 import MaxLoop from "@/components/rentals/MaxLoop";
 import { getNetworkMarkets } from "@/lib/server/network-markets";
 import { introSpotsLeftCached } from "@/lib/server/intro-spots";
@@ -20,7 +21,7 @@ import { BLUEPRINT, BLUEPRINT_OFFER, BLUEPRINT_PRICE_CENTS, blueprintFreeForBusi
 //   1. Your booking site, free to set up (with a sample site)
 //      then "Where are you today?" sends each kind of owner the right way
 //   2. Eight tools in one login (the infographic)
-//   3. See it working (real screens)
+//   3. See it working (real screens), then their own domain on it
 //   4. Open in an afternoon (3 steps)
 //   5. Plans (#plans), MAX with Marketing (#max), the intro offer
 //   6. Slide to see what you keep
@@ -64,7 +65,7 @@ export const metadata: Metadata = {
 
 /** The infographic: what a tote rental business runs on, each in one line. */
 const TOOLS: { icon: typeof Globe; name: string; does: string; instead: string }[] = [
-  { icon: Globe, name: "Booking site", does: "Your packages, prices and open dates, live today.", instead: "a website builder" },
+  { icon: Globe, name: "Booking site", does: "Your packages, prices and open dates, on your own domain if you have one.", instead: "a website builder" },
   { icon: CreditCard, name: "Card payments", does: "Paid at booking, straight to your own Stripe account.", instead: "invoices and chasing payments" },
   { icon: CalendarDays, name: "Scheduling", does: "Every drop-off and pickup on one calendar. Block days off.", instead: "a booking calendar app" },
   { icon: FileSignature, name: "Rental agreements", does: "Signed at checkout, with a copy emailed to both of you.", instead: "an e-signature service" },
@@ -96,6 +97,7 @@ const COMPARE: [string, Cell, Cell][] = [
   ["Your booking site", "yourcity.storage-network.app", "yourname.storage-network.app"],
   ["Name customers see", "Storage Network + your city", "Your business name"],
   ["Logo and colors", "Storage Network's", "Yours"],
+  ["Your own domain name", false, true],
   ["Link to your own website", false, true],
   ["Bookings, payments, dashboard", true, true],
   ...PLAN_INCLUDES.map((x): [string, Cell, Cell] => [x, true, true]),
@@ -116,6 +118,10 @@ const FAQ: [string, string][] = [
   [
     "I run several locations. Can they share one brand?",
     "Yes. Start a network: invite each location with its own link, and each gets its own booking site and dashboard under your name and logo. You set your cut of each booking (a percent or a flat fee) and choose, per location, whether you pay its plan or it pays its own.",
+  ],
+  [
+    "Can I use my own domain name?",
+    `Yes, on ${own.name} and MAX with Marketing, at no extra cost. Your booking site can take over your domain, or sit at book.yourname.com next to the website you have. You add one record where your domain is managed, and we show you how.`,
   ],
   ["Can I set it up before paying?", "Yes. Build your site and preview it, then start your plan when you're ready for bookings."],
 ];
@@ -346,6 +352,19 @@ export default async function RentalsSalesPage() {
           </div>
         </section>
 
+        {/* ── Their own domain ── */}
+        <section id="domain" className="scroll-mt-4 bg-white" aria-labelledby="domain-h">
+          <div className="mx-auto max-w-6xl px-4 py-16 sm:py-24">
+            <h2 id="domain-h" className={`${h2} max-w-3xl`}>
+              Have your own domain name? Bring it.
+            </h2>
+            <p className={`${lede} text-[#3F5068]`}>Put your booking site on it, and customers see your name in the address bar. It comes with {own.name} and MAX with Marketing, at no extra cost.</p>
+            <div className="mt-10">
+              <OwnDomain domain={null} ours="yourname" />
+            </div>
+          </div>
+        </section>
+
         {/* ── MAX with Marketing: we bring the customers ── */}
         <section className="border-t border-[#2A3D5E] bg-[#0E1A2B] text-white" aria-labelledby="max-h">
           <div className="mx-auto max-w-6xl px-4 pb-16 sm:pb-24">
@@ -408,7 +427,7 @@ export default async function RentalsSalesPage() {
 
             <div className="mt-10 grid gap-5 lg:grid-cols-3">
               <PlanCard name={city.name} cents={city.priceCents} offer={offer} dark tagline="Run under Storage Network + your city. We handle the brand." href="/rentals/join?plan=network" button="Start a city site" points={["yourcity.storage-network.app", "Storage Network's logo and colors", ...PLAN_INCLUDES.slice(0, 2)]} />
-              <PlanCard name={own.name} cents={own.priceCents} offer={offer} tagline="Your name, logo and colors, linked from your own website." href="/rentals/join?plan=own_brand" button="Use my own brand" points={["yourname.storage-network.app", "Your logo and colors", "Link to your own website", ...PLAN_INCLUDES.slice(0, 1)]} />
+              <PlanCard name={own.name} cents={own.priceCents} offer={offer} tagline="Your name, logo and colors, on your own domain if you have one." href="/rentals/join?plan=own_brand" button="Use my own brand" points={["yourname.storage-network.app", "Your logo and colors", "Or your own domain name", ...PLAN_INCLUDES.slice(0, 1)]} />
               <div id="max" className="flex scroll-mt-4 flex-col rounded-3xl bg-[#FFC42E] p-6 sm:p-7">
                 <p className="text-sm font-extrabold">Most hands-off</p>
                 <p className="mt-1 text-2xl font-extrabold">MAX with Marketing</p>
@@ -419,7 +438,7 @@ export default async function RentalsSalesPage() {
                 <p className="mt-1 text-base font-bold">First month half off. Your plan is included.</p>
                 <p className="mt-4 text-lg leading-snug">We find people near you who are about to move, talk with them in DMs and sell the tote rental for you, several times a day.</p>
                 <ul className="mt-4 space-y-2 text-lg">
-                  {["Everything in either plan", "Comments and DMs as Storage Network", "Customers who book on your site"].map((x) => (
+                  {["Everything in either plan, your own domain included", "Comments and DMs as Storage Network", "Customers who book on your site"].map((x) => (
                     <li key={x} className="flex gap-2">
                       <Check className="mt-1 h-5 w-5 shrink-0" strokeWidth={3} aria-hidden />
                       {x}
