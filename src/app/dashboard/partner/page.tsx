@@ -55,7 +55,6 @@ export default async function PartnerPage() {
     );
 
   const active = Number(d.commission.active_count);
-  const rate = Number(d.commission.tier_rate);
   const monthly = Number(d.commission.projected_monthly);
   // Paying installers first, then the newest
   const order = ["active", "pending", "inactive"];
@@ -71,9 +70,9 @@ export default async function PartnerPage() {
             {usd(monthly)} <span className="text-lg font-semibold text-slate-400">a month</span>
           </p>
           <p className="mt-1 text-slate-300">
-            {active === 0 ? "This starts when an installer you invited pays for Pro." : active === 1 ? "1 installer pays for Pro." : `${active} installers pay for Pro, at ${usd(rate)} each.`}
+            {active === 0 ? "This starts when an installer you invited pays for Pro." : active === 1 ? "1 installer pays for Pro." : `${active} installers pay for Pro.`}
           </p>
-          <p className="mt-2 text-sm text-slate-400">You earn $35 a month per paying installer for 1 to 50, and $25 for 51 and up. Installers on the free plan don&apos;t count.</p>
+          <p className="mt-2 text-sm text-slate-400">You earn $35 a month for each of your first 50 paying installers, and $25 for each one after that. Installers on the free plan don&apos;t count.</p>
         </section>
 
         <PartnerLink url={`${siteConfig.baseUrl}/join/${d.partner.slug}`} />

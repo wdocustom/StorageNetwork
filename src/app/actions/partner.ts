@@ -1,6 +1,7 @@
 "use server";
 
 import { getAuthenticatedUser } from "@/lib/auth";
+import { tieredMonthlyCents } from "@/lib/affiliate-cuts";
 import { adminId } from "@/lib/server/admin-gate";
 import { getServiceClient } from "@/lib/supabase-server";
 
@@ -10,11 +11,15 @@ import { getServiceClient } from "@/lib/supabase-server";
 
 const supabase = getServiceClient();
 
+/** What partners earn a month per installer paying for Pro */
+const PARTNER_TIERS = [
+  { max_active: 50, amount_cents: 3500 },
+  { max_active: null, amount_cents: 2500 },
+];
+
 export interface PartnerCommission {
   active_count: number;
-  tier_rate: number;
   projected_monthly: number;
-  tier_label: string;
 }
 
 export interface ReferralRow {
@@ -152,12 +157,9 @@ export async function getPartnerDashboard(): Promise<PartnerDashboardData> {
       { p_partner_id: partner.id }
     );
 
-    const commission: PartnerCommission = commissionRows?.[0] ?? {
-      active_count: 0,
-      tier_rate: 35,
-      projected_monthly: 0,
-      tier_label: "Tier 1: $35/installer",
-    };
+    // The database counts them; the money is worked out like every tiered deal
+    const active = Number(commissionRows?.[0]?.active_count ?? 0);
+    const commission: PartnerCommission = { active_count: active, projected_monthly: tieredMonthlyCents(PARTNER_TIERS, active) / 100 };
 
     // 4. Get installer ledger (all referrals with profile details)
     const { data: rawReferrals } = await supabase

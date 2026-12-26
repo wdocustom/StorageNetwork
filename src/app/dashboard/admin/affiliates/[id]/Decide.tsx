@@ -110,7 +110,7 @@ export default function Decide({ applicationId, name }: { applicationId: string;
         )}
         {cut === "tiered" && (
           <div className="space-y-2">
-            <p className="text-slate-300">By how many of their installers are on Pro. The rate they reach pays for every one of them.</p>
+            <p className="text-slate-300">By how many of their installers are on Pro. Earlier installers keep their rate when they pass a step.</p>
             {tiers.map((t, i) => {
               const last = i === tiers.length - 1;
               return (
