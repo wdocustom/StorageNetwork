@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { backfillPackDetails } from "@/lib/server/pack-details";
 import { backfillLooks } from "@/lib/server/site-look";
 import { packWork } from "@/lib/site-look";
+import { sendAskedPacks } from "@/lib/server/pack-requests";
 import { buildQueuedPacks } from "@/lib/server/tote-prospects";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +25,8 @@ export async function POST(req: NextRequest) {
   const started = Date.now();
   const early = () => Date.now() - started < START_WITHIN_MS;
   const built = await buildQueuedPacks(3);
+  // Whoever asked for theirs on /rentals and left before it was done
+  const emailed = (await sendAskedPacks().catch((e) => (console.error("[Cron] asked packs:", e), []))).length;
   // Then what a pack shows of their website, and sketches of their site. They take turns going first.
   let details = 0;
   let looks = 0;
@@ -32,7 +35,7 @@ export async function POST(req: NextRequest) {
     if (work === "looks") looks = await backfillLooks(3).catch((e) => (console.error("[Cron] site looks:", e), 0));
     else details = await backfillPackDetails(6, early).catch((e) => (console.error("[Cron] pack details:", e), 0));
   }
-  const result = { ...built, details, looks };
+  const result = { ...built, emailed, details, looks };
   console.log("[Cron] Prospect packs:", result);
   return NextResponse.json({ success: true, ...result });
 }

@@ -16,10 +16,10 @@ const YELLOW = "#facc15";
 /**
  * What an unsubscribe link's id belongs to, when it isn't a campaign send:
  * a rack quote, a plan purchase, a waitlist signup, a partner's referral or a
- * homeowner's invitation to a builder
+ * homeowner's invitation to a builder, or a lead pack asked for on /rentals
  * (optOutBySendId looks the email up from it).
  */
-export type UnsubscribeSource = "lead" | "purchase" | "waitlist" | "partner" | "invite";
+export type UnsubscribeSource = "lead" | "purchase" | "waitlist" | "partner" | "invite" | "pack";
 
 export function marketingUnsubscribeUrl(id: string, source?: UnsubscribeSource): string {
   return `${getAppUrl()}/api/unsubscribe-marketing?token=${id}${source ? `&from=${source}` : ""}`;

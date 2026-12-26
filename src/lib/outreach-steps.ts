@@ -25,13 +25,13 @@ export const STEP_ABOUT: Record<Step, string> = {
   closed: "Said no, skipped, or the pack didn't build.",
 };
 
-type P = Pick<ProspectView, "status" | "pack" | "sent">;
+type P = Pick<ProspectView, "status" | "pack" | "sent"> & Partial<Pick<ProspectView, "asked">>;
 
 export function stepOf(p: P): Step {
   if (p.pack?.signedUp) return "joined";
   if (p.sent.declined || p.status === "skipped" || p.status === "failed") return "closed";
   if ((p.pack?.views ?? 0) > 0) return "opened";
-  if (p.sent.saidYes || p.sent.link) return "yes";
+  if (p.asked || p.sent.saidYes || p.sent.link) return "yes";
   return p.sent.intro ? "offered" : "new";
 }
 

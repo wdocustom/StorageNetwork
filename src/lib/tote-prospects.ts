@@ -93,6 +93,19 @@ export function prospectKey(p: Pick<ProspectInput, "name" | "area" | "website" |
   return `name:${squeeze(p.name)}|${squeeze(p.area)}`;
 }
 
+/** "St. Louis", "Ft. Worth" and "Winston-Salem", which the ZIP data spells out */
+function cityZips(city: string, st: string) {
+  const found = zipcodes.lookupByName(city, st);
+  if (found.length) return found;
+  const spelled = city
+    .replace(/^st\.?\s/i, "Saint ")
+    .replace(/^ft\.?\s/i, "Fort ")
+    .replace(/^mt\.?\s/i, "Mount ")
+    .replace(/[-'\u2019]/g, " ")
+    .replace(/\s+/g, " ");
+  return spelled === city ? found : zipcodes.lookupByName(spelled, st);
+}
+
 /** The ZIPs of the city they're in ("Gilberts, IL", "Mesa, Gilbert & Chandler AZ"), or their ZIP's city */
 export function areaZips(area: string, zip: string | null): string[] {
   if (zip) {
@@ -109,7 +122,7 @@ export function areaZips(area: string, zip: string | null): string[] {
     .map((c) => c.replace(/\b(metro|area|valley|county|region)\b/gi, "").trim())
     .filter(Boolean);
   const out = new Set<string>();
-  for (const c of cities) for (const z of zipcodes.lookupByName(c, abbr)) out.add(z.zip);
+  for (const c of cities) for (const z of cityZips(c, abbr)) out.add(z.zip);
   return [...out];
 }
 

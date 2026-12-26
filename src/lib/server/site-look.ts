@@ -174,6 +174,12 @@ interface PackRow {
   pack: { business?: { color?: string | null; area?: string | null } };
 }
 
+/** One pack's sketch now, if it doesn't have one */
+export async function sketchPack(token: string): Promise<void> {
+  const { data } = await db().from("tote_lead_packs").select("id, token, business_name, area, details, pack, look_tries").eq("token", token).is("look", null).lt("look_tries", MAX_TRIES).maybeSingle();
+  if (data) await makePackLook(data as unknown as PackRow);
+}
+
 async function makePackLook(p: PackRow): Promise<void> {
   const { data: mine } = await db().from("tote_lead_packs").update({ look_tries: p.look_tries + 1 }).eq("id", p.id).eq("look_tries", p.look_tries).select("id");
   if (!mine?.length) return;

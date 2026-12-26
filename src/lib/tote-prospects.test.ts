@@ -23,6 +23,7 @@ describe("areaZips", () => {
     expect(areaZips("Mesa, Gilbert & Chandler AZ", null).length).toBeGreaterThan(20);
     expect(areaZips("", "60136")).toContain("60136");
     expect(areaZips("Somewhere", null)).toEqual([]);
+    for (const c of ["St. Louis, MO", "St Louis, MO", "Ft. Worth, TX", "Winston-Salem, NC", "O'Fallon, MO"]) expect(areaZips(c, null).length, c).toBeGreaterThan(0);
   });
 });
 

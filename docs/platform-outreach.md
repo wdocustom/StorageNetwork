@@ -36,6 +36,10 @@ All at `https://storage-network.app`.
 6. "No thanks": report `declined` and stop. No answer to the intro: leave
    it. Never message a business twice before it answers.
 
+Some businesses ask for a pack themselves at `storage-network.app/rentals`.
+Those come back with `askedOnSite: true` and never have a `next`: we email
+them their link, so don't message them.
+
 We skip businesses already on Storage Network, and **any business in an area
 a business on Storage Network already serves**: a free pack of local
 partners would hand a competitor our client's market. Areas too thin for a
