@@ -252,17 +252,6 @@ export async function setDesignerAccess(installerId: string, enabled: boolean): 
   return error ? fail(error.message) : { ok: true, enabled };
 }
 
-/** Which of these accounts have designer access (for the admin list) */
-export async function getDesignerAccessIds(): Promise<{ ok: true; ids: string[] } | Fail> {
-  const user = await getAuthenticatedUser().catch(() => null);
-  if (!user) return fail("Sign in first.");
-  const { data: me } = await db().from("profiles").select("is_admin").eq("id", user.id).maybeSingle();
-  if (me?.is_admin !== true) return fail("Admin access required.");
-  const { data, error } = await db().from("profiles").select("id").eq("designer_access", true);
-  if (error) return fail(error.message);
-  return { ok: true, ids: (data ?? []).map((r) => r.id as string) };
-}
-
 // ── Customer ─────────────────────────────────────────────────────────────
 
 /**

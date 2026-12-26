@@ -155,7 +155,7 @@ export default function MaxClientsClient({ initial }: { initial: MaxClient[] }) 
   });
 
   return (
-    <div className="mt-8">
+    <div>
       {editing === "new" ? (
         <ClientForm value={blank} onCancel={() => setEditing(null)} onSaved={reload} />
       ) : (
@@ -170,7 +170,7 @@ export default function MaxClientsClient({ initial }: { initial: MaxClient[] }) 
           <li key={c.id} className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-lg font-extrabold">{c.name}</span>
-              <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${c.active ? "bg-emerald-400/15 text-emerald-300" : "bg-slate-800 text-slate-400"}`}>{c.billingLabel}</span>
+              <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${c.active ? "bg-emerald-400/15 text-emerald-300" : "bg-slate-800 text-slate-400"}`}>{c.billingLabel}</span>
               <span className="text-sm text-slate-400">
                 {[c.city && c.state ? `${c.city}, ${c.state}` : null, `${c.zipCount} ZIPs`, c.email].filter(Boolean).join(", ")}
               </span>

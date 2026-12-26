@@ -1,9 +1,9 @@
 "use server";
 
-import { getAuthenticatedUser } from "@/lib/auth";
-import { getServiceClient } from "@/lib/supabase-server";
+import { adminId } from "@/lib/server/admin-gate";
 import { linkLeadPack, listLeadPacks, type LeadPackSummary } from "@/lib/server/lead-packs";
-import { buildProspectPack, listProspects, type ProspectView } from "@/lib/server/tote-prospects";
+import { buildProspectPack, listProspects, markProspect, type ProspectView } from "@/lib/server/tote-prospects";
+import { PROSPECT_EVENTS, type ProspectEvent } from "@/lib/tote-prospects";
 import { readSnapshots, researchLeadPack, type ResearchResult, type SnapshotImage } from "@/lib/server/lead-research";
 import type { SnapshotFacts } from "@/lib/lead-research";
 
@@ -12,24 +12,12 @@ import type { SnapshotFacts } from "@/lib/lead-research";
 // business once they sign up (Grokbot carries on from there).
 
 async function requireAdmin(): Promise<void> {
-  const user = await getAuthenticatedUser();
-  if (!user) throw new Error("Not authenticated");
-  const { data } = await getServiceClient().from("profiles").select("is_admin").eq("id", user.id).single();
-  if (!data?.is_admin) throw new Error("Admin access required");
-}
-
-export async function isLeadPacksAdmin(): Promise<boolean> {
-  try {
-    await requireAdmin();
-    return true;
-  } catch {
-    return false;
-  }
+  if (!(await adminId())) throw new Error("Admin access required");
 }
 
 export async function adminListLeadPacks(): Promise<LeadPackSummary[]> {
   await requireAdmin();
-  return listLeadPacks({ limit: 100 });
+  return listLeadPacks({ limit: 200 });
 }
 
 export async function adminMakeLeadPack(input: { name: string; website: string; area: string; color?: string; known?: Pick<SnapshotFacts, "packages" | "highlights"> }): Promise<ResearchResult | { ok: false; error: string }> {
@@ -87,10 +75,17 @@ export async function adminLeadPackFromSnapshot(
 
 export async function adminListProspects(): Promise<ProspectView[]> {
   await requireAdmin();
-  return listProspects({ limit: 150 });
+  return listProspects({ limit: 300 });
 }
 
 export async function adminBuildProspectPack(id: string): Promise<{ ok: boolean; error?: string }> {
   await requireAdmin();
   return buildProspectPack(id);
+}
+
+/** You messaged them yourself, or they answered you: the same record Grokbot keeps */
+export async function adminMarkProspect(id: string, event: ProspectEvent): Promise<boolean> {
+  await requireAdmin();
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !PROSPECT_EVENTS.includes(event)) return false;
+  return markProspect(id, event);
 }

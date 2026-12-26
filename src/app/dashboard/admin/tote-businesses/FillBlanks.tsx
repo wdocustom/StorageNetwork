@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { adminFillBlanks, adminFillFromWebsite } from "@/app/actions/admin-tote-businesses";
 import { FILLED_FIELDS } from "@/lib/pack-prefilled";
+import { smallBtn } from "@/components/admin/ui";
+import { inputCls } from "@/components/dashboard/ui";
 
 const INPUT: Record<string, { key: string; hint: string }> = {
   contact_phone: { key: "phone", hint: "Phone" },
@@ -31,17 +33,23 @@ export default function FillBlanks({ businessId, blanks, website }: { businessId
     setNote({ ok: true, text: r.filled.length ? `Filled in: ${r.filled.map((k) => FILLED_FIELDS[k]?.label ?? k).join(", ")}` : "Nothing new to fill in." });
     if (r.filled.length) router.refresh();
   };
-  const button = "min-h-10 rounded-lg bg-slate-800 px-3 text-sm font-bold text-yellow-300 hover:bg-slate-700 disabled:opacity-60";
+  const [typing, setTyping] = useState(false);
+  const button = `${smallBtn} w-full`;
+  if (!website && blanks.length === 0) return <p className="text-slate-300">Nothing left to fill in for them.</p>;
   return (
-    <details className="mt-3 rounded-lg border border-slate-800 p-3">
-      <summary className="cursor-pointer text-sm font-bold">Help them set up</summary>
-      <p className="mt-2 text-xs text-slate-400">Only fills in blanks. Anything the owner set stays as it is, and they see what we added.</p>
+    <div>
+      <p className="text-slate-400">Only fills in blanks. Anything the owner set stays as it is, and they see what we added.</p>
       {website && (
         <button type="button" onClick={() => run("site")} disabled={!!busy} className={`mt-3 ${button}`}>
-          {busy === "site" ? "Reading their website…" : "Fill in from their website"}
+          {busy === "site" ? "Reading their website" : "Fill in from their website"}
         </button>
       )}
-      {blanks.length > 0 && (
+      {blanks.length > 0 && !typing && (
+        <button type="button" onClick={() => setTyping(true)} className={`mt-2 ${button}`}>
+          Type in what&apos;s missing
+        </button>
+      )}
+      {blanks.length > 0 && typing && (
         <form
           className="mt-3 grid gap-2"
           onSubmit={(e) => {
@@ -56,15 +64,15 @@ export default function FillBlanks({ businessId, blanks, website }: { businessId
               placeholder={INPUT[b].hint}
               value={f[INPUT[b].key] ?? ""}
               onChange={(e) => setF((x) => ({ ...x, [INPUT[b].key]: e.target.value }))}
-              className="min-h-10 rounded-lg border border-slate-700 bg-slate-950 px-3 text-base text-white placeholder:text-slate-500"
+              className={inputCls}
             />
           ))}
           <button type="submit" disabled={!!busy} className={button}>
-            {busy === "form" ? "Saving…" : "Save these"}
+            {busy === "form" ? "Saving" : "Save these"}
           </button>
         </form>
       )}
       {note && <p className={`mt-2 text-sm ${note.ok ? "text-emerald-300" : "text-red-400"}`} role="status">{note.text}</p>}
-    </details>
+    </div>
   );
 }

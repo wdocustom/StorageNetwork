@@ -1,6 +1,6 @@
 "use server";
 
-import { isSelf } from "@/lib/auth";
+import { adminId } from "@/lib/server/admin-gate";
 import { getServiceClient } from "@/lib/supabase-server";
 import Stripe from "stripe";
 import { stripeConfig } from "@/lib/stripe/http";
@@ -10,12 +10,12 @@ import { stripeConfig } from "@/lib/stripe/http";
 //
 // Two server actions:
 //
-//   getUserDeletionPreflight(adminUserId, targetUserId)
+//   getUserDeletionPreflight(targetUserId)
 //     Read-only audit: counts of dependent rows, Stripe state, blockers.
 //     The admin UI shows this in a confirmation modal so the operator knows
 //     exactly what's about to disappear.
 //
-//   deleteUserCompletely(adminUserId, targetUserId, confirmation)
+//   deleteUserCompletely(targetUserId, confirmation)
 //     Idempotent destructive sequence. Requires confirmation === "DELETE".
 //
 //     Order matters because the schema has both RESTRICT FKs (which would
@@ -91,7 +91,6 @@ export interface UserDeletionPreflight {
 }
 
 export async function getUserDeletionPreflight(
-  adminUserId: string,
   targetUserId: string
 ): Promise<UserDeletionPreflight> {
   const empty = {
@@ -125,13 +124,9 @@ export async function getUserDeletionPreflight(
 
   try {
     const supabase = getServiceClient();
+    const adminUserId = await adminId();
 
-    const { data: admin } = await supabase
-      .from("profiles")
-      .select("is_admin")
-      .eq("id", adminUserId)
-      .single();
-    if (!admin?.is_admin || !(await isSelf(adminUserId))) {
+    if (!adminUserId) {
       return { success: false, error: "Not authorized.", ...empty };
     }
 
@@ -308,7 +303,6 @@ export interface DeleteUserResult {
 }
 
 export async function deleteUserCompletely(
-  adminUserId: string,
   targetUserId: string,
   confirmation: string
 ): Promise<DeleteUserResult> {
@@ -326,6 +320,7 @@ export async function deleteUserCompletely(
         log,
       };
     }
+    const adminUserId = await adminId();
     if (adminUserId === targetUserId) {
       return {
         success: false,
@@ -336,12 +331,7 @@ export async function deleteUserCompletely(
 
     const supabase = getServiceClient();
 
-    const { data: admin } = await supabase
-      .from("profiles")
-      .select("is_admin")
-      .eq("id", adminUserId)
-      .single();
-    if (!admin?.is_admin || !(await isSelf(adminUserId))) {
+    if (!adminUserId) {
       return { success: false, error: "Not authorized.", log };
     }
 

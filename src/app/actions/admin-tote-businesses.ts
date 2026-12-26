@@ -110,18 +110,22 @@ const countBy = (rows: { business_id: string }[] | null) => {
 
 const latest = (...dates: (string | null | undefined)[]) => dates.filter(Boolean).sort().at(-1) ?? null;
 
-export async function getAdminToteBusinesses(): Promise<{ ok: true; businesses: AdminToteBusiness[] } | { ok: false; error: string }> {
+/** Every business, or just one */
+export async function getAdminToteBusinesses(onlyId?: string): Promise<{ ok: true; businesses: AdminToteBusiness[] } | { ok: false; error: string }> {
   if (!(await isAdmin())) return { ok: false, error: "Admins only." };
   const d = db();
-  const { data: bizRows, error } = await d
+  if (onlyId !== undefined && !/^[0-9a-f-]{36}$/i.test(onlyId)) return { ok: true, businesses: [] };
+  let q = d
     .from("tote_businesses")
     .select(
       "id, owner_id, name, slug, plan, status, billing, installer_rate, subscription_status, stripe_subscription_id, network_covers_plan, max_only, max_comped, max_marketing_status, max_marketing_subscription_id, max_intro_months, intro_ends_at, totes_addon_status, city, state, home_zip, service_radius_miles, service_zips, contact_email, contact_phone, website_url, legal_name, logo_url, tagline, instagram_url, facebook_url, google_url, prefilled, agreement_updated_at, payments_enabled, realtor_gifts_opt_in, created_at, updated_at",
     )
     .order("created_at", { ascending: false });
+  if (onlyId) q = q.eq("id", onlyId);
+  const { data: bizRows, error } = await q;
   if (error || !bizRows) return { ok: false, error: error?.message ?? "Couldn't load businesses." };
   const ids = bizRows.map((b) => b.id as string);
-  const ownerIds = bizRows.map((b) => b.owner_id as string);
+  const ownerIds = bizRows.map((b) => b.owner_id as string | null).filter((id): id is string => !!id);
   if (!ids.length) return { ok: true, businesses: [] };
 
   const [owners, bookings, packages, totes, messages, reviews, contacts, calls] = await Promise.all([

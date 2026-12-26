@@ -1,6 +1,7 @@
 "use server";
 
-import { isSelf } from "@/lib/auth";
+import { getAuthenticatedUser } from "@/lib/auth";
+import { adminId } from "@/lib/server/admin-gate";
 import { getServiceClient } from "@/lib/supabase-server";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -8,32 +9,6 @@ import { getServiceClient } from "@/lib/supabase-server";
 // ═══════════════════════════════════════════════════════════════════════════
 
 const supabase = getServiceClient();
-
-export interface PlatformUser {
-  id: string;
-  email: string | null;
-  first_name: string | null;
-  last_name: string | null;
-  business_name: string | null;
-  slug: string | null;
-  is_pro: boolean;
-  is_partner: boolean;
-  city: string | null;
-  state: string | null;
-  phone: string | null;
-  completed_jobs: number;
-  job_score: number;
-  marketing_credits: number;
-  created_at: string;
-  last_login_at: string | null;
-  booking_link: string;
-  is_suspended: boolean;
-  suspension_reason: "manual" | "payment" | null;
-  stripe_connected: boolean;
-  trial_expired: boolean;
-  pro_trial_ends_at: string | null;
-  has_subscription: boolean;
-}
 
 export interface PartnerCommission {
   active_count: number;
@@ -62,7 +37,6 @@ export interface PartnerDashboardData {
   commission?: PartnerCommission;
   referrals?: ReferralRow[];
   totalReferrals?: number;
-  isAdmin?: boolean;
   error?: string;
 }
 
@@ -70,23 +44,20 @@ export interface PartnerDashboardData {
  * Fetch all data for the Partner Dashboard.
  * Requires the logged-in user to be a partner (is_partner=true, linked in partners table).
  */
-export async function getPartnerDashboard(
-  userId: string
-): Promise<PartnerDashboardData> {
+export async function getPartnerDashboard(): Promise<PartnerDashboardData> {
   try {
-    if (!(await isSelf(userId))) return { success: false, error: "Please sign in again." };
-    // 1. Verify is_partner flag + check admin
+    const userId = (await getAuthenticatedUser())?.id;
+    if (!userId) return { success: false, error: "Please sign in again." };
+    // 1. Verify is_partner flag
     const { data: profile } = await supabase
       .from("profiles")
-      .select("is_partner, is_admin")
+      .select("is_partner")
       .eq("id", userId)
       .single();
 
     if (!profile?.is_partner) {
       return { success: false, error: "Not authorized as a partner." };
     }
-
-    const isAdmin = profile.is_admin === true;
 
     // 2. Get partner record (linked by user_id)
     let { data: partner } = await supabase
@@ -231,7 +202,6 @@ export async function getPartnerDashboard(
       commission,
       referrals,
       totalReferrals: referrals.length,
-      isAdmin,
     };
   } catch (err) {
     console.error("[Partner] Dashboard fetch failed:", err);
@@ -241,11 +211,6 @@ export async function getPartnerDashboard(
     };
   }
 }
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Admin: Get All Platform Users
-// Only accessible by users with is_admin=true
-// ═══════════════════════════════════════════════════════════════════════════
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Admin: Network Referral Bounties
@@ -283,21 +248,9 @@ export interface ReferrerSummary {
   leads: BountyLead[];
 }
 
-export async function getAdminReferralBounties(
-  userId: string
-): Promise<{ success: boolean; referrers?: ReferrerSummary[]; totals?: { totalPaid: number; totalPending: number; totalReferrals: number }; error?: string }> {
+export async function getAdminReferralBounties(): Promise<{ success: boolean; referrers?: ReferrerSummary[]; totals?: { totalPaid: number; totalPending: number; totalReferrals: number }; error?: string }> {
   try {
-    // Verify admin
-    if (!(await isSelf(userId))) return { success: false, error: "Not authorized." };
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("is_admin")
-      .eq("id", userId)
-      .single();
-
-    if (!profile?.is_admin) {
-      return { success: false, error: "Not authorized." };
-    }
+    if (!(await adminId())) return { success: false, error: "Not authorized." };
 
     // Fetch all leads that have a referring installer
     const { data: leads, error } = await supabase
@@ -416,127 +369,21 @@ export async function getAdminReferralBounties(
   }
 }
 
-export async function getAdminPlatformUsers(
-  userId: string
-): Promise<{ success: boolean; users?: PlatformUser[]; error?: string }> {
-  try {
-    // Verify admin
-    if (!(await isSelf(userId))) return { success: false, error: "Not authorized." };
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("is_admin")
-      .eq("id", userId)
-      .single();
-
-    if (!profile?.is_admin) {
-      return { success: false, error: "Not authorized." };
-    }
-
-    // Fetch all profiles
-    const { data: allProfiles, error } = await supabase
-      .from("profiles")
-      .select(
-        "id, email, first_name, last_name, business_name, slug, is_pro, is_partner, city, state, phone, completed_jobs, job_score, marketing_credits, created_at, last_login_at, is_suspended, suspension_reason, stripe_account_id, pro_trial_ends_at, stripe_subscription_id"
-      )
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      return { success: false, error: error.message };
-    }
-
-    // Count actual jobs from leads table (source of truth) instead of
-    // relying on profiles.completed_jobs which can drift out of sync.
-    // "Bookings" = deposit_paid leads, "Completed" = status 'paid'
-    const { data: allLeads } = await supabase
-      .from("leads")
-      .select("installer_id, status, deposit_paid");
-
-    const jobCounts: Record<string, { bookings: number; completed: number }> = {};
-    for (const lead of allLeads || []) {
-      const instId = lead.installer_id as string;
-      if (!instId) continue;
-      if (!jobCounts[instId]) jobCounts[instId] = { bookings: 0, completed: 0 };
-      if (lead.deposit_paid) jobCounts[instId].bookings++;
-      if (lead.status === "paid") jobCounts[instId].completed++;
-    }
-
-    const baseUrl =
-      process.env.NEXT_PUBLIC_APP_URL || "https://storage-network.app";
-
-    const users: PlatformUser[] = (allProfiles ?? []).map((p) => {
-      const bookingParam =
-        p.is_pro && p.slug
-          ? `installer=${encodeURIComponent(p.slug)}`
-          : `installer_id=${p.id}`;
-
-      const counts = jobCounts[p.id] || { bookings: 0, completed: 0 };
-
-      // Soft-lock: pro trial expired and no active subscription.
-      // Matches the isSoftLocked check in customer.ts — these installers'
-      // booking links fail to resolve, falling back to generic platform pages.
-      const trialEnd = p.pro_trial_ends_at as string | null;
-      const hasSubscription = !!p.stripe_subscription_id;
-      const trialExpired = !!(trialEnd && !hasSubscription && new Date() >= new Date(trialEnd));
-
-      return {
-        id: p.id,
-        email: p.email,
-        first_name: p.first_name,
-        last_name: p.last_name,
-        business_name: p.business_name,
-        slug: p.slug,
-        is_pro: p.is_pro ?? false,
-        is_partner: p.is_partner ?? false,
-        city: p.city,
-        state: p.state,
-        phone: p.phone,
-        completed_jobs: counts.bookings,
-        job_score: p.job_score ?? 0,
-        marketing_credits: (p.marketing_credits as number | null) ?? 0,
-        created_at: p.created_at,
-        last_login_at: p.last_login_at ?? null,
-        booking_link: `${baseUrl}/design?${bookingParam}`,
-        is_suspended: p.is_suspended ?? false,
-        suspension_reason: p.suspension_reason ?? null,
-        stripe_connected: !!p.stripe_account_id,
-        trial_expired: trialExpired,
-        pro_trial_ends_at: trialEnd,
-        has_subscription: hasSubscription,
-      };
-    });
-
-    return { success: true, users };
-  } catch (err) {
-    console.error("[Admin] Platform users fetch failed:", err);
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : "Failed to load users.",
-    };
-  }
-}
-
 // ═══════════════════════════════════════════════════════════════════════════
 // toggleInstallerSuspension — Admin manually suspends / unsuspends an
 // installer account.  Sets is_suspended + suspension_reason='manual'.
 // On unsuspend, clears both fields.
 // ═══════════════════════════════════════════════════════════════════════════
 export async function toggleInstallerSuspension(
-  adminUserId: string,
   installerId: string,
   suspend: boolean
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    // Verify caller is admin
-    if (!(await isSelf(adminUserId))) return { success: false, error: "Not authorized." };
-    const { data: adminProfile } = await supabase
-      .from("profiles")
-      .select("is_admin")
-      .eq("id", adminUserId)
-      .single();
-
-    if (!adminProfile?.is_admin) {
-      return { success: false, error: "Not authorized." };
-    }
+    if (!(await adminId())) return { success: false, error: "Not authorized." };
+    // Locking an admin would shut you out of this page
+    const { data: target } = await supabase.from("profiles").select("is_admin").eq("id", installerId).maybeSingle();
+    if (!target) return { success: false, error: "That account wasn't found." };
+    if (suspend && target.is_admin) return { success: false, error: "Admin accounts can't be locked here." };
 
     const { error } = await supabase
       .from("profiles")
@@ -566,7 +413,6 @@ export async function toggleInstallerSuspension(
 // auto-grant from migration 101.
 // ═══════════════════════════════════════════════════════════════════════════
 export async function addMarketingCredits(
-  adminUserId: string,
   installerId: string,
   amount: number
 ): Promise<{ success: boolean; newBalance?: number; error?: string }> {
@@ -574,19 +420,9 @@ export async function addMarketingCredits(
     if (!Number.isFinite(amount) || amount <= 0 || !Number.isInteger(amount)) {
       return { success: false, error: "Amount must be a positive integer." };
     }
-    if (!(await isSelf(adminUserId))) return { success: false, error: "Not authorized." };
+    if (!(await adminId())) return { success: false, error: "Not authorized." };
     if (amount > 10000) {
       return { success: false, error: "Amount too large (max 10,000)." };
-    }
-
-    const { data: adminProfile } = await supabase
-      .from("profiles")
-      .select("is_admin")
-      .eq("id", adminUserId)
-      .single();
-
-    if (!adminProfile?.is_admin) {
-      return { success: false, error: "Not authorized." };
     }
 
     const { data: target } = await supabase
