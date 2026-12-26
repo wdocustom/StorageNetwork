@@ -26,6 +26,7 @@ import { getClientIp } from "@/lib/request-meta";
 import { CHANGE_COLUMNS, changesOpen, extraWeekCents, packingOpen, usToday, type ChangeKind, type RentalDates, type ToteChange } from "@/lib/tote-changes";
 import { dressSample, lookFor, type LookBusiness, type SiteLook } from "@/lib/site-look";
 import { endChanges } from "@/lib/server/tote-changes";
+import { hasToteLabels } from "@/lib/server/tote-moves";
 import { getRentalList, type RentalList } from "@/app/actions/tote-moves";
 import { headers } from "next/headers";
 import zipcodes from "@/lib/zipcodes";
@@ -114,7 +115,7 @@ export interface CustomerBooking {
   today: string;
   /** Asking for a change: the latest one, any still to pay, and what they can ask for */
   changes: { latest: ToteChange | null; due: ToteChange[]; kinds: ChangeKind[]; weekCents: number; payOnline: boolean };
-  /** Their packing list: open a few days before the drop-off (null: not started) */
+  /** Their packing list: open a few days before the drop-off (null: nothing scanned yet) */
   packing: { open: boolean; list: RentalList | null };
 }
 
@@ -144,7 +145,7 @@ export async function getCustomerBooking(slug: string, token: string): Promise<C
   const dates = b as unknown as RentalDates;
   const site = isDemoSlug(biz.slug as string) ? dressSample(biz as unknown as LookBusiness & { name: string; tagline: string | null; logo_url: string | null }) : (biz as unknown as LookBusiness & { name: string; logo_url: string | null });
   const { look, color } = lookFor(site);
-  const [{ data: review }, closed, full, { data: changes }, list] = await Promise.all([
+  const [{ data: review }, closed, full, { data: changes }, list, labels] = await Promise.all([
     db().from("tote_business_reviews").select("rating, body, customer_name, tags").eq("booking_id", b.id).maybeSingle(),
     blockedFrom(biz.id as string, today),
     // A request already waiting on the owner's OK isn't held to the stock
@@ -153,6 +154,7 @@ export async function getCustomerBooking(slug: string, token: string): Promise<C
       : Promise.resolve([] as BlockedRange[]),
     db().from("tote_booking_changes").select(CHANGE_COLUMNS).eq("booking_id", b.id).order("created_at", { ascending: false }).limit(20),
     getRentalList(token),
+    hasToteLabels(biz.id as string),
   ]);
   const asked = (changes ?? []) as unknown as ToteChange[];
   // Fully booked days show in the picker like the business's closed days
@@ -215,7 +217,7 @@ export async function getCustomerBooking(slug: string, token: string): Promise<C
       weekCents: extraWeekCents({ extras: biz.extras, agreement_terms: biz.agreement_terms }, !!b.pickup_date && (b.pickup_date as string) < today),
       payOnline: !!biz.payments_enabled,
     },
-    packing: { open: packingOpen(dates, today), list },
+    packing: { open: labels && packingOpen(dates, today), list },
   };
 }
 

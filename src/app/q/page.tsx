@@ -50,7 +50,7 @@ export default async function MyMovePage({ searchParams }: { searchParams: Promi
         )}
 
         {move ? (
-          <MoveSearch totes={move.totes} rentalUrl={move.rentalUrl} />
+          <MoveSearch totes={move.totes} />
         ) : (
           <>
             <h1 className="text-3xl font-black">Your moves</h1>

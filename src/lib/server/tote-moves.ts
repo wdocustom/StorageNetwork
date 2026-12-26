@@ -4,9 +4,10 @@ import { getServiceClient } from "@/lib/supabase-server";
 // ═══════════════════════════════════════════════════════════════════════════
 // A customer's packing list: what's in each tote. Free with every rental.
 //
-// It usually starts from their rental page (tote_moves.booking_id), before
-// the totes arrive, with "Tote 1" to "Tote 30" ready to fill. The page's own
-// private link opens it. A tote's QR label can start one too.
+// It starts when they scan a tote's QR label: from the "Scan a tote" button
+// on their rental page (tote_moves.booking_id; the page's own private link
+// opens it) or with their phone's camera. Each label is its own tote, so
+// there's nothing to write or number.
 //
 // A list is owned by whoever holds its access token: a random 256-bit value
 // kept in an httpOnly cookie on the customer's device and emailed to them
@@ -42,8 +43,8 @@ export function rentalMoveToken(bookingToken: string): string {
   return createHash("sha256").update(`packing-list:${bookingToken.toLowerCase()}`).digest("hex");
 }
 
-/** The rental's packing list, made the first time, with a numbered tote for each one they rented */
-export async function rentalMove(b: { id: string; business_id: string; customer_email: string; access_token: string; tote_count: number }): Promise<string | null> {
+/** The rental's packing list, made the first time they scan a tote */
+export async function rentalMove(b: { id: string; business_id: string; customer_email: string; access_token: string }): Promise<string | null> {
   const db = getServiceClient();
   const find = async () => (await db.from("tote_moves").select("id").eq("booking_id", b.id).maybeSingle()).data?.id as string | undefined;
   const had = await find();
@@ -55,26 +56,27 @@ export async function rentalMove(b: { id: string; business_id: string; customer_
     .single();
   // Two taps at once: the other one made it
   if (error || !data) return (await find()) ?? null;
-  const { error: rowsErr } = await db.from("tote_list_totes").insert(Array.from({ length: Math.min(300, Math.max(1, b.tote_count)) }, (_, i) => ({ move_id: data.id, number: i + 1 })));
-  if (rowsErr) {
-    await db.from("tote_moves").delete().eq("id", data.id);
-    return null;
-  }
   return data.id as string;
+}
+
+/** Does this business have labeled totes? Without them there's nothing to scan, so no packing list. */
+export async function hasToteLabels(businessId: string): Promise<boolean> {
+  const { data } = await getServiceClient().from("totes").select("id").eq("business_id", businessId).neq("status", "retired").limit(1).maybeSingle();
+  return !!data;
 }
 
 /** Totes back with the business: the list stays, read-only */
 export async function closeRentalMove(bookingId: string): Promise<void> {
   const db = getServiceClient();
   const { data } = await db.from("tote_moves").select("id").eq("booking_id", bookingId).maybeSingle();
-  if (data) await db.from("tote_list_totes").update({ released_at: new Date().toISOString() }).eq("move_id", data.id).is("released_at", null);
+  if (data) await db.from("tote_move_totes").update({ released_at: new Date().toISOString() }).eq("move_id", data.id).is("released_at", null);
 }
 
-/** The private link, for their other devices */
-export async function emailMoveAccess(email: string, token: string) {
+/** The private link, for their other devices. code: the tote they just scanned, opened by the link */
+export async function emailMoveAccess(email: string, token: string, code?: string) {
   const { getAppUrl } = await import("@/lib/url-helper");
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
-  const link = `${getAppUrl()}/q/access?t=${token}`;
+  const link = `${getAppUrl()}/q/access?t=${token}${code ? `&c=${code}` : ""}`;
   await sendTransactionalEmail({
     to: email,
     subject: "Your packing list is ready",

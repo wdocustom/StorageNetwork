@@ -40,7 +40,7 @@ import { bookingPush, isTotePushKind, messagePush, TOTE_PUSH_KINDS, type TotePus
 import { bookingStripe, businessStripeAccount, finalizeToteBookingPayment } from "@/lib/server/tote-booking-payments";
 import { introCoupon } from "@/lib/server/tote-business-billing";
 import { sendReviewRequestOnce } from "@/lib/server/tote-reviews";
-import { closeRentalMove } from "@/lib/server/tote-moves";
+import { closeRentalMove, hasToteLabels } from "@/lib/server/tote-moves";
 import { endChanges } from "@/lib/server/tote-changes";
 import { CHANGE_COLUMNS, type ToteChange } from "@/lib/tote-changes";
 import { announceToteBusiness } from "@/lib/server/indexnow";
@@ -1174,7 +1174,7 @@ export async function setBookingStatus(
       .neq("status", "retired")
       .select("id");
     const ids = (back ?? []).map((t) => t.id as string);
-    if (ids.length) await supabase.from("tote_list_totes").update({ released_at: now }).in("tote_id", ids).is("released_at", null);
+    if (ids.length) await supabase.from("tote_move_totes").update({ released_at: now }).in("tote_id", ids).is("released_at", null);
   }
 
   // Their packing list stays, read-only; a question about changing it is moot
@@ -1192,7 +1192,7 @@ export async function setBookingStatus(
   if (next === "confirmed" || next === "cancelled") {
     const { data: biz } = await supabase.from("tote_businesses").select("plan, name, city, slug, logo_url, custom_domain, contact_email, contact_phone").eq("id", id).single();
     if (biz) {
-      await emailCustomerStatus({ ...biz, name: displayName(biz) }, b, next).catch((err: unknown) => console.error("[ToteBusiness] status email failed:", err));
+      await emailCustomerStatus({ ...biz, name: displayName(biz) }, b, next, await hasToteLabels(id).catch(() => false)).catch((err: unknown) => console.error("[ToteBusiness] status email failed:", err));
     }
   }
   return { ok: true, status: next };

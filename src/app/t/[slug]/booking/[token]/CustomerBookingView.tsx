@@ -67,7 +67,7 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
                 ? daysUntil(b.pickup_date!, today) < 0
                   ? `Ready? Tell ${biz.name} below. Need more time? You can ask for it here.`
                   : `Pickup is ${pickupWhen}.`
-                : `${b.tote_count} totes${b.delivery_window ? `, ${b.delivery_window}` : ""}. ${daysUntil(b.delivery_date!, today) > 1 ? (data.packing.open ? "You can start your packing list now." : "Nothing to do until then.") : "Clear a spot by the door."}`;
+                : `${b.tote_count} totes${b.delivery_window ? `, ${b.delivery_window}` : ""}. ${daysUntil(b.delivery_date!, today) > 1 ? "Nothing to do until then." : "Clear a spot by the door."}`;
 
   const cal = {
     businessName: biz.name,
@@ -152,7 +152,7 @@ export default function CustomerBookingView({ data, token }: { data: CustomerBoo
     </section>
   );
   const packing = (data.packing.open || data.packing.list) && b.status !== "cancelled" && (
-    <PackingList slug={biz.slug} token={token} lid={biz.color} list={data.packing.list} arrived={out} />
+    <PackingList slug={biz.slug} token={token} lid={biz.color} list={data.packing.list} arrived={out} rented={b.tote_count} arrives={b.delivery_date ? sayDay(b.delivery_date, today) : null} />
   );
   // Near the end, "ready" matters more than the list
   const readyFirst = !!b.pickup_date && daysUntil(b.pickup_date, today) <= 3;

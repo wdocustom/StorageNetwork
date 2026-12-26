@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase-server";
+import { normalizeToteCode } from "@/lib/tote-codes";
 import { MOVE_COOKIE, MOVE_COOKIE_MAX_AGE, hashMoveToken, isMoveToken } from "@/lib/server/tote-moves";
 
 // /q/access?t=<token> — the private link from the packing list email.
 // Puts the move on this device (cookie) and opens it.
 export async function GET(req: NextRequest) {
   const token = req.nextUrl.searchParams.get("t");
-  const back = new URL("/q", req.url);
+  // From a scan: back to the tote they were holding
+  const code = normalizeToteCode(req.nextUrl.searchParams.get("c"));
+  const back = new URL(code ? `/q/${code}` : "/q", req.url);
   if (!isMoveToken(token)) return NextResponse.redirect(back);
   const { data } = await getServiceClient().from("tote_moves").select("id").eq("access_token_hash", hashMoveToken(token)).maybeSingle();
   const res = NextResponse.redirect(back);

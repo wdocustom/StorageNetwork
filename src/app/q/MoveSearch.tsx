@@ -4,20 +4,17 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Search, X } from "lucide-react";
 import type { MoveTote } from "@/app/actions/tote-moves";
+import ScanTote from "./ScanTote";
 import { formatToteCode } from "@/lib/tote-codes";
 
 const NO_ROOM = "No room yet";
 
-/** "Tote 3", or its label's code */
-const idOf = (t: MoveTote) => (t.number ? `Tote ${t.number}` : t.code ? formatToteCode(t.code) : "");
-
-/** Totes still out open their page (or the rental page they're listed on); returned ones (now someone else's) don't. */
-function ToteLink({ tote, rentalUrl, className, children }: { tote: MoveTote; rentalUrl: string | null; className: string; children: React.ReactNode }) {
-  const href = tote.returned ? null : tote.code ? `/q/${tote.code}` : rentalUrl;
-  return !href ? (
+/** Totes still out open their page; returned ones (now someone else's) don't. */
+function ToteLink({ tote, className, children }: { tote: MoveTote; className: string; children: React.ReactNode }) {
+  return tote.returned ? (
     <div className={className}>{children}</div>
   ) : (
-    <Link href={href} className={className}>
+    <Link href={`/q/${tote.code}`} className={className}>
       {children}
     </Link>
   );
@@ -27,9 +24,7 @@ function ToteLink({ tote, rentalUrl, className, children }: { tote: MoveTote; re
  * The whole move: search items, tote names, rooms and categories; filter
  * by room or category; totes grouped by the room they're going to.
  */
-export default function MoveSearch({ totes: every, rentalUrl }: { totes: MoveTote[]; rentalUrl: string | null }) {
-  // A rental's list has a spot for every numbered tote; only the ones in use show here
-  const totes = useMemo(() => every.filter((t) => t.code || t.items.length || t.nickname || t.room), [every]);
+export default function MoveSearch({ totes }: { totes: MoveTote[] }) {
   const [q, setQ] = useState("");
   const [room, setRoom] = useState<string | null>(null);
   const [category, setCategory] = useState<string | null>(null);
@@ -73,8 +68,9 @@ export default function MoveSearch({ totes: every, rentalUrl }: { totes: MoveTot
       <h1 className="text-3xl font-black">My packing list</h1>
       <p className="mt-1 text-stone-600">
         {totes.length ? `${totes.length} ${totes.length === 1 ? "tote" : "totes"}, ${count} ${count === 1 ? "item" : "items"} listed.` : "Nothing listed yet."}
-        {!totes.length || totes.some((t) => !t.returned) ? (totes.length ? " Scan another tote to add it." : " Scan a tote to start, or open your rental page.") : " These totes went back to the rental company; your lists are kept here."}
+        {!totes.length || totes.some((t) => !t.returned) ? "" : " These totes went back to the rental company; your lists are kept here."}
       </p>
+      {(!totes.length || totes.some((t) => !t.returned)) && <ScanTote className="mt-4 bg-slate-900 text-white hover:bg-slate-800">Scan a tote</ScanTote>}
       <label className="mt-5 flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-3.5 focus-within:border-slate-900">
         <Search className="h-5 w-5 shrink-0 text-stone-400" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find anything, e.g. coffee maker" aria-label="Find an item" className="min-w-0 flex-1 bg-transparent py-3 text-base outline-none" />
@@ -114,7 +110,7 @@ export default function MoveSearch({ totes: every, rentalUrl }: { totes: MoveTot
           <ul className="mt-4 divide-y divide-stone-200 rounded-2xl bg-white ring-1 ring-stone-200">
             {hits.map(({ tote, item }) => (
               <li key={item.id}>
-                <ToteLink tote={tote} rentalUrl={rentalUrl} className="flex items-center gap-3 px-4 py-3 hover:bg-stone-50">
+                <ToteLink tote={tote} className="flex items-center gap-3 px-4 py-3 hover:bg-stone-50">
                   <span className="min-w-0 flex-1">
                     <span className="font-semibold">
                       {item.name}
@@ -124,7 +120,7 @@ export default function MoveSearch({ totes: every, rentalUrl }: { totes: MoveTot
                       {[tote.nickname, tote.room, item.category].filter(Boolean).join(", ")}
                     </span>
                   </span>
-                  <span className="shrink-0 font-mono text-sm font-bold">{tote.returned && !tote.number ? "returned" : idOf(tote)}</span>
+                  <span className="shrink-0 font-mono text-sm font-bold">{tote.returned ? "returned" : formatToteCode(tote.code)}</span>
                 </ToteLink>
               </li>
             ))}
@@ -139,14 +135,14 @@ export default function MoveSearch({ totes: every, rentalUrl }: { totes: MoveTot
             <ul className="mt-2 space-y-2">
               {list.map((t) => (
                 <li key={t.moveToteId}>
-                  <ToteLink tote={t} rentalUrl={rentalUrl} className={`flex items-center gap-3 rounded-2xl px-4 py-3 ring-1 ${t.returned ? "bg-stone-100 ring-stone-200" : "bg-white ring-stone-200 hover:ring-stone-400"}`}>
+                  <ToteLink tote={t} className={`flex items-center gap-3 rounded-2xl px-4 py-3 ring-1 ${t.returned ? "bg-stone-100 ring-stone-200" : "bg-white ring-stone-200 hover:ring-stone-400"}`}>
                     <span className="min-w-0 flex-1">
-                      <span className="font-semibold">{t.nickname ?? (t.number ? `Tote ${t.number}` : "Unnamed tote")}</span>
+                      <span className="font-semibold">{t.nickname ?? "Unnamed tote"}</span>
                       <span className="block truncate text-sm text-stone-500">
                         {t.items.length ? t.items.slice(0, 4).map((i) => i.name).join(", ") + (t.items.length > 4 ? ` +${t.items.length - 4}` : "") : "Nothing listed yet"}
                       </span>
                     </span>
-                    <span className="shrink-0 font-mono text-sm font-bold">{t.returned && !t.number ? "returned" : t.nickname || !t.number ? idOf(t) : ""}</span>
+                    <span className="shrink-0 font-mono text-sm font-bold">{t.returned ? "returned" : formatToteCode(t.code)}</span>
                   </ToteLink>
                 </li>
               ))}

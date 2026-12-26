@@ -303,7 +303,8 @@ export async function emailMoveDetails(biz: BizRow, b: BookingRow, updated: bool
   await Promise.all(sends);
 }
 
-export async function emailCustomerStatus(biz: BizRow, b: BookingRow, status: "confirmed" | "cancelled") {
+/** labels: the business has QR labels on its totes, so the customer can scan them into a packing list */
+export async function emailCustomerStatus(biz: BizRow, b: BookingRow, status: "confirmed" | "cancelled", labels = false) {
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
   const { getAppUrl } = await import("@/lib/url-helper");
   const confirmed = status === "confirmed";
@@ -328,7 +329,7 @@ export async function emailCustomerStatus(biz: BizRow, b: BookingRow, status: "c
       ])}
       ${confirmed ? calendarButtons(biz, b, getAppUrl()) : ""}
       ${confirmed ? bookingButton(biz, b) : ""}
-      ${confirmed ? `<p style="margin:8px 0 0;color:#94a3b8;font-size:14px;text-align:center;">Need another date or an extra week? Ask on that page. A few days before drop-off, it also opens a free packing list, so you'll know what's in every tote.</p>` : ""}`,
+      ${confirmed ? `<p style="margin:8px 0 0;color:#94a3b8;font-size:14px;text-align:center;">Need another date or an extra week? Ask on that page.${labels ? " When your totes arrive, scan them there to keep a free list of what's in each one." : ""}</p>` : ""}`,
     ),
   });
 }

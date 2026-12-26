@@ -83,7 +83,7 @@ export async function listMyTotes(): Promise<{ addonActive: boolean; totes: Mana
   if (!biz) return { addonActive: false, totes: [] };
   const { data } = await db()
     .from("totes")
-    .select("id, code, label, notes, status, booking_id, created_at, tote_business_bookings!totes_booking_id_fkey ( customer_name ), tote_list_totes ( released_at ), tote_damage_charges ( id, status, amount_cents, charge_after, customer_name, failure_reason )")
+    .select("id, code, label, notes, status, booking_id, created_at, tote_business_bookings!totes_booking_id_fkey ( customer_name ), tote_move_totes ( released_at ), tote_damage_charges ( id, status, amount_cents, charge_after, customer_name, failure_reason )")
     .eq("business_id", biz.id)
     .order("created_at", { ascending: true })
     .order("serial", { ascending: true })
@@ -107,7 +107,7 @@ export async function listMyTotes(): Promise<{ addonActive: boolean; totes: Mana
     status: t.status as ManagedTote["status"],
     booking_id: (t.booking_id as string | null) ?? null,
     booking_customer: (t.tote_business_bookings as unknown as { customer_name: string } | null)?.customer_name ?? null,
-    in_move: ((t.tote_list_totes as unknown as { released_at: string | null }[] | null) ?? []).some((m) => !m.released_at),
+    in_move: ((t.tote_move_totes as unknown as { released_at: string | null }[] | null) ?? []).some((m) => !m.released_at),
     created_at: t.created_at as string,
     damage: oneOf(t.tote_damage_charges as unknown as ToteDamage | ToteDamage[] | null),
     flag: flags.get(t.id as string) ?? null,
@@ -193,7 +193,7 @@ export async function updateTote(input: {
 }
 
 async function releaseFromMove(toteId: string) {
-  await db().from("tote_list_totes").update({ released_at: new Date().toISOString() }).eq("tote_id", toteId).is("released_at", null);
+  await db().from("tote_move_totes").update({ released_at: new Date().toISOString() }).eq("tote_id", toteId).is("released_at", null);
 }
 
 /**

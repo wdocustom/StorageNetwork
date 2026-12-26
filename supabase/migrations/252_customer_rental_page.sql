@@ -5,9 +5,8 @@
 --    more weeks; the business says yes or no. A yes changes the booking.
 --    More weeks can cost money: added to a booking that isn't paid yet,
 --    or paid on its own when it is.
--- 2. The packing list is free and belongs to the rental, so it works before
---    the totes arrive and for totes without a label. It lives in two new
---    tables (tote_move_totes needs a labeled tote for every row); tote_moves stays the list itself.
+-- 2. The packing list is free and belongs to the rental: tote_moves gets the
+--    booking it's for. Its totes and items stay in the tables from 173.
 -- ════════════════════════════════════════════════════════════════════════
 
 create table if not exists public.tote_booking_changes (
@@ -45,32 +44,3 @@ alter table public.tote_booking_changes enable row level security;
 
 alter table public.tote_moves add column if not exists booking_id uuid references public.tote_business_bookings(id) on delete set null;
 create unique index if not exists tote_moves_booking on public.tote_moves (booking_id) where booking_id is not null;
-
-create table if not exists public.tote_list_totes (
-  id uuid primary key default gen_random_uuid(),
-  move_id uuid not null references public.tote_moves(id) on delete cascade,
-  -- "Tote 3" of the rental; its label too, once we know which one it is
-  number int check (number between 1 and 1000),
-  tote_id uuid references public.totes(id) on delete cascade,
-  nickname text check (char_length(nickname) <= 40),
-  room text check (char_length(room) <= 40),
-  claimed_at timestamptz not null default now(),
-  released_at timestamptz,
-  check (number is not null or tote_id is not null)
-);
--- A tote is in one customer's list at a time
-create unique index if not exists tote_list_totes_active on public.tote_list_totes (tote_id) where released_at is null;
-create unique index if not exists tote_list_totes_number on public.tote_list_totes (move_id, number);
-create index if not exists tote_list_totes_tote on public.tote_list_totes (tote_id);
-alter table public.tote_list_totes enable row level security;
-
-create table if not exists public.tote_list_items (
-  id uuid primary key default gen_random_uuid(),
-  move_tote_id uuid not null references public.tote_list_totes(id) on delete cascade,
-  name text not null check (char_length(name) between 1 and 80),
-  quantity int not null default 1 check (quantity between 1 and 999),
-  category text,
-  created_at timestamptz not null default now()
-);
-create index if not exists tote_list_items_tote on public.tote_list_items (move_tote_id);
-alter table public.tote_list_items enable row level security;

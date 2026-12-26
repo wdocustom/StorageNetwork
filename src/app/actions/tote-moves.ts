@@ -12,7 +12,7 @@ import { z } from "zod";
 import { GEMINI_MODEL, describeAIError } from "@/lib/ai-provider";
 import { getServiceClient } from "@/lib/supabase-server";
 import { enforceActionRateLimit, RateLimitError } from "@/lib/server/action-rate-limit";
-import { normalizeToteCode } from "@/lib/tote-codes";
+import { codeFromScan, normalizeToteCode } from "@/lib/tote-codes";
 import { packingOpen, usToday, type RentalDates } from "@/lib/tote-changes";
 import { displayName, storefrontUrl, titleCase, type ToteBusinessPlan } from "@/lib/tote-business";
 import {
@@ -54,8 +54,8 @@ export interface MoveItem {
 export type ToteScan =
   | { kind: "invalid" }
   | { kind: "retired"; code: string; brand: ScanBrand }
-  /** Not in a list yet. slots: the visitor's own numbered totes this label could go on */
-  | { kind: "open"; code: string; brand: ScanBrand; hasMove: boolean; slots: { id: string; name: string }[] }
+  /** Not in a list yet. hasMove: this visitor has a list it belongs in */
+  | { kind: "open"; code: string; brand: ScanBrand; hasMove: boolean }
   | { kind: "private"; code: string; brand: ScanBrand }
   | { kind: "mine"; code: string; brand: ScanBrand; moveToteId: string; nickname: string | null; room: string | null; items: MoveItem[] };
 
@@ -108,19 +108,49 @@ async function canAccessMove(moveId: string, v?: { moveId: string | null; email:
 }
 
 /** The move new totes go into: this device's, else the signed-in customer's latest. */
-async function myMove(): Promise<{ id: string } | null> {
+async function myMove(): Promise<Move | null> {
   const v = await viewer();
-  if (v.moveId) return { id: v.moveId };
-  if (!v.email) return null;
-  const { data } = await db()
-    .from("tote_moves")
-    .select("id")
-    .eq("email", v.email)
-    .not("paid_at", "is", null)
-    .order("paid_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  return data ? { id: data.id as string } : null;
+  const q = db().from("tote_moves").select(MOVE_COLS);
+  const { data } = v.moveId
+    ? await q.eq("id", v.moveId).maybeSingle()
+    : v.email
+      ? await q.eq("email", v.email).not("paid_at", "is", null).order("paid_at", { ascending: false }).limit(1).maybeSingle()
+      : { data: null };
+  return (data as unknown as Move | null) ?? null;
+}
+
+const MOVE_COLS = "id, business_id, booking_id, tote_business_bookings ( status )";
+type Move = { id: string; business_id: string | null; booking_id: string | null; tote_business_bookings: { status: string } | null };
+type ToteRow = { id: string; status: string; business_id: string; booking_id: string | null };
+
+/** Does this tote go in this list? The same business's, not out on someone else's rental, and the rental still on. */
+function belongsIn(t: ToteRow, m: Move): boolean {
+  if (t.status === "retired" || (m.business_id && t.business_id !== m.business_id)) return false;
+  if (m.booking_id && ["returned", "cancelled"].includes(m.tote_business_bookings?.status ?? "")) return false;
+  return !t.booking_id || !m.booking_id || t.booking_id === m.booking_id;
+}
+
+const LIST_TOTE = "id, move_id, nickname, room, released_at, totes ( code ), tote_move_items ( id, name, quantity, category )";
+const asMoveTote = (t: Record<string, unknown>): MoveTote => ({
+  moveToteId: t.id as string,
+  code: (t.totes as { code: string }).code,
+  nickname: (t.nickname as string | null) ?? null,
+  room: (t.room as string | null) ?? null,
+  items: (t.tote_move_items ?? []) as MoveItem[],
+  returned: !!t.released_at,
+});
+
+/** Put a scanned tote in a list, or open it if it's there already */
+async function claimTote(toteId: string, moveId: string): Promise<MoveTote | "taken" | null> {
+  const find = async () => (await db().from("tote_move_totes").select(LIST_TOTE).eq("tote_id", toteId).is("released_at", null).maybeSingle()).data as unknown as Record<string, unknown> | null;
+  let row = await find();
+  if (!row) {
+    // Two scans at once: one insert loses to the other, and both find it
+    await db().from("tote_move_totes").insert({ move_id: moveId, tote_id: toteId });
+    row = await find();
+  }
+  if (!row) return null;
+  return row.move_id === moveId ? asMoveTote(row) : "taken";
 }
 
 function brandOf(b: Record<string, unknown>): ScanBrand {
@@ -144,7 +174,7 @@ export async function getToteScan(rawCode: string): Promise<ToteScan> {
   if (!code) return { kind: "invalid" };
   const { data: tote } = await db()
     .from("totes")
-    .select(`id, code, status, tote_businesses ( ${BIZ_COLS} )`)
+    .select(`id, code, status, business_id, booking_id, tote_businesses ( ${BIZ_COLS} )`)
     .eq("code", code)
     .maybeSingle();
   if (!tote) {
@@ -160,17 +190,14 @@ export async function getToteScan(rawCode: string): Promise<ToteScan> {
   const brand = brandOf(tote.tote_businesses as unknown as Record<string, unknown>);
   if (tote.status === "retired") return { kind: "retired", code, brand };
 
-  const { data: link } = await db().from("tote_list_totes").select("id, move_id, nickname, room").eq("tote_id", tote.id).is("released_at", null).maybeSingle();
+  const { data: link } = await db().from("tote_move_totes").select("id, move_id, nickname, room").eq("tote_id", tote.id).is("released_at", null).maybeSingle();
   if (!link) {
     const mine = await myMove();
-    const { data: free } = mine
-      ? await db().from("tote_list_totes").select("id, number, nickname").eq("move_id", mine.id).is("tote_id", null).is("released_at", null).order("number")
-      : { data: null };
-    return { kind: "open", code, brand, hasMove: !!mine, slots: (free ?? []).map((x) => ({ id: x.id as string, name: `Tote ${x.number}${x.nickname ? `: ${x.nickname}` : ""}` })) };
+    return { kind: "open", code, brand, hasMove: !!mine && belongsIn(tote as unknown as ToteRow, mine) };
   }
   if (!(await canAccessMove(link.move_id as string))) return { kind: "private", code, brand };
   const { data: items } = await db()
-    .from("tote_list_items")
+    .from("tote_move_items")
     .select("id, name, quantity, category")
     .eq("move_tote_id", link.id)
     .order("created_at");
@@ -199,13 +226,13 @@ export async function startToteMove(rawCode: string, emailIn: string): Promise<R
   if (!EMAIL_RE.test(email) || email.length > 200) return { ok: false, error: "Enter your email: we send your private link there." };
   const { data: tote } = await db().from("totes").select("id, status, business_id, booking_id").eq("code", code).maybeSingle();
   if (!tote || tote.status === "retired") return { ok: false, error: "This tote can't be used." };
-  const { data: taken } = await db().from("tote_list_totes").select("id").eq("tote_id", tote.id).is("released_at", null).maybeSingle();
+  const { data: taken } = await db().from("tote_move_totes").select("id").eq("tote_id", tote.id).is("released_at", null).maybeSingle();
   if (taken) return { ok: false, error: "This tote is already in someone's packing list." };
 
   if (tote.booking_id) {
-    const { data: b } = await db().from("tote_business_bookings").select("id, business_id, customer_email, access_token, tote_count").eq("id", tote.booking_id).maybeSingle();
+    const { data: b } = await db().from("tote_business_bookings").select("id, business_id, customer_email, access_token").eq("id", tote.booking_id).maybeSingle();
     if (b && (b.customer_email as string).trim().toLowerCase() === email && (await rentalMove(b as unknown as Parameters<typeof rentalMove>[0])))
-      await emailMoveAccess(email, rentalMoveToken(b.access_token as string)).catch((err: unknown) => console.error("[ToteMoves] access email failed:", err));
+      await emailMoveAccess(email, rentalMoveToken(b.access_token as string), code).catch((err: unknown) => console.error("[ToteMoves] access email failed:", err));
     return { ok: true, emailed: true };
   }
   const token = newMoveToken();
@@ -215,7 +242,7 @@ export async function startToteMove(rawCode: string, emailIn: string): Promise<R
     .select("id")
     .single();
   if (!move) return { ok: false, error: "Couldn't start. Please try again." };
-  await db().from("tote_list_totes").insert({ move_id: move.id, tote_id: tote.id });
+  await db().from("tote_move_totes").insert({ move_id: move.id, tote_id: tote.id });
   await emailMoveAccess(email, token).catch((err: unknown) => console.error("[ToteMoves] access email failed:", err));
   (await cookies()).set(MOVE_COOKIE, token, {
     httpOnly: true,
@@ -227,61 +254,65 @@ export async function startToteMove(rawCode: string, emailIn: string): Promise<R
   return { ok: true, emailed: false };
 }
 
-/** Put another tote into this device's list: on one of its numbered totes, or as a new one. */
-export async function addToteToMove(rawCode: string, slotId?: string): Promise<Result> {
+/** Put a scanned tote into this device's list. */
+export async function addToteToMove(rawCode: string): Promise<Result> {
+  const rl = await limit("tote-scan", 120);
+  if (rl) return { ok: false, error: rl };
   const move = await myMove();
   if (!move) return { ok: false, error: "Start your packing list first." };
   const code = normalizeToteCode(rawCode);
   if (!code) return { ok: false, error: "That tote code isn't valid." };
-  const { data: tote } = await db().from("totes").select("id, status").eq("code", code).maybeSingle();
-  if (!tote || tote.status === "retired") return { ok: false, error: "This tote can't be used." };
-  if (slotId) {
-    const { data, error } = await db().from("tote_list_totes").update({ tote_id: tote.id }).eq("id", slotId).eq("move_id", move.id).is("tote_id", null).is("released_at", null).select("id").maybeSingle();
-    if (error?.code === "23505") return { ok: false, error: "This tote is already in someone's packing list." };
-    return data ? { ok: true } : { ok: false, error: "That one already has a label. Pick another." };
-  }
-  const { error } = await db().from("tote_list_totes").insert({ move_id: move.id, tote_id: tote.id });
-  if (error) return { ok: false, error: error.code === "23505" ? "This tote is already in someone's packing list." : "Couldn't add the tote." };
-  return { ok: true };
+  const { data: tote } = await db().from("totes").select("id, status, business_id, booking_id").eq("code", code).maybeSingle();
+  if (!tote || !belongsIn(tote as unknown as ToteRow, move)) return { ok: false, error: "This tote isn't part of your rental." };
+  const row = await claimTote(tote.id as string, move.id);
+  if (row === "taken") return { ok: false, error: "This tote is already in someone's packing list." };
+  return row ? { ok: true } : { ok: false, error: "Couldn't add the tote. Try again." };
 }
 
 export interface RentalList {
   totes: MoveTote[];
-  /** Opens the list on this phone when a label is scanned (the labels point at the main site) */
-  labelUrl: string;
-  /** Their totes have QR labels (the business scanned them onto the rental) */
-  labeled: boolean;
+  /** Lets this phone's own camera open their totes too (labels point at the main site) */
+  accessUrl: string;
 }
 
-/** The packing list on a rental's page; null when it isn't started */
+/** The packing list on a rental's page; null until they scan their first tote */
 export async function getRentalList(rental: string): Promise<RentalList | null> {
   const { moveId } = await viewer(rental);
   if (!moveId) return null;
   const { getAppUrl } = await import("@/lib/url-helper");
-  const [totes, { data: m }] = await Promise.all([totesIn(moveId), db().from("tote_moves").select("booking_id").eq("id", moveId).maybeSingle()]);
-  const { data: label } = m?.booking_id ? await db().from("totes").select("id").eq("booking_id", m.booking_id).limit(1).maybeSingle() : { data: null };
-  return { totes, labeled: !!label, labelUrl: `${getAppUrl()}/q/access?t=${rentalMoveToken(rental)}` };
+  return { totes: await totesIn(moveId), accessUrl: `${getAppUrl()}/q/access?t=${rentalMoveToken(rental)}` };
 }
 
-/** Start it, from the rental page */
-export async function startRentalList(slug: string, rental: string): Promise<Result<{ list: RentalList }>> {
-  const rl = await limit("tote-move-start", 10);
+/** A tote scanned from the rental page: into their list the first time, open again after that */
+export async function scanRentalTote(slug: string, rental: string, scanned: string): Promise<Result<{ list: RentalList; open: string }>> {
+  const rl = await limit("tote-scan", 120);
   if (rl) return { ok: false, error: rl };
-  if (!RENTAL_RE.test(rental ?? "")) return { ok: false, error: "We couldn't find this rental." };
-  const { data: b } = await db()
-    .from("tote_business_bookings")
-    .select("id, business_id, customer_email, access_token, tote_count, status, payment_status, delivery_date, pickup_date, pickup_requested_at, tote_businesses!inner ( slug )")
-    .eq("access_token", rental)
-    .maybeSingle();
-  if (!b || b.payment_status === "pending" || (b.tote_businesses as unknown as { slug: string }).slug !== (slug ?? "").toLowerCase()) return { ok: false, error: "We couldn't find this rental." };
+  const lost = { ok: false as const, error: "We couldn't find this rental." };
+  if (!RENTAL_RE.test(rental ?? "")) return lost;
+  const code = codeFromScan(String(scanned ?? "").slice(0, 300));
+  if (!code) return { ok: false, error: "That isn't a tote label. Look for the QR code on the side of the tote." };
+  const [{ data: b }, { data: tote }] = await Promise.all([
+    db()
+      .from("tote_business_bookings")
+      .select("id, business_id, customer_email, access_token, status, payment_status, delivery_date, pickup_date, pickup_requested_at, tote_businesses!inner ( slug )")
+      .eq("access_token", rental)
+      .maybeSingle(),
+    db().from("totes").select("id, status, business_id, booking_id").eq("code", code).maybeSingle(),
+  ]);
+  if (!b || b.payment_status === "pending" || (b.tote_businesses as unknown as { slug: string }).slug !== (slug ?? "").toLowerCase()) return lost;
   if (!packingOpen(b as unknown as RentalDates, usToday())) return { ok: false, error: "Your packing list opens a few days before your drop-off." };
-  const list = (await rentalMove(b as unknown as Parameters<typeof rentalMove>[0])) && (await getRentalList(rental));
-  return list ? { ok: true, list } : { ok: false, error: "That didn't work. Try again." };
+  if (!tote || tote.status === "retired") return { ok: false, error: "We don't recognize that label. Check that it's on one of your rental totes." };
+  if (tote.business_id !== b.business_id || (tote.booking_id && tote.booking_id !== b.id)) return { ok: false, error: "That tote isn't part of your rental." };
+  const moveId = await rentalMove(b as unknown as Parameters<typeof rentalMove>[0]);
+  const row = moveId ? await claimTote(tote.id as string, moveId) : null;
+  if (row === "taken") return { ok: false, error: "That tote is in someone else's packing list." };
+  const list = row && (await getRentalList(rental));
+  return list ? { ok: true, list, open: row.moveToteId } : { ok: false, error: "That didn't work. Try again." };
 }
 
 /** A tote still out in one of this visitor's moves (returned totes are read-only). */
 async function ownedMoveTote(moveToteId: string, rental?: string): Promise<boolean> {
-  const { data } = await db().from("tote_list_totes").select("move_id").eq("id", moveToteId).is("released_at", null).maybeSingle();
+  const { data } = await db().from("tote_move_totes").select("move_id").eq("id", moveToteId).is("released_at", null).maybeSingle();
   return !!data && (await canAccessMove(data.move_id as string, await viewer(rental)));
 }
 
@@ -290,7 +321,7 @@ export async function updateMoveTote(moveToteId: string, input: { nickname?: str
   const patch: Record<string, unknown> = {};
   if (input.nickname !== undefined) patch.nickname = input.nickname.replace(/\s+/g, " ").trim().slice(0, 40) || null;
   if (input.room !== undefined) patch.room = input.room.replace(/\s+/g, " ").trim().slice(0, 40) || null;
-  await db().from("tote_list_totes").update(patch).eq("id", moveToteId);
+  await db().from("tote_move_totes").update(patch).eq("id", moveToteId);
   return { ok: true };
 }
 
@@ -308,24 +339,22 @@ export async function addMoveItems(moveToteId: string, items: { name: string; qu
     }))
     .filter((r) => r.name);
   if (!rows.length) return { ok: false, error: "Add at least one item." };
-  const { data, error } = await db().from("tote_list_items").insert(rows).select("id, name, quantity, category");
+  const { data, error } = await db().from("tote_move_items").insert(rows).select("id, name, quantity, category");
   if (error) return { ok: false, error: "Couldn't save the items." };
   return { ok: true, items: (data ?? []) as MoveItem[] };
 }
 
 export async function deleteMoveItem(itemId: string, rental?: string): Promise<Result> {
-  const { data: item } = await db().from("tote_list_items").select("id, move_tote_id, tote_list_totes!inner ( move_id, released_at )").eq("id", itemId).maybeSingle();
-  const link = item?.tote_list_totes as unknown as { move_id: string; released_at: string | null } | null;
+  const { data: item } = await db().from("tote_move_items").select("id, move_tote_id, tote_move_totes!inner ( move_id, released_at )").eq("id", itemId).maybeSingle();
+  const link = item?.tote_move_totes as unknown as { move_id: string; released_at: string | null } | null;
   if (!item || !link || link.released_at || !(await canAccessMove(link.move_id, await viewer(rental)))) return { ok: false, error: "Item not found." };
-  await db().from("tote_list_items").delete().eq("id", itemId);
+  await db().from("tote_move_items").delete().eq("id", itemId);
   return { ok: true };
 }
 
 export interface MoveTote {
   moveToteId: string;
-  /** "Tote 3" of the rental, and its label's code once we know it: one or both */
-  number: number | null;
-  code: string | null;
+  code: string;
   nickname: string | null;
   room: string | null;
   items: MoveItem[];
@@ -356,14 +385,14 @@ export async function listMyMoves(): Promise<{ signedIn: boolean; email: string 
   if (!ids.size) return { signedIn: !!v.email, email: v.email, moves: [] };
   const { data } = await db()
     .from("tote_moves")
-    .select("id, paid_at, tote_list_totes ( released_at )")
+    .select("id, paid_at, tote_move_totes ( released_at )")
     .in("id", [...ids])
     .order("paid_at", { ascending: false });
   return {
     signedIn: !!v.email,
     email: v.email,
     moves: (data ?? []).map((m) => {
-      const links = (m.tote_list_totes as unknown as { released_at: string | null }[]) ?? [];
+      const links = (m.tote_move_totes as unknown as { released_at: string | null }[]) ?? [];
       return { id: m.id as string, startedAt: m.paid_at as string, totes: links.length, active: links.filter((l) => !l.released_at).length };
     }),
   };
@@ -371,35 +400,17 @@ export async function listMyMoves(): Promise<{ signedIn: boolean; email: string 
 
 /** Every tote in a list: ones they have now, then returned ones */
 async function totesIn(moveId: string): Promise<MoveTote[]> {
-  const { data } = await db()
-    .from("tote_list_totes")
-    .select("id, number, nickname, room, released_at, totes ( code ), tote_list_items ( id, name, quantity, category )")
-    .eq("move_id", moveId)
-    .order("number", { nullsFirst: false })
-    .order("claimed_at");
-  const totes = (data ?? []).map((t) => ({
-    moveToteId: t.id as string,
-    number: (t.number as number | null) ?? null,
-    code: (t.totes as unknown as { code: string } | null)?.code ?? null,
-    nickname: (t.nickname as string | null) ?? null,
-    room: (t.room as string | null) ?? null,
-    items: (t.tote_list_items ?? []) as MoveItem[],
-    returned: !!t.released_at,
-  }));
+  const { data } = await db().from("tote_move_totes").select(LIST_TOTE).eq("move_id", moveId).order("claimed_at");
+  const totes = ((data ?? []) as unknown as Record<string, unknown>[]).map(asMoveTote);
   return [...totes.filter((t) => !t.returned), ...totes.filter((t) => t.returned)];
 }
 
-/** Everything in one move (this device's when no id is given). rentalUrl: the rental page it belongs to. */
-export async function getMyMove(moveId?: string): Promise<{ id: string; totes: MoveTote[]; rentalUrl: string | null } | null> {
+/** Everything in one move (this device's when no id is given). */
+export async function getMyMove(moveId?: string): Promise<{ id: string; totes: MoveTote[] } | null> {
   const v = await viewer();
   const id = moveId ?? v.moveId ?? (await myMove())?.id;
   if (!id || !(await canAccessMove(id, v))) return null;
-  const [totes, { data }] = await Promise.all([
-    totesIn(id),
-    db().from("tote_moves").select("tote_business_bookings ( access_token, tote_businesses ( slug, custom_domain ) )").eq("id", id).maybeSingle(),
-  ]);
-  const b = data?.tote_business_bookings as unknown as { access_token: string; tote_businesses: { slug: string; custom_domain: string | null } } | null;
-  return { id, totes, rentalUrl: b ? `${storefrontUrl(b.tote_businesses.slug, b.tote_businesses.custom_domain)}/booking/${b.access_token}` : null };
+  return { id, totes: await totesIn(id) };
 }
 
 /**
@@ -459,7 +470,7 @@ export async function scanToteContents(
   const rl = await limit("tote-move-ai-scan", 40);
   if (rl) return { ok: false, error: rl };
   const { data: link } = await db()
-    .from("tote_list_totes")
+    .from("tote_move_totes")
     .select("id, move_id, nickname, room")
     .eq("id", moveToteId)
     .is("released_at", null)
@@ -472,9 +483,9 @@ export async function scanToteContents(
 
   // Categories already in this move, so the AI reuses them.
   const { data: used } = await db()
-    .from("tote_list_items")
-    .select("category, tote_list_totes!inner ( move_id )")
-    .eq("tote_list_totes.move_id", move.id)
+    .from("tote_move_items")
+    .select("category, tote_move_totes!inner ( move_id )")
+    .eq("tote_move_totes.move_id", move.id)
     .not("category", "is", null)
     .limit(500);
   const known = Array.from(new Set((used ?? []).map((r) => r.category as string))).slice(0, 40);
@@ -522,12 +533,12 @@ Rules:
     }))
     .filter((r) => r.name);
   if (!rows.length) return { ok: false, error: "Nothing recognizable in that photo. Try again with the lid off and good light, or type items in." };
-  const { data: saved, error } = await db().from("tote_list_items").insert(rows).select("id, name, quantity, category");
+  const { data: saved, error } = await db().from("tote_move_items").insert(rows).select("id, name, quantity, category");
   if (error) return { ok: false, error: "Couldn't save the items." };
 
   const patch: Record<string, string> = {};
   if (!name && result.toteName.trim()) patch.nickname = result.toteName.trim().slice(0, 40);
   if (!room && result.room.trim()) patch.room = result.room.trim().slice(0, 40);
-  if (Object.keys(patch).length) await db().from("tote_list_totes").update(patch).eq("id", link.id);
+  if (Object.keys(patch).length) await db().from("tote_move_totes").update(patch).eq("id", link.id);
   return { ok: true, items: (saved ?? []) as MoveItem[], nickname: patch.nickname ?? (name || null), room: patch.room ?? (room || null) };
 }
