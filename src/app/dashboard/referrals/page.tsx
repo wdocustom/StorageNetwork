@@ -1,35 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getSessionUser, getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { getMyNetworkReferrals, type ReferralItem } from "@/app/actions/my-network-referrals";
 import { DollarSign, Loader2, CheckCircle2, Clock, MapPin } from "lucide-react";
 import { roundMoney } from "@/utils/mathHelpers";
 import PageHeader from "@/components/dashboard/PageHeader";
 import { useCurrency, CurrencySymbol } from "@/components/currency/CurrencyContext";
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Types
-// ═══════════════════════════════════════════════════════════════════════════
-
-interface ReferralItem {
-  id: string;
-  bounty_status: string;
-  bounty_amount: number | null;
-  deposit_amount: number | null;
-  address_city: string | null;
-  address_state: string | null;
-  address_zip: string | null;
-  estimated_price: number | null;
-  created_at: string;
-  deposit_paid: boolean;
-  // The installer who received the job
-  installer_id: string | null;
-  installer_profile?: {
-    business_name: string | null;
-    city: string | null;
-    state: string | null;
-  } | null;
-}
 
 /** Estimate the bounty for a pending referral: 30% of deposit, min $15 */
 function estimateBounty(ref: ReferralItem): number {
@@ -47,51 +23,18 @@ function estimateBounty(ref: ReferralItem): number {
 
 export default function ReferralsPage() {
   const __sym = useCurrency().symbol;
-  const supabase = getSupabaseBrowserClient();
   const [referrals, setReferrals] = useState<ReferralItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   const fetchReferrals = useCallback(async () => {
-    const user = await getSessionUser(supabase);
-    if (!user) {
+    const mine = await getMyNetworkReferrals().catch(() => []);
+    if (!mine) {
       window.location.href = "/login";
       return;
     }
-
-    const { data } = await supabase
-      .from("leads")
-      .select(
-        "id, bounty_status, bounty_amount, deposit_amount, address_city, address_state, address_zip, estimated_price, created_at, deposit_paid, installer_id"
-      )
-      .eq("referring_installer_id", user.id)
-      .order("created_at", { ascending: false });
-
-    if (data && data.length > 0) {
-      // Fetch installer profiles for each referral
-      const installerIds = Array.from(new Set(data.map((r) => r.installer_id).filter(Boolean))) as string[];
-      let profileMap: Record<string, { business_name: string | null; city: string | null; state: string | null }> = {};
-
-      if (installerIds.length > 0) {
-        const { data: profiles } = await supabase
-          .from("profiles")
-          .select("id, business_name, city, state")
-          .in("id", installerIds);
-
-        if (profiles) {
-          profileMap = Object.fromEntries(profiles.map((p) => [p.id, p]));
-        }
-      }
-
-      const enriched = data.map((r) => ({
-        ...r,
-        installer_profile: r.installer_id ? profileMap[r.installer_id] || null : null,
-      }));
-
-      setReferrals(enriched as ReferralItem[]);
-    }
-
+    setReferrals(mine);
     setLoading(false);
-  }, [supabase]);
+  }, []);
 
   useEffect(() => {
     fetchReferrals();

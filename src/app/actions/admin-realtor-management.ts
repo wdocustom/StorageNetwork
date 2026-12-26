@@ -18,11 +18,13 @@
 // pulling the trigger.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { isSelf } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 
 // ── Admin guard helper ─────────────────────────────────────────────────────
 
 async function assertAdmin(adminUserId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await isSelf(adminUserId))) return { ok: false, error: "Not authorized." };
   const supabase = getServiceClient();
   const { data } = await supabase
     .from("profiles")

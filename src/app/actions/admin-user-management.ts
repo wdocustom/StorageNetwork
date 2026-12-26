@@ -1,5 +1,6 @@
 "use server";
 
+import { isSelf } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import Stripe from "stripe";
 import { stripeConfig } from "@/lib/stripe/http";
@@ -130,7 +131,7 @@ export async function getUserDeletionPreflight(
       .select("is_admin")
       .eq("id", adminUserId)
       .single();
-    if (!admin?.is_admin) {
+    if (!admin?.is_admin || !(await isSelf(adminUserId))) {
       return { success: false, error: "Not authorized.", ...empty };
     }
 
@@ -340,7 +341,7 @@ export async function deleteUserCompletely(
       .select("is_admin")
       .eq("id", adminUserId)
       .single();
-    if (!admin?.is_admin) {
+    if (!admin?.is_admin || !(await isSelf(adminUserId))) {
       return { success: false, error: "Not authorized.", log };
     }
 
