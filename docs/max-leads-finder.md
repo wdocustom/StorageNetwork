@@ -266,6 +266,7 @@ check everything and tell you what would happen, but save nothing.
 | `leadId` | Yes | From `ingest`. |
 | `replyUrl` | Yes | Link to your comment or message. |
 | `via` | Yes | `business`: you pointed them to the business. `dms`: you brought them to our DMs. |
+| `channel` | Optional | `comment` or `dm`: how you sent it. Left out, we go by `replyUrl` (an inbox link is a DM). |
 | `text` | Yes | Exactly what you posted. The business sees it. |
 
 **Couldn't reach them?** (Their DMs are closed to accounts they don't follow,
@@ -303,10 +304,19 @@ POST /api/max-leads/conversation
 - `from`: `us` or `them`. `channel`: `comment` or `dm`. `at`: when it was
   sent.
 - Resending the whole thread is fine: repeats are ignored.
-- The business sees everything we say and their public comments. **Their
-  DMs stay private** (the card just says they replied) until you hand them
-  off with their OK; then the business sees the whole conversation.
-- The text you send to `replied` already starts the conversation.
+- The business sees everything we say and every public comment. What people
+  answer in DMs depends on who they are:
+  - **Businesses** (`partner` leads: movers, organizers, property managers;
+    and listing agents): the business sees the whole conversation as soon as
+    they reply. **Your first message has to say so**: "We'll share your reply
+    with them so they can set it up." The templates do. If an earlier message
+    didn't say it, say it in your next one.
+  - **People who are moving**: their DMs stay private (the card just says
+    they replied) until you hand them off with their OK. Ask them.
+- The text you send to `replied` already starts the conversation. Don't send
+  it here again as a comment if it was a DM.
+- Hand a business off as soon as it's happy to be contacted, the same as
+  anyone else: that's when the owner gets the details and a notification.
 
 ## 4. Hand off someone who's ready
 

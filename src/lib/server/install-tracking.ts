@@ -1,3 +1,4 @@
+import { emailButton } from "@/lib/emails/components/emailParts";
 // ═══════════════════════════════════════════════════════════════════════════
 // Install tracking — manual steps + day-before reminder (migration 141)
 //
@@ -41,9 +42,9 @@ export function stageEmails(stage: InstallStage): stage is "built" {
 /** The "keep the page open" note in the built and reminder emails. */
 function keepPageOpenNote(installerName: string): string {
   return `
-    <div style="background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px;margin:0 0 24px;">
-      <p style="margin:0 0 4px;color:#ffffff;font-size:14px;font-weight:800;">On install day</p>
-      <p style="margin:0;color:#94a3b8;font-size:13px;line-height:1.6;">
+    <div style="background:#111111;border:1px solid #262626;border-radius:12px;padding:16px;margin:0 0 24px;">
+      <p style="margin:0 0 4px;color:#ffffff;font-size:15px;font-weight:800;">On install day</p>
+      <p style="margin:0;color:#a3a3a3;font-size:14px;line-height:1.6;">
         Keep your tracking page open and refresh it &mdash; it updates when ${installerName} is loaded up and on the way.
       </p>
     </div>`;
@@ -99,9 +100,7 @@ function trackButton(url: string | undefined): string {
   if (!url) return "";
   return `
     <div style="text-align:center;margin:0 0 24px;">
-      <a href="${url}" style="display:inline-block;background:#facc15;color:#0f172a;padding:14px 40px;border-radius:12px;font-weight:900;text-decoration:none;font-size:14px;text-transform:uppercase;letter-spacing:0.5px;">
-        Track Your Install &rarr;
-      </a>
+      ${emailButton(url, "Track your install")}
     </div>`;
 }
 
@@ -120,15 +119,15 @@ export async function sendBuiltEmail(p: {
 
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
   const html = emailShell(
-    "Your Rack Is Built",
+    "Your rack is built",
     `
-    <p style="margin:0 0 16px;color:#e2e8f0;font-size:16px;">Hi ${firstName},</p>
-    <p style="margin:0 0 24px;color:#94a3b8;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Hi ${firstName},</p>
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       <strong style="color:#facc15;">${installerName}</strong> has finished building your rack${when ? ` and it&rsquo;s ready for your install on <strong style="color:#ffffff;">${escapeHtml(when)}</strong>` : ""}.
     </p>
     ${keepPageOpenNote(installerName)}
     ${trackButton(trackInstallUrl(p.leadId))}
-    ${p.installer.phone ? `<p style="margin:0;color:#64748b;font-size:12px;text-align:center;">Questions? Call or text ${escapeHtml(p.installer.phone)}, or reply to this email.</p>` : ""}
+    ${p.installer.phone ? `<p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">Questions? Call or text ${escapeHtml(p.installer.phone)}, or reply to this email.</p>` : ""}
     `
   );
   return sendTransactionalEmail({
@@ -251,18 +250,18 @@ async function sendReminderEmail({
   const calendarUrl = event ? installCalendarUrl(leadId) : undefined;
 
   const row = (k: string, v: string) =>
-    `<tr><td style="padding:8px 0;color:#94a3b8;font-size:13px;">${k}</td><td style="padding:8px 0;color:#ffffff;font-size:13px;text-align:right;font-weight:600;">${v}</td></tr>`;
+    `<tr><td style="padding:8px 0;color:#a3a3a3;font-size:14px;">${k}</td><td style="padding:8px 0;color:#ffffff;font-size:14px;text-align:right;font-weight:600;">${v}</td></tr>`;
 
   const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
   const { senderEmail } = await import("@/lib/emails/core");
   const html = emailShell(
-    "Your Install Is Tomorrow",
+    "Your install is tomorrow",
     `
-    <p style="margin:0 0 16px;color:#e2e8f0;font-size:16px;">Hi ${firstName},</p>
-    <p style="margin:0 0 20px;color:#94a3b8;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Hi ${firstName},</p>
+    <p style="margin:0 0 20px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       Just a reminder: <strong style="color:#facc15;">${installerName}</strong> will be out to install your storage rack tomorrow.
     </p>
-    <div style="background:#1e293b;border:1px solid #334155;border-radius:16px;padding:20px;text-align:center;margin:0 0 20px;">
+    <div style="background:#111111;border:1px solid #262626;border-radius:16px;padding:20px;text-align:center;margin:0 0 20px;">
       <p style="margin:0;color:#facc15;font-size:20px;font-weight:900;">${escapeHtml(when)}</p>
       ${calendarUrl ? addToCalendarHtml(calendarUrl) : ""}
     </div>
@@ -271,12 +270,12 @@ async function sendReminderEmail({
       ${address ? row("Where", escapeHtml(address)) : ""}
       ${balance > 0 ? row("Balance due at install", `$${balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`) : ""}
     </table>
-    <p style="margin:0 0 24px;color:#94a3b8;font-size:14px;line-height:1.6;">
+    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.6;">
       Please clear the wall and floor where your rack is going.
     </p>
     ${keepPageOpenNote(installerName)}
     ${trackButton(trackInstallUrl(lead.id as string))}
-    <p style="margin:0;color:#64748b;font-size:12px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       Need to change something? ${installer.phone ? `Call or text ${escapeHtml(installer.phone)}, or reply` : "Reply"} to this email.
     </p>
     `

@@ -1,3 +1,4 @@
+import { emailButton } from "@/lib/emails/components/emailParts";
 import { createHash, randomBytes } from "crypto";
 import { getServiceClient } from "@/lib/supabase-server";
 
@@ -82,9 +83,9 @@ export async function emailMoveAccess(email: string, token: string, code?: strin
     subject: "Your packing list is ready",
     html: emailShell(
       "Your packing list",
-      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:16px;">You're all set. Scan any tote to list what's inside, then search your whole move for anything.</p>
-      <p style="margin:0 0 24px;color:#94a3b8;font-size:15px;">This link opens your list on any phone or computer. Keep it to yourself: anyone with it can see your list.</p>
-      <div style="text-align:center;margin:24px 0;"><a href="${link}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:14px 32px;border-radius:10px;text-decoration:none;font-weight:700;">Open my packing list</a></div>`,
+      `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">You're all set. Scan any tote to list what's inside, then search your whole move for anything.</p>
+      <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;">This link opens your list on any phone or computer. Keep it to yourself: anyone with it can see your list.</p>
+      <div style="text-align:center;margin:24px 0;">${emailButton(link, "Open my packing list")}</div>`,
     ),
   });
 }
@@ -99,9 +100,9 @@ export async function emailMoveSignIn(email: string, token: string) {
     subject: "Open your packing lists",
     html: emailShell(
       "Your packing lists",
-      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:16px;">Tap below to see every move you've listed, and what was in each tote.</p>
-      <div style="text-align:center;margin:24px 0;"><a href="${link}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:14px 32px;border-radius:10px;text-decoration:none;font-weight:700;">Open my packing lists</a></div>
-      <p style="margin:0;color:#94a3b8;font-size:13px;">The link works once and expires in an hour. Didn't ask for it? Ignore this email.</p>`,
+      `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Tap below to see every move you've listed, and what was in each tote.</p>
+      <div style="text-align:center;margin:24px 0;">${emailButton(link, "Open my packing lists")}</div>
+      <p style="margin:0;color:#a3a3a3;font-size:14px;">The link works once and expires in an hour. Didn't ask for it? Ignore this email.</p>`,
     ),
   });
 }

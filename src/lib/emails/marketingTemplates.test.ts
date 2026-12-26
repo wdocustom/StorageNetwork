@@ -31,15 +31,15 @@ describe("repeat-order email", () => {
     const { subject, html } = buildRepeatOrderEmail(input);
     expect(subject).toContain("holidays");
     expect(subject).toContain("Acme <Racks>"); // subject is plain text, not HTML
-    expect(html).toContain("Get Organized for the Holidays");
+    expect(html).toContain("Get organized for the holidays");
   });
 
   it("renders the CTA as an image (Gmail dark mode can't recolor it) linking to the booking page", () => {
     const { html } = buildRepeatOrderEmail(input);
     const { bookUrl } = repeatOrderUrls(input);
     expect(html).toContain(`<a href="${bookUrl}"`);
-    expect(html).toContain("/email/cta-order-another-rack.png");
-    expect(html).toContain('alt="Get Organized');
+    expect(html).toContain("/email/buttons/order-another-rack.png");
+    expect(html).toContain('alt="Order another rack');
     // Yellow cell + black alt text keep it legible if images are blocked.
     expect(html).toContain('bgcolor="#facc15"');
   });

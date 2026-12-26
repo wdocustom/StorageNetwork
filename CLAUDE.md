@@ -81,8 +81,8 @@ booking updates and other service emails keep their own rules.
   text, buttons at least 44px tall. No scripts, web fonts or forms.
 - Black `#000000`, yellow `#facc15`, white text, system fonts, logo at
   `/landing_page_logo.png`. Must stay readable when a mail app forces its own
-  dark or light mode; Gmail recolors dark text on light buttons, so see
-  `imageButton` in `src/lib/emails/marketingTemplates.ts`.
+  dark or light mode; Gmail recolors dark text on light buttons, so
+  buttons are pictures: use `emailButton`.
 - Under 102KB (Gmail clips there); aim for under 50KB. It must make sense
   with images off: offer, price and CTA are always live text or alt text.
 - Escape every customer value with `escapeHtml`.
@@ -122,6 +122,17 @@ booking updates and other service emails keep their own rules.
   Ship new campaigns switched off, and test-send only to the user.
 - Test eligibility, opt-outs, no double sends, and HTML size.
 
+## All emails, service ones too
+
+- One look: every email sits on `emailPage`
+  (`src/lib/emails/components/masterEmailLayout.ts`), through
+  `masterEmailLayout`/`emailShell` or `marketingShell`, and uses the pieces in
+  `components/emailParts.ts` (`emailButton`, `secondaryLink`, `detailsTable`,
+  `eyebrow`, `noticeBox`). Don't write buttons or rows by hand.
+- A new button label goes in `components/buttonLabels.ts`; then run
+  `node scripts/email-buttons.mjs` to draw its picture.
+- Sentence case, no all-caps labels, no emoji. Never dark text on yellow.
+
 ## Privacy and secrets
 
 - Keep the user's name and email out of code, commits and requests to
@@ -154,5 +165,6 @@ account. It reads and writes through the site's API with the
 - Free lead packs use Gemini Flash-Lite with every lead's website checked
   (`src/lib/server/lead-research.ts`). Website checks only work in
   production, not from the sandbox.
-- Lead cards show Storage Network's conversation with each lead; the
-  lead's private messages stay hidden until they agree to be handed off.
+- Lead cards show Storage Network's conversation with each lead. Businesses'
+  (movers, realtors) replies show right away, and our first message says so;
+  people moving keep theirs private until they agree to be handed off.

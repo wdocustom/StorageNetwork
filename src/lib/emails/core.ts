@@ -161,7 +161,6 @@ function isTemporary(err: unknown): boolean {
   return typeof code === "string" ? TEMPORARY.has(code) : !(err instanceof TypeError);
 }
 
-// emailShell is now an alias for the pure-black masterEmailLayout. Kept as
-// a named export so existing import sites keep working — every email in the
-// system now renders with the same layout.
+// The page service emails sit on. Marketing emails use marketingShell, which is
+// the same page with an unsubscribe footer (components/masterEmailLayout.ts).
 export const emailShell = masterEmailLayout;

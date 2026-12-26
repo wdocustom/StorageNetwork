@@ -1,5 +1,6 @@
 "use server";
 
+import { emailButton } from "@/lib/emails/components/emailParts";
 import { getServiceClient } from "@/lib/supabase-server";
 import { getAppUrl } from "@/lib/url-helper";
 
@@ -79,29 +80,29 @@ export async function processReviewAnnouncement(): Promise<AnnouncementResult> {
       const profileUrl = `${baseUrl}/dashboard/profile`;
 
       const html = emailShell(
-        "New Feature: Verified Customer Reviews",
+        "New feature: Verified customer reviews",
         `
-        <p style="margin:0 0 16px;color:#e2e8f0;font-size:16px;">Hi ${name},</p>
+        <p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Hi ${name},</p>
 
-        <p style="margin:0 0 20px;color:#94a3b8;font-size:15px;line-height:1.7;">
+        <p style="margin:0 0 20px;color:#e5e5e5;font-size:16px;line-height:1.7;">
           We just launched something big &mdash; <strong style="color:#facc15;">verified customer reviews</strong>.
           This is the feature that turns your completed jobs into a sales engine.
           Real reviews from real customers, verified by the platform, displayed on your portfolio page.
         </p>
 
         <!-- Feature Hero -->
-        <div style="background:linear-gradient(135deg,#1e293b,#334155);border-radius:12px;padding:24px;margin-bottom:20px;border:1px solid #facc15;text-align:center;">
+        <div style="background:#111111;border-radius:12px;padding:24px;margin-bottom:20px;border:1px solid #facc15;text-align:center;">
           <div style="font-size:36px;margin-bottom:8px;">&#11088;&#11088;&#11088;&#11088;&#11088;</div>
-          <p style="margin:0 0 8px;color:#facc15;font-size:22px;font-weight:900;">Verified Customer Reviews</p>
-          <p style="margin:0;color:#e2e8f0;font-size:14px;line-height:1.6;">
+          <p style="margin:0 0 8px;color:#facc15;font-size:22px;font-weight:900;">Verified customer reviews</p>
+          <p style="margin:0;color:#e5e5e5;font-size:15px;line-height:1.6;">
             One click to request &bull; Verified badge on every review &bull; Showcased on your portfolio
           </p>
         </div>
 
         <!-- Why Reviews Matter -->
-        <div style="background:linear-gradient(135deg,#1e293b,#334155);border-radius:12px;padding:20px 24px;margin-bottom:16px;border-left:3px solid #facc15;">
-          <p style="margin:0 0 10px;color:#facc15;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:1px;">Why This Matters</p>
-          <p style="margin:0;color:#e2e8f0;font-size:14px;line-height:1.8;">
+        <div style="background:#111111;border-radius:12px;padding:20px 24px;margin-bottom:16px;border-left:3px solid #facc15;">
+          <p style="margin:0 0 10px;color:#facc15;font-size:14px;font-weight:800;">Why this matters</p>
+          <p style="margin:0;color:#e5e5e5;font-size:15px;line-height:1.8;">
             When a customer is deciding between you and another installer, <strong>reviews are the tiebreaker</strong>.
             92% of consumers read reviews before making a purchase. Your portfolio page now shows your
             average rating, a star distribution chart, and individual reviews with a <span style="color:#22c55e;">&#10003; Verified</span>
@@ -110,26 +111,26 @@ export async function processReviewAnnouncement(): Promise<AnnouncementResult> {
         </div>
 
         <!-- How It Works for You -->
-        <div style="background:linear-gradient(135deg,#1e293b,#334155);border-radius:12px;padding:20px 24px;margin-bottom:16px;border-left:3px solid #facc15;">
-          <p style="margin:0 0 10px;color:#facc15;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:1px;">How It Works</p>
-          <p style="margin:0;color:#e2e8f0;font-size:14px;line-height:1.8;">
+        <div style="background:#111111;border-radius:12px;padding:20px 24px;margin-bottom:16px;border-left:3px solid #facc15;">
+          <p style="margin:0 0 10px;color:#facc15;font-size:14px;font-weight:800;">How it works</p>
+          <p style="margin:0;color:#e5e5e5;font-size:15px;line-height:1.8;">
             Open any <strong>completed job</strong> in your dashboard. You&rsquo;ll see a new <strong>&ldquo;Customer Review&rdquo;</strong>
             section with two options:
           </p>
           <table style="width:100%;border-collapse:collapse;margin-top:12px;">
             <tr>
               <td style="padding:6px 0;vertical-align:top;width:24px;">
-                <span style="color:#facc15;font-size:14px;font-weight:bold;">1.</span>
+                <span style="color:#facc15;font-size:15px;font-weight:bold;">1.</span>
               </td>
-              <td style="padding:6px 0;color:#e2e8f0;font-size:14px;">
+              <td style="padding:6px 0;color:#e5e5e5;font-size:15px;">
                 <strong>Send via Email</strong> &mdash; sends a branded email to your customer with a one-click review link
               </td>
             </tr>
             <tr>
               <td style="padding:6px 0;vertical-align:top;width:24px;">
-                <span style="color:#facc15;font-size:14px;font-weight:bold;">2.</span>
+                <span style="color:#facc15;font-size:15px;font-weight:bold;">2.</span>
               </td>
-              <td style="padding:6px 0;color:#e2e8f0;font-size:14px;">
+              <td style="padding:6px 0;color:#e5e5e5;font-size:15px;">
                 <strong>Copy Link</strong> &mdash; copies the review URL so you can text it, DM it, or share however you like
               </td>
             </tr>
@@ -137,9 +138,9 @@ export async function processReviewAnnouncement(): Promise<AnnouncementResult> {
         </div>
 
         <!-- What Customers See -->
-        <div style="background:linear-gradient(135deg,#1e293b,#334155);border-radius:12px;padding:20px 24px;margin-bottom:16px;border-left:3px solid #facc15;">
-          <p style="margin:0 0 10px;color:#facc15;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:1px;">What Your Customers See</p>
-          <p style="margin:0;color:#e2e8f0;font-size:14px;line-height:1.8;">
+        <div style="background:#111111;border-radius:12px;padding:20px 24px;margin-bottom:16px;border-left:3px solid #facc15;">
+          <p style="margin:0 0 10px;color:#facc15;font-size:14px;font-weight:800;">What your customers see</p>
+          <p style="margin:0;color:#e5e5e5;font-size:15px;line-height:1.8;">
             Your customer gets a simple, beautiful review page. <strong>No login required.</strong>
             They tap a star rating, pick quick tags like <em>&ldquo;Professional&rdquo;</em>, <em>&ldquo;On Time&rdquo;</em>,
             <em>&ldquo;Quality Build&rdquo;</em>, and optionally write a few words. It takes less than 30 seconds.
@@ -148,9 +149,9 @@ export async function processReviewAnnouncement(): Promise<AnnouncementResult> {
         </div>
 
         <!-- Portfolio Display -->
-        <div style="background:linear-gradient(135deg,#1e293b,#334155);border-radius:12px;padding:20px 24px;margin-bottom:16px;border-left:3px solid #facc15;">
-          <p style="margin:0 0 10px;color:#facc15;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:1px;">Your Portfolio, Upgraded</p>
-          <p style="margin:0;color:#e2e8f0;font-size:14px;line-height:1.8;">
+        <div style="background:#111111;border-radius:12px;padding:20px 24px;margin-bottom:16px;border-left:3px solid #facc15;">
+          <p style="margin:0 0 10px;color:#facc15;font-size:14px;font-weight:800;">Your portfolio, upgraded</p>
+          <p style="margin:0;color:#e5e5e5;font-size:15px;line-height:1.8;">
             Reviews automatically appear on your <strong>/p/ portfolio page</strong> with your average rating,
             star distribution bars, and top tags. Customers who visit your page see real testimonials
             from real homeowners. You can toggle reviews on or off anytime from your
@@ -159,59 +160,57 @@ export async function processReviewAnnouncement(): Promise<AnnouncementResult> {
         </div>
 
         <!-- Action: Go request reviews NOW -->
-        <div style="background:#0f172a;border:2px solid #facc15;border-radius:12px;padding:24px;margin-bottom:24px;text-align:center;">
-          <p style="margin:0 0 4px;color:#facc15;font-size:16px;font-weight:900;text-transform:uppercase;letter-spacing:1px;">
-            Start Collecting Reviews Today
+        <div style="background:#111111;border:2px solid #facc15;border-radius:12px;padding:24px;margin-bottom:24px;text-align:center;">
+          <p style="margin:0 0 4px;color:#facc15;font-size:16px;font-weight:900;">
+            Start collecting reviews today
           </p>
-          <p style="margin:0 0 16px;color:#94a3b8;font-size:13px;line-height:1.6;">
-            Go to any completed job and hit <strong style="color:#e2e8f0;">&ldquo;Request Review&rdquo;</strong> or <strong style="color:#e2e8f0;">&ldquo;Copy Link&rdquo;</strong>.
+          <p style="margin:0 0 16px;color:#a3a3a3;font-size:14px;line-height:1.6;">
+            Go to any completed job and hit <strong style="color:#e5e5e5;">&ldquo;Request Review&rdquo;</strong> or <strong style="color:#e5e5e5;">&ldquo;Copy Link&rdquo;</strong>.
             <br />We recommend starting with your happiest customers.
           </p>
-          <a href="${dashboardUrl}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:14px 36px;border-radius:10px;text-decoration:none;font-weight:700;font-size:14px;text-transform:uppercase;letter-spacing:0.5px;">
-            Open My Jobs &rarr;
-          </a>
+          ${emailButton(dashboardUrl, "Open my jobs")}
         </div>
 
         <!-- Tips -->
-        <div style="background:linear-gradient(135deg,#1e293b,#334155);border-radius:12px;padding:20px 24px;margin-bottom:24px;border-left:3px solid #facc15;">
-          <p style="margin:0 0 10px;color:#facc15;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:1px;">Pro Tips for Getting Great Reviews</p>
+        <div style="background:#111111;border-radius:12px;padding:20px 24px;margin-bottom:24px;border-left:3px solid #facc15;">
+          <p style="margin:0 0 10px;color:#facc15;font-size:14px;font-weight:800;">Pro tips for getting great reviews</p>
           <table style="width:100%;border-collapse:collapse;">
             <tr>
               <td style="padding:6px 0;vertical-align:top;width:24px;">
-                <span style="color:#facc15;font-size:14px;">&#128161;</span>
+                <span style="color:#facc15;font-size:15px;">&#10003;</span>
               </td>
-              <td style="padding:6px 0;color:#e2e8f0;font-size:14px;">
+              <td style="padding:6px 0;color:#e5e5e5;font-size:15px;">
                 <strong>Ask right after the install</strong> &mdash; the experience is fresh and they&rsquo;re excited about their new storage
               </td>
             </tr>
             <tr>
               <td style="padding:6px 0;vertical-align:top;width:24px;">
-                <span style="color:#facc15;font-size:14px;">&#128241;</span>
+                <span style="color:#facc15;font-size:15px;">&#10003;</span>
               </td>
-              <td style="padding:6px 0;color:#e2e8f0;font-size:14px;">
+              <td style="padding:6px 0;color:#e5e5e5;font-size:15px;">
                 <strong>Text the link</strong> &mdash; texts have a 98% open rate vs. 20% for email. Use &ldquo;Copy Link&rdquo; and send via text
               </td>
             </tr>
             <tr>
               <td style="padding:6px 0;vertical-align:top;width:24px;">
-                <span style="color:#facc15;font-size:14px;">&#127942;</span>
+                <span style="color:#facc15;font-size:15px;">&#10003;</span>
               </td>
-              <td style="padding:6px 0;color:#e2e8f0;font-size:14px;">
+              <td style="padding:6px 0;color:#e5e5e5;font-size:15px;">
                 <strong>Start with your best jobs</strong> &mdash; request from customers you know were thrilled with the work
               </td>
             </tr>
             <tr>
               <td style="padding:6px 0;vertical-align:top;width:24px;">
-                <span style="color:#facc15;font-size:14px;">&#128640;</span>
+                <span style="color:#facc15;font-size:15px;">&#10003;</span>
               </td>
-              <td style="padding:6px 0;color:#e2e8f0;font-size:14px;">
+              <td style="padding:6px 0;color:#e5e5e5;font-size:15px;">
                 <strong>5 reviews is the magic number</strong> &mdash; that&rsquo;s when your portfolio starts converting significantly more visitors into bookings
               </td>
             </tr>
           </table>
         </div>
 
-        <p style="margin:0;color:#94a3b8;font-size:13px;text-align:center;line-height:1.6;">
+        <p style="margin:0;color:#a3a3a3;font-size:14px;text-align:center;line-height:1.6;">
           Every review strengthens your reputation on the platform.<br />
           The installers who collect reviews first will have a major advantage.
         </p>

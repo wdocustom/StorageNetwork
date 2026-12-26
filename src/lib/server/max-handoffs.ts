@@ -1,3 +1,4 @@
+import { emailButton, secondaryLink } from "@/lib/emails/components/emailParts";
 import "server-only";
 import zipcodes from "@/lib/zipcodes";
 import type { PlanBill } from "@/lib/plan-bill";
@@ -148,10 +149,7 @@ const asHandoff = (r: Row) => ({
   audience: r.audience,
 });
 
-const td = "padding:6px 12px 6px 0;vertical-align:top;font-size:14px;";
-const button = (href: string, label: string) =>
-  `<a href="${escapeHtml(href)}" style="display:inline-block;background:#FFC42E;color:#0E1A2B;font-weight:800;padding:12px 20px;border-radius:10px;text-decoration:none;margin:0 8px 8px 0;">${escapeHtml(label)}</a>`;
-
+const td = "padding:6px 12px 6px 0;vertical-align:top;font-size:15px;";
 /** Tell the business: Contacts and a push (on Storage Network), and an email (everyone). */
 async function notify(id: string, businessId: string, nowReady: boolean): Promise<void> {
   const [{ data: row }, { data: biz }] = await Promise.all([
@@ -212,11 +210,14 @@ async function notify(id: string, businessId: string, nowReady: boolean): Promis
         : nowReady
           ? "They were planning ahead and just told us they're ready. Reach out today."
           : "We talked with them and they're ready for totes. Reach out today while they're ready.";
-    const rows = lines.map((l) => `<tr><td style="${td}color:#94a3b8;white-space:nowrap;">${escapeHtml(l.label)}</td><td style="${td}color:#f1f5f9;">${escapeHtml(l.value)}</td></tr>`).join("");
-    const buttons = [
-      r.conversation_url ? button(r.conversation_url, "See the conversation") : r.profile_url ? button(r.profile_url, "See their profile") : "",
-      b.max_only ? button(clientLink(b.max_link_token), "See all your leads") : button(`${BASE}/rentals/dashboard`, "Open your dashboard"),
-    ].join("");
+    const rows = lines.map((l) => `<tr><td style="${td}color:#a3a3a3;white-space:nowrap;">${escapeHtml(l.label)}</td><td style="${td}color:#ffffff;">${escapeHtml(l.value)}</td></tr>`).join("");
+    const all = b.max_only ? clientLink(b.max_link_token) : `${BASE}/rentals/dashboard`;
+    const allLabel = b.max_only ? "See all your leads" : "Open your dashboard";
+    const buttons = r.conversation_url
+      ? emailButton(r.conversation_url, "See the conversation") + secondaryLink(all, allLabel)
+      : r.profile_url
+        ? emailButton(r.profile_url, "See their profile") + secondaryLink(all, allLabel)
+        : emailButton(all, allLabel);
     const { sendTransactionalEmail, emailShell } = await import("@/lib/email");
     await sendTransactionalEmail({
       to: b.contact_email,
@@ -224,11 +225,11 @@ async function notify(id: string, businessId: string, nowReady: boolean): Promis
       replyTo: r.email ?? undefined,
       html: emailShell(
         r.readiness === "planning" ? "Planning a move" : "Ready to book",
-        `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">${escapeHtml(intro)}</p>
+        `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">${escapeHtml(intro)}</p>
 <table role="presentation" style="border-collapse:collapse;margin:0 0 16px;">${rows}</table>
-${r.summary ? `<p style="margin:0 0 20px;color:#e2e8f0;font-size:15px;white-space:pre-line;"><strong>What we learned:</strong> ${escapeHtml(r.summary)}</p>` : ""}
-<p style="margin:0 0 12px;">${buttons}</p>
-<p style="margin:0;color:#94a3b8;font-size:13px;">${r.email ? `Reply to this email to reach ${escapeHtml(r.name || "them")} directly.` : "Reach them the way they asked, above."}${b.max_only ? "" : " They're also in your Contacts."}</p>`,
+${r.summary ? `<p style="margin:0 0 20px;color:#e5e5e5;font-size:16px;white-space:pre-line;"><strong>What we learned:</strong> ${escapeHtml(r.summary)}</p>` : ""}
+<div style="margin:0 0 20px;">${buttons}</div>
+<p style="margin:0;color:#a3a3a3;font-size:14px;">${r.email ? `Reply to this email to reach ${escapeHtml(r.name || "them")} directly.` : "Reach them the way they asked, above."}${b.max_only ? "" : " They're also in your Contacts."}</p>`,
       ),
     }).catch((err: unknown) => console.error("[max-handoffs] email failed:", err));
   }

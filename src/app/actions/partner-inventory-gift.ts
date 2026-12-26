@@ -1,5 +1,6 @@
 "use server";
 
+import { emailButton } from "@/lib/emails/components/emailParts";
 // ═══════════════════════════════════════════════════════════════════════════
 // Partner inventory gifts — partners give a customer Smart Inventory for
 // racks the customer already has (built themselves, bought elsewhere),
@@ -166,29 +167,27 @@ async function emailGift(giver: Giver, customerName: string, customerEmail: stri
   const rackRows = racks
     .map(
       (r) => `
-      <tr style="border-top:1px solid #1e293b;">
-        <td style="padding:10px 0;color:#e2e8f0;font-weight:700;">${escapeHtml(r.label)} <span style="color:#94a3b8;font-weight:400;">(${r.cols}&times;${r.rows})</span></td>
+      <tr style="border-top:1px solid #262626;">
+        <td style="padding:10px 0;color:#e5e5e5;font-weight:700;">${escapeHtml(r.label)} <span style="color:#a3a3a3;font-weight:400;">(${r.cols}&times;${r.rows})</span></td>
         <td style="padding:10px 0;text-align:right;"><a href="${app}/rack/${r.token}" style="color:#facc15;font-weight:700;text-decoration:none;">Open &rarr;</a></td>
       </tr>`,
     )
     .join("");
   const html = emailShell(
-    "Your Tote Inventory Is Ready",
+    "Your tote inventory is ready",
     `
-    <p style="margin:0 0 16px;color:#e2e8f0;font-size:16px;">Hi ${escapeHtml(customerName)},</p>
-    <p style="margin:0 0 24px;color:#94a3b8;font-size:15px;">
+    <p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Hi ${escapeHtml(customerName)},</p>
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;">
       <strong style="color:#facc15;">${from}</strong> set up a free digital inventory for your storage ${racks.length === 1 ? "rack" : "racks"}.
       Snap a photo of a tote and we list what&rsquo;s inside, then search to find anything in seconds.
     </p>
-    <div style="background-color:#0f172a;border:1px solid #334155;border-radius:12px;padding:8px 20px;margin-bottom:24px;">
-      <table style="width:100%;font-size:14px;">${rackRows}</table>
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:8px 20px;margin-bottom:24px;">
+      <table style="width:100%;font-size:15px;">${rackRows}</table>
     </div>
     <div style="text-align:center;margin:24px 0;">
-      <a href="${app}/rack/${racks[0].token}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:14px 36px;border-radius:10px;text-decoration:none;font-weight:700;font-size:14px;text-transform:uppercase;letter-spacing:0.5px;">
-        Open My Inventory &rarr;
-      </a>
+      ${emailButton(`${app}/rack/${racks[0].token}`, "Open my inventory")}
     </div>
-    <p style="margin:0;color:#475569;font-size:12px;text-align:center;font-style:italic;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;font-style:italic;">
       Bookmark this email. Each link is your private access key &mdash; no account or payment needed.
     </p>
     `,

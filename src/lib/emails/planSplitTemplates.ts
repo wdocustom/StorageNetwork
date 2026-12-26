@@ -1,3 +1,4 @@
+import { emailButton, eyebrow } from "@/lib/emails/components/emailParts";
 import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 import { getAppUrl } from "@/lib/url-helper";
@@ -13,14 +14,6 @@ import { CONTACT_EMAIL } from "@/lib/plan-library";
 // chose DIY plans, or a plan included their bestseller — and why the
 // network shares plan sales at all.
 // ═══════════════════════════════════════════════════════════════════════════
-
-function eyebrow(text: string): string {
-  return `<p style="margin:0 0 12px;color:#facc15;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;">${text}</p>`;
-}
-
-function ctaButton(url: string, label: string): string {
-  return `<a href="${url}" style="display:inline-block;background-color:#facc15;color:#000000;padding:14px 32px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:15px;">${label}</a>`;
-}
 
 function escapeHtml(s: string): string {
   return s
@@ -74,32 +67,32 @@ export function planSplitEmailContent(data: PlanSplitEmailData): { subject: stri
     "You earned a DIY plan split",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Nice work, ${name}.</p>
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">${lead}</p>
+    <p style="margin:0 0 28px;color:#e5e5e5;font-size:16px;line-height:1.7;">${lead}</p>
 
-    <div style="border:1px solid #222;border-radius:12px;padding:24px;margin:0 0 28px;text-align:center;">
+    <div style="border:1px solid #262626;border-radius:12px;padding:24px;margin:0 0 28px;text-align:center;">
       ${eyebrow("Your share")}
       <p style="margin:0 0 6px;color:#facc15;font-size:36px;font-weight:900;line-height:1;">${amount}</p>
-      <p style="margin:0;color:#a3a3a3;font-size:13px;">
+      <p style="margin:0;color:#a3a3a3;font-size:14px;">
         Sent to your Stripe account${data.productName ? ` &middot; from ${/^[aeiou]/i.test(data.productName) ? "an" : "a"} ${escapeHtml(data.productName)} sale` : ""}
       </p>
     </div>
 
     ${eyebrow("Why we do this")}
-    <p style="margin:0 0 12px;color:#a3a3a3;font-size:14px;line-height:1.7;">
+    <p style="margin:0 0 12px;color:#a3a3a3;font-size:15px;line-height:1.7;">
       Storage Network is built by installers, for installers. ${why}
     </p>
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:14px;line-height:1.7;">
+    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
       It&rsquo;s our way of giving back to the people who build this network &mdash; you earn even when the customer picks up the tools themselves.
     </p>
 
     <div style="text-align:center;margin:0 0 20px;">
-      ${ctaButton(`${appUrl}/plans`, "See the DIY Plans")}
+      ${emailButton(`${appUrl}/plans`, "See the DIY plans")}
     </div>
-    <p style="margin:0 0 24px;color:#737373;font-size:13px;text-align:center;">
+    <p style="margin:0 0 24px;color:#a3a3a3;font-size:14px;text-align:center;">
       Track every split in <a href="${appUrl}/dashboard/profile?view=earnings" style="color:#facc15;text-decoration:none;">your account &rarr; DIY Plan Earnings</a>.
     </p>
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       The transfer reaches your bank on your normal Stripe payout schedule. Questions? Just reply to this email.
     </p>
     `,

@@ -1,9 +1,12 @@
 // The conversation Storage Network has with a MAX lead, shown to the business.
 //
 // Grokbot sends every message, both sides (POST /api/max-leads/conversation).
-// The business always sees what we said and their public replies. Their side
-// of private messages stays private until they agree to be handed off to the
-// business: until then the card shows that they replied, not what they said.
+// The business always sees what we said and their public replies. What they
+// answer in private messages depends on who they are:
+//   a business (mover, realtor, property manager…): the business sees it all
+//     as soon as they reply. Our first message to them says so.
+//   someone moving house: private until they agree to be handed off. Until
+//     then the card shows that they replied, not what they said.
 
 export interface ConversationMessage {
   at: string;
@@ -19,6 +22,14 @@ export interface ThreadMessage {
   /** null: a private reply from them, shown once they agree to be handed off */
   text: string | null;
 }
+
+/** Movers, realtors and other businesses we reach out to, not people moving house */
+export function isBusinessLead(l: { kind: string; approach?: string | null; group?: string | null }): boolean {
+  return l.kind === "listing_agent" || (l.kind === "audience" && (l.approach === "partner" || l.group === "partner"));
+}
+
+/** Was it a private message? The finder's link to it says: an inbox, not a post */
+export const isDirectLink = (url: string | null | undefined): boolean => !!url && /\/direct(\/|$|\?)|\/messages?\/|\/\/m\.me\/|messenger\.com/i.test(url);
 
 /** One message from Grokbot, cleaned up; null if it can't be used */
 export function readMessage(raw: unknown, now = Date.now()): ConversationMessage | null {
@@ -43,9 +54,13 @@ export function fingerprint(m: ConversationMessage): string {
   return `${(h >>> 0).toString(36)}-${s.length}`;
 }
 
-/** What the business sees, oldest first */
-export function visibleThread(messages: ConversationMessage[], handedOff: boolean): ThreadMessage[] {
-  return [...messages]
+/** What the business sees, oldest first. showAll: their private replies too */
+export function visibleThread(messages: ConversationMessage[], showAll: boolean): ThreadMessage[] {
+  // Our first message used to be saved as a comment even when it was a private
+  // message, so it's there twice: keep the one the finder sent.
+  const sent = new Set(messages.filter((m) => m.fromUs && m.channel === "dm").map((m) => m.text));
+  return messages
+    .filter((m) => !(m.fromUs && m.channel === "comment" && sent.has(m.text)))
     .sort((a, b) => a.at.localeCompare(b.at))
-    .map((m) => ({ at: m.at, fromUs: m.fromUs, channel: m.channel, text: m.fromUs || m.channel === "comment" || handedOff ? m.text : null }));
+    .map((m) => ({ at: m.at, fromUs: m.fromUs, channel: m.channel, text: m.fromUs || m.channel === "comment" || showAll ? m.text : null }));
 }

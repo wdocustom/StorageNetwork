@@ -1,3 +1,4 @@
+import { emailButton } from "@/lib/emails/components/emailParts";
 import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 import { escapeHtml } from "./giftTemplates";
@@ -42,8 +43,8 @@ const JIG_INCLUDES = [
 
 const check = (text: string) => `
   <div style="margin-bottom:8px;">
-    <span style="color:#facc15;font-size:12px;">&#10003;</span>
-    <span style="color:#ccc;font-size:13px;margin-left:6px;">${escapeHtml(text)}</span>
+    <span style="color:#facc15;font-size:13px;">&#10003;</span>
+    <span style="color:#e5e5e5;font-size:14px;margin-left:6px;">${escapeHtml(text)}</span>
   </div>`;
 
 export function designComebackEmailContent(p: DesignComebackEmail): { subject: string; html: string } {
@@ -57,37 +58,35 @@ export function designComebackEmailContent(p: DesignComebackEmail): { subject: s
       `Still ${price}, the price you saved it at, plus our ${LADDER_JIG_NAME} plans free.`
     )}</div>
 
-    <p style="margin:0 0 8px;color:#fff;font-size:16px;">Hi there,</p>
-    <p style="margin:0 0 20px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi there,</p>
+    <p style="margin:0 0 20px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       You saved this tote rack design a little while ago. It&rsquo;s still here at the price you saved it at, and
       we&rsquo;ve added something to make the build easier: our ${escapeHtml(LADDER_JIG_NAME)} plans, free.
     </p>
 
-    <div style="background:#111;border:1px solid #222;border-radius:12px;padding:22px 18px;margin:0 0 20px;text-align:center;">
-      <p style="margin:0 0 4px;color:#fff;font-size:18px;font-weight:800;">${escapeHtml(name)}</p>
-      <p style="margin:0 0 16px;color:#888;font-size:13px;">${escapeHtml(totePlanSummary(p.design))}</p>
-      <p style="margin:0 0 4px;color:#facc15;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;">Your price</p>
-      <p style="margin:0 0 6px;color:#fff;font-size:30px;font-weight:900;">
-        ${price} <span style="color:#666;font-size:16px;font-weight:600;text-decoration:line-through;">${regular}</span>
+    <div style="background:#111111;border:1px solid #262626;border-radius:12px;padding:22px 18px;margin:0 0 20px;text-align:center;">
+      <p style="margin:0 0 4px;color:#ffffff;font-size:18px;font-weight:800;">${escapeHtml(name)}</p>
+      <p style="margin:0 0 16px;color:#a3a3a3;font-size:14px;">${escapeHtml(totePlanSummary(p.design))}</p>
+      <p style="margin:0 0 4px;color:#facc15;font-size:13px;font-weight:700;">Your price</p>
+      <p style="margin:0 0 6px;color:#ffffff;font-size:30px;font-weight:900;">
+        ${price} <span style="color:#a3a3a3;font-size:16px;font-weight:600;text-decoration:line-through;">${regular}</span>
       </p>
-      <p style="margin:0 0 18px;color:#4ade80;font-size:13px;font-weight:700;">+ ${escapeHtml(LADDER_JIG_NAME)} plans free (${jigValue} value)</p>
-      <a href="${p.link}" style="display:inline-block;background:#facc15;color:#000;font-size:15px;font-weight:800;padding:14px 28px;border-radius:10px;text-decoration:none;">
-        Get my plans &mdash; ${price} &rarr;
-      </a>
-      <p style="margin:12px 0 0;color:#666;font-size:12px;">Opens your exact design with this price applied.</p>
+      <p style="margin:0 0 18px;color:#4ade80;font-size:14px;font-weight:700;">+ ${escapeHtml(LADDER_JIG_NAME)} plans free (${jigValue} value)</p>
+      ${emailButton(p.link, "Get my plans")}
+      <p style="margin:12px 0 0;color:#a3a3a3;font-size:13px;">Opens your exact design with this price applied.</p>
     </div>
 
-    <div style="background:#0a0a0a;border:1px solid #1e1e1e;border-radius:8px;padding:16px 20px;margin-bottom:14px;">
-      <p style="margin:0 0 10px;color:#666;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Your tote rack plans</p>
+    <div style="background:#111111;border:1px solid #262626;border-radius:8px;padding:16px 20px;margin-bottom:14px;">
+      <p style="margin:0 0 10px;color:#a3a3a3;font-size:13px;font-weight:700;">Your tote rack plans</p>
       ${TOTE_INCLUDES.map(check).join("")}
     </div>
 
-    <div style="background:#0a0a0a;border:1px solid #1e1e1e;border-radius:8px;padding:16px 20px;margin-bottom:20px;">
-      <p style="margin:0 0 10px;color:#666;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Free with them: ${escapeHtml(
+    <div style="background:#111111;border:1px solid #262626;border-radius:8px;padding:16px 20px;margin-bottom:20px;">
+      <p style="margin:0 0 10px;color:#a3a3a3;font-size:13px;font-weight:700;">Free with them: ${escapeHtml(
         LADDER_JIG_NAME
       )}</p>
       ${JIG_INCLUDES.map(check).join("")}
-      <p style="margin:6px 0 0;color:#777;font-size:12px;line-height:1.5;">Printable step-by-step PDF. Its link arrives in its own email when you buy.</p>
+      <p style="margin:6px 0 0;color:#a3a3a3;font-size:13px;line-height:1.5;">Printable step-by-step PDF. Its link arrives in its own email when you buy.</p>
     </div>
 
     ${promoFooter({
@@ -99,7 +98,7 @@ export function designComebackEmailContent(p: DesignComebackEmail): { subject: s
 
   return {
     subject: `Your ${name} design: still ${price}, plus free jig plans`,
-    html: masterEmailLayout("Your Tote Rack Design", body),
+    html: masterEmailLayout("Your tote rack design", body),
   };
 }
 

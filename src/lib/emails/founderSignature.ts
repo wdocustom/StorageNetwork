@@ -11,7 +11,7 @@ import { escapeHtml } from "@/utils/escapeHtml";
 /** The sign-off at the end of an installer email. */
 export function founderSignature(color = "#e5e5e5"): string {
   const name = marketingSenderName();
-  return `<p style="margin:0 0 24px;color:${color};font-size:15px;line-height:1.6;">${
+  return `<p style="margin:0 0 24px;color:${color};font-size:16px;line-height:1.6;">${
     name ? `${escapeHtml(name)}<br>Founder, Storage Network` : "The Storage Network team"
   }</p>`;
 }

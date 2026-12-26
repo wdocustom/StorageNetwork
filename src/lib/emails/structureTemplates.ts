@@ -1,3 +1,4 @@
+import { detailRow, emailButton, eyebrow, secondaryLink } from "@/lib/emails/components/emailParts";
 import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 import { escapeHtml } from "./giftTemplates";
@@ -26,40 +27,23 @@ import { DESIGNER_ADDON, dollars } from "@/lib/structures/designer-offer";
 
 const esc = (s: string | null | undefined) => escapeHtml(s ?? "");
 
-function eyebrow(text: string): string {
-  return `<p style="margin:0 0 12px;color:#facc15;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;">${text}</p>`;
-}
-
-function ctaButton(url: string, label: string): string {
-  return `<a href="${url}" style="display:inline-block;background-color:#facc15;color:#000000;padding:14px 32px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:15px;">${label}</a>`;
-}
-
-function ghostButton(href: string, label: string): string {
-  return `<a href="${href}" style="display:inline-block;color:#ffffff;padding:10px 24px;border-radius:8px;text-decoration:none;font-weight:600;font-size:13px;border:1px solid #333;">${label}</a>`;
-}
-
-function detailRow(label: string, value: string, opts: { highlight?: boolean } = {}): string {
-  const valueColor = opts.highlight ? "#facc15" : "#ffffff";
-  return `<tr><td style="padding:10px 0;color:#a3a3a3;font-size:14px;border-bottom:1px solid #1a1a1a;">${label}</td><td style="padding:10px 0;color:${valueColor};font-size:14px;font-weight:700;text-align:right;border-bottom:1px solid #1a1a1a;">${value}</td></tr>`;
-}
-
 const greeting = (name: string | null | undefined) =>
   `<p style="margin:0 0 8px;color:#ffffff;font-size:16px;">${name?.trim() ? `Hi ${esc(name.trim().split(/\s+/)[0])},` : "Hi there,"}</p>`;
 
-const lead = (html: string) => `<p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">${html}</p>`;
+const lead = (html: string) => `<p style="margin:0 0 28px;color:#e5e5e5;font-size:16px;line-height:1.7;">${html}</p>`;
 
 const panel = (title: string, text: string, cta: string) => `
-    <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:28px;text-align:center;margin:0 0 24px;">
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:28px;text-align:center;margin:0 0 24px;">
       <p style="margin:0 0 6px;color:#facc15;font-size:18px;font-weight:800;">${title}</p>
-      <p style="margin:0 0 20px;color:#a3a3a3;font-size:13px;line-height:1.6;">${text}</p>
+      <p style="margin:0 0 20px;color:#a3a3a3;font-size:14px;line-height:1.6;">${text}</p>
       ${cta}
     </div>`;
 
 const quote = (message: string | null | undefined, from: string) =>
   message?.trim()
     ? `<div style="border-left:3px solid #facc15;padding:4px 0 4px 16px;margin:0 0 28px;">
-      <p style="margin:0;color:#ffffff;font-size:15px;line-height:1.7;white-space:pre-line;">${esc(message.trim())}</p>
-      <p style="margin:8px 0 0;color:#737373;font-size:12px;">${esc(from)}</p>
+      <p style="margin:0;color:#ffffff;font-size:16px;line-height:1.7;white-space:pre-line;">${esc(message.trim())}</p>
+      <p style="margin:8px 0 0;color:#a3a3a3;font-size:13px;">${esc(from)}</p>
     </div>`
     : "";
 
@@ -67,7 +51,7 @@ const featureRows = (rows: { title: string; text: string }[]) => `
     <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
       ${rows
         .map(
-          (r) => `<tr><td style="padding:14px 0;border-bottom:1px solid #222;font-size:14px;line-height:1.6;vertical-align:top;">
+          (r) => `<tr><td style="padding:14px 0;border-bottom:1px solid #262626;font-size:15px;line-height:1.6;vertical-align:top;">
           <p style="margin:0;color:#facc15;font-weight:700;">${r.title}</p>
           <p style="margin:4px 0 0;color:#a3a3a3;">${r.text}</p>
         </td></tr>`,
@@ -109,14 +93,14 @@ export async function sendDesignUnlockedEmail(
       ${detailRow("Paid", dollars(data.amountCents), { highlight: true })}
     </table>
 
-    ${panel("Open your design", "The 3D build guide, the building plans and a link to send anyone.", ctaButton(designUrl, "Open my design"))}
+    ${panel("Open your design", "The 3D build guide, the building plans and a link to send anyone.", emailButton(designUrl, "Open my design"))}
 
     ${eyebrow("Getting it built")}
     ${lead(`Building it yourself? Everything is in the 3D build guide and the plans. Want a builder? Search Storage Network builders by ZIP from your design page, or send it to someone you know who builds. They get the design and a price goes back to you.`)}
-    <div style="text-align:center;margin:0 0 28px;">${ghostButton(`${designUrl}#build`, "Find a builder")}</div>
+    <div style="text-align:center;margin:0 0 28px;">${secondaryLink(`${designUrl}#build`, "Find a builder")}</div>
 
-    <p style="margin:0 0 8px;color:#888;font-size:12px;text-align:center;">All your plans in one place: <a href="${getAppUrl()}${libraryHref(data.token)}" style="color:#facc15;text-decoration:none;">My Builds</a></p>
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">Keep this email: it has your design&rsquo;s link.</p>
+    <p style="margin:0 0 8px;color:#a3a3a3;font-size:13px;text-align:center;">All your plans in one place: <a href="${getAppUrl()}${libraryHref(data.token)}" style="color:#facc15;text-decoration:none;">My Builds</a></p>
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">Keep this email: it has your design&rsquo;s link.</p>
     `,
   );
   return sendTransactionalEmail({ to: email, subject: `Your ${kindWord(data.kind)} design is unlocked`, html });
@@ -141,9 +125,9 @@ export async function sendBuildRequestConfirmation(
     ${eyebrow("What happens next")}
     ${lead(next)}
 
-    ${data.designUrl ? panel("Your design", "Open it any time in 3D.", ctaButton(data.designUrl, "Open my design")) : ""}
+    ${data.designUrl ? panel("Your design", "Open it any time in 3D.", emailButton(data.designUrl, "Open my design")) : ""}
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">Reply to this email if anything looks wrong.</p>
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">Reply to this email if anything looks wrong.</p>
     `,
   );
   return sendTransactionalEmail({ to: email, toName: data.homeownerName, subject: `Your ${kindWord(data.kind)} design was sent to ${data.builderName}`, html });
@@ -168,7 +152,7 @@ export async function sendBuilderJoinedEmail(
       { title: "A deposit holds your spot", text: "Paid securely through Stripe. The rest is due when the job is done." },
     ])}
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">Thanks for bringing a builder to the network.</p>
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">Thanks for bringing a builder to the network.</p>
     `,
   );
   return sendTransactionalEmail({ to: email, toName: data.homeownerName, subject: `${data.builderName} joined Storage Network to build your ${kindWord(data.kind)}`, html });
@@ -217,15 +201,15 @@ export async function sendBuildRequestToInstaller(
 
     ${
       data.hasDesigner
-        ? panel("Price it and send it", "Open the project, check the materials list for your local prices, set your price and send the link.", ctaButton(projectUrl, "Open the project"))
+        ? panel("Price it and send it", "Open the project, check the materials list for your local prices, set your price and send the link.", emailButton(projectUrl, "Open the project"))
         : panel(
             "Turn on the designer to open it",
             `The shed and coop designer opens customer designs like this one, prices them from the materials list and sends a link that books with a deposit. ${dollars(DESIGNER_ADDON.priceCents)}/month, ${DESIGNER_ADDON.intro.percentOff}% off your first ${DESIGNER_ADDON.intro.months} months.`,
-            ctaButton(`${getAppUrl()}/dashboard/designer`, "Turn on the designer"),
+            emailButton(`${getAppUrl()}/dashboard/designer`, "Turn on the designer"),
           )
     }
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">Reply straight to this email to reach ${esc(data.homeownerName)}.</p>
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">Reply straight to this email to reach ${esc(data.homeownerName)}.</p>
     `,
   );
   return sendTransactionalEmail({
@@ -276,15 +260,15 @@ export async function sendBuildInviteEmail(
       ${detailRow("From", who)}
     </table>
 
-    ${panel("See the design", "Opens in your browser. No account needed to look.", ctaButton(buildUrl, `See the ${kind}`))}
+    ${panel("See the design", "Opens in your browser. No account needed to look.", emailButton(buildUrl, "See the design"))}
 
     ${eyebrow("Price it and get booked on Storage Network")}
     ${lead(`Join free and the design lands in your projects. Set your price, send ${who} a link, and they book and pay the deposit through Stripe. After that, homeowners near you can find you by ZIP for the next one.`)}
     ${featureRows(NETWORK_ROWS)}
 
-    <div style="text-align:center;margin:0 0 28px;">${ctaButton(joinUrl, "Join free and price it")}</div>
+    <div style="text-align:center;margin:0 0 28px;">${emailButton(joinUrl, "Join free and price it")}</div>
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       ${who} sent you this from Storage Network. Reply to reach them directly. Not interested? Ignore this email and we won&rsquo;t send another${data.reminder ? "" : " after one reminder"}.
     </p>
     ${promoFooter({
@@ -319,7 +303,7 @@ export async function sendDesignerWelcomeEmail(email: string, data: { name: stri
         ? panel(
             `${data.waiting} customer ${data.waiting === 1 ? "design is" : "designs are"} waiting`,
             "Homeowners sent you their designs. They&rsquo;re in your projects: set a price and send the link.",
-            ctaButton(`${base}/plans/structures`, "Open my projects"),
+            emailButton(`${base}/plans/structures`, "Open my projects"),
           )
         : ""
     }
@@ -332,9 +316,9 @@ export async function sendDesignerWelcomeEmail(email: string, data: { name: stri
       { title: "Requests from homeowners", text: "Homeowners near you who design their own can find you by ZIP and send it straight to your projects." },
     ])}
 
-    ${panel("Open the designer", "Start a new project or open a customer&rsquo;s.", ctaButton(`${base}/plans/structures`, "Open the designer"))}
+    ${panel("Open the designer", "Start a new project or open a customer&rsquo;s.", emailButton(`${base}/plans/structures`, "Open the designer"))}
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">Manage or cancel any time from <a href="${base}/dashboard/designer" style="color:#737373;">your designer page</a>.</p>
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">Manage or cancel any time from <a href="${base}/dashboard/designer" style="color:#a3a3a3;">your designer page</a>.</p>
     `,
   );
   return sendTransactionalEmail({ to: email, toName: data.name, subject: "The shed and coop designer is on", html });
@@ -359,11 +343,11 @@ export async function sendDesignerRenewalReceipt(
     </table>
 
     <div style="text-align:center;margin:0 0 28px;">
-      ${ctaButton(`${base}/plans/structures`, "Open the designer")}
-      ${data.invoiceUrl ? `<span style="display:inline-block;width:8px;"></span>${ghostButton(data.invoiceUrl, "View invoice")}` : ""}
+      ${emailButton(`${base}/plans/structures`, "Open the designer")}
+      ${data.invoiceUrl ? `${secondaryLink(data.invoiceUrl, "View invoice")}` : ""}
     </div>
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">Manage or cancel any time from <a href="${base}/dashboard/designer" style="color:#737373;">your designer page</a>.</p>
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">Manage or cancel any time from <a href="${base}/dashboard/designer" style="color:#a3a3a3;">your designer page</a>.</p>
     `,
   );
   return sendTransactionalEmail({ to: email, toName: data.name, subject: `Receipt: shed and coop designer, ${dollars(data.amountCents)}`, html });
@@ -384,7 +368,7 @@ export async function sendDesignerPaymentFailedEmail(
     ${lead(`${retry} Your projects and customer links stay as they are.`)}
 
     <div style="text-align:center;margin:0 0 28px;">
-      ${data.invoiceUrl ? `${ctaButton(data.invoiceUrl, "Pay invoice")}<span style="display:inline-block;width:8px;"></span>${ghostButton(data.portalUrl, "Update card")}` : ctaButton(data.portalUrl, "Update card")}
+      ${data.invoiceUrl ? `${emailButton(data.invoiceUrl, "Pay invoice")}${secondaryLink(data.portalUrl, "Update card")}` : emailButton(data.portalUrl, "Update card")}
     </div>
     `,
   );
@@ -404,9 +388,9 @@ export async function sendDesignerCanceledEmail(email: string, data: { name: str
     }`)}
     ${lead(`Come back any time and pick up where you left off: ${dollars(DESIGNER_ADDON.priceCents)}/month, cancel any time.`)}
 
-    <div style="text-align:center;margin:0 0 28px;">${ctaButton(`${base}/dashboard/designer`, "Turn it back on")}</div>
+    <div style="text-align:center;margin:0 0 28px;">${emailButton(`${base}/dashboard/designer`, "Turn it back on")}</div>
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">Didn&rsquo;t mean to cancel? Reply and we&rsquo;ll sort it out.</p>
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">Didn&rsquo;t mean to cancel? Reply and we&rsquo;ll sort it out.</p>
     `,
   );
   return sendTransactionalEmail({ to: email, toName: data.name, subject: "Your shed and coop designer has ended", html });

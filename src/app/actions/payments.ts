@@ -1,5 +1,6 @@
 "use server";
 
+import { emailButton } from "@/lib/emails/components/emailParts";
 import Stripe from "stripe";
 import { cookies } from "next/headers";
 import { stripeConfig } from "@/lib/stripe/http";
@@ -852,27 +853,25 @@ export async function sendPaymentInvoice(
     const safeName = escapeHtml(customerName);
     const safeBiz = escapeHtml(resolvedBusinessName);
     const emailHtml = emailShell(
-      "Balance Due",
+      "Balance due",
       `
-      <p style="margin:0 0 16px;color:#e2e8f0;font-size:16px;">Hi ${safeName},</p>
-      <p style="margin:0 0 24px;color:#94a3b8;font-size:15px;line-height:1.7;">
+      <p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Hi ${safeName},</p>
+      <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.7;">
         Your installer <strong style="color:#facc15;">${safeBiz}</strong> has
         requested payment for the remaining balance on your storage unit build.
       </p>
-      <div style="background:#1e293b;border-radius:16px;padding:24px;text-align:center;margin-bottom:24px;border:1px solid #334155;">
-        <p style="color:#94a3b8;font-size:11px;text-transform:uppercase;letter-spacing:1px;margin:0 0 4px;">
-          Amount Due
+      <div style="background:#111111;border-radius:16px;padding:24px;text-align:center;margin-bottom:24px;border:1px solid #262626;">
+        <p style="color:#a3a3a3;font-size:13px;margin:0 0 4px;">
+          Amount due
         </p>
         <p style="color:#facc15;font-size:36px;font-weight:900;margin:0;">
           $${amount.toLocaleString()}
         </p>
       </div>
       <div style="text-align:center;margin-bottom:24px;">
-        <a href="${paymentUrl}" style="display:inline-block;background:#facc15;color:#0f172a;text-align:center;padding:14px 48px;border-radius:12px;font-weight:900;text-decoration:none;font-size:14px;text-transform:uppercase;letter-spacing:0.5px;">
-          Pay Now &rarr;
-        </a>
+        ${emailButton(paymentUrl, "Pay now")}
       </div>
-      <p style="color:#57534e;font-size:11px;text-align:center;">
+      <p style="color:#a3a3a3;font-size:13px;text-align:center;">
         Payments processed securely via Stripe.
       </p>
       `
@@ -2760,29 +2759,27 @@ export async function sendAddonDepositLink(leadId: string): Promise<InvoiceResul
       .join("");
 
     const html = emailShell(
-      "Add-On Deposit",
+      "Add-on deposit",
       `
-      <p style="margin:0 0 16px;color:#e2e8f0;font-size:16px;">Hi ${safeName},</p>
-      <p style="margin:0 0 16px;color:#94a3b8;font-size:15px;line-height:1.7;">
+      <p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Hi ${safeName},</p>
+      <p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;line-height:1.7;">
         <strong style="color:#facc15;">${safeBiz}</strong> added the following to your order
         ($${addedTotal.toLocaleString()} total):
       </p>
-      <ul style="margin:0 0 24px;padding-left:20px;color:#e2e8f0;font-size:14px;">${itemsHtml}</ul>
-      <div style="background:#1e293b;border-radius:16px;padding:24px;text-align:center;margin-bottom:24px;border:1px solid #334155;">
-        <p style="color:#94a3b8;font-size:11px;text-transform:uppercase;letter-spacing:1px;margin:0 0 4px;">
-          Deposit Due Now
+      <ul style="margin:0 0 24px;padding-left:20px;color:#e5e5e5;font-size:15px;">${itemsHtml}</ul>
+      <div style="background:#111111;border-radius:16px;padding:24px;text-align:center;margin-bottom:24px;border:1px solid #262626;">
+        <p style="color:#a3a3a3;font-size:13px;margin:0 0 4px;">
+          Deposit due now
         </p>
         <p style="color:#facc15;font-size:36px;font-weight:900;margin:0;">
           $${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
         </p>
-        <p style="color:#94a3b8;font-size:12px;margin:8px 0 0;">The rest is added to your remaining balance.</p>
+        <p style="color:#a3a3a3;font-size:13px;margin:8px 0 0;">The rest is added to your remaining balance.</p>
       </div>
       <div style="text-align:center;margin-bottom:24px;">
-        <a href="${paymentUrl}" style="display:inline-block;background:#facc15;color:#0f172a;text-align:center;padding:14px 48px;border-radius:12px;font-weight:900;text-decoration:none;font-size:14px;text-transform:uppercase;letter-spacing:0.5px;">
-          Pay Deposit &rarr;
-        </a>
+        ${emailButton(paymentUrl, "Pay deposit")}
       </div>
-      <p style="color:#57534e;font-size:11px;text-align:center;">Payments processed securely via Stripe.</p>
+      <p style="color:#a3a3a3;font-size:13px;text-align:center;">Payments processed securely via Stripe.</p>
       `
     );
 

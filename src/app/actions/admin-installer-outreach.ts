@@ -1,5 +1,6 @@
 "use server";
 
+import { emailButton } from "@/lib/emails/components/emailParts";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import { getChatModel, hasChatProvider, generateTextWithFallback } from "@/lib/ai-provider";
@@ -182,10 +183,10 @@ export interface OutreachSendResult {
 function buildOutreachHtml(subject: string, body: string, includeDashboardButton: boolean, signOff: string, unsubscribeUrl: string): string {
   const cta = includeDashboardButton
     ? `<div style="text-align:center;margin:28px 0;">
-        <a href="${getAppUrl()}/dashboard" style="display:inline-block;background-color:#facc15;color:#000000;padding:14px 32px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:15px;">Open my dashboard</a>
+        ${emailButton(`${getAppUrl()}/dashboard`, "Open my dashboard")}
       </div>`
     : "";
-  const signature = `<p style="margin:24px 0 28px;color:#a3a3a3;font-size:14px;line-height:1.7;">${escapeHtml(signOff)}<br>Storage Network<br><span style="color:#737373;font-size:12px;">Just hit reply — this comes straight to me.</span></p>`;
+  const signature = `<p style="margin:24px 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">${escapeHtml(signOff)}<br>Storage Network<br><span style="color:#a3a3a3;font-size:13px;">Just hit reply — this comes straight to me.</span></p>`;
   const footer = promoFooter({
     reason: "You're getting this because you have an installer account at storage-network.app.",
     unsubscribeUrl,

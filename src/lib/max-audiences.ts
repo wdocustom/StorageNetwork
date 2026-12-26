@@ -467,7 +467,7 @@ export function audienceDraft(a: Audience, ctx: DraftContext, approach: Approach
   const op = ctx.mention ?? ctx.businessName;
   if (approach === "partner" || approach === "dm") {
     return noLinks(
-      `${hi}I'm with Storage Network. We work with ${op}, a local moving tote rental${where}. ${a.pitch ?? a.hook}\n\nIf that would help, reply here and we'll set it up with them. No pressure at all.`
+      `${hi}I'm with Storage Network. We work with ${op}, a local moving tote rental${where}. ${a.pitch ?? a.hook}\n\nIf that would help, reply here${approach === "partner" ? ". We'll share your reply with them so they can set it up" : " and we'll set it up with them"}. No pressure at all.`
     );
   }
   if (a.sensitive) return noLinks(`${a.hook} ${op} rents moving totes${where}. Message us any time if it would help.`);

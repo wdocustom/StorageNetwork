@@ -1,3 +1,4 @@
+import { emailButton } from "@/lib/emails/components/emailParts";
 import "server-only";
 import { getServiceClient } from "@/lib/supabase-server";
 import { pushToToteOwner } from "@/lib/server/push";
@@ -112,9 +113,9 @@ async function routeLead(lead: LeadRow, biz: CityRentalBusiness & { id: string }
       replyTo: lead.email,
       html: emailShell(
         "A new moving lead",
-        `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">${escapeHtml(notes)}</p>
-        <p style="margin:0 0 8px;color:#cbd5e1;font-size:14px;">${escapeHtml(lead.name ?? "")} · ${escapeHtml(lead.email)}${lead.phone ? ` · ${escapeHtml(lead.phone)}` : ""}</p>
-        <p style="margin:16px 0 0;color:#94a3b8;font-size:14px;">They're in your Contacts as a lead. Reply to this email to reach them; they've been sent your booking link.</p>`,
+        `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">${escapeHtml(notes)}</p>
+        <p style="margin:0 0 8px;color:#e5e5e5;font-size:15px;">${escapeHtml(lead.name ?? "")} · ${escapeHtml(lead.email)}${lead.phone ? ` · ${escapeHtml(lead.phone)}` : ""}</p>
+        <p style="margin:16px 0 0;color:#a3a3a3;font-size:15px;">They're in your Contacts as a lead. Reply to this email to reach them; they've been sent your booking link.</p>`,
       ),
     }).catch((err: unknown) => console.error("[guide-leads] owner email failed:", err));
   }
@@ -128,18 +129,18 @@ async function routeLead(lead: LeadRow, biz: CityRentalBusiness & { id: string }
     replyTo: (owner?.contact_email as string | undefined) ?? undefined,
     html: emailShell(
       opts.late ? "Totes now deliver to you" : "Your tote plan",
-      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">${
+      `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">${
         opts.late
           ? `You asked about moving totes for ZIP ${escapeHtml(lead.zip)}. ${escapeHtml(biz.name)} delivers there now.`
           : `${escapeHtml(biz.name)} delivers moving totes to ZIP ${escapeHtml(lead.zip)}${biz.homeCity ? `, from ${escapeHtml(biz.homeCity)}` : ""}.`
       }</p>
       ${
         pkg
-          ? `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">For your move: <strong>${escapeHtml(pkg.name)}</strong>, ${pkg.toteCount} totes${lowest ? `, from ${formatCents(lowest)}` : ""}.</p>`
+          ? `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">For your move: <strong>${escapeHtml(pkg.name)}</strong>, ${pkg.toteCount} totes${lowest ? `, from ${formatCents(lowest)}` : ""}.</p>`
           : ""
       }
-      <p style="margin:24px 0;"><a href="${escapeHtml(book)}" style="display:inline-block;background:#FFC42E;color:#0E1A2B;font-weight:800;padding:12px 20px;border-radius:10px;text-decoration:none;">See dates and book</a></p>
-      <p style="margin:0;color:#94a3b8;font-size:13px;">Questions? Reply to this email${owner?.contact_email ? ` to reach ${escapeHtml(biz.name)}` : ""}.</p>`,
+      <div style="margin:24px 0;">${emailButton(book, "See dates and book")}</div>
+      <p style="margin:0;color:#a3a3a3;font-size:14px;">Questions? Reply to this email${owner?.contact_email ? ` to reach ${escapeHtml(biz.name)}` : ""}.</p>`,
     ),
   }).catch((err: unknown) => console.error("[guide-leads] reader email failed:", err));
 
@@ -224,8 +225,8 @@ async function emailWaiting(lead: LeadRow, city: string | null) {
     headers: { "List-Unsubscribe": `<${stop}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     html: emailShell(
       "You're on the list",
-      `<p style="margin:0 0 16px;color:#e2e8f0;font-size:15px;">No tote rental business delivers to ZIP ${escapeHtml(lead.zip)}${city ? ` (${escapeHtml(city)})` : ""} yet. The day one does, we'll email you their booking link. That's the only email you'll get from this.</p>
-      <p style="margin:16px 0 0;color:#94a3b8;font-size:13px;"><a href="${escapeHtml(stop)}" style="color:#94a3b8;">Don't email me about this</a></p>`,
+      `<p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">No tote rental business delivers to ZIP ${escapeHtml(lead.zip)}${city ? ` (${escapeHtml(city)})` : ""} yet. The day one does, we'll email you their booking link. That's the only email you'll get from this.</p>
+      <p style="margin:16px 0 0;color:#a3a3a3;font-size:14px;"><a href="${escapeHtml(stop)}" style="color:#a3a3a3;">Don't email me about this</a></p>`,
     ),
   });
 }

@@ -27,8 +27,12 @@ export const PAY_RULE =
 export const OWNERS_RULE =
   "Don't start or carry on chats with tote rental businesses that aren't on Storage Network. That's platform outreach: report them to /api/outreach/prospects and send only the messages it gives you. Never ask them how their business is doing, where their customers come from or how they take bookings.";
 
+/** What the business sees of the conversation, and telling them so (src/lib/max-conversation.ts) */
+export const SHARE_RULE =
+  "Movers, realtors, property managers and other businesses: the tote rental business sees the whole conversation as soon as they reply, so your first message must say you'll share their reply with it. If yours didn't, say it in your next message. People who are moving are different: what they tell you privately stays private until they say it's OK for the business to contact them, so ask them.";
+
 /** Default rules on top of the comment rules */
-export const DEFAULT_RULES = [PAY_RULE, OWNERS_RULE];
+export const DEFAULT_RULES = [PAY_RULE, OWNERS_RULE, SHARE_RULE];
 
 export type PlaybookFlag = "pay" | "link" | "ai";
 

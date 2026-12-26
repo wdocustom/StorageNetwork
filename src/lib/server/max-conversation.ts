@@ -20,10 +20,18 @@ export async function saveConversation(leadId: string, raw: unknown[]): Promise<
   return { saved: data?.length ?? 0, skipped: raw.length - (data?.length ?? 0) };
 }
 
-/** Each lead's conversation as the business sees it */
-export async function threadsFor(leadIds: string[]): Promise<Map<string, ThreadMessage[]>> {
-  const out = new Map<string, ThreadMessage[]>();
-  if (!leadIds.length) return out;
+export interface LeadThread {
+  messages: ThreadMessage[];
+  /** They've agreed to be put in touch with the business */
+  handedOff: boolean;
+}
+
+/** Each lead's conversation as the business sees it. business: a mover, realtor or the like (isBusinessLead) */
+export async function threadsFor(leads: { id: string; business: boolean }[]): Promise<Map<string, LeadThread>> {
+  const out = new Map<string, LeadThread>();
+  if (!leads.length) return out;
+  const leadIds = leads.map((l) => l.id);
+  const open = new Set(leads.filter((l) => l.business).map((l) => l.id));
   const [{ data: msgs }, { data: handoffs }] = await Promise.all([
     db().from("max_lead_messages").select("lead_id, at, from_us, channel, body").in("lead_id", leadIds).order("at", { ascending: true }).limit(3000),
     db().from("max_handoffs").select("max_lead_id").in("max_lead_id", leadIds),
@@ -35,6 +43,6 @@ export async function threadsFor(leadIds: string[]): Promise<Map<string, ThreadM
     list.push({ at: m.at, fromUs: m.from_us, channel: m.channel, text: m.body });
     byLead.set(m.lead_id, list);
   }
-  for (const [id, list] of byLead) out.set(id, visibleThread(list, handedOff.has(id)));
+  for (const [id, list] of byLead) out.set(id, { messages: visibleThread(list, open.has(id) || handedOff.has(id)), handedOff: handedOff.has(id) });
   return out;
 }

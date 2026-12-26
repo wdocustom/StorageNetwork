@@ -1,3 +1,4 @@
+import { emailButton } from "@/lib/emails/components/emailParts";
 import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 import { getAppUrl } from "@/lib/url-helper";
@@ -24,12 +25,12 @@ export function designHelpBuyerUrl(designToken: string): string {
 }
 
 const quote = (text: string) =>
-  `<div style="background:#111;border-radius:12px;padding:18px 20px;margin-bottom:20px;border:1px solid #222;">
-     <p style="margin:0;color:#e5e5e5;font-size:14px;line-height:1.6;white-space:pre-line;">${esc(text)}</p>
+  `<div style="background:#111111;border-radius:12px;padding:18px 20px;margin-bottom:20px;border:1px solid #262626;">
+     <p style="margin:0;color:#e5e5e5;font-size:15px;line-height:1.6;white-space:pre-line;">${esc(text)}</p>
    </div>`;
 
 const button = (href: string, label: string) =>
-  `<div style="text-align:center;"><a href="${href}" style="display:inline-block;background:#facc15;color:#000;font-weight:800;font-size:14px;text-decoration:none;padding:12px 28px;border-radius:10px;">${label}</a></div>`;
+  `<div style="text-align:center;">${emailButton(href, label)}</div>`;
 
 export async function sendPlanHelpOwnerEmail(data: {
   threadId: string;
@@ -39,12 +40,12 @@ export async function sendPlanHelpOwnerEmail(data: {
   context: string | null;
 }): Promise<SendEmailResult> {
   const body = `
-    <p style="margin:0 0 6px;color:#fff;font-size:16px;font-weight:700;">A plan buyer needs a builder.</p>
-    <p style="margin:0 0 16px;color:#a3a3a3;font-size:13px;">
+    <p style="margin:0 0 6px;color:#ffffff;font-size:16px;font-weight:700;">A plan buyer needs a builder.</p>
+    <p style="margin:0 0 16px;color:#a3a3a3;font-size:14px;">
       ${esc(data.email)} &middot; ${esc(data.planName)}${data.context ? ` &middot; ${esc(data.context)}` : ""}
     </p>
     ${quote(data.question)}
-    ${button(planHelpAdminUrl(data.threadId), "Answer in Plan help")}
+    ${button(planHelpAdminUrl(data.threadId), "Answer in plan help")}
   `;
   return sendTransactionalEmail({
     to: CONTACT_EMAIL,
@@ -66,10 +67,10 @@ export async function sendPlanHelpReplyEmail(data: {
   const href = data.designToken ? designHelpBuyerUrl(data.designToken) : planHelpBuyerUrl(data.accessToken ?? "");
   const where = data.designToken ? "build guide" : "build plan";
   const body = `
-    <p style="margin:0 0 6px;color:#fff;font-size:16px;font-weight:700;">A builder answered your question.</p>
-    <p style="margin:0 0 16px;color:#a3a3a3;font-size:13px;">${esc(data.planName)}</p>
+    <p style="margin:0 0 6px;color:#ffffff;font-size:16px;font-weight:700;">A builder answered your question.</p>
+    <p style="margin:0 0 16px;color:#a3a3a3;font-size:14px;">${esc(data.planName)}</p>
     ${quote(data.reply)}
-    <p style="margin:0 0 20px;color:#a3a3a3;font-size:14px;line-height:1.6;">
+    <p style="margin:0 0 20px;color:#a3a3a3;font-size:15px;line-height:1.6;">
       Reply right in your ${where} and we&rsquo;ll keep helping until it&rsquo;s built.
     </p>
     ${button(href, `Open my ${where}`)}

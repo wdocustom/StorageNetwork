@@ -26,7 +26,7 @@ describe("audience catalog", () => {
     const ctx = { businessName: "Omaha Totes", city: "Omaha", mention: "Omaha Totes (@omahatotes)" };
     const partner = audienceDraft(AUDIENCE_BY_KEY.get("property_managers")!, { ...ctx, name: "Pat Jones" });
     expect(partner).toMatch(/^Hi Pat! I'm with Storage Network. We work with Omaha Totes \(@omahatotes\)/);
-    expect(partner).toContain("reply here and we'll set it up with them");
+    expect(partner).toContain("We'll share your reply with them");
     expect(audienceDraft(AUDIENCE_BY_KEY.get("renovating")!, ctx)).toContain("Send us a message");
     for (const a of AUDIENCES) expect(audienceDraft(a, ctx)).not.toMatch(/https?:/);
     // Storage Network talks about the business, never as it

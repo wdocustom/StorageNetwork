@@ -1,5 +1,6 @@
 "use server";
 
+import { emailButton } from "@/lib/emails/components/emailParts";
 import { getServiceClient } from "@/lib/supabase-server";
 import { isInventoryRackUnit, type RackCandidate } from "@/utils/rackInventory";
 import { requestQuoteUrl as requestQuoteLink } from "@/lib/server/request-link";
@@ -1041,47 +1042,45 @@ export async function emailRackLink(input: {
   const safeName = input.customerName.replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
   const html = emailShell(
-    "Your Tote Inventory Is Ready",
+    "Your tote inventory is ready",
     `
-    <p style="margin:0 0 16px;color:#e2e8f0;font-size:16px;">Hi ${safeName},</p>
-    <p style="margin:0 0 24px;color:#94a3b8;font-size:15px;">
+    <p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Hi ${safeName},</p>
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;">
       Your storage rack <strong style="color:#facc15;">${rack.label}</strong> (${rack.cols}&times;${rack.rows}) now has a digital inventory tracker.
       Use it to catalog what&rsquo;s in each tote &mdash; snap a photo and we&rsquo;ll list the contents for you.
     </p>
 
     <!-- Feature Highlights -->
-    <div style="background-color:#0f172a;border:1px solid #334155;border-radius:12px;padding:20px;margin-bottom:24px;">
-      <table style="width:100%;font-size:14px;color:#cbd5e1;">
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:20px;margin-bottom:24px;">
+      <table style="width:100%;font-size:15px;color:#e5e5e5;">
         <tr>
-          <td style="padding:8px 0;color:#facc15;font-weight:700;">&#128247; Photo Scan</td>
-          <td style="padding:8px 0;color:#94a3b8;text-align:right;">Snap a photo, we identify contents</td>
+          <td style="padding:8px 0;color:#facc15;font-weight:700;">Photo scan</td>
+          <td style="padding:8px 0;color:#a3a3a3;text-align:right;">Snap a photo, we identify contents</td>
         </tr>
-        <tr style="border-top:1px solid #1e293b;">
-          <td style="padding:8px 0;color:#facc15;font-weight:700;">&#128269; Search</td>
-          <td style="padding:8px 0;color:#94a3b8;text-align:right;">Find any item across all your totes</td>
+        <tr style="border-top:1px solid #262626;">
+          <td style="padding:8px 0;color:#facc15;font-weight:700;">Search</td>
+          <td style="padding:8px 0;color:#a3a3a3;text-align:right;">Find any item across all your totes</td>
         </tr>
-        <tr style="border-top:1px solid #1e293b;">
-          <td style="padding:8px 0;color:#facc15;font-weight:700;">&#128274; Private</td>
-          <td style="padding:8px 0;color:#94a3b8;text-align:right;">No login needed &mdash; access via your link</td>
+        <tr style="border-top:1px solid #262626;">
+          <td style="padding:8px 0;color:#facc15;font-weight:700;">Private</td>
+          <td style="padding:8px 0;color:#a3a3a3;text-align:right;">No login needed &mdash; access via your link</td>
         </tr>
       </table>
     </div>
 
-    <p style="margin:0 0 8px;color:#94a3b8;font-size:14px;text-align:center;">
+    <p style="margin:0 0 8px;color:#a3a3a3;font-size:15px;text-align:center;">
       Bookmark this link or scan the QR code on your rack:
     </p>
 
     <div style="text-align:center;margin:24px 0;">
-      <a href="${rackUrl}" style="display:inline-block;background-color:#facc15;color:#1e293b;padding:14px 36px;border-radius:10px;text-decoration:none;font-weight:700;font-size:14px;text-transform:uppercase;letter-spacing:0.5px;">
-        Open My Inventory &rarr;
-      </a>
+      ${emailButton(rackUrl, "Open my inventory")}
     </div>
 
-    <p style="margin:0;color:#475569;font-size:12px;text-align:center;font-style:italic;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;font-style:italic;">
       This link is your private access key &mdash; no account required.
     </p>
     ${newQuoteUrl ? `
-    <p style="margin:24px 0 0;padding-top:20px;border-top:1px solid #334155;color:#94a3b8;font-size:13px;text-align:center;">
+    <p style="margin:24px 0 0;padding-top:20px;border-top:1px solid #262626;color:#a3a3a3;font-size:14px;text-align:center;">
       Need more storage? <a href="${newQuoteUrl}" style="color:#facc15;font-weight:700;">Request a new quote</a>
     </p>
     ` : ""}

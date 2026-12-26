@@ -8,8 +8,9 @@ export const dynamic = "force-dynamic";
 // business can follow it on the lead's card. Same key as /ingest.
 // { "leadId": "...", "messages": [{ "from": "us" | "them", "channel": "comment" | "dm", "text": "...", "at": "ISO time" }] }
 // Send each message once it's sent or received (resending is fine: repeats
-// are ignored). Their private replies show to the business only once they
-// agree to be handed off.
+// are ignored). The business sees private replies from other businesses
+// (movers, realtors…) right away, and from people moving once they agree to
+// be handed off.
 
 const UUID = /^[0-9a-f-]{36}$/i;
 

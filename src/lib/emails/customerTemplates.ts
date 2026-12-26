@@ -1,3 +1,4 @@
+import { detailRow, emailButton, eyebrow } from "@/lib/emails/components/emailParts";
 import { promoFooter, unsubscribeHeaders } from "./marketingLayout";
 import { sendTransactionalEmail, senderEmail, type SendEmailResult } from "./core";
 import { depositPercentLabel } from "@/lib/deposit-label";
@@ -16,30 +17,8 @@ import { installCalendarUrl, trackInstallUrl } from "@/lib/server/request-link";
 // retired in favor of thin #222 borders and crisp #ffffff / #facc15 type.
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** All-caps yellow eyebrow above a section. */
-function eyebrow(text: string): string {
-  return `<p style="margin:0 0 12px;color:#facc15;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;">${text}</p>`;
-}
-
 /** Hairline divider — the only border style we use. */
-const HR = `<div style="border-top:1px solid #222;margin:24px 0;"></div>`;
-
-/** Primary CTA button, gold on black. */
-function ctaButton(url: string, label: string): string {
-  return `<a href="${url}" style="display:inline-block;background-color:#facc15;color:#000000;padding:14px 32px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:15px;">${label}</a>`;
-}
-
-/** Ghost button — outlined, for secondary actions. */
-function ghostButton(href: string, label: string): string {
-  return `<a href="${href}" style="display:inline-block;color:#ffffff;padding:10px 24px;border-radius:8px;text-decoration:none;font-weight:600;font-size:13px;border:1px solid #333;">${label}</a>`;
-}
-
-/** Standard label/value row used inside detail tables. */
-function detailRow(label: string, value: string, opts: { highlight?: boolean; topBorder?: boolean } = {}): string {
-  const valueColor = opts.highlight ? "#facc15" : "#ffffff";
-  const topBorder = opts.topBorder ? "border-top:1px solid #222;" : "";
-  return `<tr><td style="padding:10px 0;color:#a3a3a3;font-size:14px;${topBorder}">${label}</td><td style="padding:10px 0;color:${valueColor};font-size:14px;font-weight:700;text-align:right;${topBorder}">${value}</td></tr>`;
-}
+const HR = `<div style="border-top:1px solid #262626;margin:24px 0;"></div>`;
 
 export interface BookingConfirmationUnit {
   /** Per-unit display label, e.g. "Raised Planter Box — 18\" × 42\" with 7' Post × 3 (custom $395 each)" */
@@ -127,20 +106,20 @@ export async function sendBookingConfirmation(
   const unitsHtml =
     units && units.length > 0
       ? `
-      ${eyebrow("Your Custom Build")}
+      ${eyebrow("Your custom build")}
       <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
         ${units
           .map((u, i) => {
             const priceCell =
               typeof u.price === "number"
-                ? `<td style="padding:14px 0;border-bottom:1px solid #222;text-align:right;color:#ffffff;font-weight:700;font-size:14px;white-space:nowrap;vertical-align:top;">$${u.price.toLocaleString()}</td>`
-                : `<td style="padding:14px 0;border-bottom:1px solid #222;"></td>`;
+                ? `<td style="padding:14px 0;border-bottom:1px solid #262626;text-align:right;color:#ffffff;font-weight:700;font-size:15px;white-space:nowrap;vertical-align:top;">$${u.price.toLocaleString()}</td>`
+                : `<td style="padding:14px 0;border-bottom:1px solid #262626;"></td>`;
             const featuresHtml = u.features
-              ? `<p style="margin:6px 0 0;color:#a3a3a3;font-size:12px;">${u.features}</p>`
+              ? `<p style="margin:6px 0 0;color:#a3a3a3;font-size:13px;">${u.features}</p>`
               : "";
             return `
               <tr>
-                <td style="padding:14px 12px 14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.5;vertical-align:top;">
+                <td style="padding:14px 12px 14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.5;vertical-align:top;">
                   <span style="color:#facc15;font-weight:700;margin-right:8px;">${i + 1}.</span>${u.desc}
                   ${featuresHtml}
                 </td>
@@ -151,23 +130,23 @@ export async function sendBookingConfirmation(
       </table>`
       : `
       ${eyebrow("Service")}
-      <p style="margin:0 0 28px;color:#ffffff;font-size:14px;line-height:1.6;">${jobDescription}</p>`;
+      <p style="margin:0 0 28px;color:#ffffff;font-size:15px;line-height:1.6;">${jobDescription}</p>`;
 
   const installerLine = installerPhone
     ? `${installerName} &middot; <a href="tel:${installerPhone}" style="color:#facc15;text-decoration:none;">${installerPhone}</a>`
     : installerName;
 
   const blueprintHtml = buildSnapshotUrl
-    ? `<img src="${buildSnapshotUrl}" alt="Your Custom 3D Design" style="width:100%;border-radius:6px;border:1px solid #222;margin-bottom:28px;display:block;" />`
+    ? `<img src="${buildSnapshotUrl}" alt="Your Custom 3D Design" style="width:100%;border-radius:6px;border:1px solid #262626;margin-bottom:28px;display:block;" />`
     : "";
 
   void installerAvatarUrl;
 
   const html = masterEmailLayout(
-    "Booking Confirmed",
+    "Booking confirmed",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${firstName},</p>
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 28px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       Your installation is locked in. <strong style="color:#ffffff;">${installerName}</strong> will be in touch shortly to confirm the final details. Below is everything we have on file — built exactly to your wall&rsquo;s dimensions.
     </p>
 
@@ -179,8 +158,8 @@ export async function sendBookingConfirmation(
     ${dateMissing && scheduleUrl ? `
     <div style="border:1px solid #facc15;border-radius:12px;padding:24px;text-align:center;margin:0 0 20px;">
       <p style="margin:0 0 6px;color:#ffffff;font-size:16px;font-weight:800;">Pick your install date</p>
-      <p style="margin:0 0 16px;color:#a3a3a3;font-size:13px;line-height:1.6;">Choose a day and time from ${installerName}&rsquo;s open schedule &mdash; it books instantly.</p>
-      ${ctaButton(scheduleUrl, "Pick Your Date")}
+      <p style="margin:0 0 16px;color:#a3a3a3;font-size:14px;line-height:1.6;">Choose a day and time from ${installerName}&rsquo;s open schedule &mdash; it books instantly.</p>
+      ${emailButton(scheduleUrl, "Pick your date")}
     </div>
     ` : ""}
     <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
@@ -190,31 +169,31 @@ export async function sendBookingConfirmation(
     </table>
 
     ${trackUrl ? `
-    <div style="border:1px solid #222;border-radius:12px;padding:20px;text-align:center;margin:0 0 28px;">
-      <p style="margin:0 0 6px;color:#ffffff;font-size:15px;font-weight:800;">Track your install</p>
-      <p style="margin:0 0 14px;color:#a3a3a3;font-size:13px;line-height:1.6;">See your date and progress anytime. We&rsquo;ll email you when your rack is built and again the day before your install. On install day, keep the page open and refresh it to see when ${installerName} is loaded up and on the way.</p>
-      <a href="${trackUrl}" style="color:#facc15;font-size:14px;font-weight:700;text-decoration:underline;">Track Your Install &rarr;</a>
+    <div style="border:1px solid #262626;border-radius:12px;padding:20px;text-align:center;margin:0 0 28px;">
+      <p style="margin:0 0 6px;color:#ffffff;font-size:16px;font-weight:800;">Track your install</p>
+      <p style="margin:0 0 14px;color:#a3a3a3;font-size:14px;line-height:1.6;">See your date and progress anytime. We&rsquo;ll email you when your rack is built and again the day before your install. On install day, keep the page open and refresh it to see when ${installerName} is loaded up and on the way.</p>
+      <a href="${trackUrl}" style="color:#facc15;font-size:15px;font-weight:700;text-decoration:underline;">Track your install &rarr;</a>
     </div>
     ` : ""}
 
     ${eyebrow("Payment")}
     <table style="width:100%;border-collapse:collapse;margin:0 0 6px;">
-      ${detailRow("Order Total", `$${totalPrice.toLocaleString()}`)}
-      ${detailRow("Secure Deposit (Paid)", `−$${depositAmount.toLocaleString()}`, { topBorder: true })}
+      ${detailRow("Order total", `$${totalPrice.toLocaleString()}`)}
+      ${detailRow("Secure deposit (paid)", `−$${depositAmount.toLocaleString()}`, { topBorder: true })}
     </table>
-    <div style="border-top:1px solid #222;padding:20px 0 0;margin-bottom:28px;">
+    <div style="border-top:1px solid #262626;padding:20px 0 0;margin-bottom:28px;">
       <table style="width:100%;">
         <tr>
-          <td style="color:#a3a3a3;font-size:14px;font-weight:600;vertical-align:bottom;">Balance Due at Installation</td>
+          <td style="color:#a3a3a3;font-size:15px;font-weight:600;vertical-align:bottom;">Balance due at installation</td>
           <td style="text-align:right;color:#facc15;font-size:32px;font-weight:900;line-height:1;">$${balanceDue.toLocaleString()}*</td>
         </tr>
       </table>
-      <p style="margin:8px 0 0;color:#555;font-size:11px;font-style:italic;">*Plus applicable sales tax, collected by your installer on installation day.</p>
+      <p style="margin:8px 0 0;color:#a3a3a3;font-size:13px;font-style:italic;">*Plus applicable sales tax, collected by your installer on installation day.</p>
     </div>
 
-    <div style="border-top:1px solid #222;padding-top:20px;margin-bottom:24px;text-align:center;">
-      <p style="margin:0 0 6px;color:#facc15;font-size:13px;font-weight:700;">Need to reschedule?</p>
-      <p style="margin:0;color:#a3a3a3;font-size:13px;line-height:1.6;">${scheduleUrl ? `<a href="${scheduleUrl}" style="color:#facc15;font-weight:700;">Change your date online</a> up to 48 hours before your appointment, or reply to this email and we&rsquo;ll route it to your installer.` : "Reach out to your installer at least 48 hours before your appointment. Just reply to this email and we&rsquo;ll route it."}</p>
+    <div style="border-top:1px solid #262626;padding-top:20px;margin-bottom:24px;text-align:center;">
+      <p style="margin:0 0 6px;color:#facc15;font-size:14px;font-weight:700;">Need to reschedule?</p>
+      <p style="margin:0;color:#a3a3a3;font-size:14px;line-height:1.6;">${scheduleUrl ? `<a href="${scheduleUrl}" style="color:#facc15;font-weight:700;">Change your date online</a> up to 48 hours before your appointment, or reply to this email and we&rsquo;ll route it to your installer.` : "Reach out to your installer at least 48 hours before your appointment. Just reply to this email and we&rsquo;ll route it."}</p>
     </div>
     `
   );
@@ -270,7 +249,7 @@ export async function sendInstallScheduledNotice(
     ? `<strong style="color:#ffffff;">${data.installerName}</strong>`
     : "Your installer";
 
-  const heroTitle = data.isReschedule ? "Installation Rescheduled" : "Installation Scheduled";
+  const heroTitle = data.isReschedule ? "Installation rescheduled" : "Installation scheduled";
   const heroIntro = data.bookedByCustomer
     ? data.isReschedule
       ? `You moved your install with ${installerLine} to the new date below.`
@@ -308,26 +287,26 @@ export async function sendInstallScheduledNotice(
     heroTitle,
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${firstName},</p>
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 28px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       ${heroIntro}
     </p>
 
     ${eyebrow(dateEyebrow)}
-    <div style="border-top:1px solid #222;border-bottom:1px solid #222;padding:24px 0;text-align:center;margin:0 0 28px;">
+    <div style="border-top:1px solid #262626;border-bottom:1px solid #262626;padding:24px 0;text-align:center;margin:0 0 28px;">
       <p style="margin:0;color:#facc15;font-size:28px;font-weight:900;line-height:1.2;">${formattedDate}</p>
       ${calendarUrl ? addToCalendarHtml(calendarUrl) : ""}
     </div>
 
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:14px;line-height:1.7;">
+    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
       A few hours before the appointment, please clear the wall and floor where your Heavy-Duty Tote System will be installed. Your installer will reach out directly with arrival timing.
     </p>
 
     ${data.changeUrl ? `
-    <p style="margin:0 0 12px;color:#a3a3a3;font-size:13px;text-align:center;">
+    <p style="margin:0 0 12px;color:#a3a3a3;font-size:14px;text-align:center;">
       Need a different day? <a href="${data.changeUrl}" style="color:#facc15;font-weight:700;">Change your date online</a> up to 48 hours before.
     </p>
     ` : ""}
-    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:14px;text-align:center;">
       Need to make another change? Just reply to this email &mdash; we route directly to your installer.
     </p>
     `
@@ -446,14 +425,14 @@ export async function sendJobReceipt(
           .map((u, i) => {
             const priceCell =
               typeof u.price === "number"
-                ? `<td style="padding:14px 0;border-bottom:1px solid #222;text-align:right;color:#ffffff;font-weight:700;font-size:14px;white-space:nowrap;vertical-align:top;">$${u.price.toLocaleString()}</td>`
-                : `<td style="padding:14px 0;border-bottom:1px solid #222;"></td>`;
+                ? `<td style="padding:14px 0;border-bottom:1px solid #262626;text-align:right;color:#ffffff;font-weight:700;font-size:15px;white-space:nowrap;vertical-align:top;">$${u.price.toLocaleString()}</td>`
+                : `<td style="padding:14px 0;border-bottom:1px solid #262626;"></td>`;
             const featuresHtml = u.features
-              ? `<p style="margin:6px 0 0;color:#a3a3a3;font-size:12px;">${u.features}</p>`
+              ? `<p style="margin:6px 0 0;color:#a3a3a3;font-size:13px;">${u.features}</p>`
               : "";
             return `
               <tr>
-                <td style="padding:14px 12px 14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.5;vertical-align:top;">
+                <td style="padding:14px 12px 14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.5;vertical-align:top;">
                   <span style="color:#facc15;font-weight:700;margin-right:8px;">${i + 1}.</span>${u.desc}
                   ${featuresHtml}
                 </td>
@@ -463,14 +442,14 @@ export async function sendJobReceipt(
           .join("")}
       </table>`
       : `
-      ${eyebrow("Service Performed")}
-      <p style="margin:0 0 28px;color:#ffffff;font-size:14px;line-height:1.6;">${data.jobDescription}</p>`;
+      ${eyebrow("Service performed")}
+      <p style="margin:0 0 28px;color:#ffffff;font-size:15px;line-height:1.6;">${data.jobDescription}</p>`;
 
   const html = masterEmailLayout(
     "Receipt",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${firstName},</p>
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 28px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       Your installation is complete and your 30-day warranty is now active. Below is your itemized receipt for your records.
     </p>
 
@@ -481,43 +460,43 @@ export async function sendJobReceipt(
       ${detailRow("Installer", data.installerName)}
       ${detailRow("Completed", formattedDate, { topBorder: true })}
     </table>
-    <div style="border-top:1px solid #222;padding:20px 0 0;margin-bottom:28px;">
+    <div style="border-top:1px solid #262626;padding:20px 0 0;margin-bottom:28px;">
       <table style="width:100%;">
         <tr>
-          <td style="color:#a3a3a3;font-size:14px;font-weight:600;vertical-align:bottom;">Order Total</td>
+          <td style="color:#a3a3a3;font-size:15px;font-weight:600;vertical-align:bottom;">Order total</td>
           <td style="text-align:right;color:#facc15;font-size:32px;font-weight:900;line-height:1;">$${data.totalAmount.toLocaleString()}</td>
         </tr>
       </table>
       <table style="width:100%;margin-top:8px;">
-        <tr><td style="color:#a3a3a3;font-size:13px;padding:4px 0;">Secure Deposit</td><td style="text-align:right;color:#a3a3a3;font-size:13px;padding:4px 0;">−$${data.depositPaid.toLocaleString()}</td></tr>
-        <tr><td style="color:#a3a3a3;font-size:13px;padding:4px 0;">Balance Collected at Installation</td><td style="text-align:right;color:#a3a3a3;font-size:13px;padding:4px 0;">$${(data.balanceCollected - (data.tipAmount ?? 0)).toLocaleString()}</td></tr>
-        ${data.tipAmount && data.tipAmount > 0 ? `<tr><td style="color:#a3a3a3;font-size:13px;padding:4px 0;">Tip — thank you!</td><td style="text-align:right;color:#a3a3a3;font-size:13px;padding:4px 0;">$${data.tipAmount.toLocaleString()}</td></tr>` : ""}
+        <tr><td style="color:#a3a3a3;font-size:14px;padding:4px 0;">Secure deposit</td><td style="text-align:right;color:#a3a3a3;font-size:14px;padding:4px 0;">−$${data.depositPaid.toLocaleString()}</td></tr>
+        <tr><td style="color:#a3a3a3;font-size:14px;padding:4px 0;">Balance collected at installation</td><td style="text-align:right;color:#a3a3a3;font-size:14px;padding:4px 0;">$${(data.balanceCollected - (data.tipAmount ?? 0)).toLocaleString()}</td></tr>
+        ${data.tipAmount && data.tipAmount > 0 ? `<tr><td style="color:#a3a3a3;font-size:14px;padding:4px 0;">Tip — thank you!</td><td style="text-align:right;color:#a3a3a3;font-size:14px;padding:4px 0;">$${data.tipAmount.toLocaleString()}</td></tr>` : ""}
       </table>
     </div>
 
     ${HR}
 
     <div style="text-align:center;margin:0 0 28px;">
-      <p style="margin:0;color:#facc15;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;">&#10003; 30-Day Workmanship Warranty Active</p>
+      <p style="margin:0;color:#facc15;font-size:14px;font-weight:700;">&#10003; 30-day workmanship warranty active</p>
     </div>
 
     ${data.reviewUrl ? `
-    <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:32px;text-align:center;margin:0 0 24px;">
-      <p style="margin:0 0 6px;color:#facc15;font-size:18px;font-weight:800;">Rate Your Installer</p>
-      <p style="margin:0 0 20px;color:#a3a3a3;font-size:13px;line-height:1.6;">A 30-second review helps other homeowners find quality installers — and helps your installer grow their business.</p>
-      ${ctaButton(data.reviewUrl, "Leave a Review")}
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:32px;text-align:center;margin:0 0 24px;">
+      <p style="margin:0 0 6px;color:#facc15;font-size:18px;font-weight:800;">Rate your installer</p>
+      <p style="margin:0 0 20px;color:#a3a3a3;font-size:14px;line-height:1.6;">A 30-second review helps other homeowners find quality installers — and helps your installer grow their business.</p>
+      ${emailButton(data.reviewUrl, "Leave a review")}
     </div>
     ` : ""}
 
     ${data.requestQuoteUrl ? `
-    <div style="border:1px solid #222;border-radius:12px;padding:24px;text-align:center;margin:0 0 24px;">
+    <div style="border:1px solid #262626;border-radius:12px;padding:24px;text-align:center;margin:0 0 24px;">
       <p style="margin:0 0 6px;color:#ffffff;font-size:16px;font-weight:800;">Want another one?</p>
-      <p style="margin:0 0 16px;color:#a3a3a3;font-size:13px;line-height:1.6;">Another rack, a top, wheels, or overhead storage — ${data.installerName} will send you a quote.</p>
-      <a href="${data.requestQuoteUrl}" style="color:#facc15;font-size:14px;font-weight:700;text-decoration:underline;">Request a New Quote &rarr;</a>
+      <p style="margin:0 0 16px;color:#a3a3a3;font-size:14px;line-height:1.6;">Another rack, a top, wheels, or overhead storage — ${data.installerName} will send you a quote.</p>
+      <a href="${data.requestQuoteUrl}" style="color:#facc15;font-size:15px;font-weight:700;text-decoration:underline;">Request a new quote &rarr;</a>
     </div>
     ` : ""}
 
-    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:14px;text-align:center;">
       Questions about your install? Just reply to this email — we route directly to your installer.
     </p>
     `
@@ -549,34 +528,34 @@ export async function sendWaitlistJoinedNotice(
   const firstName = (data.name || "").split(" ")[0] || "there";
 
   const html = masterEmailLayout(
-    "On the Waitlist",
+    "On the waitlist",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${firstName},</p>
 
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 28px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       You&rsquo;re officially on the Storage-Network waitlist for <strong style="color:#facc15;">ZIP ${data.zip}</strong>. The moment we onboard a vetted installer in your area, you&rsquo;ll be the first to know &mdash; with your Custom 3D Design tool ready to go.
     </p>
 
     ${eyebrow("What happens next")}
     <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
       <tr>
-        <td style="padding:14px 16px 14px 0;border-bottom:1px solid #222;color:#facc15;font-size:14px;font-weight:900;width:24px;vertical-align:top;">1</td>
-        <td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;">We&rsquo;re actively recruiting and vetting installers in your area.</td>
+        <td style="padding:14px 16px 14px 0;border-bottom:1px solid #262626;color:#facc15;font-size:15px;font-weight:900;width:24px;vertical-align:top;">1</td>
+        <td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;">We&rsquo;re actively recruiting and vetting installers in your area.</td>
       </tr>
       <tr>
-        <td style="padding:14px 16px 14px 0;border-bottom:1px solid #222;color:#facc15;font-size:14px;font-weight:900;vertical-align:top;">2</td>
-        <td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;">The moment one onboards, you get an email at this address.</td>
+        <td style="padding:14px 16px 14px 0;border-bottom:1px solid #262626;color:#facc15;font-size:15px;font-weight:900;vertical-align:top;">2</td>
+        <td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;">The moment one onboards, you get an email at this address.</td>
       </tr>
       <tr>
-        <td style="padding:14px 16px 14px 0;border-bottom:1px solid #222;color:#facc15;font-size:14px;font-weight:900;vertical-align:top;">3</td>
-        <td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;">Click through, design your Heavy-Duty Tote System, lock in the install.</td>
+        <td style="padding:14px 16px 14px 0;border-bottom:1px solid #262626;color:#facc15;font-size:15px;font-weight:900;vertical-align:top;">3</td>
+        <td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;">Click through, design your Heavy-Duty Tote System, lock in the install.</td>
       </tr>
     </table>
 
-    <p style="margin:0 0 6px;color:#ffffff;font-size:13px;text-align:center;font-weight:600;">
+    <p style="margin:0 0 6px;color:#ffffff;font-size:14px;text-align:center;font-weight:600;">
       No payment, no obligation. Just early access when we&rsquo;re live in your area.
     </p>
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       You&rsquo;re receiving this because you joined the waitlist at storage-network.app.
     </p>
     `
@@ -610,19 +589,19 @@ export async function sendWaitlistCustomerConfirmation(
 
   const buildSummaryHtml = hasQuote
     ? `
-      ${eyebrow("Your Saved Build")}
+      ${eyebrow("Your saved build")}
       <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
         ${data.quoteData!.map((u, i) => `
           <tr>
-            <td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.5;">
+            <td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.5;">
               <span style="color:#facc15;font-weight:700;margin-right:8px;">${i + 1}.</span>${u.desc || `${u.cols}\u00d7${u.rows} Unit`}
             </td>
-            <td style="padding:14px 0;border-bottom:1px solid #222;text-align:right;color:#ffffff;font-weight:700;font-size:14px;white-space:nowrap;">${u.price ? `$${Number(u.price).toLocaleString()}` : ""}</td>
+            <td style="padding:14px 0;border-bottom:1px solid #262626;text-align:right;color:#ffffff;font-weight:700;font-size:15px;white-space:nowrap;">${u.price ? `$${Number(u.price).toLocaleString()}` : ""}</td>
           </tr>
         `).join("")}
         ${totalPrice > 0 ? `
           <tr>
-            <td style="padding:16px 0 0;color:#a3a3a3;font-size:13px;">Total Estimate</td>
+            <td style="padding:16px 0 0;color:#a3a3a3;font-size:14px;">Total estimate</td>
             <td style="padding:16px 0 0;text-align:right;color:#facc15;font-size:22px;font-weight:900;">$${totalPrice.toLocaleString()}</td>
           </tr>
         ` : ""}
@@ -631,15 +610,15 @@ export async function sendWaitlistCustomerConfirmation(
     : "";
 
   const html = masterEmailLayout(
-    "On the Waitlist",
+    "On the waitlist",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${firstName},</p>
 
-    <p style="margin:0 0 16px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       <strong style="color:#ffffff;">${data.installerBusinessName}</strong> put together a Custom 3D Design for you, but our network doesn&rsquo;t have a vetted installer in <strong style="color:#facc15;">ZIP ${data.zip}</strong> right now.
     </p>
 
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 28px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       You&rsquo;re on the waitlist. The moment we onboard an installer in your area, we&rsquo;ll email you and ${hasQuote ? "your saved build will be one click away from confirmation." : "you can pick up where you left off &mdash; no extra steps."}
     </p>
 
@@ -648,25 +627,25 @@ export async function sendWaitlistCustomerConfirmation(
     ${eyebrow("What happens next")}
     <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
       <tr>
-        <td style="padding:14px 16px 14px 0;border-bottom:1px solid #222;color:#facc15;font-size:14px;font-weight:900;width:24px;vertical-align:top;">1</td>
-        <td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;">We&rsquo;re actively recruiting and vetting installers in your area.</td>
+        <td style="padding:14px 16px 14px 0;border-bottom:1px solid #262626;color:#facc15;font-size:15px;font-weight:900;width:24px;vertical-align:top;">1</td>
+        <td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;">We&rsquo;re actively recruiting and vetting installers in your area.</td>
       </tr>
       <tr>
-        <td style="padding:14px 16px 14px 0;border-bottom:1px solid #222;color:#facc15;font-size:14px;font-weight:900;vertical-align:top;">2</td>
-        <td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;">The moment one onboards, you get an email.</td>
+        <td style="padding:14px 16px 14px 0;border-bottom:1px solid #262626;color:#facc15;font-size:15px;font-weight:900;vertical-align:top;">2</td>
+        <td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;">The moment one onboards, you get an email.</td>
       </tr>
       <tr>
-        <td style="padding:14px 16px 14px 0;border-bottom:1px solid #222;color:#facc15;font-size:14px;font-weight:900;vertical-align:top;">3</td>
-        <td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;">${hasQuote ? "Confirm your saved build and lock in your installation date." : "Finalize your design and book an installation."}</td>
+        <td style="padding:14px 16px 14px 0;border-bottom:1px solid #262626;color:#facc15;font-size:15px;font-weight:900;vertical-align:top;">3</td>
+        <td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;">${hasQuote ? "Confirm your saved build and lock in your installation date." : "Finalize your design and book an installation."}</td>
       </tr>
     </table>
 
     ${diyPlansEmailBlock(data.diyPlansUrl)}
 
-    <p style="margin:0 0 6px;color:#ffffff;font-size:13px;text-align:center;font-weight:600;">
+    <p style="margin:0 0 6px;color:#ffffff;font-size:14px;text-align:center;font-weight:600;">
       No payment has been charged. You&rsquo;re under no obligation.
     </p>
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       You&rsquo;re receiving this because ${data.installerBusinessName} submitted a quote on your behalf at storage-network.app.
     </p>
     `
@@ -713,33 +692,33 @@ export function buildQuoteEmailTemplate(data: QuoteEmailData): string {
   const phoneLine = installerPhone ? `<br/>${installerPhone}` : "";
 
   const blueprintHtml = buildSnapshotUrl
-    ? `<img src="${buildSnapshotUrl}" alt="Your Custom Build" style="width:100%;border-radius:6px;border:1px solid #222;margin-bottom:28px;display:block;" />`
+    ? `<img src="${buildSnapshotUrl}" alt="Your Custom Build" style="width:100%;border-radius:6px;border:1px solid #262626;margin-bottom:28px;display:block;" />`
     : "";
 
   const itemsHtml = quoteItems
     .map(
       (item, i) => `
       <tr>
-        <td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;font-weight:500;">
+        <td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;font-weight:500;">
           <span style="color:#facc15;font-weight:700;margin-right:8px;">${i + 1}.</span>${item.description}
         </td>
-        <td style="padding:14px 0;border-bottom:1px solid #222;text-align:right;font-weight:700;color:#ffffff;font-size:14px;white-space:nowrap;">$${item.price.toFixed(2)}</td>
+        <td style="padding:14px 0;border-bottom:1px solid #262626;text-align:right;font-weight:700;color:#ffffff;font-size:15px;white-space:nowrap;">$${item.price.toFixed(2)}</td>
       </tr>`
     )
     .join("");
 
   return masterEmailLayout(
-    `Your Quote from ${businessName}`,
+    `Your quote from ${businessName}`,
     `
     <!-- Greeting -->
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${firstName},</p>
-    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">Here&rsquo;s the custom quote for your storage system. Everything below is built to your exact wall dimensions.</p>
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.7;">Here&rsquo;s the custom quote for your storage system. Everything below is built to your exact wall dimensions.</p>
 
     <!-- Blueprint Image (dynamic — only rendered when URL is provided) -->
     ${blueprintHtml}
 
     <!-- Itemized Build -->
-    <p style="margin:0 0 14px;color:#facc15;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;">Your Build</p>
+    <p style="margin:0 0 14px;color:#facc15;font-size:13px;font-weight:700;">Your build</p>
     <table style="width:100%;border-collapse:collapse;margin-bottom:28px;">
       ${itemsHtml}
     </table>
@@ -747,95 +726,93 @@ export function buildQuoteEmailTemplate(data: QuoteEmailData): string {
     <!-- Pricing Breakdown -->
     <table style="width:100%;margin-bottom:8px;">
       <tr>
-        <td style="color:#a3a3a3;font-size:14px;padding:6px 0;">Subtotal</td>
-        <td style="text-align:right;color:#ffffff;font-size:14px;font-weight:600;padding:6px 0;">$${subtotal.toFixed(2)}</td>
+        <td style="color:#a3a3a3;font-size:15px;padding:6px 0;">Subtotal</td>
+        <td style="text-align:right;color:#ffffff;font-size:15px;font-weight:600;padding:6px 0;">$${subtotal.toFixed(2)}</td>
       </tr>
       ${deliveryAmount > 0 ? `<tr>
-        <td style="color:#a3a3a3;font-size:14px;padding:6px 0;">Delivery Fee</td>
-        <td style="text-align:right;color:#ffffff;font-size:14px;font-weight:600;padding:6px 0;">$${deliveryAmount.toFixed(2)}</td>
+        <td style="color:#a3a3a3;font-size:15px;padding:6px 0;">Delivery fee</td>
+        <td style="text-align:right;color:#ffffff;font-size:15px;font-weight:600;padding:6px 0;">$${deliveryAmount.toFixed(2)}</td>
       </tr>` : ""}
       ${taxAmount > 0 ? `<tr>
-        <td style="color:#a3a3a3;font-size:14px;padding:6px 0;">Est. Sales Tax (${estimatedTax!.stateCode}, ${(estimatedTax!.rate * 100).toFixed(2)}%)</td>
-        <td style="text-align:right;color:#ffffff;font-size:14px;font-weight:600;padding:6px 0;">$${taxAmount.toFixed(2)}</td>
+        <td style="color:#a3a3a3;font-size:15px;padding:6px 0;">Est. Sales Tax (${estimatedTax!.stateCode}, ${(estimatedTax!.rate * 100).toFixed(2)}%)</td>
+        <td style="text-align:right;color:#ffffff;font-size:15px;font-weight:600;padding:6px 0;">$${taxAmount.toFixed(2)}</td>
       </tr>` : ""}
     </table>
 
     <!-- Total Estimate -->
-    <div style="border-top:1px solid #222;padding:20px 0 4px;">
+    <div style="border-top:1px solid #262626;padding:20px 0 4px;">
       <table style="width:100%;">
         <tr>
-          <td style="color:#a3a3a3;font-size:14px;font-weight:600;vertical-align:bottom;">Total Estimate</td>
+          <td style="color:#a3a3a3;font-size:15px;font-weight:600;vertical-align:bottom;">Total estimate</td>
           <td style="text-align:right;color:#facc15;font-size:32px;font-weight:900;line-height:1;">$${grandTotalWithTax.toFixed(2)}</td>
         </tr>
       </table>
-      ${taxAmount > 0 ? `<p style="margin:8px 0 0;color:#555;font-size:11px;font-style:italic;">Final tax confirmed at checkout based on your billing address.</p>` : ""}
+      ${taxAmount > 0 ? `<p style="margin:8px 0 0;color:#a3a3a3;font-size:13px;font-style:italic;">Final tax confirmed at checkout based on your billing address.</p>` : ""}
     </div>
 
     <!-- Deposit -->
-    <div style="border-top:1px solid #222;padding:20px 0 24px;text-align:center;">
-      <p style="margin:0 0 4px;color:#facc15;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;">Deposit to Reserve</p>
+    <div style="border-top:1px solid #262626;padding:20px 0 24px;text-align:center;">
+      <p style="margin:0 0 4px;color:#facc15;font-size:13px;font-weight:700;">Deposit to reserve</p>
       <p style="margin:0 0 4px;color:#ffffff;font-size:36px;font-weight:900;">$${depositAmount.toFixed(2)}</p>
-      <p style="margin:0;color:#a3a3a3;font-size:13px;">Remaining <strong style="color:#ffffff;">$${balanceDue.toFixed(2)}</strong> paid after installation</p>
+      <p style="margin:0;color:#a3a3a3;font-size:14px;">Remaining <strong style="color:#ffffff;">$${balanceDue.toFixed(2)}</strong> paid after installation</p>
     </div>
 
     <!-- Checkout Box — the only card -->
-    <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:32px;text-align:center;margin-top:40px;">
-      <p style="margin:0 0 8px;color:#facc15;font-size:18px;font-weight:800;">Ready to Order?</p>
-      <p style="margin:0 0 16px;color:#a3a3a3;font-size:13px;">Lock in your custom build and reserve your installation spot.</p>
-      <a href="${checkoutUrl}" style="display:inline-block;background-color:#facc15;color:#000000;font-size:16px;font-weight:bold;padding:14px 32px;border-radius:8px;text-decoration:none;margin-top:16px;">
-        Review Quote &amp; Secure Installation
-      </a>
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:32px;text-align:center;margin-top:40px;">
+      <p style="margin:0 0 8px;color:#facc15;font-size:18px;font-weight:800;">Ready to order?</p>
+      <p style="margin:0 0 16px;color:#a3a3a3;font-size:14px;">Lock in your custom build and reserve your installation spot.</p>
+      ${emailButton(checkoutUrl, "Review quote & secure installation")}
       <div style="margin-top:20px;">
-        <table style="width:100%;font-size:11px;color:#555;">
+        <table style="width:100%;font-size:13px;color:#a3a3a3;">
           <tr>
-            <td style="text-align:center;padding:4px;">&#128274; Secure Checkout</td>
-            <td style="text-align:center;padding:4px;">&#128176; Deposit Only</td>
-            <td style="text-align:center;padding:4px;">&#9989; Custom Built</td>
+            <td style="text-align:center;padding:4px;">Secure checkout</td>
+            <td style="text-align:center;padding:4px;">Deposit only</td>
+            <td style="text-align:center;padding:4px;">Custom built</td>
           </tr>
         </table>
       </div>
     </div>
 
     <!-- Explanation -->
-    <p style="margin:32px 0 28px;color:#a3a3a3;font-size:14px;line-height:1.7;">To officially get your project on my schedule, click the button above to review your order and place the initial deposit. Once locked in, I&rsquo;ll reserve your spot, prep materials, and we&rsquo;ll be ready for installation day.</p>
+    <p style="margin:32px 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">To officially get your project on my schedule, click the button above to review your order and place the initial deposit. Once locked in, I&rsquo;ll reserve your spot, prep materials, and we&rsquo;ll be ready for installation day.</p>
 
     ${cleanoutServices && cleanoutServices.length > 0 ? `
     <!-- Cleanout Upsell -->
-    <div style="border-top:1px solid #222;padding-top:20px;margin-bottom:24px;">
-      <p style="margin:0 0 4px;color:#22c55e;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;">&#10024; Add-On Service</p>
+    <div style="border-top:1px solid #262626;padding-top:20px;margin-bottom:24px;">
+      <p style="margin:0 0 4px;color:#22c55e;font-size:13px;font-weight:700;">Add-on service</p>
       <p style="margin:0 0 12px;color:#ffffff;font-size:16px;font-weight:700;">Want us to clean out your space first?</p>
-      <p style="margin:0 0 16px;color:#a3a3a3;font-size:13px;">Get the most out of your new storage &mdash; we&rsquo;ll sort, organize, and haul away the clutter before installation.</p>
+      <p style="margin:0 0 16px;color:#a3a3a3;font-size:14px;">Get the most out of your new storage &mdash; we&rsquo;ll sort, organize, and haul away the clutter before installation.</p>
       ${cleanoutServices.map((svc) => `
-      <div style="border-bottom:1px solid #222;padding:12px 0;">
+      <div style="border-bottom:1px solid #262626;padding:12px 0;">
         <table style="width:100%;"><tr>
           <td style="vertical-align:top;">
-            <p style="margin:0 0 2px;color:#ffffff;font-size:14px;font-weight:600;">${svc.name}</p>
-            <p style="margin:0;color:#a3a3a3;font-size:12px;">${svc.description}</p>
+            <p style="margin:0 0 2px;color:#ffffff;font-size:15px;font-weight:600;">${svc.name}</p>
+            <p style="margin:0;color:#a3a3a3;font-size:13px;">${svc.description}</p>
           </td>
           <td style="text-align:right;vertical-align:middle;white-space:nowrap;padding-left:16px;">
             <span style="color:#facc15;font-size:16px;font-weight:700;">$${svc.price}</span>
           </td>
         </tr></table>
       </div>`).join("")}
-      <p style="margin:12px 0 0;color:#555;font-size:11px;text-align:center;">Add cleanout service during checkout. 50% deposit, remainder at service.</p>
+      <p style="margin:12px 0 0;color:#a3a3a3;font-size:13px;text-align:center;">Add cleanout service during checkout. 50% deposit, remainder at service.</p>
     </div>
     ` : ""}
 
     <!-- Sign-off -->
-    <p style="margin:0 0 24px;color:#ffffff;font-size:15px;">Looking forward to getting your space organized!</p>
-    <p style="margin:0 0 28px;color:#ffffff;font-size:15px;">
+    <p style="margin:0 0 24px;color:#ffffff;font-size:16px;">Looking forward to getting your space organized!</p>
+    <p style="margin:0 0 28px;color:#ffffff;font-size:16px;">
       Best,<br/>${sigName}<br/>${businessName}${phoneLine}
     </p>
 
     <!-- Questions -->
-    <div style="border-top:1px solid #222;padding-top:20px;margin-bottom:24px;text-align:center;">
-      <p style="margin:0 0 8px;color:#facc15;font-size:13px;font-weight:700;">Have Questions?</p>
-      <p style="margin:0 0 16px;color:#a3a3a3;font-size:13px;">Reach out directly &mdash; we&rsquo;re happy to help.</p>
+    <div style="border-top:1px solid #262626;padding-top:20px;margin-bottom:24px;text-align:center;">
+      <p style="margin:0 0 8px;color:#facc15;font-size:14px;font-weight:700;">Have questions?</p>
+      <p style="margin:0 0 16px;color:#a3a3a3;font-size:14px;">Reach out directly &mdash; we&rsquo;re happy to help.</p>
       <div style="display:inline-block;">
-        <a href="mailto:?subject=Re:%20My%20Storage%20Quote%20from%20${encodeURIComponent(businessName)}" style="display:inline-block;color:#ffffff;padding:10px 24px;border-radius:8px;text-decoration:none;font-weight:600;font-size:13px;border:1px solid #333;margin:0 4px;">
+        <a href="mailto:?subject=Re:%20My%20Storage%20Quote%20from%20${encodeURIComponent(businessName)}" style="display:inline-block;color:#ffffff;padding:10px 24px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;border:1px solid #262626;margin:0 4px;">
           &#9993; Reply to This Email
         </a>
-        ${installerPhone ? `<a href="tel:${installerPhone}" style="display:inline-block;color:#ffffff;padding:10px 24px;border-radius:8px;text-decoration:none;font-weight:600;font-size:13px;border:1px solid #333;margin:0 4px;">
+        ${installerPhone ? `<a href="tel:${installerPhone}" style="display:inline-block;color:#ffffff;padding:10px 24px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;border:1px solid #262626;margin:0 4px;">
           &#9742; Call ${installerPhone}
         </a>` : ""}
       </div>
@@ -844,7 +821,7 @@ export function buildQuoteEmailTemplate(data: QuoteEmailData): string {
     ${diyPlansEmailBlock(diyPlansUrl)}
 
     <!-- Disclaimer -->
-    <p style="margin:0 0 20px;color:#555;font-size:12px;text-align:center;font-style:italic;">
+    <p style="margin:0 0 20px;color:#a3a3a3;font-size:13px;text-align:center;font-style:italic;">
       ${taxAmount > 0
         ? "*Sales tax shown is an estimate based on your delivery ZIP. The final amount is confirmed at checkout from your billing address and collected by your installer at installation."
         : "*Sales tax (if applicable) will be collected by your installer at the time of installation."}
@@ -876,41 +853,41 @@ export async function sendAbandonedCartEmail(
   const depositPct = depositPercentLabel(data.depositAmount, data.totalPrice);
 
   const html = masterEmailLayout(
-    "Your Build Is Saved",
+    "Your build is saved",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${firstName},</p>
 
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 28px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       Your Custom 3D Design ${installerLine} is saved and ready to go &mdash; built exactly to your wall&rsquo;s dimensions. Lock in the install spot whenever you&rsquo;re ready.
     </p>
 
-    ${eyebrow("Your Order")}
+    ${eyebrow("Your order")}
     <table style="width:100%;border-collapse:collapse;margin:0 0 8px;">
-      ${detailRow("Order Total", `$${data.totalPrice.toFixed(2)}`)}
+      ${detailRow("Order total", `$${data.totalPrice.toFixed(2)}`)}
       ${detailRow(depositPct ? `Secure Deposit (${depositPct})` : "Secure Deposit", `$${data.depositAmount.toFixed(2)}`, { highlight: true, topBorder: true })}
-      ${detailRow("Balance Due at Installation", `$${balanceDue.toFixed(2)}`, { topBorder: true })}
+      ${detailRow("Balance due at installation", `$${balanceDue.toFixed(2)}`, { topBorder: true })}
     </table>
-    <p style="margin:0 0 28px;color:#555;font-size:11px;font-style:italic;">*Sales tax (if applicable) is collected by your installer on installation day.</p>
+    <p style="margin:0 0 28px;color:#a3a3a3;font-size:13px;font-style:italic;">*Sales tax (if applicable) is collected by your installer on installation day.</p>
 
-    <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:32px;text-align:center;margin:0 0 28px;">
-      <p style="margin:0 0 6px;color:#facc15;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;">Heads Up</p>
-      <p style="margin:0 0 20px;color:#ffffff;font-size:14px;line-height:1.6;">Your saved build expires in <strong>7 days</strong>. Complete your deposit to claim your spot on the install schedule.</p>
-      ${ctaButton(data.resumeUrl, "Complete My Order")}
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:32px;text-align:center;margin:0 0 28px;">
+      <p style="margin:0 0 6px;color:#facc15;font-size:14px;font-weight:700;">Heads up</p>
+      <p style="margin:0 0 20px;color:#ffffff;font-size:15px;line-height:1.6;">Your saved build expires in <strong>7 days</strong>. Complete your deposit to claim your spot on the install schedule.</p>
+      ${emailButton(data.resumeUrl, "Complete my order")}
     </div>
 
     ${HR}
 
-    <table style="width:100%;font-size:11px;color:#555;margin:0 0 24px;">
+    <table style="width:100%;font-size:13px;color:#a3a3a3;margin:0 0 24px;">
       <tr>
-        <td style="text-align:center;padding:6px 8px;">&#128274; Secure Checkout</td>
-        <td style="text-align:center;padding:6px 8px;">&#128176; ${depositPct ? `${depositPct} Deposit` : "Deposit Only"}</td>
-        <td style="text-align:center;padding:6px 8px;">&#9989; Built to Spec</td>
+        <td style="text-align:center;padding:6px 8px;">Secure checkout</td>
+        <td style="text-align:center;padding:6px 8px;">${depositPct ? `${depositPct} deposit` : "Deposit only"}</td>
+        <td style="text-align:center;padding:6px 8px;">Built to spec</td>
       </tr>
     </table>
 
     ${diyPlansEmailBlock(data.diyPlansUrl)}
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       Changed your mind? Just ignore this email &mdash; your hold expires automatically.
     </p>
     ${promoFooter({
@@ -959,11 +936,11 @@ export async function sendDemoConfirmationEmail(data: {
 
   const body = `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${firstName},</p>
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 28px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       Your demo is locked in. We&rsquo;ll walk you through how Storage Network turns inbound demand into pre-sold jobs &mdash; and exactly how the platform puts money in your pocket from day one.
     </p>
 
-    ${eyebrow("Your Demo")}
+    ${eyebrow("Your demo")}
     <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
       ${detailRow("Date", formattedDate)}
       ${detailRow("Time", formattedTime, { highlight: true, topBorder: true })}
@@ -972,24 +949,24 @@ export async function sendDemoConfirmationEmail(data: {
     </table>
 
     <div style="text-align:center;margin:0 0 28px;">
-      ${ctaButton(data.calendarLink, "Add to Google Calendar")}
+      ${emailButton(data.calendarLink, "Add to Google Calendar")}
     </div>
 
     ${eyebrow("What we'll cover")}
     <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Auto-routed leads, pre-sold and ready to install.</td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>The Custom 3D Designer that closes the sale before you arrive.</td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Automated Cut Lists &mdash; zero math required.</td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Instant Stripe Payouts on every job.</td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Marketing tools and the installer community.</td></tr>
+      <tr><td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Auto-routed leads, pre-sold and ready to install.</td></tr>
+      <tr><td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>The Custom 3D Designer that closes the sale before you arrive.</td></tr>
+      <tr><td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Automated Cut Lists &mdash; zero math required.</td></tr>
+      <tr><td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Instant Stripe Payouts on every job.</td></tr>
+      <tr><td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Marketing tools and the installer community.</td></tr>
     </table>
 
-    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:14px;text-align:center;">
       We&rsquo;ll reach out at the scheduled time. Need to reschedule? Just reply to this email.
     </p>
   `;
 
-  const html = masterEmailLayout("Demo Call Confirmed", body);
+  const html = masterEmailLayout("Demo call confirmed", body);
 
   await sendTransactionalEmail({
     to: data.email,
@@ -1062,13 +1039,13 @@ export async function sendCleanoutUpsellEmail(
       const depositAmount = Math.round(s.price * 0.5);
       const upsellUrl = `${getAppUrl()}/upsell/${leadId}?service=${s.id}`;
       return `
-      <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:20px;margin-bottom:12px;">
+      <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:20px;margin-bottom:12px;">
         <table cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;">
           <tr>
             <td style="vertical-align:top;">
               <p style="margin:0 0 4px;color:#ffffff;font-size:16px;font-weight:700;">${s.name}</p>
-              <p style="margin:0 0 8px;color:#a3a3a3;font-size:13px;line-height:1.5;">${s.description}</p>
-              <p style="margin:0;color:#555;font-size:12px;">50% deposit today: <strong style="color:#ffffff;">$${depositAmount}</strong> &middot; balance at service</p>
+              <p style="margin:0 0 8px;color:#a3a3a3;font-size:14px;line-height:1.5;">${s.description}</p>
+              <p style="margin:0;color:#a3a3a3;font-size:13px;">50% deposit today: <strong style="color:#ffffff;">$${depositAmount}</strong> &middot; balance at service</p>
             </td>
             <td style="vertical-align:top;text-align:right;white-space:nowrap;padding-left:16px;">
               <p style="margin:0;color:#facc15;font-size:22px;font-weight:900;">$${s.price}</p>
@@ -1076,7 +1053,7 @@ export async function sendCleanoutUpsellEmail(
           </tr>
         </table>
         <div style="text-align:center;margin-top:16px;">
-          ${ctaButton(upsellUrl, "Add to My Appointment")}
+          ${emailButton(upsellUrl, "Add to my appointment")}
         </div>
       </div>`;
     })
@@ -1087,35 +1064,35 @@ export async function sendCleanoutUpsellEmail(
     : installerName;
 
   const html = masterEmailLayout(
-    "Prepare for Installation",
+    "Prepare for installation",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${firstName},</p>
 
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 28px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       Your installation with <strong style="color:#ffffff;">${installerName}</strong> is coming up on <strong style="color:#facc15;">${formattedDate}</strong>. A few minutes of prep makes a big difference on install day.
     </p>
 
     ${eyebrow("Getting ready")}
     <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Clear the wall and floor where your Heavy-Duty Tote System will be installed.</td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Make sure your installer has clean access to the space.</td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Have totes nearby if you want to load them in right away.</td></tr>
-      ${address ? `<tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Confirm your address: <strong>${address}</strong></td></tr>` : ""}
+      <tr><td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Clear the wall and floor where your Heavy-Duty Tote System will be installed.</td></tr>
+      <tr><td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Make sure your installer has clean access to the space.</td></tr>
+      <tr><td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Have totes nearby if you want to load them in right away.</td></tr>
+      ${address ? `<tr><td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>Confirm your address: <strong>${address}</strong></td></tr>` : ""}
     </table>
 
     ${eyebrow("Your installer")}
-    <p style="margin:0 0 28px;color:#ffffff;font-size:15px;font-weight:600;">${installerLine}</p>
+    <p style="margin:0 0 28px;color:#ffffff;font-size:16px;font-weight:600;">${installerLine}</p>
 
     ${HR}
 
     ${eyebrow("Optional add-ons")}
-    <p style="margin:0 0 16px;color:#a3a3a3;font-size:14px;line-height:1.6;">
+    <p style="margin:0 0 16px;color:#a3a3a3;font-size:15px;line-height:1.6;">
       ${installerName} can take care of the prep work too &mdash; sorting, organizing, and hauling away clutter. Add a service while they&rsquo;re already on site.
     </p>
 
     ${serviceButtonsHtml}
 
-    <p style="margin:24px 0 0;color:#555;font-size:12px;text-align:center;line-height:1.6;">
+    <p style="margin:24px 0 0;color:#a3a3a3;font-size:13px;text-align:center;line-height:1.6;">
       No obligation &mdash; your install is already confirmed for ${formattedDate}. Skip this section if you&rsquo;d rather not add anything.
     </p>
     ${promoFooter({
@@ -1192,7 +1169,7 @@ export async function sendCleanoutUpsellConfirmation(
         year: "numeric",
       });
       dateSection = `
-        <tr><td style="padding:8px 0;color:#94a3b8;">Appointment Date</td><td style="padding:8px 0;font-weight:700;text-align:right;color:#facc15;">${formattedDate}</td></tr>
+        <tr><td style="padding:8px 0;color:#a3a3a3;">Appointment date</td><td style="padding:8px 0;font-weight:700;text-align:right;color:#facc15;">${formattedDate}</td></tr>
       `;
     }
   }
@@ -1201,8 +1178,8 @@ export async function sendCleanoutUpsellConfirmation(
     .map(
       (s) => `
       <tr>
-        <td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;">${s.name}</td>
-        <td style="padding:14px 0;border-bottom:1px solid #222;text-align:right;color:#ffffff;font-weight:700;font-size:14px;white-space:nowrap;">$${s.price.toLocaleString()}</td>
+        <td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;">${s.name}</td>
+        <td style="padding:14px 0;border-bottom:1px solid #262626;text-align:right;color:#ffffff;font-weight:700;font-size:15px;white-space:nowrap;">$${s.price.toLocaleString()}</td>
       </tr>`
     )
     .join("");
@@ -1213,19 +1190,19 @@ export async function sendCleanoutUpsellConfirmation(
 
   // Reformat the original dateSection HTML into our new bordered table row.
   const dateRowNew = dateSection
-    ? `<tr><td style="padding:14px 0;border-top:1px solid #222;color:#a3a3a3;font-size:14px;">Appointment Date</td><td style="padding:14px 0;border-top:1px solid #222;text-align:right;color:#facc15;font-size:14px;font-weight:700;">${(dateSection.match(/>([A-Za-z]+, [A-Za-z]+ \d+, \d{4})</) || [, ""])[1] || "TBD"}</td></tr>`
+    ? `<tr><td style="padding:14px 0;border-top:1px solid #262626;color:#a3a3a3;font-size:15px;">Appointment date</td><td style="padding:14px 0;border-top:1px solid #262626;text-align:right;color:#facc15;font-size:15px;font-weight:700;">${(dateSection.match(/>([A-Za-z]+, [A-Za-z]+ \d+, \d{4})</) || [, ""])[1] || "TBD"}</td></tr>`
     : "";
 
   const addressRowNew = address
-    ? `<tr><td style="padding:14px 0;border-top:1px solid #222;color:#a3a3a3;font-size:14px;">Location</td><td style="padding:14px 0;border-top:1px solid #222;text-align:right;color:#ffffff;font-size:14px;font-weight:700;">${address}</td></tr>`
+    ? `<tr><td style="padding:14px 0;border-top:1px solid #262626;color:#a3a3a3;font-size:15px;">Location</td><td style="padding:14px 0;border-top:1px solid #262626;text-align:right;color:#ffffff;font-size:15px;font-weight:700;">${address}</td></tr>`
     : "";
 
   const html = masterEmailLayout(
-    "Order Updated",
+    "Order updated",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${firstName},</p>
 
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 28px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       Your add-on is locked in. Here&rsquo;s the full breakdown of everything <strong style="color:#ffffff;">${installerName}</strong> will handle on installation day.
     </p>
 
@@ -1233,35 +1210,35 @@ export async function sendCleanoutUpsellConfirmation(
     <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
       ${existingServicesHtml}
       <tr>
-        <td style="padding:14px 0;border-bottom:1px solid #222;color:#facc15;font-size:14px;font-weight:700;"><span style="margin-right:6px;">&#43;</span>${upsellService.name} <span style="color:#a3a3a3;font-weight:400;font-size:12px;">(just added)</span></td>
-        <td style="padding:14px 0;border-bottom:1px solid #222;text-align:right;color:#facc15;font-size:14px;font-weight:700;white-space:nowrap;">$${upsellService.price.toLocaleString()}</td>
+        <td style="padding:14px 0;border-bottom:1px solid #262626;color:#facc15;font-size:15px;font-weight:700;"><span style="margin-right:6px;">&#43;</span>${upsellService.name} <span style="color:#a3a3a3;font-weight:400;font-size:13px;">(just added)</span></td>
+        <td style="padding:14px 0;border-bottom:1px solid #262626;text-align:right;color:#facc15;font-size:15px;font-weight:700;white-space:nowrap;">$${upsellService.price.toLocaleString()}</td>
       </tr>
       <tr>
-        <td style="padding:18px 0 0;color:#a3a3a3;font-size:14px;font-weight:600;vertical-align:bottom;">Grand Total</td>
+        <td style="padding:18px 0 0;color:#a3a3a3;font-size:15px;font-weight:600;vertical-align:bottom;">Grand total</td>
         <td style="padding:18px 0 0;text-align:right;color:#facc15;font-size:32px;font-weight:900;line-height:1;">$${totalPrice.toLocaleString()}</td>
       </tr>
     </table>
 
     ${eyebrow("Payment")}
     <table style="width:100%;border-collapse:collapse;margin:0 0 6px;">
-      ${detailRow("Deposits Paid", `$${totalDeposit.toLocaleString()}`, { highlight: true })}
+      ${detailRow("Deposits paid", `$${totalDeposit.toLocaleString()}`, { highlight: true })}
       ${detailRow(`Add-on Deposit (${upsellService.name})`, `$${upsellService.depositPaid.toLocaleString()}`, { highlight: true, topBorder: true })}
-      ${detailRow("Balance Due at Installation", `$${totalBalance.toLocaleString()}*`, { highlight: true, topBorder: true })}
+      ${detailRow("Balance due at installation", `$${totalBalance.toLocaleString()}*`, { highlight: true, topBorder: true })}
     </table>
-    <p style="margin:0 0 28px;color:#555;font-size:11px;font-style:italic;">*Plus applicable sales tax, collected by your installer on service day.</p>
+    <p style="margin:0 0 28px;color:#a3a3a3;font-size:13px;font-style:italic;">*Plus applicable sales tax, collected by your installer on service day.</p>
 
     ${eyebrow("Appointment")}
     <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
-      <tr><td style="padding:14px 0;color:#a3a3a3;font-size:14px;">Installer</td><td style="padding:14px 0;text-align:right;color:#ffffff;font-size:14px;font-weight:700;">${installerLine}</td></tr>
+      <tr><td style="padding:14px 0;color:#a3a3a3;font-size:15px;">Installer</td><td style="padding:14px 0;text-align:right;color:#ffffff;font-size:15px;font-weight:700;">${installerLine}</td></tr>
       ${dateRowNew}
       ${addressRowNew}
     </table>
 
     <div style="text-align:center;margin:0 0 28px;">
-      ${ctaButton(orderUrl, "View Full Order")}
+      ${emailButton(orderUrl, "View full order")}
     </div>
 
-    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:14px;text-align:center;">
       Questions? Reply directly to this email &mdash; we route to your installer.
     </p>
     `
@@ -1293,19 +1270,19 @@ export async function sendTrialCapCustomerConfirmation(
 
   const buildSummaryHtml = hasQuote
     ? `
-      ${eyebrow("Your Saved Build")}
+      ${eyebrow("Your saved build")}
       <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
         ${data.quoteData!.map((u, i) => `
           <tr>
-            <td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.5;">
+            <td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.5;">
               <span style="color:#facc15;font-weight:700;margin-right:8px;">${i + 1}.</span>${u.desc || `${u.cols}\u00d7${u.rows} Unit`}
             </td>
-            <td style="padding:14px 0;border-bottom:1px solid #222;text-align:right;color:#ffffff;font-weight:700;font-size:14px;white-space:nowrap;">${u.price ? `$${Number(u.price).toLocaleString()}` : ""}</td>
+            <td style="padding:14px 0;border-bottom:1px solid #262626;text-align:right;color:#ffffff;font-weight:700;font-size:15px;white-space:nowrap;">${u.price ? `$${Number(u.price).toLocaleString()}` : ""}</td>
           </tr>
         `).join("")}
         ${data.grandTotal > 0 ? `
           <tr>
-            <td style="padding:16px 0 0;color:#a3a3a3;font-size:13px;">Total Estimate</td>
+            <td style="padding:16px 0 0;color:#a3a3a3;font-size:14px;">Total estimate</td>
             <td style="padding:16px 0 0;text-align:right;color:#facc15;font-size:22px;font-weight:900;">$${data.grandTotal.toLocaleString()}</td>
           </tr>
         ` : ""}
@@ -1314,11 +1291,11 @@ export async function sendTrialCapCustomerConfirmation(
     : "";
 
   const html = masterEmailLayout(
-    "On the List",
+    "On the list",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${firstName},</p>
 
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 28px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       <strong style="color:#ffffff;">${data.installerBusinessName}</strong> is currently at capacity, but your Custom 3D Design is saved and they&rsquo;ve been notified. Expect them to reach out shortly to confirm your booking.
     </p>
 
@@ -1326,7 +1303,7 @@ export async function sendTrialCapCustomerConfirmation(
 
     ${diyPlansEmailBlock(data.diyPlansUrl)}
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       No payment has been charged. Your installer will contact you directly.
     </p>
     `
@@ -1362,18 +1339,18 @@ export async function sendWaitlistedLeadPaymentReady(
   const balanceDue = data.estimatedPrice - data.depositAmount;
   const buildSummaryHtml = hasQuote
     ? `
-      ${eyebrow("Your Custom Build")}
+      ${eyebrow("Your custom build")}
       <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
         ${data.quoteData!.map((u, i) => `
           <tr>
-            <td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.5;">
+            <td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.5;">
               <span style="color:#facc15;font-weight:700;margin-right:8px;">${i + 1}.</span>${u.desc || `${u.cols}\u00d7${u.rows} Unit`}
             </td>
-            <td style="padding:14px 0;border-bottom:1px solid #222;text-align:right;color:#ffffff;font-weight:700;font-size:14px;white-space:nowrap;">${u.price ? `$${Number(u.price).toLocaleString()}` : ""}</td>
+            <td style="padding:14px 0;border-bottom:1px solid #262626;text-align:right;color:#ffffff;font-weight:700;font-size:15px;white-space:nowrap;">${u.price ? `$${Number(u.price).toLocaleString()}` : ""}</td>
           </tr>
         `).join("")}
         <tr>
-          <td style="padding:16px 0 0;color:#a3a3a3;font-size:13px;">Total Estimate</td>
+          <td style="padding:16px 0 0;color:#a3a3a3;font-size:14px;">Total estimate</td>
           <td style="padding:16px 0 0;text-align:right;color:#facc15;font-size:22px;font-weight:900;">$${data.estimatedPrice.toLocaleString()}</td>
         </tr>
       </table>
@@ -1381,15 +1358,15 @@ export async function sendWaitlistedLeadPaymentReady(
     : "";
 
   const html = masterEmailLayout(
-    "Installer Ready",
+    "Installer ready",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${firstName},</p>
 
-    <p style="margin:0 0 16px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       <strong style="color:#ffffff;">${data.installerBusinessName}</strong> is open for new bookings, and your build is first in line.
     </p>
 
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 28px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       Pay your Secure Deposit to lock in the job &mdash; your installer will reach out to confirm the install date as soon as it&rsquo;s received.
     </p>
 
@@ -1397,19 +1374,19 @@ export async function sendWaitlistedLeadPaymentReady(
 
     ${eyebrow("Payment")}
     <table style="width:100%;border-collapse:collapse;margin:0 0 6px;">
-      ${detailRow("Secure Deposit (today)", `$${data.depositAmount.toLocaleString()}`, { highlight: true })}
-      ${detailRow("Balance Due at Installation", `$${balanceDue.toLocaleString()}`, { topBorder: true })}
+      ${detailRow("Secure deposit (today)", `$${data.depositAmount.toLocaleString()}`, { highlight: true })}
+      ${detailRow("Balance due at installation", `$${balanceDue.toLocaleString()}`, { topBorder: true })}
     </table>
-    <p style="margin:0 0 28px;color:#555;font-size:11px;font-style:italic;">*Plus applicable sales tax, collected by your installer on installation day.</p>
+    <p style="margin:0 0 28px;color:#a3a3a3;font-size:13px;font-style:italic;">*Plus applicable sales tax, collected by your installer on installation day.</p>
 
-    <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:32px;text-align:center;margin:0 0 28px;">
-      <p style="margin:0 0 16px;color:#facc15;font-size:18px;font-weight:800;">Lock in Your Spot</p>
-      ${ctaButton(payUrl, "Pay Deposit & Book")}
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:32px;text-align:center;margin:0 0 28px;">
+      <p style="margin:0 0 16px;color:#facc15;font-size:18px;font-weight:800;">Lock in your spot</p>
+      ${emailButton(payUrl, "Pay deposit & book")}
     </div>
 
     ${diyPlansEmailBlock(data.diyPlansUrl)}
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       No obligation until you pay. Your installer reaches out once the deposit is received.
     </p>
     `

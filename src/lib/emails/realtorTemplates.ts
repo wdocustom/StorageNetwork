@@ -1,3 +1,4 @@
+import { detailRow, emailButton, eyebrow } from "@/lib/emails/components/emailParts";
 import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { masterEmailLayout } from "./components/masterEmailLayout";
 import { getAppUrl } from "@/lib/url-helper";
@@ -11,18 +12,6 @@ import { getAppUrl } from "@/lib/url-helper";
 //     the realtor's name + brokerage; storage network is the courier, not
 //     the headliner)
 // ═══════════════════════════════════════════════════════════════════════════
-
-function eyebrow(text: string): string {
-  return `<p style="margin:0 0 12px;color:#facc15;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;">${text}</p>`;
-}
-
-function ctaButton(url: string, label: string): string {
-  return `<a href="${url}" style="display:inline-block;background-color:#facc15;color:#000000;padding:14px 32px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:15px;">${label}</a>`;
-}
-
-function detailRow(label: string, value: string): string {
-  return `<tr><td style="padding:12px 0;border-bottom:1px solid #222;color:#a3a3a3;font-size:13px;width:50%;">${label}</td><td style="padding:12px 0;border-bottom:1px solid #222;color:#ffffff;font-size:13px;text-align:right;font-weight:600;">${value}</td></tr>`;
-}
 
 function escapeHtml(s: string): string {
   return s
@@ -45,7 +34,7 @@ export async function sendRealtorWelcomeEmail(
     "Welcome to Storage Network",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Welcome, ${escapeHtml(data.name)}.</p>
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 28px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       You just unlocked the smartest closing gift on the market &mdash;
       reusable moving totes, delivered to your buyer or seller, picked up
       after they're settled. No cardboard. No mess.
@@ -53,18 +42,18 @@ export async function sendRealtorWelcomeEmail(
 
     ${eyebrow("How it works")}
     <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">1.</span>Pick a tote package &mdash; 20, 30, 40, or 50 totes &mdash; for the size of the move.</td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">2.</span>Send the gift link to your buyer or seller along with a personal note.</td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">3.</span>A local pro delivers and picks up &mdash; routed automatically. You look like a hero. Done.</td></tr>
+      <tr><td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">1.</span>Pick a tote package &mdash; 20, 30, 40, or 50 totes &mdash; for the size of the move.</td></tr>
+      <tr><td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">2.</span>Send the gift link to your buyer or seller along with a personal note.</td></tr>
+      <tr><td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;"><span style="color:#facc15;font-weight:700;margin-right:8px;">3.</span>A local pro delivers and picks up &mdash; routed automatically. You look like a hero. Done.</td></tr>
     </table>
 
-    <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:32px;text-align:center;margin:0 0 24px;">
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:32px;text-align:center;margin:0 0 24px;">
       <p style="margin:0 0 6px;color:#facc15;font-size:18px;font-weight:800;">${escapeHtml(data.brokerage)}</p>
-      <p style="margin:0 0 20px;color:#a3a3a3;font-size:13px;line-height:1.6;">Your dashboard is live. Send your first gift &mdash; takes about 90 seconds.</p>
-      ${ctaButton(dashboardUrl, "Open Realtor Dashboard")}
+      <p style="margin:0 0 20px;color:#a3a3a3;font-size:14px;line-height:1.6;">Your dashboard is live. Send your first gift &mdash; takes about 90 seconds.</p>
+      ${emailButton(dashboardUrl, "Open realtor dashboard")}
     </div>
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       Questions? Reply to this email &mdash; we read every one.
     </p>
     `
@@ -114,7 +103,7 @@ export async function sendGiftRecipientInvite(
     ? `
       <div style="border-left:3px solid #facc15;background-color:#111111;padding:18px 22px;margin:0 0 28px;border-radius:0 8px 8px 0;">
         ${eyebrow("A note from " + escapeHtml(data.realtorName))}
-        <p style="margin:0;color:#ffffff;font-size:14px;line-height:1.7;font-style:italic;">&ldquo;${escapeHtml(data.personalMessage)}&rdquo;</p>
+        <p style="margin:0;color:#ffffff;font-size:15px;line-height:1.7;font-style:italic;">&ldquo;${escapeHtml(data.personalMessage)}&rdquo;</p>
       </div>
     `
     : "";
@@ -124,7 +113,7 @@ export async function sendGiftRecipientInvite(
     `
     ${photoBlock}
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${escapeHtml(data.recipientName)},</p>
-    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       <strong style="color:#ffffff;">${giverLine}</strong> just sent you a closing gift &mdash; a full set of reusable moving totes, delivered to your door and picked up after you've settled in. No cardboard, no mess.
     </p>
 
@@ -138,16 +127,16 @@ export async function sendGiftRecipientInvite(
       ${detailRow("Delivery & pickup", "Included")}
     </table>
 
-    <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:32px;text-align:center;margin:0 0 24px;">
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:32px;text-align:center;margin:0 0 24px;">
       <p style="margin:0 0 6px;color:#facc15;font-size:18px;font-weight:800;">Schedule your delivery</p>
-      <p style="margin:0 0 20px;color:#a3a3a3;font-size:13px;line-height:1.6;">
+      <p style="margin:0 0 20px;color:#a3a3a3;font-size:14px;line-height:1.6;">
         Click through to verify your email, confirm your address, and pick
         delivery + pickup windows. Takes about a minute.
       </p>
-      ${ctaButton(data.giftUrl, "Open Your Gift")}
+      ${emailButton(data.giftUrl, "Open your gift")}
     </div>
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       Questions? Reply to this email &mdash; we read every one.
     </p>
     `
@@ -171,16 +160,16 @@ export async function sendGiftMagicCodeEmail(
     "Your verification code",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${escapeHtml(data.recipientName)},</p>
-    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       Use this code to verify your email and pick up your closing gift.
       It expires in ${data.expiresInMinutes} minutes.
     </p>
 
-    <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:36px;text-align:center;margin:0 0 28px;">
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:36px;text-align:center;margin:0 0 28px;">
       <p style="margin:0;color:#facc15;font-size:42px;font-weight:900;letter-spacing:12px;font-family:monospace;">${escapeHtml(data.code)}</p>
     </div>
 
-    <p style="margin:0 0 8px;color:#a3a3a3;font-size:13px;line-height:1.6;">
+    <p style="margin:0 0 8px;color:#a3a3a3;font-size:14px;line-height:1.6;">
       Didn't request this? You can safely ignore this email &mdash; your gift will sit waiting until you do.
     </p>
     `
@@ -214,7 +203,7 @@ export async function sendRealtorGiftReceipt(
     "Gift sent",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${escapeHtml(data.realtorName)},</p>
-    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       Your closing gift for <strong style="color:#ffffff;">${escapeHtml(data.recipientName)}</strong>
       is on its way. We just emailed them the gift link &mdash; they'll
       pick a delivery window from there.
@@ -228,14 +217,14 @@ export async function sendRealtorGiftReceipt(
       ${detailRow("Total charged", amount)}
     </table>
 
-    <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:24px;text-align:center;margin:0 0 24px;">
-      <p style="margin:0 0 12px;color:#a3a3a3;font-size:13px;line-height:1.6;">
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:24px;text-align:center;margin:0 0 24px;">
+      <p style="margin:0 0 12px;color:#a3a3a3;font-size:14px;line-height:1.6;">
         You can preview the gift link your recipient receives below &mdash; copy it into a text or DM if you'd like to follow up personally.
       </p>
-      <p style="margin:0;color:#facc15;font-size:13px;word-break:break-all;font-family:monospace;">${escapeHtml(data.giftUrl)}</p>
+      <p style="margin:0;color:#facc15;font-size:14px;word-break:break-all;font-family:monospace;">${escapeHtml(data.giftUrl)}</p>
     </div>
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       Track this gift any time at <a href="${getAppUrl()}/realtors/dashboard/gifts" style="color:#facc15;text-decoration:none;">your dashboard</a>.
     </p>
     `
@@ -289,10 +278,10 @@ export async function sendGiftInstallerAssignedAlert(
     : `${getAppUrl()}${data.jobsDashboardUrl}`;
 
   const html = masterEmailLayout(
-    "New Tote Rental Assigned",
+    "New tote rental assigned",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hey ${escapeHtml(data.installerName)},</p>
-    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       A realtor closing-gift job just routed to you. Recipient is signed
       off on the schedule below &mdash; you can dispatch as-is or use the
       dashboard to coordinate.
@@ -312,13 +301,13 @@ export async function sendGiftInstallerAssignedAlert(
       ${detailRow("Pickup window", formatWindow(data.pickupWindowStart, data.pickupWindowEnd))}
     </table>
 
-    <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:32px;text-align:center;margin:0 0 24px;">
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:32px;text-align:center;margin:0 0 24px;">
       <p style="margin:0 0 6px;color:#facc15;font-size:18px;font-weight:800;">Open in your dashboard</p>
-      <p style="margin:0 0 20px;color:#a3a3a3;font-size:13px;line-height:1.6;">Mark the job delivered after drop-off and returned after pickup &mdash; that triggers the recipient and realtor updates automatically.</p>
-      ${ctaButton(jobsUrl, "View Tote Rentals")}
+      <p style="margin:0 0 20px;color:#a3a3a3;font-size:14px;line-height:1.6;">Mark the job delivered after drop-off and returned after pickup &mdash; that triggers the recipient and realtor updates automatically.</p>
+      ${emailButton(jobsUrl, "View tote rentals")}
     </div>
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       Questions? Reply to this email &mdash; we read every one.
     </p>
     `
@@ -366,7 +355,7 @@ export async function sendGiftEarlyPickupRequestAlert(
   const noteBlock = data.note
     ? `
     ${eyebrow("Recipient note")}
-    <p style="margin:0 0 24px;padding:16px;background-color:#111111;border:1px solid #222;border-radius:12px;color:#e5e5e5;font-size:14px;line-height:1.6;font-style:italic;">
+    <p style="margin:0 0 24px;padding:16px;background-color:#111111;border:1px solid #262626;border-radius:12px;color:#e5e5e5;font-size:15px;line-height:1.6;font-style:italic;">
       &ldquo;${escapeHtml(data.note)}&rdquo;
     </p>
     `
@@ -376,7 +365,7 @@ export async function sendGiftEarlyPickupRequestAlert(
     "Recipient ready for early pickup",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hey ${escapeHtml(data.installerName)},</p>
-    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       <strong style="color:#facc15;">${escapeHtml(data.recipientName)}</strong> is done with their ${data.toteCount} totes
       ahead of schedule and is asking if you can swing by to pick them up
       before the original window.
@@ -393,12 +382,12 @@ export async function sendGiftEarlyPickupRequestAlert(
 
     ${noteBlock}
 
-    <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:32px;text-align:center;margin:0 0 24px;">
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:32px;text-align:center;margin:0 0 24px;">
       <p style="margin:0 0 6px;color:#facc15;font-size:18px;font-weight:800;">Open the job</p>
-      <p style="margin:0 0 20px;color:#a3a3a3;font-size:13px;line-height:1.6;">
+      <p style="margin:0 0 20px;color:#a3a3a3;font-size:14px;line-height:1.6;">
         Reach out to ${escapeHtml(data.recipientName)} directly to coordinate, or stick with the scheduled window if early pickup doesn&rsquo;t work.
       </p>
-      ${ctaButton(jobUrl, "View job")}
+      ${emailButton(jobUrl, "View job")}
     </div>
     `
   );
@@ -434,14 +423,14 @@ export async function sendGiftRecipientAssignedUpdate(
     "Your installer is set",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${escapeHtml(data.recipientName)},</p>
-    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       Quick update &mdash; ${installerBlock} from the Storage Network installer
       network will be handling your delivery and pickup. You don&apos;t
       need to do anything else; the schedule you confirmed stands.
     </p>
 
-    <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:32px;text-align:center;margin:0 0 24px;">
-      ${ctaButton(url, "View My Gift")}
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:32px;text-align:center;margin:0 0 24px;">
+      ${emailButton(url, "View my gift")}
     </div>
     `
   );
@@ -474,13 +463,13 @@ export async function sendGiftRealtorAssignedUpdate(
     "Your gift is on its way",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${escapeHtml(data.realtorName)},</p>
-    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       The closing gift you sent to <strong style="color:#ffffff;">${escapeHtml(data.recipientName)}</strong>
       was just assigned to <strong style="color:#ffffff;">${escapeHtml(data.installerName)}</strong>.
       They&apos;ll handle delivery and pickup &mdash; you&apos;ll get a ping at each milestone.
     </p>
-    <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:24px;text-align:center;margin:0 0 24px;">
-      ${ctaButton(url, "Track all gifts")}
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:24px;text-align:center;margin:0 0 24px;">
+      ${emailButton(url, "Track all gifts")}
     </div>
     `
   );
@@ -516,17 +505,17 @@ export async function sendGiftDeliveredRecipient(
     "Your totes are here",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${escapeHtml(data.recipientName)},</p>
-    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       <strong style="color:#ffffff;">${escapeHtml(data.installerName)}</strong>
       just dropped off your reusable totes. Pack on your own schedule
       &mdash; pickup is already booked, no follow-up needed.
     </p>
 
-    <div style="background-color:#111111;border:1px solid #222;border-radius:12px;padding:24px;text-align:center;margin:0 0 24px;">
-      ${ctaButton(url, "View Gift Details")}
+    <div style="background-color:#111111;border:1px solid #262626;border-radius:12px;padding:24px;text-align:center;margin:0 0 24px;">
+      ${emailButton(url, "View gift details")}
     </div>
 
-    <p style="margin:0 0 8px;color:#a3a3a3;font-size:13px;line-height:1.6;">
+    <p style="margin:0 0 8px;color:#a3a3a3;font-size:14px;line-height:1.6;">
       Once you&apos;re settled, ${escapeHtml(data.installerName)} also builds
       <a href="${designUrl}" style="color:#facc15;text-decoration:none;">custom heavy-duty storage racks</a>
       using the same totes &mdash; if you want to make this storage permanent, it's a click away.
@@ -566,23 +555,23 @@ export async function sendGiftReturnedRecipient(
     "Move complete",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${escapeHtml(data.recipientName)},</p>
-    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       Your totes are back with <strong style="color:#ffffff;">${escapeHtml(data.installerName)}</strong> &mdash;
       your move is officially complete. Hope the new place is starting to feel like home.
     </p>
 
     <div style="border-left:3px solid #facc15;background-color:#111111;padding:24px;margin:0 0 28px;border-radius:0 8px 8px 0;">
       ${eyebrow("Love the totes? Keep them.")}
-      <p style="margin:0 0 16px;color:#ffffff;font-size:15px;line-height:1.6;">
+      <p style="margin:0 0 16px;color:#ffffff;font-size:16px;line-height:1.6;">
         ${escapeHtml(data.installerName)} builds custom heavy-duty storage racks designed for
         the same totes you just used. Garage, basement, pantry &mdash; the
         clutter never comes back.
       </p>
-      ${ctaButton(designUrl, "Design your rack")}
-      ${installerProfileUrl ? `<p style="margin:14px 0 0;font-size:12px;"><a href="${installerProfileUrl}" style="color:#a3a3a3;text-decoration:underline;">See ${escapeHtml(data.installerName)}'s portfolio &rarr;</a></p>` : ""}
+      ${emailButton(designUrl, "Design your rack")}
+      ${installerProfileUrl ? `<p style="margin:14px 0 0;font-size:13px;"><a href="${installerProfileUrl}" style="color:#a3a3a3;text-decoration:underline;">See ${escapeHtml(data.installerName)}'s portfolio &rarr;</a></p>` : ""}
     </div>
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       Want to see this gift one more time? <a href="${url}" style="color:#facc15;text-decoration:none;">Open your gift page</a>.
     </p>
     `
@@ -611,14 +600,14 @@ export async function sendGiftCancelledRecipient(
     ? `
       <div style="border-left:3px solid #facc15;background-color:#111111;padding:18px;margin:0 0 24px;border-radius:0 8px 8px 0;">
         ${eyebrow("Note from " + escapeHtml(data.realtorName))}
-        <p style="margin:0;color:#ffffff;font-size:14px;font-style:italic;line-height:1.6;">
+        <p style="margin:0;color:#ffffff;font-size:15px;font-style:italic;line-height:1.6;">
           &ldquo;${escapeHtml(data.reason)}&rdquo;
         </p>
       </div>`
     : "";
 
   const refundNote = data.refundIssued
-    ? `<p style="margin:0 0 16px;color:#a3a3a3;font-size:13px;line-height:1.6;">
+    ? `<p style="margin:0 0 16px;color:#a3a3a3;font-size:14px;line-height:1.6;">
          The realtor has been refunded for the gift. Nothing was charged to you.
        </p>`
     : "";
@@ -627,13 +616,13 @@ export async function sendGiftCancelledRecipient(
     "Gift cancelled",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${escapeHtml(data.recipientName)},</p>
-    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       <strong style="color:#ffffff;">${escapeHtml(data.realtorName)}</strong> has cancelled the
       closing-gift tote rental that was set up for you. No further action is needed on your end.
     </p>
     ${reasonBlock}
     ${refundNote}
-    <p style="margin:0;color:#555;font-size:12px;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;">
       If you have questions, reach out to your realtor directly.
     </p>
     `

@@ -4,6 +4,7 @@ import { formatPhoneForDisplay } from "@/lib/phone";
 import { useState } from "react";
 import { Check, ChevronRight, Copy, ExternalLink, Loader2, Mail, Phone, Send } from "lucide-react";
 import { MAX_LEAD_STATUS_LABEL, type MaxLead, type MaxLeadStatus } from "@/lib/max-leads";
+import { isDirectLink } from "@/lib/max-conversation";
 import { AUDIENCE_BY_KEY } from "@/lib/max-audiences";
 import { row } from "./area-ui";
 
@@ -65,6 +66,10 @@ export default function MaxLeadCard({ lead, showStatus = false, onStatus, onSend
   const [error, setError] = useState("");
   const agent = lead.kind === "listing_agent";
   const audience = lead.audience_label ?? (lead.audience ? AUDIENCE_BY_KEY.get(lead.audience)?.label : null);
+  // A private message opens only in our inbox: nothing for them to see there
+  const commentUrl = isDirectLink(lead.reply_url) ? null : lead.reply_url;
+  const theyReplied = !!lead.conversation?.some((m) => !m.fromUs);
+  const kept = !!lead.conversation?.some((m) => m.text == null);
   const where = [lead.matched_city, lead.matched_zip].filter(Boolean).join(" ");
 
   const send = async () => {
@@ -157,8 +162,8 @@ export default function MaxLeadCard({ lead, showStatus = false, onStatus, onSend
                       Listing post
                     </a>
                   )}
-                  {lead.reply_url && (
-                    <a href={lead.reply_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                  {commentUrl && (
+                    <a href={commentUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
                       Our comment
                     </a>
                   )}
@@ -179,14 +184,21 @@ export default function MaxLeadCard({ lead, showStatus = false, onStatus, onSend
                       {m.text != null ? (
                         <p className="whitespace-pre-line">{m.text}</p>
                       ) : (
-                        <p className="italic text-slate-400">Replied in private messages. You&apos;ll see what they said once they&apos;re ready to be connected with you.</p>
+                        <p className="italic text-slate-400">Private reply</p>
                       )}
                     </div>
                   </li>
                 ))}
               </ol>
-              {!agent && lead.reply_url && (
-                <a href={lead.reply_url} target="_blank" rel="noopener noreferrer" className={`${smallBtn} mt-2 bg-slate-800 text-white hover:bg-slate-700`}>
+              {theyReplied && !lead.handed_off && (
+                <p className="mt-2 text-sm text-slate-300">
+                  {kept
+                    ? "They haven't asked to be connected yet, so their replies stay private. Once they say it's OK for you to contact them, you'll see everything here and get their details."
+                    : "They haven't asked to be connected yet. Storage Network is still talking with them, and you'll get their details when they do."}
+                </p>
+              )}
+              {!agent && commentUrl && (
+                <a href={commentUrl} target="_blank" rel="noopener noreferrer" className={`${smallBtn} mt-2 bg-slate-800 text-white hover:bg-slate-700`}>
                   <ExternalLink className="h-4 w-4" /> See our comment
                 </a>
               )}
@@ -196,8 +208,8 @@ export default function MaxLeadCard({ lead, showStatus = false, onStatus, onSend
             <div>
               <p className="mb-1 text-xs font-bold text-slate-400">What Storage Network posted</p>
               <p className="whitespace-pre-line rounded-lg bg-slate-950/60 p-3 text-sm text-slate-200">{lead.reply_text || (agent ? lead.draft_social : lead.draft_reply)}</p>
-              {!agent && lead.reply_url && (
-                <a href={lead.reply_url} target="_blank" rel="noopener noreferrer" className={`${smallBtn} mt-2 bg-slate-800 text-white hover:bg-slate-700`}>
+              {!agent && commentUrl && (
+                <a href={commentUrl} target="_blank" rel="noopener noreferrer" className={`${smallBtn} mt-2 bg-slate-800 text-white hover:bg-slate-700`}>
                   <ExternalLink className="h-4 w-4" /> See our comment
                 </a>
               )}

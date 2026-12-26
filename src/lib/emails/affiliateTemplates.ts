@@ -1,3 +1,4 @@
+import { emailButton, eyebrow } from "@/lib/emails/components/emailParts";
 import { mailingLine } from "./marketingLayout";
 import { sendTransactionalEmail, type SendEmailResult } from "./core";
 import { masterEmailLayout } from "./components/masterEmailLayout";
@@ -13,14 +14,6 @@ import { getAppUrl } from "@/lib/url-helper";
 // Phase 3+ will add: approval email (with agreement link), rejection email,
 // agreement-accepted notification to admin.
 // ═══════════════════════════════════════════════════════════════════════════
-
-function eyebrow(text: string): string {
-  return `<p style="margin:0 0 12px;color:#facc15;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;">${text}</p>`;
-}
-
-function ctaButton(url: string, label: string): string {
-  return `<a href="${url}" style="display:inline-block;background-color:#facc15;color:#000000;padding:14px 32px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:15px;">${label}</a>`;
-}
 
 function escapeHtml(s: string): string {
   return s
@@ -44,40 +37,40 @@ export async function sendAffiliateApplicationReceivedEmail(
   const safeName = escapeHtml(data.name);
 
   const html = masterEmailLayout(
-    "Application Received",
+    "Application received",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Thanks, ${safeName}.</p>
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 28px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       Your affiliate application is in. We review every application personally &mdash;
       no auto-approvals, no form-letter rejections.
     </p>
 
     ${eyebrow("What happens next")}
     <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;">
+      <tr><td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;">
         <span style="color:#facc15;font-weight:700;margin-right:8px;">1.</span>
         We&rsquo;ll review your application within <strong>3 business days</strong>.
       </td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;">
+      <tr><td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;">
         <span style="color:#facc15;font-weight:700;margin-right:8px;">2.</span>
         If approved, we&rsquo;ll send you a custom agreement to review and accept.
       </td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;">
+      <tr><td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;">
         <span style="color:#facc15;font-weight:700;margin-right:8px;">3.</span>
         Once accepted, your partner portal lights up with your recruiting tools.
       </td></tr>
     </table>
 
-    <p style="margin:0 0 24px;color:#a3a3a3;font-size:14px;line-height:1.7;">
+    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
       In the meantime, keep doing what you&rsquo;re doing &mdash; finish jobs, earn reviews,
       build your reputation. Those are the same things that make a great recruiter.
     </p>
 
     <div style="text-align:center;margin:0 0 24px;">
-      ${ctaButton(dashboardUrl, "Back to Dashboard")}
+      ${emailButton(dashboardUrl, "Back to dashboard")}
     </div>
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       Questions? Reply to this email &mdash; we read every one.
     </p>
     `
@@ -119,34 +112,34 @@ export async function sendAffiliateApplicationAdminAlert(
   );
 
   const html = masterEmailLayout(
-    "New Affiliate Application",
+    "New affiliate application",
     `
-    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       <strong style="color:#ffffff;">${safeName}</strong>
       (<a href="mailto:${safeEmail}" style="color:#facc15;">${safeEmail}</a>)
       just applied to join the affiliate program.
     </p>
 
     ${eyebrow("Why")}
-    <div style="border:1px solid #222;border-radius:8px;padding:16px;margin:0 0 20px;color:#ffffff;font-size:14px;line-height:1.7;white-space:pre-wrap;">
+    <div style="border:1px solid #262626;border-radius:8px;padding:16px;margin:0 0 20px;color:#ffffff;font-size:15px;line-height:1.7;white-space:pre-wrap;">
       ${escapeHtml(why)}
     </div>
 
     ${eyebrow("How they plan to recruit")}
-    <div style="border:1px solid #222;border-radius:8px;padding:16px;margin:0 0 20px;color:#ffffff;font-size:14px;line-height:1.7;white-space:pre-wrap;">
+    <div style="border:1px solid #262626;border-radius:8px;padding:16px;margin:0 0 20px;color:#ffffff;font-size:15px;line-height:1.7;white-space:pre-wrap;">
       ${escapeHtml(howToRecruit)}
     </div>
 
     ${eyebrow("Audience size")}
-    <p style="margin:0 0 28px;color:#facc15;font-size:14px;font-weight:700;text-transform:capitalize;">
+    <p style="margin:0 0 28px;color:#facc15;font-size:15px;font-weight:700;text-transform:capitalize;">
       ${escapeHtml(audienceSize)}
     </p>
 
     <div style="text-align:center;margin:0 0 24px;">
-      ${ctaButton(reviewUrl, "Open Review Queue")}
+      ${emailButton(reviewUrl, "Open review queue")}
     </div>
 
-    <p style="margin:0;color:#555;font-size:11px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       Application ID: ${escapeHtml(data.applicationId)}
     </p>
     `
@@ -174,31 +167,31 @@ export async function sendAffiliateAgreementProposedEmail(
   const safeName = escapeHtml(data.name);
 
   const html = masterEmailLayout(
-    "Application Approved",
+    "Application approved",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Great news, ${safeName}.</p>
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 28px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       You&rsquo;ve been approved to join the affiliate program. We&rsquo;ve drafted a custom
       agreement for you to review — terms tailored to your situation.
     </p>
 
     ${eyebrow("Your next step")}
-    <div style="border:1px solid #222;border-radius:12px;padding:24px;margin:0 0 24px;text-align:center;">
-      <p style="margin:0 0 6px;color:#facc15;font-size:18px;font-weight:800;">Review &amp; Accept</p>
-      <p style="margin:0 0 20px;color:#a3a3a3;font-size:13px;line-height:1.6;">
+    <div style="border:1px solid #262626;border-radius:12px;padding:24px;margin:0 0 24px;text-align:center;">
+      <p style="margin:0 0 6px;color:#facc15;font-size:18px;font-weight:800;">Review &amp; accept</p>
+      <p style="margin:0 0 20px;color:#a3a3a3;font-size:14px;line-height:1.6;">
         Read the agreement carefully. Once you accept, your partner portal lights up and
         you can start recruiting.
       </p>
-      ${ctaButton(reviewUrl, "Review My Agreement")}
+      ${emailButton(reviewUrl, "Review my agreement")}
     </div>
 
-    <p style="margin:0 0 12px;color:#a3a3a3;font-size:13px;line-height:1.7;">
+    <p style="margin:0 0 12px;color:#a3a3a3;font-size:14px;line-height:1.7;">
       <strong style="color:#ffffff;">Note:</strong> your agreement&rsquo;s specifics are private —
       only you see your terms. We can&rsquo;t share another affiliate&rsquo;s rates with you,
       and we won&rsquo;t share yours with anyone else.
     </p>
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       Questions before accepting? Reply to this email.
     </p>
     `
@@ -224,30 +217,30 @@ export async function sendAffiliateApplicationRejectedEmail(
   const safeName = escapeHtml(data.name);
 
   const html = masterEmailLayout(
-    "Affiliate Application Update",
+    "Affiliate application update",
     `
     <p style="margin:0 0 8px;color:#ffffff;font-size:16px;">Hi ${safeName},</p>
-    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       Thanks for applying to be an affiliate. After reviewing, we&rsquo;re not able to
       approve your application at this time.
     </p>
 
-    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       This isn&rsquo;t a permanent no. Affiliate decisions depend a lot on timing —
       what&rsquo;s a fit later may not be a fit today. If your situation changes (new
       audience, new channel, more completed jobs), you&rsquo;re welcome to apply again.
     </p>
 
-    <p style="margin:0 0 28px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 28px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       In the meantime, keep building. Reviews, completed jobs, and a strong reputation
       on the network are the surest path back.
     </p>
 
     <div style="text-align:center;margin:0 0 24px;">
-      ${ctaButton(dashboardUrl, "Back to Dashboard")}
+      ${emailButton(dashboardUrl, "Back to dashboard")}
     </div>
 
-    <p style="margin:0;color:#555;font-size:12px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       Questions? Reply to this email.
     </p>
     `
@@ -274,19 +267,19 @@ export async function sendAffiliateAgreementAcceptedAdminAlert(
   const safeName = escapeHtml(data.affiliateName);
 
   const html = masterEmailLayout(
-    "Agreement Accepted",
+    "Agreement accepted",
     `
     <p style="margin:0 0 12px;color:#ffffff;font-size:16px;">
       <strong>${safeName}</strong> just accepted their affiliate agreement.
     </p>
-    <p style="margin:0 0 24px;color:#a3a3a3;font-size:14px;line-height:1.7;">
+    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
       Their partner portal is live and they can start recruiting. Phase 5 will
       begin auto-paying their cuts on each recruit&rsquo;s subscription invoice.
     </p>
     <div style="text-align:center;margin:0 0 24px;">
-      ${ctaButton(reviewUrl, "Open Affiliate Queue")}
+      ${emailButton(reviewUrl, "Open affiliate queue")}
     </div>
-    <p style="margin:0;color:#555;font-size:11px;text-align:center;">
+    <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
       Agreement ID: ${escapeHtml(data.agreementId)}
     </p>
     `
@@ -337,11 +330,11 @@ export async function sendAffiliateColdInviteEmail(input: {
     <p style="margin:0 0 16px;color:#ffffff;font-size:16px;">
       Hey ${escapeHtml(safeProspectFirstName)},
     </p>
-    <p style="margin:0 0 16px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       My name&rsquo;s ${safeReferrerLine}. I install custom storage on a platform
       called Storage Network and figured you should at least know it exists.
     </p>
-    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
+    <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.7;">
       It&rsquo;s done well for me &mdash; the platform brings in customers who already
       know what they want and have paid a deposit. Less time chasing leads, more
       time installing. If you want to see how it works, here&rsquo;s a link:
@@ -349,41 +342,41 @@ export async function sendAffiliateColdInviteEmail(input: {
 
     ${eyebrow("Why I'm telling you about it")}
     <table style="width:100%;border-collapse:collapse;margin:0 0 28px;">
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;">
+      <tr><td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;">
         <span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>
         Customers design their build in 3D, pay a deposit before you swing a hammer.
       </td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;">
+      <tr><td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;">
         <span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>
         Auto-generated cut lists. No math. Quote-to-install in days, not weeks.
       </td></tr>
-      <tr><td style="padding:14px 0;border-bottom:1px solid #222;color:#ffffff;font-size:14px;line-height:1.6;">
+      <tr><td style="padding:14px 0;border-bottom:1px solid #262626;color:#ffffff;font-size:15px;line-height:1.6;">
         <span style="color:#facc15;font-weight:700;margin-right:8px;">&#10003;</span>
         Stripe payouts. Auto-routed leads. First 3 jobs have zero platform fees.
       </td></tr>
     </table>
 
     <div style="text-align:center;margin:0 0 24px;">
-      ${ctaButton(inviteUrl, "See How It Works")}
+      ${emailButton(inviteUrl, "See how it works")}
     </div>
 
-    <p style="margin:0 0 24px;color:#a3a3a3;font-size:14px;line-height:1.7;">
+    <p style="margin:0 0 24px;color:#a3a3a3;font-size:15px;line-height:1.7;">
       Reply to this email if you have questions &mdash; it comes straight to me.
       Worst case it takes 2 minutes and you decide it&rsquo;s not for you.
     </p>
 
-    <p style="margin:0 0 4px;color:#a3a3a3;font-size:14px;">${safeReferrerName}</p>
-    <p style="margin:0;color:#555;font-size:11px;">
+    <p style="margin:0 0 4px;color:#a3a3a3;font-size:15px;">${safeReferrerName}</p>
+    <p style="margin:0;color:#a3a3a3;font-size:13px;">
       Forwarded by Storage Network on ${safeReferrerName}&rsquo;s behalf.
     </p>
 
     <!-- Compliance footer (CAN-SPAM) -->
-    <div style="border-top:1px solid #222;margin-top:32px;padding-top:18px;text-align:center;">
-      <p style="margin:0 0 4px;color:#555;font-size:11px;">
+    <div style="border-top:1px solid #262626;margin-top:32px;padding-top:18px;text-align:center;">
+      <p style="margin:0 0 4px;color:#a3a3a3;font-size:13px;">
         You&rsquo;re receiving this because ${safeReferrerName} thought you might be a fit
         for Storage Network. <a href="${unsubUrl}" style="color:#facc15;text-decoration:underline;">Don&rsquo;t want these?</a>
       </p>
-      <p style="margin:0;color:#555;font-size:11px;">
+      <p style="margin:0;color:#a3a3a3;font-size:13px;">
         ${mailingLine(" &middot; ")}
       </p>
     </div>

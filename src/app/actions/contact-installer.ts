@@ -1,5 +1,6 @@
 "use server";
 
+import { emailButton } from "@/lib/emails/components/emailParts";
 // ═══════════════════════════════════════════════════════════════════════════
 // Contact Installer — Black Box Server Action
 //
@@ -207,43 +208,41 @@ export async function contactInstaller(
               const item = u as Record<string, unknown>;
               const name = item.desc || `${item.cols}\u00d7${item.rows} Unit`;
               const price = typeof item.price === "number" ? `$${item.price.toLocaleString()}` : "";
-              return `<tr><td style="padding:6px 0;color:#334155;font-size:14px;">${i + 1}. ${name}</td><td style="padding:6px 0;color:#1e293b;font-size:14px;font-weight:700;text-align:right;">${price}</td></tr>`;
+              return `<tr><td style="padding:6px 0;color:#a3a3a3;font-size:15px;">${i + 1}. ${name}</td><td style="padding:6px 0;color:#ffffff;font-size:15px;font-weight:700;text-align:right;">${price}</td></tr>`;
             })
             .join("");
 
           const confirmHtml = emailShell(
-            "Your Quote Is Saved",
+            "Your quote is saved",
             `
-            <p style="margin:0 0 16px;color:#334155;font-size:16px;">Hi ${firstName},</p>
+            <p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;">Hi ${firstName},</p>
 
-            <p style="margin:0 0 16px;color:#334155;font-size:16px;line-height:1.7;">
+            <p style="margin:0 0 16px;color:#e5e5e5;font-size:16px;line-height:1.7;">
               Your message has been sent to <strong>${businessName}</strong>. They'll get back to you shortly at <strong>${customerEmail.trim()}</strong>.
             </p>
 
-            <p style="margin:0 0 24px;color:#64748b;font-size:15px;line-height:1.7;">
+            <p style="margin:0 0 24px;color:#e5e5e5;font-size:16px;line-height:1.7;">
               We saved your configuration so you can pick up right where you left off — no need to rebuild anything.
             </p>
 
             ${totalPrice > 0 ? `
-            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:24px;">
-              <p style="margin:0 0 8px;color:#64748b;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;">Your Saved Build</p>
+            <div style="background:#111111;border:1px solid #262626;border-radius:12px;padding:16px;margin-bottom:24px;">
+              <p style="margin:0 0 8px;color:#a3a3a3;font-size:13px;font-weight:700;">Your saved build</p>
               <table style="width:100%;border-collapse:collapse;">
                 ${itemSummary}
-                <tr style="border-top:1px solid #e2e8f0;">
-                  <td style="padding:10px 0 0;color:#64748b;font-size:13px;">Estimate</td>
-                  <td style="padding:10px 0 0;color:#1e293b;font-size:18px;font-weight:800;text-align:right;">$${totalPrice.toLocaleString()}</td>
+                <tr style="border-top:1px solid #262626;">
+                  <td style="padding:10px 0 0;color:#a3a3a3;font-size:14px;">Estimate</td>
+                  <td style="padding:10px 0 0;color:#ffffff;font-size:18px;font-weight:800;text-align:right;">$${totalPrice.toLocaleString()}</td>
                 </tr>
               </table>
             </div>
             ` : ""}
 
             <div style="text-align:center;margin-bottom:24px;">
-              <a href="${designUrl}" style="display:inline-block;background-color:#facc15;color:#0f172a;padding:14px 40px;border-radius:10px;text-decoration:none;font-weight:bold;font-size:15px;text-transform:uppercase;letter-spacing:0.5px;">
-                Return to My Quote &rarr;
-              </a>
+              ${emailButton(designUrl, "Return to my quote")}
             </div>
 
-            <p style="margin:0;color:#94a3b8;font-size:12px;text-align:center;">
+            <p style="margin:0;color:#a3a3a3;font-size:13px;text-align:center;">
               This link will restore your exact configuration. Bookmark it to come back anytime.
             </p>
             `

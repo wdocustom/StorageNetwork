@@ -124,48 +124,48 @@ export async function requestOnSiteMeasure(
           "Installer";
 
         const html = emailShell(
-          "Site Measure Request",
+          "Site measure request",
           `
           <p style="margin:0 0 12px;color:#ffffff;font-size:16px;">
             Hey ${installerName},
           </p>
-          <p style="margin:0 0 20px;color:#a3a3a3;font-size:15px;line-height:1.6;">
+          <p style="margin:0 0 20px;color:#e5e5e5;font-size:16px;line-height:1.6;">
             A homeowner in <strong style="color:#facc15;">${zip}</strong> doesn't
             have their wall dimensions and wants you to come measure on-site
             before they design their build. Reply to this email to reach them
             directly.
           </p>
-          <table style="width:100%;border-collapse:collapse;margin:0 0 20px;background:#0a0a0a;border:1px solid #222;border-radius:8px;">
+          <table style="width:100%;border-collapse:collapse;margin:0 0 20px;background:#111111;border:1px solid #262626;border-radius:8px;">
             <tr>
-              <td style="padding:14px 16px;border-bottom:1px solid #222;">
-                <p style="margin:0 0 2px;color:#666;font-size:11px;text-transform:uppercase;letter-spacing:1px;">Name</p>
-                <p style="margin:0;color:#ffffff;font-size:15px;">${name}</p>
+              <td style="padding:14px 16px;border-bottom:1px solid #262626;">
+                <p style="margin:0 0 2px;color:#a3a3a3;font-size:13px;">Name</p>
+                <p style="margin:0;color:#ffffff;font-size:16px;">${name}</p>
               </td>
             </tr>
             <tr>
-              <td style="padding:14px 16px;border-bottom:1px solid #222;">
-                <p style="margin:0 0 2px;color:#666;font-size:11px;text-transform:uppercase;letter-spacing:1px;">Email</p>
+              <td style="padding:14px 16px;border-bottom:1px solid #262626;">
+                <p style="margin:0 0 2px;color:#a3a3a3;font-size:13px;">Email</p>
                 <p style="margin:0;"><a href="mailto:${email}" style="color:#facc15;text-decoration:none;">${email}</a></p>
               </td>
             </tr>
             <tr>
-              <td style="padding:14px 16px;border-bottom:1px solid #222;">
-                <p style="margin:0 0 2px;color:#666;font-size:11px;text-transform:uppercase;letter-spacing:1px;">Phone</p>
+              <td style="padding:14px 16px;border-bottom:1px solid #262626;">
+                <p style="margin:0 0 2px;color:#a3a3a3;font-size:13px;">Phone</p>
                 <p style="margin:0;"><a href="tel:${phone}" style="color:#facc15;text-decoration:none;">${phone}</a></p>
               </td>
             </tr>
             <tr>
               <td style="padding:14px 16px;">
-                <p style="margin:0 0 2px;color:#666;font-size:11px;text-transform:uppercase;letter-spacing:1px;">ZIP</p>
-                <p style="margin:0;color:#ffffff;font-size:15px;">${zip}</p>
+                <p style="margin:0 0 2px;color:#a3a3a3;font-size:13px;">ZIP</p>
+                <p style="margin:0;color:#ffffff;font-size:16px;">${zip}</p>
               </td>
             </tr>
           </table>
           ${notes ? `
-          <p style="margin:0 0 6px;color:#666;font-size:11px;text-transform:uppercase;letter-spacing:1px;">Notes from the customer</p>
-          <div style="border-top:1px solid #222;border-bottom:1px solid #222;padding:14px 0;margin:0 0 20px;color:#ffffff;font-size:14px;line-height:1.6;white-space:pre-wrap;">${notes.replace(/</g, "&lt;")}</div>
+          <p style="margin:0 0 6px;color:#a3a3a3;font-size:13px;">Notes from the customer</p>
+          <div style="border-top:1px solid #262626;border-bottom:1px solid #262626;padding:14px 0;margin:0 0 20px;color:#ffffff;font-size:15px;line-height:1.6;white-space:pre-wrap;">${notes.replace(/</g, "&lt;")}</div>
           ` : ""}
-          <p style="margin:0;color:#666;font-size:12px;line-height:1.5;">
+          <p style="margin:0;color:#a3a3a3;font-size:13px;line-height:1.5;">
             Reply to this email and your response goes straight to ${name}.
           </p>
           `
