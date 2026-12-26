@@ -9,14 +9,29 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 
-/** The open view, kept in the address (?view=…) */
-export function useView<T extends string>(views: readonly T[]) {
+/**
+ * The open view, kept in the address (?view=…). `hold` is asked before a view
+ * closes, by the phone's back button too: return true to stay (there are
+ * unsaved changes), and call `leave` to go after all.
+ */
+export function useView<T extends string>(views: readonly T[], hold?: (leave: () => void) => boolean) {
   const [view, setView] = useState<T | null>(null);
   const pushed = useRef(false);
+  const holdRef = useRef(hold);
+  holdRef.current = hold;
+  const now = useRef<T | null>(null);
+  now.current = view;
 
   useEffect(() => {
+    const page = window.location.pathname;
     const read = () => {
+      if (window.location.pathname !== page) return;
       const v = new URLSearchParams(window.location.search).get("view") as T | null;
+      if (now.current && v !== now.current && holdRef.current?.(() => window.history.back())) {
+        // Back was pressed on unsaved changes: put the view's address back
+        window.history.pushState(null, "", `?view=${now.current}`);
+        return;
+      }
       setView(v && views.includes(v) ? v : null);
       if (!v) pushed.current = false;
     };
@@ -31,6 +46,7 @@ export function useView<T extends string>(views: readonly T[]) {
     setView(v);
   }, []);
   const close = useCallback(() => {
+    if (holdRef.current?.(() => close())) return;
     if (pushed.current) window.history.back();
     else {
       window.history.replaceState(null, "", window.location.pathname);

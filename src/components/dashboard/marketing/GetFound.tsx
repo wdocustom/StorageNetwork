@@ -248,7 +248,7 @@ export function ChannelGuide({
                 ) : hasDiscountCodes ? (
                   <>
                     Give them one of your{" "}
-                    <Link href="/dashboard/profile?tab=pricing" className={ext}>
+                    <Link href="/dashboard/profile?view=prices" className={ext}>
                       discount codes
                     </Link>{" "}
                     to pass along to neighbors.

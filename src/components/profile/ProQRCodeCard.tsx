@@ -305,10 +305,9 @@ export default function ProQRCodeCard({ slug, businessName, phone, avatarUrl }: 
       {/* Trigger Button — compact tile in the quick-access bar */}
       <button
         onClick={() => setOpen(true)}
-        className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 p-3 text-stone-400 transition-all hover:border-yellow-400/40 hover:text-yellow-400"
+        className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-slate-800 px-4 text-base font-extrabold text-white hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400"
       >
-        <QrCode className="h-5 w-5" />
-        <span className="text-[10px] font-bold uppercase tracking-wider">QR Code</span>
+        <QrCode className="h-5 w-5" aria-hidden /> QR code
       </button>
 
       {/* Modal Overlay */}

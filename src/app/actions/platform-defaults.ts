@@ -19,6 +19,9 @@ import {
 } from "@/lib/server/pricing-constants";
 import type { InstallerPricing } from "@/types/viewModels";
 
+const CHAIR_PRICE = 265;
+const CHAIR_PAINT_PRICE = 75;
+
 // Pick the first defined override value, else the fallback
 function pick(override: number | undefined | null, fallback: number): number {
   return override !== undefined && override !== null ? override : fallback;
@@ -129,6 +132,8 @@ export async function getRaisedBedOptionPrices(sizeId: string, installerPricing?
 export async function getPlatformDefaults() {
   return {
     ...PLATFORM_DEFAULTS,
+    adirondack_chair: CHAIR_PRICE,
+    adirondack_chair_paint_addon: CHAIR_PAINT_PRICE,
     addon: ADDON_PLATFORM_DEFAULTS,
     bestsellers: PLATFORM_BESTSELLER_DEFAULTS,
     shelving: PLATFORM_SHELVING_DEFAULTS,
@@ -158,8 +163,8 @@ export async function calculateChairPriceServer(config: {
   quantity: number;
   installerPricing?: Record<string, unknown>;
 }): Promise<{ total: number; breakdown: { label: string; amount: number }[] }> {
-  const basePrice = Number(config.installerPricing?.adirondack_chair) || 265;
-  const paintAddon = Number(config.installerPricing?.adirondack_chair_paint_addon) || 75;
+  const basePrice = Number(config.installerPricing?.adirondack_chair) || CHAIR_PRICE;
+  const paintAddon = Number(config.installerPricing?.adirondack_chair_paint_addon) || CHAIR_PAINT_PRICE;
 
   const breakdown: { label: string; amount: number }[] = [];
   breakdown.push({ label: "Low Boy Adirondack Chair", amount: basePrice });
@@ -188,7 +193,7 @@ export async function getChairOptionPrices(installerPricing?: Record<string, unk
   paintAddon: number;
 }> {
   return {
-    basePrice: Number(installerPricing?.adirondack_chair) || 265,
-    paintAddon: Number(installerPricing?.adirondack_chair_paint_addon) || 75,
+    basePrice: Number(installerPricing?.adirondack_chair) || CHAIR_PRICE,
+    paintAddon: Number(installerPricing?.adirondack_chair_paint_addon) || CHAIR_PAINT_PRICE,
   };
 }

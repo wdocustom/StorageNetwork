@@ -1,9 +1,11 @@
 "use server";
 
+import { isSelf } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 import type { InstallerPricing } from "@/types/viewModels";
 import { invalidateInstallerCacheForUser } from "@/lib/cache";
 import { roundMoney } from "@/utils/mathHelpers";
+import { PRICE_KEYS, PRESET_DISABLED_KEYS } from "@/lib/pricing-keys";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Pricing — Server actions for installer custom pricing
@@ -54,6 +56,7 @@ export async function updateInstallerPricing(
   installerId: string,
   pricing: InstallerPricing
 ): Promise<PricingResult> {
+  if (!(await isSelf(installerId))) return { success: false, error: "Please sign in again." };
   if (!installerId) {
     return { success: false, error: "No installer ID provided." };
   }
@@ -72,28 +75,14 @@ export async function updateInstallerPricing(
 
     // Validate pricing values — must be positive numbers or undefined/null
     const validated: InstallerPricing = {};
-    const fields: Exclude<keyof InstallerPricing, "mini_disabled" | "mini_enabled" | "open_shelving_disabled" | "open_shelving_enabled" | "overhead_storage_enabled" | "raised_bed_enabled" | "adirondack_chair_enabled" | "use_2x4_rails" | "bestseller_indiana_joe_disabled" | "bestseller_long_ranger_disabled" | "bestseller_gas_station_disabled" | "addon_pricing">[] = [
-      "standard_slot", "mini_slot",
-      "standard_tote", "standard_tote_clear", "mini_tote",
-      "standard_wheels", "mini_wheels",
-      "plywood_top",
-      "bestseller_indiana_joe", "bestseller_long_ranger",
-      "bestseller_gas_station", "bestseller_track_norris",
-      "bestseller_rack_city_roller", "bestseller_mayor_of_rack_city",
-      "shelving_shelf_4ft_short", "shelving_shelf_5ft_short", "shelving_shelf_6ft_short",
-      "shelving_shelf_4ft_tall", "shelving_shelf_5ft_tall", "shelving_shelf_6ft_tall",
-      "overhead_2x2", "overhead_2x3", "overhead_3x2",
-      "overhead_3x3", "overhead_3x4", "overhead_4x4",
-      "adirondack_chair",
-      "adirondack_chair_paint_addon",
-    ];
+    const fields = PRICE_KEYS;
 
     for (const field of fields) {
       const val = pricing[field];
       if (val !== undefined && val !== null) {
         const num = Number(val);
         if (isNaN(num) || num < 0) {
-          return { success: false, error: `Invalid value for ${field}. Must be a positive number.` };
+          return { success: false, error: "Prices need to be zero or more." };
         }
         // Round to 2 decimal places
         (validated as Record<string, number>)[field] = roundMoney(num);
@@ -123,7 +112,7 @@ export async function updateInstallerPricing(
     if (pricing.use_2x4_rails === true) {
       (validated as Record<string, unknown>).use_2x4_rails = true;
     }
-    for (const bk of ["bestseller_indiana_joe_disabled", "bestseller_long_ranger_disabled", "bestseller_gas_station_disabled", "bestseller_track_norris_disabled", "bestseller_rack_city_roller_disabled", "bestseller_mayor_of_rack_city_disabled"] as const) {
+    for (const bk of PRESET_DISABLED_KEYS) {
       if (pricing[bk] === true) {
         (validated as Record<string, unknown>)[bk] = true;
       }
@@ -140,8 +129,9 @@ export async function updateInstallerPricing(
         const val = ap[field];
         if (val !== undefined && val !== null) {
           const num = Number(val);
-          if (isNaN(num) || num < 0) {
-            return { success: false, error: `Invalid addon pricing value for ${field}. Must be a non-negative number.` };
+          // Leaving out a rail can take money off, so only that one goes below zero
+          if (isNaN(num) || (num < 0 && field !== "rail_removal")) {
+            return { success: false, error: "Prices need to be zero or more." };
           }
           validatedAddon[field] = roundMoney(num);
         }
@@ -197,19 +187,8 @@ export async function updateInstallerPricing(
       };
     }
 
-    // If all values match platform defaults, store null (use defaults)
-    const v = validated as Record<string, unknown>;
-    const hasCustomValues = fields.some(
-      (f) => validated[f] !== undefined
-    ) || v.mini_disabled === true
-      || v.open_shelving_disabled === true
-      || v.bestseller_indiana_joe_disabled === true
-      || v.bestseller_long_ranger_disabled === true
-      || v.bestseller_gas_station_disabled === true
-      || v.addon_pricing !== undefined
-      || v.slot_volume_discount_config !== undefined;
-
-    const pricingConfig = hasCustomValues ? validated : null;
+    // Nothing set: store null (platform defaults)
+    const pricingConfig = Object.keys(validated).length > 0 ? validated : null;
 
     const { error: updateError } = await supabase
       .from("profiles")
@@ -238,19 +217,23 @@ export async function updateInstallerPricing(
 export async function resetInstallerPricing(
   installerId: string
 ): Promise<PricingResult> {
+  if (!(await isSelf(installerId))) return { success: false, error: "Please sign in again." };
   if (!installerId) {
     return { success: false, error: "No installer ID provided." };
   }
 
   try {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("profiles")
       .update({ pricing_config: null })
-      .eq("id", installerId);
+      .eq("id", installerId)
+      .select("slug, ref_slug")
+      .maybeSingle();
 
     if (error) {
       return { success: false, error: "Failed to reset pricing." };
     }
+    await invalidateInstallerCacheForUser(installerId, data?.slug ?? null, data?.ref_slug ?? null);
 
     return { success: true, pricing: {} };
   } catch {

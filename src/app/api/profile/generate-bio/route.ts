@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
 
     if (!hasChatProvider()) {
       return NextResponse.json(
-        { error: "AI API key not configured" },
+        { error: "Writing isn't available right now" },
         { status: 500 }
       );
     }
@@ -93,7 +93,7 @@ Rules:
       message.includes("rate")
     ) {
       return NextResponse.json(
-        { error: "AI rate limit reached. Please try again shortly." },
+        { error: "Too many requests right now. Please try again shortly." },
         { status: 429 }
       );
     }

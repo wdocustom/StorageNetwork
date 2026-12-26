@@ -92,7 +92,7 @@ export async function computeSetupStatus(userId: string): Promise<SetupStatus> {
       description: "Set up payments so you can get paid for jobs",
       completed: hasStripe,
       ctaLabel: "Connect Stripe",
-      ctaHref: "/dashboard/profile",
+      ctaHref: "/dashboard/profile?view=payouts",
     },
     {
       id: "copy_link",

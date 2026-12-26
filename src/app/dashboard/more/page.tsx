@@ -68,13 +68,17 @@ export default async function MorePage() {
   // Admin "view as installer" (lib/customer-view): hide the Admin section.
   const showAdmin = profile?.is_admin === true && !(await viewingAsInstaller());
 
-  const settings = [
-    { tab: "business", label: "Business details" },
-    { tab: "pricing", label: "Prices" },
-    // Shed and coop builders have no portfolio tab
-    ...(profile?.structure_only ? [] : [{ tab: "portfolio", label: "Photos and page" }]),
-    { tab: "account", label: "Account" },
-  ];
+  // Shed and coop builders have no rack prices or page
+  const settings = profile?.structure_only
+    ? [
+        { view: "details", label: "Business details" },
+        { view: "payouts", label: "Payouts" },
+      ]
+    : [
+        { view: "prices", label: "Your prices" },
+        { view: "delivery", label: "Delivery" },
+        { view: "page", label: "Photos and bio" },
+      ];
   const timeOff = off ? (off.start_date <= today ? `Off through ${day(off.end_date)}` : `Next day off is ${day(off.start_date)}`) : null;
 
   return (
@@ -89,13 +93,16 @@ export default async function MorePage() {
           <div className="mt-3 grid grid-cols-2 gap-2">
             {settings.map((s) => (
               <Link
-                key={s.tab}
-                href={`/dashboard/profile?tab=${s.tab}`}
+                key={s.view}
+                href={`/dashboard/profile?view=${s.view}`}
                 className={`flex min-h-12 items-center justify-center rounded-xl bg-slate-800 px-2 text-center text-sm font-bold text-white hover:bg-slate-700 ${FOCUS}`}
               >
                 {s.label}
               </Link>
             ))}
+            <Link href="/dashboard/profile" className={`flex min-h-12 items-center justify-center rounded-xl bg-slate-800 px-2 text-center text-sm font-bold text-yellow-400 hover:bg-slate-700 ${FOCUS}`}>
+              All settings
+            </Link>
           </div>
         </section>
 

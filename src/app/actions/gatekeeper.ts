@@ -35,6 +35,7 @@ export async function gatekeeperCheck(
     .from("profiles")
     .select("id, business_name, is_pro, is_suspended, completed_jobs, current_month_leads, max_monthly_leads")
     .contains("service_zips", [trimmed])
+    .neq("active", false)
     .neq("is_suspended", true)
     .order("is_pro", { ascending: false, nullsFirst: false })
     .order("completed_jobs", { ascending: false, nullsFirst: false })

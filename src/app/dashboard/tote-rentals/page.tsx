@@ -79,7 +79,7 @@ export default async function ToteRentalsPage({ searchParams }: { searchParams: 
               </>
             ) : (
               <>
-                <Link href="/dashboard/profile#service-area" className="inline-flex w-full items-center justify-center rounded-xl bg-[#FFC42E] px-6 py-4 text-base font-bold text-[#0E1A2B] hover:bg-[#ffd25c] sm:w-auto">
+                <Link href="/dashboard/profile?view=area" className="inline-flex w-full items-center justify-center rounded-xl bg-[#FFC42E] px-6 py-4 text-base font-bold text-[#0E1A2B] hover:bg-[#ffd25c] sm:w-auto">
                   Set your service area first
                 </Link>
                 <p className="mt-3 text-sm text-slate-300">We use it to fill in your booking site. Then come back here to finish.</p>

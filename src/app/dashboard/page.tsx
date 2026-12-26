@@ -86,10 +86,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     alerts.push({ text: "You've used your 3 trial jobs. Subscribe to take new bookings.", cta: "Subscribe", href: "/upgrade", tone: "amber" });
   }
   if (profile && !profile.stripe_account_id) {
-    alerts.push({ text: "Connect Stripe so you can get paid.", cta: "Connect", href: "/dashboard/profile", tone: "amber" });
+    alerts.push({ text: "Connect Stripe so you can get paid.", cta: "Connect", href: "/dashboard/profile?view=payouts", tone: "amber" });
   }
   if (profile && (!profile.city || !profile.state)) {
-    alerts.push({ text: "Add your city and state so customers can find you.", cta: "Update", href: "/dashboard/profile", tone: "red" });
+    alerts.push({ text: "Add your city and state so customers can find you.", cta: "Update", href: "/dashboard/profile?view=details", tone: "red" });
   }
 
   const settingUp = !!setup && !setup.allComplete && !setup.dismissed;

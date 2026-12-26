@@ -21,16 +21,12 @@ const allSource = sourceFiles(SRC)
   .map((f) => readFileSync(f, "utf8"))
   .join("\n");
 
-/** Literal tags, CollapsibleSection tourIds, and `tour: "..."` entries rendered as data-tour={tour}. */
+/** Literal tags, and `tour="..."` props and `tour: "..."` entries rendered as data-tour={tour}. */
 function declaredTargets(): Set<string> {
   const found = new Set<string>();
   for (const m of allSource.matchAll(/data-tour="([a-z0-9-]+)"/g)) found.add(m[1]);
-  for (const m of allSource.matchAll(/tourId="([a-z0-9-]+)"/g)) found.add(m[1]);
+  for (const m of allSource.matchAll(/\btour="([a-z0-9-]+)"/g)) found.add(m[1]);
   for (const m of allSource.matchAll(/\btour: "([a-z0-9-]+)"/g)) found.add(m[1]);
-  // Settings tabs: data-tour={`settings-tab-${tab}`}
-  if (allSource.includes("data-tour={`settings-tab-${tab}`}")) {
-    for (const tab of ["business", "pricing", "portfolio", "account"]) found.add(`settings-tab-${tab}`);
-  }
   return found;
 }
 

@@ -113,6 +113,7 @@ export async function getInstallerDerivedRegions(
   const { data, error } = await supabase
     .from("profiles")
     .select("id, service_zips, service_zip")
+    .neq("active", false)
     .or("is_suspended.is.null,is_suspended.eq.false")
     .not("service_zips", "is", null);
 
@@ -199,6 +200,7 @@ export async function loadActiveInstallerRows(): Promise<InstallerRow[]> {
     .select(
       "id, business_name, first_name, last_name, slug, avatar_url, service_zip, service_zips, completed_jobs, job_score, last_login_at, is_pro, stripe_account_id",
     )
+    .neq("active", false)
     .or("is_suspended.is.null,is_suspended.eq.false")
     .not("service_zips", "is", null);
 

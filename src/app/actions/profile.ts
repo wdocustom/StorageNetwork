@@ -271,6 +271,7 @@ export async function getFullProfileBySlug(slug: string) {
         "id, first_name, last_name, business_name, trade_name, phone, city, state, avatar_url, slug, is_pro, is_partner, bio, instagram_url, facebook_url, portfolio_photos, lead_time_days, working_days, scheduling_enabled, services_config, pro_trial_ends_at, stripe_subscription_id, show_reviews"
       )
       .ilike("slug", slug.trim())
+      .neq("active", false)
       .single();
 
     if (error || !data) {
@@ -557,7 +558,7 @@ export async function uploadAvatarServerSide(
     // Update profile
     const { error: profileError } = await supabase
       .from("profiles")
-      .update({ avatar_url: publicUrl })
+      .update({ avatar_url: publicUrl, logo_url: publicUrl })
       .eq("id", userId);
 
     if (profileError) {
@@ -565,6 +566,7 @@ export async function uploadAvatarServerSide(
       return { success: false, error: "Photo uploaded but profile update failed." };
     }
 
+    await revalidatePortfolio(userId);
     console.log("[Avatar Server Upload] Success:", publicUrl);
     return { success: true, url: publicUrl };
   } catch (err) {

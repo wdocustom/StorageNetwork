@@ -8,7 +8,7 @@ import { getDepositAmount } from "@/app/actions/fee-engine";
 import Stripe from "stripe";
 import { stripeConfig } from "@/lib/stripe/http";
 import { roundMoney } from "@/utils/mathHelpers";
-import { getAuthenticatedUser } from "@/lib/auth";
+import { getAuthenticatedUser, isSelf } from "@/lib/auth";
 import { PRO_FREE_PROMO, PRO_MONTHLY_PRICE } from "@/config/pro-pricing";
 import { currencyForInstaller } from "@/lib/server/currency-lookup";
 import { bookedCustomerEmails, buildFingerprint } from "@/lib/server/lead-dedupe";
@@ -409,6 +409,7 @@ export async function getProSubscriptionStatus(
   currentPeriodEnd?: string;
   error?: string;
 }> {
+  if (!(await isSelf(userId))) return { success: false, error: "Please sign in again." };
   if (!stripe) {
     return { success: false, error: "Stripe not configured" };
   }
@@ -455,6 +456,7 @@ export async function getProSubscriptionStatus(
 export async function cancelProSubscription(
   userId: string
 ): Promise<{ success: boolean; cancelDate?: string; error?: string }> {
+  if (!(await isSelf(userId))) return { success: false, error: "Please sign in again." };
   if (!stripe) {
     return { success: false, error: "Stripe not configured" };
   }
@@ -503,6 +505,7 @@ export async function cancelProSubscription(
 export async function reactivateProSubscription(
   userId: string
 ): Promise<{ success: boolean; error?: string }> {
+  if (!(await isSelf(userId))) return { success: false, error: "Please sign in again." };
   if (!stripe) {
     return { success: false, error: "Stripe not configured" };
   }
@@ -548,6 +551,7 @@ export async function getPendingBountySummary(
   count: number;
   estimatedValue: number;
 }> {
+  if (!(await isSelf(userId))) return { count: 0, estimatedValue: 0 };
   const { data: pendingLeads } = await db()
     .from("leads")
     .select("deposit_amount, estimated_price")
@@ -578,6 +582,7 @@ export async function getPendingBountySummary(
 export async function createCustomerPortalSession(
   userId: string
 ): Promise<{ success: boolean; url?: string; error?: string }> {
+  if (!(await isSelf(userId))) return { success: false, error: "Please sign in again." };
   if (!stripe) {
     return { success: false, error: "Stripe not configured" };
   }
@@ -607,7 +612,7 @@ export async function createCustomerPortalSession(
 
     const session = await stripe.billingPortal.sessions.create({
       customer: customerId,
-      return_url: `${baseUrl}/dashboard/profile`,
+      return_url: `${baseUrl}/dashboard/profile?view=plan`,
     });
 
     return { success: true, url: session.url };
