@@ -3,7 +3,8 @@ import Link from "next/link";
 import { legible } from "@/app/fonts/legible";
 import { AUDIENCES, GROUP_LABEL, type AudienceGroup } from "@/lib/max-audiences";
 import { MAX_CLIENT_INTRO, MAX_CLIENT_INTRO_LABEL, MAX_CLIENT_MONTHLY_CENTS, MAX_CLIENT_PRICE_LABEL } from "@/lib/max-clients";
-import { MAX_MARKETING_MONTHLY_CENTS } from "@/lib/tote-business";
+import { MAX_MARKETING_MONTHLY_CENTS, TOTE_BUSINESS_PLANS, formatCents } from "@/lib/tote-business";
+import { PLATFORM } from "@/lib/platform-features";
 import MaxSignup from "./MaxSignup";
 import LeadsPagePreview from "./LeadsPagePreview";
 
@@ -61,58 +62,6 @@ const FAQ: [string, string][] = [
     `We find customers with both. Leads Only sends them to your own website and has no booking site or dashboard. MAX with Marketing is ${MAX_FULL}/month and includes both, so customers pick dates, sign and pay online.`,
   ],
   ["How do I cancel?", "Open your leads page and use Manage billing at the bottom. It stops at the end of the month you've paid for."],
-];
-
-// The last question: what the full platform adds. Every item is something
-// the app does today (see src/lib/rentals-fit.ts for the same rules).
-const PLATFORM: { title: string; items: string[] }[] = [
-  {
-    title: "Booking and payments",
-    items: [
-      "Your own booking site with your logo and colors",
-      "Card payments straight to your Stripe account",
-      "A signed rental agreement and the card saved with every booking",
-      "Extras like added weeks, more totes and dollies",
-    ],
-  },
-  {
-    title: "Scheduling and customer emails",
-    items: [
-      "Drop-offs and pickups on one schedule",
-      "Confirmations and move-details reminders sent for you",
-      "Customers tap \u201cready for pickup\u201d themselves",
-    ],
-  },
-  {
-    title: "Tote management, free with every plan",
-    items: [
-      "A QR label on every tote: what's out, where, and what's due back",
-      "Scan out and in with a photo of each tote; damage gets flagged",
-      "You decide on a damage charge; the customer gets photos and 48 hours' notice",
-      "Customers log what's in each tote and search it at the new place, privately",
-    ],
-  },
-  {
-    title: "Reviews",
-    items: ["A review request after every pickup", "Reviews shown on your booking site", "Help setting up your Google Business Profile"],
-  },
-  {
-    title: "Customers who find you",
-    items: [
-      "Featured on your city's page, which sends movers nearby to your booking site",
-      "Local moving guides that show your live prices",
-      "Realtor closing gifts: tote rentals realtors send their clients, routed to you",
-    ],
-  },
-  {
-    title: "Room to grow",
-    items: [
-      "A branding kit: flyers and tote labels with your booking QR code",
-      "Several locations under one brand, each with its own site",
-      "The Business Blueprint, a step-by-step playbook",
-      "MAX with Marketing: the platform, plus we find your customers", "A tote rack business if you want one",
-    ],
-  },
 ];
 
 export default function MaxPage() {
@@ -290,7 +239,7 @@ export default function MaxPage() {
                   ))}
                 </div>
                 <p className="mt-6">
-                  $0 a month and a small cut of each booking, or a flat monthly plan. No contract, no setup fee.{" "}
+                  Plans from {formatCents(Math.min(...Object.values(TOTE_BUSINESS_PLANS).map((p) => p.priceCents)))} a month, flat, and we take no cut of your bookings. No contract, no setup fee.{" "}
                   <Link href="/rentals" className="font-bold text-[#0E1A2B] underline underline-offset-4">
                     See the platform
                   </Link>{" "}

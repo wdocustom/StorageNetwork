@@ -67,7 +67,7 @@ const RUNS: { icon: React.ReactNode; title: string; body: string; shot: string; 
   {
     icon: <Smartphone className="h-5 w-5" />,
     title: "All from your phone",
-    body: "Your booking site, branding kit and dashboard. Run it from the truck.",
+    body: "Your booking site on your own domain, your branding kit and your dashboard. Run it from the truck.",
     shot: "home",
     alt: "The dashboard home: bookings, totes, pricing, sales and settings",
   },
@@ -179,7 +179,7 @@ export default function RentalsScalePage() {
               It&apos;s like driving a <span className={yellow}>supercar</span> on city streets.
             </h2>
             <p className="mt-5 max-w-xl text-xl leading-relaxed text-[#C3CEDD]">
-              Putting <b className="text-white">MAX with Marketing</b> on a small operation is a waste of horsepower. If you&apos;re not already pushing 75+ bookings a month, you don&apos;t have the capacity for what it will do to your calendar.
+              <b className="text-white">MAX with Marketing</b> works at any size: we find the customers and your booking site takes the order. The more totes and open days you have, the more of it you can use. At 75+ bookings a month, you have the room to open it up.
             </p>
             <p className="mt-8 text-sm font-black uppercase tracking-[0.2em] text-[#FFC42E]">MAX with Marketing: your lead generator, outreach manager and sales team, on autopilot</p>
             <ul className="mt-4 space-y-3">
