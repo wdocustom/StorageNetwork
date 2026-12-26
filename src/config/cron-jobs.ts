@@ -53,6 +53,8 @@ export const CRON_JOBS: CronJob[] = [
   // lands around the time of day they bought. Sends only while "upsell_mini"
   // is in MARKETING_CAMPAIGNS_ON.
   { path: "/api/cron/mini-upsell", schedule: "20 * * * *" },
+  // One-time: match installers' booking areas to the distance they set (migration 247).
+  { path: "/api/cron/service-area-updates", schedule: "20 * * * *" },
   { path: "/api/cron/plan-check-ins", schedule: "0 16 * * *" },
   // Referral partner payouts: pays cuts whose deposit has cleared (3+ days).
   { path: "/api/cron/referral-payouts", schedule: "0 16 * * *" },

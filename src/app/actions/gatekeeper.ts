@@ -1,5 +1,6 @@
 "use server";
 
+import { rankInstallers } from "@/lib/installer-ranking";
 import { getServiceClient } from "@/lib/supabase-server";
 import { sendWaitlistJoinedNotice } from "@/lib/email";
 import { recordWaitlistDemand } from "@/app/actions/demand-signals";
@@ -21,7 +22,7 @@ export interface GatekeeperResult {
  * Check if any installer covers the given ZIP code.
  * Returns the highest-priority installer for routing.
  *
- * Tiered priority: is_pro DESC, completed_jobs DESC, current_month_leads ASC
+ * When several cover it, src/lib/installer-ranking.ts picks
  */
 export async function gatekeeperCheck(
   zip: string
@@ -33,19 +34,16 @@ export async function gatekeeperCheck(
 
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, business_name, is_pro, is_suspended, completed_jobs, current_month_leads, max_monthly_leads")
+    .select("id, business_name, service_zip, is_pro, is_suspended, completed_jobs, current_month_leads, max_monthly_leads")
     .contains("service_zips", [trimmed])
     .neq("active", false)
-    .neq("is_suspended", true)
-    .order("is_pro", { ascending: false, nullsFirst: false })
-    .order("completed_jobs", { ascending: false, nullsFirst: false })
-    .order("current_month_leads", { ascending: true, nullsFirst: true });
+    .neq("is_suspended", true);
 
   if (error || !data || data.length === 0) {
     return { available: false, installer_id: null, installer_name: null };
   }
 
-  for (const inst of data) {
+  for (const inst of rankInstallers(data, trimmed)) {
     const current = (inst.current_month_leads as number) ?? 0;
     const max = (inst.max_monthly_leads as number) ?? 25;
     if (current < max) {

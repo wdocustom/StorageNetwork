@@ -142,8 +142,8 @@ export default function JoinPage() {
           setTerritoryStatus("shared");
           setTerritoryMessage(
             existingCount === 1
-              ? `1 installer already serves this area. You'll cover ~${preview?.estimatedZips ?? 0} ${areaWord} and compete for jobs via tiered priority.`
-              : `${existingCount} installers already serve this area. You'll cover ~${preview?.estimatedZips ?? 0} ${areaWord} and compete for jobs via tiered priority.`
+              ? `1 installer already serves this area. You'll cover ~${preview?.estimatedZips ?? 0} ${areaWord}. Leads go to Pro installers first, then the closest.`
+              : `${existingCount} installers already serve this area. You'll cover ~${preview?.estimatedZips ?? 0} ${areaWord}. Leads go to Pro installers first, then the closest.`
           );
         } else {
           setTerritoryStatus("available");

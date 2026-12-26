@@ -10,8 +10,8 @@ import { DEFAULT_SERVICE_MILES, areaZips } from "@/lib/geo/service-area";
 // ═══════════════════════════════════════════════════════════════════════════
 // Service areas — an installer can be booked in every ZIP within the distance
 // they set (src/lib/server/service-area.ts saves it), plus extras added here
-// one at a time. Several installers can cover the same ZIP; leads go to Pro
-// first, then most completed jobs, then fewest leads this month.
+// one at a time. Several installers can cover the same ZIP; who gets
+// a lead is decided in src/lib/installer-ranking.ts.
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ═══════════════════════════════════════════════════════════════════════════

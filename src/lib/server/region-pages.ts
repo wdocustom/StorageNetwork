@@ -1,3 +1,4 @@
+import { compareInstallers } from "@/lib/installer-ranking";
 import "server-only";
 import zipcodes from "@/lib/zipcodes";
 import { getServiceClient } from "@/lib/supabase-server";
@@ -175,8 +176,8 @@ export async function getInstallerDerivedRegions(
  * resolves to this slug — zipcodes lookup is in-memory so this is fast for
  * the scales we're at (hundreds of installers max).
  *
- * Ranking: completed_jobs DESC, job_score DESC, last_login_at DESC.
- * Pros with Stripe connected float above non-Pros at the same score.
+ * Ranking: Pros with Stripe connected, then the same order leads go in
+ * (src/lib/installer-ranking.ts), then job score and last login.
  */
 export async function getInstallersForRegionSlug(
   slug: string,
@@ -237,24 +238,24 @@ export function rankInstallersForRegion(
   if (!parseRegionSlug(slug)) return [];
 
   const candidates: InstallerRow[] = [];
+  const miles = new Map<string, number>();
   for (const row of data) {
     const zips = (row.service_zips as string[] | null) ?? [];
-    const matches = zips.some((zip) => {
+    const here = zips.filter((zip) => {
       const info = zipcodes.lookup(zip);
       return !!info && regionSlug(info.city, info.state) === slug;
     });
-    if (!matches) continue;
+    if (!here.length) continue;
+    // How far they are from the nearest part of the city they cover
+    const home = row.service_zip;
+    miles.set(row.id, home ? Math.min(...here.map((z) => zipcodes.distance(home, z) ?? Infinity)) : Infinity);
     candidates.push(row);
   }
 
   candidates.sort((a, b) => {
-    const proA = a.is_pro && a.stripe_account_id ? 1 : 0;
-    const proB = b.is_pro && b.stripe_account_id ? 1 : 0;
-    if (proA !== proB) return proB - proA;
-
-    const jobsA = a.completed_jobs ?? 0;
-    const jobsB = b.completed_jobs ?? 0;
-    if (jobsA !== jobsB) return jobsB - jobsA;
+    const ready = (r: InstallerRow) => ({ is_pro: !!(r.is_pro && r.stripe_account_id), completed_jobs: r.completed_jobs });
+    const order = compareInstallers(ready(a), ready(b), miles.get(a.id) ?? Infinity, miles.get(b.id) ?? Infinity);
+    if (order) return order;
 
     const scoreA = a.job_score ?? 0;
     const scoreB = b.job_score ?? 0;

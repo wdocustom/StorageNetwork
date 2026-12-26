@@ -1,5 +1,6 @@
 "use server";
 
+import { rankInstallers } from "@/lib/installer-ranking";
 import { getServiceClient } from "@/lib/supabase-server";
 import { depositPercentLabel } from "@/lib/deposit-label";
 import { postalKey, INVALID_POSTAL_MESSAGE } from "@/lib/geo/postal";
@@ -471,13 +472,12 @@ export async function sweepUnresolvedWaitlistMatches(): Promise<{
     // (the one who originally captured the lead) when they cover it.
     const { data: installers } = await supabase
       .from("profiles")
-      .select("id, business_name, first_name, last_name")
+      .select("id, business_name, first_name, last_name, service_zip, is_pro, completed_jobs, current_month_leads")
       .contains("service_zips", [signal.zip])
       .neq("active", false)
-      .neq("is_suspended", true)
-      .limit(5);
+      .neq("is_suspended", true);
 
-    const candidates = installers ?? [];
+    const candidates = rankInstallers(installers ?? [], signal.zip);
     if (candidates.length === 0) continue;
 
     const match =
