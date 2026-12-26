@@ -154,5 +154,6 @@ account. It reads and writes through the site's API with the
 - Free lead packs use Gemini Flash-Lite with every lead's website checked
   (`src/lib/server/lead-research.ts`). Website checks only work in
   production, not from the sandbox.
-- Lead cards show Storage Network's conversation with each lead; the
-  lead's private messages stay hidden until they agree to be handed off.
+- Lead cards show Storage Network's conversation with each lead. Businesses'
+  (movers, realtors) replies show right away, and our first message says so;
+  people moving keep theirs private until they agree to be handed off.

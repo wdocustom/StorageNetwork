@@ -82,6 +82,8 @@ export interface MaxLead {
   reply_text?: string | null;
   /** The conversation so far, as the business may see it (computed) */
   conversation?: import("@/lib/max-conversation").ThreadMessage[];
+  /** They've agreed to be put in touch (computed) */
+  handed_off?: boolean;
 }
 
 /** One find, as the finder sends it */
@@ -346,12 +348,12 @@ export const COMMENT_GUIDE = {
     },
     {
       use: "A realtor's new listing (listing_agent), when the business does realtor gifts (realtorGifts)",
-      dms: "Congrats on the listing! Storage Network here: we also set agents up with closing gifts their clients will actually use, moving totes dropped off and picked up with your name on them. Send us a message and we'll set one up with {business}.",
+      dms: "Congrats on the listing! Storage Network here: we also set agents up with closing gifts their clients will actually use, moving totes dropped off and picked up with your name on them. Send us a message and we'll share it with {business} to set one up.",
       business: "Congrats on the listing! Storage Network here: we also set agents up with closing gifts their clients will actually use, moving totes dropped off and picked up with your name on them. {business} ({handle}) can do it for you in {city}.",
     },
     {
       use: "A realtor's new listing (listing_agent), otherwise",
-      dms: "Congrats on the listing! Storage Network here: when your sellers start packing, {business} rents moving totes in {city}, dropped off and picked up. Send us a message and we'll get them set up.",
+      dms: "Congrats on the listing! Storage Network here: when your sellers start packing, {business} rents moving totes in {city}, dropped off and picked up. Send us a message and we'll share it with them to get your sellers set up.",
       business: "Congrats on the listing! When your sellers start packing, {business} ({handle}) rents moving totes in {city}, dropped off and picked up. (Storage Network here, we work with them.)",
     },
     {
@@ -361,7 +363,7 @@ export const COMMENT_GUIDE = {
     },
     {
       use: "An organization's public contact (partner): one note, as a message",
-      dms: "Hi {name}! I'm with Storage Network. We work with {business}, a local moving tote rental in {city}. {pitch}\n\nIf that would help, reply here and we'll set it up with them. No pressure at all.",
+      dms: "Hi {name}! I'm with Storage Network. We work with {business}, a local moving tote rental in {city}. {pitch}\n\nIf that would help, reply here. We'll share your reply with them so they can set it up. No pressure at all.",
       business: "Hi {name}! I'm with Storage Network. We work with {business} ({handle}), a local moving tote rental in {city}. {pitch} Feel free to reach out to them directly. No pressure at all.",
     },
   ],
@@ -439,8 +441,8 @@ export function agentDrafts(d: AgentDraftInput): { subject: string; email: strin
   const who = d.mention ?? d.businessName;
   const social = noLinks(
     d.giftsOn
-      ? `Congrats on the listing! Storage Network here: we also set agents up with closing gifts their clients will actually use, moving totes dropped off and picked up with your name on them. Send us a message and we'll set one up with ${who}.`
-      : `Congrats on the listing! Storage Network here: when your sellers start packing, ${who} rents moving totes${where}, dropped off and picked up. Send us a message and we'll get them set up.`
+      ? `Congrats on the listing! Storage Network here: we also set agents up with closing gifts their clients will actually use, moving totes dropped off and picked up with your name on them. Send us a message and we'll share it with ${who} to set one up.`
+      : `Congrats on the listing! Storage Network here: when your sellers start packing, ${who} rents moving totes${where}, dropped off and picked up. Send us a message and we'll share it with them to get your sellers set up.`
   );
   return { subject: d.street ? `Congrats on ${d.street}` : "Congrats on the new listing", email, social };
 }
