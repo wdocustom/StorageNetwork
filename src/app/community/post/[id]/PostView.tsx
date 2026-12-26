@@ -76,7 +76,7 @@ export default function PostView({ post, missing }: { post: PostDetail; missing:
           {top.length > 0 && (
             <ul className="divide-y divide-slate-800">
               {top.map((r) => (
-                <li key={r.id} className="py-4">
+                <li key={r.id} id={`reply-${r.id}`} className="scroll-mt-20 py-4">
                   <OneReply reply={r} answers={post.replies.filter((c) => c.parentId === r.id)} postId={post.id} />
                 </li>
               ))}
@@ -147,7 +147,7 @@ function OneReply({ reply, answers, postId }: { reply: Reply; answers: Reply[]; 
       {answers.length > 0 && (
         <ul className="ml-4 mt-3 space-y-4 border-l-2 border-slate-800 pl-4">
           {answers.map((a) => (
-            <li key={a.id}>{row(a)}</li>
+            <li key={a.id} id={`reply-${a.id}`} className="scroll-mt-20">{row(a)}</li>
           ))}
         </ul>
       )}

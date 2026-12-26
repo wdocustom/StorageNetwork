@@ -8,6 +8,9 @@ const writes: string[] = [];
 const rows: Record<string, unknown> = {};
 
 vi.mock("@/lib/server/community", () => ({ getMember: async () => member }));
+const emailed: unknown[] = [];
+vi.mock("next/server", () => ({ after: (run: () => unknown) => run() }));
+vi.mock("@/lib/server/community-emails", () => ({ emailAboutReply: async (r: unknown) => emailed.push(r) }));
 vi.mock("@/lib/supabase-server", () => {
   const from = (table: string) => {
     let wrote = false;
@@ -34,6 +37,7 @@ const edit = { postId: "p", title: "T", content: "C", removePhotos: [] };
 beforeEach(() => {
   member = { id: "me", admin: false };
   writes.length = 0;
+  emailed.length = 0;
   for (const k of Object.keys(rows)) delete rows[k];
 });
 
@@ -52,6 +56,7 @@ describe("community actions", () => {
     ]);
     expect(all.every((r) => !r.ok)).toBe(true);
     expect(writes).toEqual([]);
+    expect(emailed).toEqual([]);
   });
 
   it("leaves other people's posts and replies alone", async () => {
@@ -83,5 +88,10 @@ describe("community actions", () => {
     rows.posts = { author_id: "me" };
     expect((await addPhoto({ postId: "p" }, photo("image/svg+xml"))).ok).toBe(false);
     expect(writes).toEqual([]);
+  });
+
+  it("sends the email once the reply is saved", async () => {
+    expect(await addReply({ postId: "p", parentId: null, content: "x", hasPhotos: false })).toEqual({ ok: true, id: "new" });
+    expect(emailed).toEqual([{ replyId: "new", hasPhotos: false }]);
   });
 });

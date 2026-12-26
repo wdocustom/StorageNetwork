@@ -74,7 +74,8 @@ export function checkList(items: readonly string[]): string {
 export interface MarketingShell {
   /** Inbox preview text (plain) */
   preheader: string;
-  kicker: string;
+  /** Small line over the headline */
+  kicker?: string;
   headline: string;
   bodyHtml: string;
   /** Why they're getting this (plain) */
@@ -105,7 +106,7 @@ export function marketingShell(o: MarketingShell): string {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;font-family:${EMAIL_FONT};">
 <tr><td align="center" style="padding:32px 20px 24px;"><a href="${base}" target="_blank" style="text-decoration:none;"><img src="${base}/landing_page_logo.png" alt="Storage Network" width="130" style="display:block;width:130px;height:auto;border:0;color:${YELLOW};font-size:18px;font-weight:800;"></a></td></tr>
 <tr><td align="center" style="padding:0 20px 28px;">
-<p style="margin:0 0 10px;color:${YELLOW};font-size:13px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;">${escapeHtml(o.kicker)}</p>
+${o.kicker ? `<p style="margin:0 0 10px;color:${YELLOW};font-size:13px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;">${escapeHtml(o.kicker)}</p>` : ""}
 <h1 style="margin:0;color:#ffffff;font-size:32px;font-weight:800;line-height:1.15;letter-spacing:-0.5px;">${escapeHtml(o.headline)}</h1>
 </td></tr>
 <tr><td style="padding:0 20px 12px;">${o.bodyHtml}</td></tr>

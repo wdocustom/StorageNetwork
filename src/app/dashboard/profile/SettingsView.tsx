@@ -31,7 +31,7 @@ import { Group, SwitchRow, UnsavedContext, ValueRow, plain } from "@/components/
 import type { Profile, StandardPrices, StripeStatus } from "@/components/dashboard/settings/types";
 import { uploadAvatarServerSide } from "@/app/actions/profile";
 import { toggleShowReviews } from "@/app/actions/reviews";
-import { saveSalesTax } from "@/app/actions/settings";
+import { saveCommunityEmails, saveSalesTax } from "@/app/actions/settings";
 import type { ManualServiceZip } from "@/app/actions/territory";
 import type { MyAffiliateStatusResult } from "@/app/actions/affiliate-program";
 import type { MyPlanEarnings } from "@/app/actions/plan-split-earnings";
@@ -216,12 +216,12 @@ export default function SettingsView({ initial, stripeStatus }: { initial: Setti
   );
   const screen = { profile, patch, done };
 
-  const flip = async (what: "tax" | "reviews", on: boolean) => {
-    const key = what === "tax" ? "sales_tax_enabled" : "show_reviews";
+  const flip = async (what: "tax" | "reviews" | "community", on: boolean) => {
+    const key = ({ tax: "sales_tax_enabled", reviews: "show_reviews", community: "community_emails" } as const)[what];
     setBusy(what);
     setProblem(null);
     patch({ [key]: on });
-    const ok = await (what === "tax" ? saveSalesTax(on).then((r) => r.ok) : toggleShowReviews(on).then((r) => r.success)).catch(() => false);
+    const ok = await (what === "tax" ? saveSalesTax(on).then((r) => r.ok) : what === "community" ? saveCommunityEmails(on).then((r) => r.ok) : toggleShowReviews(on).then((r) => r.success)).catch(() => false);
     if (!ok) {
       patch({ [key]: !on });
       setProblem("That didn't save. Please try again.");
@@ -267,7 +267,17 @@ export default function SettingsView({ initial, stripeStatus }: { initial: Setti
   else if (view === "costs") body = <Materials {...screen} />;
   else if (view === "page") body = <PageDetails {...screen} />;
   else if (view === "services") body = <Services {...screen} />;
-  else if (view === "notifications") body = <PushSettingsCard />;
+  else if (view === "notifications") body = (
+    <div className="space-y-3">
+      <PushSettingsCard />
+      {!builder && (
+        <Group title="Email">
+          <SwitchRow title="Community replies" detail="When someone replies to you" on={profile.community_emails} onChange={(on) => flip("community", on)} busy={busy === "community"} />
+        </Group>
+      )}
+      <ErrorNote>{problem}</ErrorNote>
+    </div>
+  );
   else if (view === "plan") body = <Plan userId={profile.id} notice={returned.pro === "success" ? "You're on Pro. Thanks for joining." : returned.pro === "cancelled" ? "No changes made. You weren't charged." : undefined} />;
   else if (view === "password") body = <Password {...screen} />;
   else if (view === "earnings") body = initial.earnings ? <PlanEarningsCard data={initial.earnings} /> : <p className="text-slate-300">No plan sales yet.</p>;
