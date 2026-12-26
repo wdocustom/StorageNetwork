@@ -2443,7 +2443,7 @@ async function processAffiliateInvoicePayout(invoice: Stripe.Invoice) {
   // 1. Find the recruit profile by their stripe_subscription_id.
   const { data: recruit } = await getDb()
     .from("profiles")
-    .select("id, referred_by_installer_id, business_name, first_name, last_name")
+    .select("id, referred_by_installer_id, created_at")
     .eq("stripe_subscription_id", subscriptionId)
     .maybeSingle();
   if (!recruit?.referred_by_installer_id) return; // no affiliate to pay
@@ -2465,13 +2465,19 @@ async function processAffiliateInvoicePayout(invoice: Stripe.Invoice) {
     return;
   }
 
-  // 3. Active recruit count for tiered resolution. Includes the recruit
-  //    whose invoice triggered this — they ARE active right now.
-  const { count: activeCount } = await getDb()
+  const { computeAffiliateCut, placeAmong } = await import("@/lib/affiliate-cuts");
+
+  // 3. This recruit's place among the active ones, oldest first, for tiered
+  //    deals. If they can't be read, the first tier pays: better than the
+  //    affiliate missing this month.
+  const { data: active, error: activeError } = await getDb()
     .from("profiles")
-    .select("id", { count: "exact", head: true })
+    .select("id, created_at")
     .eq("referred_by_installer_id", referrerId)
-    .eq("is_pro", true);
+    .eq("is_pro", true)
+    .neq("id", recruitId);
+  if (activeError) console.error("[Affiliate] active recruits:", activeError.message);
+  const recruitPlace = placeAmong({ id: recruitId, created_at: recruit.created_at as string }, active ?? []);
 
   // 4. Has this recruit ever generated a signup_bonus payout under this
   //    agreement? If yes, no second bonus.
@@ -2485,11 +2491,10 @@ async function processAffiliateInvoicePayout(invoice: Stripe.Invoice) {
   const isFirstInvoiceForRecruit = !priorBonus;
 
   // 5. Compute cuts.
-  const { computeAffiliateCut } = await import("@/lib/affiliate-cuts");
-  const { recurringCents, signupBonusCents, recurringNote } = computeAffiliateCut({
+    const { recurringCents, signupBonusCents, recurringNote } = computeAffiliateCut({
     config: (agreement.agreement_config as Parameters<typeof computeAffiliateCut>[0]["config"]),
     invoiceAmountCents: amountPaid,
-    activeRecruitCount: activeCount ?? 1,
+    recruitPlace,
     isFirstInvoiceForRecruit,
   });
 
