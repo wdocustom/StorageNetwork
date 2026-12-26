@@ -25,7 +25,7 @@ vi.mock("@/lib/supabase-server", () => ({
 }));
 vi.mock("@/lib/auth", () => ({ getAuthenticatedUser: async () => ({ id: "u1", email: "dana@example.com" }) }));
 vi.mock("@/lib/server/installer-series", () => ({ sendSeriesTo: async () => {} }));
-vi.mock("@/app/actions/territory", () => ({ assignTerritoryCluster: async () => (clusterOk ? { success: true } : { success: false, error: "No territory" }) }));
+vi.mock("@/lib/server/service-area", () => ({ saveServiceArea: async () => (clusterOk ? { ok: true, zips: ["68102"], extras: [] } : { ok: false, error: "No territory" }) }));
 
 const { onboardStructureBuilder, joinToteRackNetwork } = await import("./structure-builder");
 

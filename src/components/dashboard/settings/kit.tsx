@@ -126,7 +126,8 @@ export const UnsavedContext = createContext<(unsaved: boolean) => void>(() => {}
  * Sticks to the bottom of a screen once something has changed. `onSave`
  * returns what went wrong, or nothing when it saved.
  */
-export function SaveBar({ changed, onSave, label = "Save" }: { changed: boolean; onSave: () => Promise<string | null | void>; label?: string }) {
+/** `offer` shows Save when there's something to apply but nothing was edited, so leaving doesn't ask. */
+export function SaveBar({ changed, offer = false, onSave, label = "Save" }: { changed: boolean; offer?: boolean; onSave: () => Promise<string | null | void>; label?: string }) {
   const setUnsaved = useContext(UnsavedContext);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -143,7 +144,7 @@ export function SaveBar({ changed, onSave, label = "Save" }: { changed: boolean;
     };
   }, []);
 
-  if (!changed) return null;
+  if (!changed && !offer) return null;
   return (
     <div className="sticky bottom-0 -mx-4 space-y-2 border-t border-slate-800 bg-slate-950 px-4 py-3">
       <ErrorNote>{error}</ErrorNote>

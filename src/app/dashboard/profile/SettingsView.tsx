@@ -69,6 +69,8 @@ export interface SettingsInitial {
   profile: Profile;
   standard: StandardPrices;
   manualZips: ManualServiceZip[];
+  /** The ZIPs that can book don't match their distance yet */
+  areaOutdated: boolean;
   affiliate: MyAffiliateStatusResult;
   promoter: MyPromoterStatusResult;
   earnings: MyPlanEarnings | null;
@@ -146,6 +148,7 @@ export default function SettingsView({ initial, stripeStatus }: { initial: Setti
   const { symbol, usdSymbol } = useCurrency();
   const [profile, setProfile] = useState(initial.profile);
   const [extraZips, setExtraZips] = useState(initial.manualZips);
+  const [areaOutdated, setAreaOutdated] = useState(initial.areaOutdated);
   const [stripe, setStripe] = useState<StripeStatus | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -256,7 +259,7 @@ export default function SettingsView({ initial, stripeStatus }: { initial: Setti
   else if (view === "price-options") body = <OptionsEditor {...screen} standard={initial.standard} />;
   else if (view && (PRICE_VIEWS as readonly string[]).includes(view)) body = <PriceEditor {...screen} view={view as PriceView} standard={initial.standard} />;
   else if (view === "details") body = <BusinessDetails {...screen} />;
-  else if (view === "area") body = <ServiceArea {...screen} extra={extraZips} setExtra={setExtraZips} />;
+  else if (view === "area") body = <ServiceArea {...screen} extra={extraZips} setExtra={setExtraZips} outdated={areaOutdated} setOutdated={setAreaOutdated} />;
   else if (view === "payouts") body = <Payouts profile={profile} status={stripe} interrupted={returned.stripe === "refresh"} />;
   else if (view === "deposit") body = <Deposit {...screen} />;
   else if (view === "delivery") body = <Delivery {...screen} />;

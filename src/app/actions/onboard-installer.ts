@@ -5,7 +5,8 @@ import { cookies } from "next/headers";
 import zipcodes from "@/lib/zipcodes";
 import { slugify } from "@/lib/utils";
 import { sendSeriesTo } from "@/lib/server/installer-series";
-import { assignTerritoryCluster } from "@/app/actions/territory";
+import { saveServiceArea } from "@/lib/server/service-area";
+import { DEFAULT_SERVICE_MILES } from "@/lib/geo/service-area";
 import { getBlockedEmailDomain } from "@/lib/disposable-emails";
 import { parsePostalCode, INVALID_POSTAL_MESSAGE } from "@/lib/geo/postal";
 import { currencyForCountry } from "@/lib/geo/currency";
@@ -16,9 +17,6 @@ import { currencyForCountry } from "@/lib/geo/currency";
 // ═══════════════════════════════════════════════════════════════════════════
 
 const supabase = getServiceClient();
-
-// Default service radius for new installers (miles)
-const DEFAULT_SERVICE_RADIUS = 25;
 
 export interface OnboardInput {
   name: string;
@@ -112,8 +110,8 @@ export async function onboardInstaller(
       last_name: lastName,
       business_name: businessName.trim(),
       service_zip: baseZip,
-      service_radius_miles: DEFAULT_SERVICE_RADIUS,
-      service_zips: [baseZip], // Temporary — overwritten by cluster assignment
+      service_radius_miles: DEFAULT_SERVICE_MILES,
+      service_zips: [baseZip], // Temporary — replaced by saveServiceArea below
       subscription_tier: "pro",
       country: postal.country,
       currency: currencyForCountry(postal.country),
@@ -121,9 +119,9 @@ export async function onboardInstaller(
       longitude: zipGeo?.longitude ?? null,
     });
 
-    // 2a. Assign ZIP cluster (shared territories — multiple installers can cover same ZIPs)
-    const clusterResult = await assignTerritoryCluster(userId, baseZip);
-    if (!clusterResult.success) {
+    // 2a. Open their booking area: every ZIP within the starting distance
+    const clusterResult = await saveServiceArea(supabase, userId, baseZip);
+    if (!clusterResult.ok) {
       console.error(`[Onboard] Territory claim failed for ${userId}, cleaning up:`, clusterResult.error);
       await supabase.from("profiles").delete().eq("id", userId);
       await supabase.auth.admin.deleteUser(userId);
@@ -134,7 +132,7 @@ export async function onboardInstaller(
     }
 
     console.log(
-      `✅ Installer account created: ${userId} | Territory: ${clusterResult.assignedZips?.length} ZIPs (${clusterResult.tier})`
+      `✅ Installer account created: ${userId} | Territory: ${clusterResult.zips.length} ZIPs`
     );
 
     // 2b. Check for affiliate referral cookie → link to partner + activate 7-day Pro trial

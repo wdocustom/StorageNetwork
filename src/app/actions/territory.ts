@@ -5,29 +5,13 @@ import { getAuthenticatedUser } from "@/lib/auth";
 import zipcodes from "@/lib/zipcodes";
 import type { DeliveryFeeConfig } from "@/app/actions/delivery-fee";
 import { countryOfPostal, postalKey, INVALID_POSTAL_MESSAGE } from "@/lib/geo/postal";
-import { detectDensityTier, sameCountryRadius } from "@/lib/geo/territory-tiers";
+import { DEFAULT_SERVICE_MILES, areaZips } from "@/lib/geo/service-area";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Territory System — Shared ZIP-Cluster Model with Tiered Priority
-//
-// Multiple installers can cover the same ZIP codes. Cluster size
-// adapts to population density:
-//
-//   Urban core (NYC, SF):  ~15 ZIPs within ~7 miles
-//   Urban (Dallas, ATL):   ~25 ZIPs within ~12 miles
-//   Suburban:               ~40 ZIPs within ~20 miles
-//   Rural:                  ~60 ZIPs within ~35 miles
-//
-// When multiple installers share a ZIP, leads are routed via tiered
-// priority: Pro > Basic, then by completed_jobs DESC, then by
-// current_month_leads ASC (fair distribution).
-//
-// PRIMARY KEY is (zip, installer_id) — each installer can claim a ZIP
-// once, but multiple installers can share the same ZIP.
-//
-// All customer-facing queries continue to use profiles.service_zips
-// (GIN-indexed array). territory_zips is the source of truth;
-// service_zips is a denormalized cache kept in sync.
+// Service areas — an installer can be booked in every ZIP within the distance
+// they set (src/lib/server/service-area.ts saves it), plus extras added here
+// one at a time. Several installers can cover the same ZIP; leads go to Pro
+// first, then most completed jobs, then fewest leads this month.
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -45,7 +29,6 @@ export interface TerritoryCheckResult {
   };
   clusterPreview?: {
     estimatedZips: number;
-    tier: string;
   };
 }
 
@@ -92,294 +75,24 @@ export async function checkTerritoryAvailability(
     };
   }
 
-  const tier = detectDensityTier(trimmed);
   const existingCount = existing?.length ?? 0;
 
   return {
     available: true,
     existingInstallerCount: existingCount,
     clusterPreview: {
-      estimatedZips: tier.targetZips,
-      tier: tier.label,
+      estimatedZips: areaZips(trimmed, DEFAULT_SERVICE_MILES).length,
     },
   };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Cluster Assignment
-// ═══════════════════════════════════════════════════════════════════════════
-
-export interface ClusterAssignResult {
-  success: boolean;
-  assignedZips?: string[];
-  tier?: string;
-  error?: string;
-}
-
-/**
- * Assign a ZIP cluster to an installer.
- *
- * Shared territories: multiple installers can cover the same ZIPs.
- * The composite PK (zip, installer_id) prevents an installer from
- * claiming the same ZIP twice, but allows different installers to
- * share ZIPs freely.
- *
- * Flow:
- * 1. INSERT home ZIP into territory_zips
- * 2. Compute density-aware cluster of nearby ZIPs
- * 3. INSERT cluster ZIPs (ON CONFLICT DO NOTHING for this installer)
- * 4. Update profiles.service_zips with assigned ZIPs
- */
-export async function assignTerritoryCluster(
-  installerId: string,
-  homeZip: string
-): Promise<ClusterAssignResult> {
-  const trimmed = postalKey(homeZip);
-
-  if (!trimmed) {
-    return { success: false, error: INVALID_POSTAL_MESSAGE };
-  }
-
-  const zipInfo = zipcodes.lookup(trimmed);
-  if (!zipInfo) {
-    return { success: false, error: "ZIP / postal code not found." };
-  }
-
-  const supabase = getServiceClient();
-
-  // ── Step 1: Claim home ZIP ──
-  const { error: homeError } = await supabase
-    .from("territory_zips")
-    .upsert(
-      { zip: trimmed, installer_id: installerId, is_home_zip: true },
-      { onConflict: "zip,installer_id", ignoreDuplicates: true }
-    );
-
-  if (homeError) {
-    console.error("[Territory] Failed to claim home ZIP:", homeError);
-    return { success: false, error: "Failed to claim territory. Please try again." };
-  }
-
-  // ── Step 2: Compute cluster ──
-  const tier = detectDensityTier(trimmed);
-  const candidateZips = sameCountryRadius(trimmed, tier.searchRadiusMiles);
-
-  // Get this installer's already-claimed ZIPs in this radius
-  const { data: ownedRows } = await supabase
-    .from("territory_zips")
-    .select("zip")
-    .eq("installer_id", installerId)
-    .in("zip", candidateZips);
-
-  const ownedSet = new Set(ownedRows?.map((r) => r.zip) ?? []);
-  ownedSet.add(trimmed);
-
-  // Sort candidates by distance (closest first), exclude already owned by this installer
-  const sortedCandidates = candidateZips
-    .filter((z) => !ownedSet.has(z))
-    .map((z) => ({
-      zip: z,
-      dist: zipcodes.distance(trimmed, z) ?? Infinity,
-    }))
-    .sort((a, b) => a.dist - b.dist)
-    .slice(0, tier.targetZips - 1);
-
-  // ── Step 3: Claim nearby ZIPs ──
-  if (sortedCandidates.length > 0) {
-    const rows = sortedCandidates.map((c) => ({
-      zip: c.zip,
-      installer_id: installerId,
-      is_home_zip: false,
-    }));
-
-    await supabase
-      .from("territory_zips")
-      .upsert(rows, { onConflict: "zip,installer_id", ignoreDuplicates: true });
-  }
-
-  // ── Step 4: Read back actual assigned ZIPs ──
-  const { data: assignedRows } = await supabase
-    .from("territory_zips")
-    .select("zip")
-    .eq("installer_id", installerId);
-
-  const assignedZips = assignedRows?.map((r) => r.zip) ?? [trimmed];
-
-  // ── Step 5: Sync profiles.service_zips (denormalized cache) ──
-  await supabase
-    .from("profiles")
-    .update({
-      service_zips: assignedZips,
-      latitude: zipInfo.latitude,
-      longitude: zipInfo.longitude,
-    })
-    .eq("id", installerId);
-
-  console.log(
-    `[Territory] Assigned ${assignedZips.length} ZIPs to installer ${installerId} ` +
-    `(tier: ${tier.label}, home: ${trimmed}, ${zipInfo.city}, ${zipInfo.state})`
-  );
-
-  return {
-    success: true,
-    assignedZips,
-    tier: tier.label,
-  };
-}
-
-/**
- * Release all territory ZIPs owned by an installer.
- * Used when an installer changes their home ZIP.
- */
-export async function releaseTerritoryCluster(
-  installerId: string
-): Promise<void> {
-  const supabase = getServiceClient();
-
-  const { error } = await supabase
-    .from("territory_zips")
-    .delete()
-    .eq("installer_id", installerId);
-
-  if (error) {
-    console.error("[Territory] Failed to release cluster:", error);
-    throw new Error("Failed to release territory.");
-  }
-
-  // Clear the denormalized cache
-  await supabase
-    .from("profiles")
-    .update({ service_zips: [] })
-    .eq("id", installerId);
-
-  console.log(`[Territory] Released all ZIPs for installer ${installerId}`);
-}
-
-/**
- * Get territory details for an installer.
- */
-export async function getInstallerTerritory(
-  installerId: string
-): Promise<{ zips: string[]; homeZip: string | null; tier: string | null }> {
-  const supabase = getServiceClient();
-
-  const { data } = await supabase
-    .from("territory_zips")
-    .select("zip, is_home_zip")
-    .eq("installer_id", installerId);
-
-  if (!data || data.length === 0) {
-    return { zips: [], homeZip: null, tier: null };
-  }
-
-  const homeRow = data.find((r) => r.is_home_zip);
-  const homeZip = homeRow?.zip ?? null;
-  const tier = homeZip ? detectDensityTier(homeZip).label : null;
-
-  return {
-    zips: data.map((r) => r.zip),
-    homeZip,
-    tier,
-  };
-}
-
-/**
- * Expand an incomplete territory cluster.
- *
- * Adds nearby ZIPs to fill the cluster to the expected size for the
- * installer's density tier. Shared territories: other installers may
- * already cover these ZIPs — that's fine.
- *
- * Idempotent — safe to call multiple times. Skips if cluster already full.
- */
-export async function expandTerritoryCluster(
-  installerId: string,
-  homeZip: string
-): Promise<{ assignedZips: string[] }> {
-  const trimmed = postalKey(homeZip) ?? homeZip.trim();
-  const supabase = getServiceClient();
-
-  const { data: currentRows } = await supabase
-    .from("territory_zips")
-    .select("zip")
-    .eq("installer_id", installerId);
-
-  const currentZips = new Set(currentRows?.map((r) => r.zip) ?? []);
-
-  if (currentZips.size === 0) {
-    await supabase
-      .from("territory_zips")
-      .upsert(
-        { zip: trimmed, installer_id: installerId, is_home_zip: true },
-        { onConflict: "zip,installer_id", ignoreDuplicates: true }
-      );
-    currentZips.add(trimmed);
-  }
-
-  const tier = detectDensityTier(trimmed);
-
-  if (currentZips.size >= tier.targetZips) {
-    return { assignedZips: Array.from(currentZips) };
-  }
-
-  const candidateZips = sameCountryRadius(trimmed, tier.searchRadiusMiles);
-
-  // Only exclude ZIPs this installer already owns
-  const slotsNeeded = tier.targetZips - currentZips.size;
-  const newCandidates = candidateZips
-    .filter((z) => !currentZips.has(z))
-    .map((z) => ({ zip: z, dist: zipcodes.distance(trimmed, z) ?? Infinity }))
-    .sort((a, b) => a.dist - b.dist)
-    .slice(0, slotsNeeded);
-
-  if (newCandidates.length > 0) {
-    await supabase
-      .from("territory_zips")
-      .upsert(
-        newCandidates.map((c) => ({
-          zip: c.zip,
-          installer_id: installerId,
-          is_home_zip: false,
-        })),
-        { onConflict: "zip,installer_id", ignoreDuplicates: true }
-      );
-  }
-
-  const { data: finalRows } = await supabase
-    .from("territory_zips")
-    .select("zip")
-    .eq("installer_id", installerId);
-
-  const assignedZips = finalRows?.map((r) => r.zip) ?? [trimmed];
-
-  const zipInfo = zipcodes.lookup(trimmed);
-  await supabase
-    .from("profiles")
-    .update({
-      service_zips: assignedZips,
-      latitude: zipInfo?.latitude ?? null,
-      longitude: zipInfo?.longitude ?? null,
-    })
-    .eq("id", installerId);
-
-  console.log(
-    `[Territory] Expanded cluster for ${installerId}: ${currentZips.size} → ${assignedZips.length} ZIPs ` +
-    `(tier: ${tier.label}, home: ${trimmed})`
-  );
-
-  return { assignedZips };
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
 // Manual ZIP Additions — installer-initiated, one at a time
 //
-// Lets an installer add a single extra ZIP (e.g. a regular customer just
-// outside their normal cluster) without recomputing their whole territory.
-// Bounded by the larger of their service_radius_miles and the farthest
-// enabled delivery fee tier — if they've configured a fee tier that reaches
-// further than their base radius, that's already a signal they're willing
-// to travel that far for the right price, so manual adds are allowed out
-// to that distance too.
+// Lets an installer add a ZIP past their distance (e.g. a regular customer a
+// little farther out). Bounded by the larger of their distance and their
+// farthest delivery fee: a fee that reaches further already says they'll
+// travel that far for the right price.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export interface AddServiceZipResult {
@@ -448,11 +161,7 @@ export async function addServiceZip(
   if (distance > maxAllowedRadius) {
     return {
       success: false,
-      error: `${trimmed} is ${Math.round(distance)} mi away — outside your ${maxAllowedRadius} mi max service range (${
-        maxTierMiles > baseRadius
-          ? "based on your farthest delivery fee tier"
-          : "expand your service radius or add a farther delivery fee tier to cover it"
-      }).`,
+      error: `${trimmed} is ${Math.round(distance)} miles away. Go farther than ${maxAllowedRadius} miles, or add a farther distance under Delivery, to cover it.`,
     };
   }
 
@@ -567,8 +276,3 @@ export async function getManualServiceZips(installerId: string): Promise<ManualS
 
   return data ?? [];
 }
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Internal Helpers
-// ═══════════════════════════════════════════════════════════════════════════
-

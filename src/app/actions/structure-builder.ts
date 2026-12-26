@@ -8,7 +8,8 @@ import { parsePostalCode, INVALID_POSTAL_MESSAGE } from "@/lib/geo/postal";
 import { currencyForCountry } from "@/lib/geo/currency";
 import { sameCountryRadius } from "@/lib/geo/territory-tiers";
 import { sendSeriesTo } from "@/lib/server/installer-series";
-import { assignTerritoryCluster } from "@/app/actions/territory";
+import { saveServiceArea } from "@/lib/server/service-area";
+import { DEFAULT_SERVICE_MILES } from "@/lib/geo/service-area";
 import { isInstaller } from "@/lib/account-home";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -29,7 +30,6 @@ type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 /** Miles around a builder's home ZIP that homeowners can find them in */
 const BUILDER_REACH_MILES = 40;
 
-const DEFAULT_SERVICE_RADIUS = 25;
 
 export interface BuilderSignup {
   name: string;
@@ -113,14 +113,14 @@ export async function joinToteRackNetwork(): Promise<Result<{ redirectUrl: strin
 
   const { error } = await db
     .from("profiles")
-    .update({ service_zip: zip, service_zips: [zip], service_radius_miles: DEFAULT_SERVICE_RADIUS, subscription_tier: "pro", structure_only: false })
+    .update({ service_zip: zip, service_zips: [zip], service_radius_miles: DEFAULT_SERVICE_MILES, subscription_tier: "pro", structure_only: false })
     .eq("id", user.id);
   if (error) {
     console.error("[StructureBuilder] tote rack opt-in failed:", error.message);
     return { ok: false, error: "Couldn't add tote racks. Try again." };
   }
-  const cluster = await assignTerritoryCluster(user.id, zip);
-  if (!cluster.success) {
+  const cluster = await saveServiceArea(db, user.id, zip);
+  if (!cluster.ok) {
     // Back to builder only: no half-made installer
     await db.from("profiles").update({ service_zip: null, service_zips: null, structure_only: true }).eq("id", user.id);
     return { ok: false, error: cluster.error || "Couldn't set up your tote rack area. Try again." };

@@ -8,6 +8,7 @@ import { getMyPromoterStatus } from "@/app/actions/promoter-program";
 import { getPlatformDefaults } from "@/app/actions/platform-defaults";
 import { getStripeStatus } from "@/app/actions/stripe-connect";
 import type { Profile, StripeStatus } from "@/components/dashboard/settings/types";
+import { DEFAULT_SERVICE_MILES, areaMatches } from "@/lib/geo/service-area";
 import SettingsView from "./SettingsView";
 import { SETTINGS_PROFILE_COLUMNS } from "./columns";
 
@@ -44,9 +45,14 @@ export default async function SettingsPage() {
     );
   }
 
+  const profile = profileRes.data as unknown as Profile;
+  const areaOutdated =
+    !!profile.service_zip &&
+    !areaMatches(profile.service_zip, profile.service_radius_miles ?? DEFAULT_SERVICE_MILES, profile.service_zips ?? [], manualZips.map((z) => z.zip));
+
   return (
     <SettingsView
-      initial={{ profile: profileRes.data as unknown as Profile, standard, manualZips, affiliate, promoter, earnings }}
+      initial={{ profile, standard, manualZips, areaOutdated, affiliate, promoter, earnings }}
       stripeStatus={stripeStatus}
     />
   );
