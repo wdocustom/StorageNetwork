@@ -1,5 +1,6 @@
 "use server";
 
+import { isSelf } from "@/lib/auth";
 import { getServiceClient } from "@/lib/supabase-server";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -73,6 +74,7 @@ export async function getPartnerDashboard(
   userId: string
 ): Promise<PartnerDashboardData> {
   try {
+    if (!(await isSelf(userId))) return { success: false, error: "Please sign in again." };
     // 1. Verify is_partner flag + check admin
     const { data: profile } = await supabase
       .from("profiles")
@@ -286,6 +288,7 @@ export async function getAdminReferralBounties(
 ): Promise<{ success: boolean; referrers?: ReferrerSummary[]; totals?: { totalPaid: number; totalPending: number; totalReferrals: number }; error?: string }> {
   try {
     // Verify admin
+    if (!(await isSelf(userId))) return { success: false, error: "Not authorized." };
     const { data: profile } = await supabase
       .from("profiles")
       .select("is_admin")
@@ -418,6 +421,7 @@ export async function getAdminPlatformUsers(
 ): Promise<{ success: boolean; users?: PlatformUser[]; error?: string }> {
   try {
     // Verify admin
+    if (!(await isSelf(userId))) return { success: false, error: "Not authorized." };
     const { data: profile } = await supabase
       .from("profiles")
       .select("is_admin")
@@ -523,6 +527,7 @@ export async function toggleInstallerSuspension(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     // Verify caller is admin
+    if (!(await isSelf(adminUserId))) return { success: false, error: "Not authorized." };
     const { data: adminProfile } = await supabase
       .from("profiles")
       .select("is_admin")
@@ -569,6 +574,7 @@ export async function addMarketingCredits(
     if (!Number.isFinite(amount) || amount <= 0 || !Number.isInteger(amount)) {
       return { success: false, error: "Amount must be a positive integer." };
     }
+    if (!(await isSelf(adminUserId))) return { success: false, error: "Not authorized." };
     if (amount > 10000) {
       return { success: false, error: "Amount too large (max 10,000)." };
     }
