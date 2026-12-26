@@ -6,40 +6,9 @@ import { ExternalLink, ImagePlus, X } from "lucide-react";
 import { adminLeadPackFromSnapshot, adminMakeLeadPack } from "@/app/actions/admin-lead-packs";
 import type { SnapshotFacts } from "@/lib/lead-research";
 import { smallBtn } from "@/components/admin/ui";
+import { shrinkShot as shrink, type Shot } from "@/lib/shrink-shot";
 import FullView from "@/components/dashboard/FullView";
 import { CopyButton, inputCls, primaryBtn } from "@/components/dashboard/ui";
-
-interface Shot {
-  id: string;
-  preview: string;
-  mime: string;
-  data: string;
-}
-
-/** A screenshot shrunk to 1600px on its longest side, as base64 JPEG */
-async function shrink(file: File): Promise<Shot> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((ok, fail) => {
-      const i = new Image();
-      i.onload = () => ok(i);
-      i.onerror = () => fail(new Error("not an image"));
-      i.src = url;
-    });
-    const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
-    const c = document.createElement("canvas");
-    c.width = Math.round(img.naturalWidth * scale);
-    c.height = Math.round(img.naturalHeight * scale);
-    const ctx = c.getContext("2d")!;
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.drawImage(img, 0, 0, c.width, c.height);
-    const preview = c.toDataURL("image/jpeg", 0.85);
-    return { id: `${Date.now()}-${Math.random()}`, preview, mime: "image/jpeg", data: preview.split(",")[1] };
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 /** A free lead pack for one business: from screenshots, or typed in */
 export default function MakePack({ onClose }: { onClose: () => void }) {

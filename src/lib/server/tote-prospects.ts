@@ -44,8 +44,14 @@ async function ourBusinesses(): Promise<Biz[]> {
   return ((data ?? []) as Biz[]).filter((b) => !isDemoSlug(b.slug));
 }
 
+type Who = { name: string; website: string | null; instagram: string | null; area: string; zip: string | null };
+type Skip = { why: "member" | "place" | "served"; text: string };
+
 /** Why we won't make a pack for them, or null */
-function skipReason(p: { name: string; website: string | null; instagram: string | null; area: string; zip: string | null }, ours: Biz[]): string | null {
+const skipReason = (p: Who, ours: Biz[]): string | null => skipWhy(p, ours)?.text ?? null;
+export const whyNoPack = async (p: Who): Promise<Skip | null> => skipWhy(p, await ourBusinesses());
+
+function skipWhy(p: Who, ours: Biz[]): Skip | null {
   const host = hostOf(p.website);
   const name = squeeze(p.name.split("|")[0]);
   const same = ours.find(
@@ -54,13 +60,13 @@ function skipReason(p: { name: string; website: string | null; instagram: string
       (p.instagram && igHandle(b.instagram_url) === p.instagram) ||
       (name.length >= 6 && squeeze(b.name) === name),
   );
-  if (same) return `Already on Storage Network (${same.slug}).`;
+  if (same) return { why: "member", text: `Already on Storage Network (${same.slug}).` };
   const zips = areaZips(p.area, p.zip);
-  if (!zips.length) return "Couldn't place the area. Send a city and state (\"Gilberts, IL\") or a ZIP.";
+  if (!zips.length) return { why: "place", text: "Couldn't place the area. Send a city and state (\"Gilberts, IL\") or a ZIP." };
   const serving = ours.filter((b) => b.status === "live" || b.max_marketing_status === "active" || b.max_marketing_status === "trialing");
   const zipSet = new Set(zips);
   const overlap = serving.find((b) => (b.service_zips ?? []).some((z) => zipSet.has(z)));
-  if (overlap) return `${overlap.name} already serves this area on Storage Network.`;
+  if (overlap) return { why: "served", text: `${overlap.name} already serves this area on Storage Network.` };
   return null;
 }
 
@@ -156,7 +162,7 @@ interface Row {
 }
 
 /** Builds packs for queued prospects (and failed ones, up to 3 tries). Run hourly. */
-export async function buildQueuedPacks(limit = 4): Promise<{ built: number; skipped: number; failed: number }> {
+export async function buildQueuedPacks(limit = 4): Promise<{ built: number; skipped: number; failed: number; busy: number }> {
   const { data } = await db()
     .from("tote_prospects")
     .select("*")
@@ -168,7 +174,7 @@ export async function buildQueuedPacks(limit = 4): Promise<{ built: number; skip
     .limit(limit);
   const rows = (data ?? []) as Row[];
   const ours = rows.length ? await ourBusinesses() : [];
-  const tally = { built: 0, skipped: 0, failed: 0 };
+  const tally = { built: 0, skipped: 0, failed: 0, busy: 0 };
   // Together, to finish within the run: each pack is about six quick model calls and a website check per lead
   await Promise.all(rows.map(async (p) => tally[await buildOne(p, ours)]++));
   return tally;
@@ -182,7 +188,18 @@ export async function buildProspectPack(id: string): Promise<{ ok: boolean; erro
   return r === "built" ? { ok: true } : { ok: false, error: r === "skipped" ? "Skipped: see the reason." : "The search didn't finish. Try again later." };
 }
 
-async function buildOne(p: Row, ours: Biz[], force = false): Promise<"built" | "skipped" | "failed"> {
+/** Builds the pack someone is waiting for on /rentals. "thin": not enough leads around there. */
+export async function buildAsked(id: string): Promise<"built" | "thin" | "later"> {
+  const { data } = await db().from("tote_prospects").select("*").eq("id", id).maybeSingle();
+  const p = data as (Row & { updated_at: string }) | null;
+  // Another run has it: that one's email goes out when it's done
+  if (!p || (p.status === "building" && Date.parse(p.updated_at) > Date.now() - 50 * 60_000)) return "later";
+  const r = await buildOne(p, await ourBusinesses());
+  return r === "built" ? "built" : r === "skipped" ? "thin" : "later";
+}
+
+/** "busy": another run is on it */
+async function buildOne(p: Row, ours: Biz[], force = false): Promise<"built" | "skipped" | "failed" | "busy"> {
   const now = new Date().toISOString();
   // Check again: they (or a business in their area) may have joined since
   const reason = force ? null : skipReason(p, ours);
@@ -190,7 +207,8 @@ async function buildOne(p: Row, ours: Biz[], force = false): Promise<"built" | "
     await db().from("tote_prospects").update({ status: "skipped", skip_reason: reason, updated_at: now }).eq("id", p.id);
     return "skipped";
   }
-  await db().from("tote_prospects").update({ status: "building", attempts: p.attempts + 1, updated_at: now }).eq("id", p.id);
+  const { data: mine } = await db().from("tote_prospects").update({ status: "building", attempts: p.attempts + 1, updated_at: now }).eq("id", p.id).eq("attempts", p.attempts).select("id");
+  if (!mine?.length) return "busy";
   try {
     const r = await researchLeadPack({ name: p.name, website: p.website ?? "", area: p.area || p.zip || "", details: mergeDetails(p.details, p.instagram ? { instagram: `https://www.instagram.com/${p.instagram}` } : null) });
     if (!r.ok) {
@@ -249,6 +267,8 @@ export interface ProspectView {
   reason: string | null;
   pack: { url: string; leads: number | null; views: number; clicks: number; signedUp: string | null } | null;
   sent: { intro: string | null; saidYes: string | null; link: string | null; checkIn: string | null; declined: string | null };
+  /** They asked for it themselves on /rentals, newest first. Admin only: the outreach API leaves it out. */
+  asked: { email: string; at: string; sent: boolean } | null;
   /** Another Grokbot session is handling it until then */
   claimed: { by: string; until: string } | null;
   /** What Grokbot sends next, in order. null when there's nothing to send yet. */
@@ -263,19 +283,21 @@ const DAY = 86_400_000;
 export async function listProspects(opts: { since?: string | null; limit?: number; status?: ProspectStatus | null } = {}): Promise<ProspectView[]> {
   let q = db()
     .from("tote_prospects")
-    .select("*, tote_lead_packs(views, clicks, details, tote_businesses(slug))")
+    .select("*, tote_lead_packs(views, clicks, details, tote_businesses(slug)), tote_pack_requests(email, created_at, status)")
     .order("created_at", { ascending: false })
     .limit(Math.min(Math.max(opts.limit ?? 100, 1), 300));
   if (opts.since) q = q.gte("created_at", opts.since);
   if (opts.status) q = q.eq("status", opts.status);
   const { data } = await q;
   const now = Date.now();
-  return ((data ?? []) as (Row & { tote_lead_packs: { views: number; clicks: number; details: Partial<PackDetails> | null; tote_businesses: { slug: string } | null } | null })[]).map((r) => {
+  return ((data ?? []) as (Row & { tote_pack_requests?: { email: string; created_at: string; status: string }[]; tote_lead_packs: { views: number; clicks: number; details: Partial<PackDetails> | null; tote_businesses: { slug: string } | null } | null })[]).map((r) => {
     const url = r.pack_token ? `${APP}/rentals/for/${r.pack_token}` : null;
     const pack = url ? { url, leads: r.pack_leads, views: r.tote_lead_packs?.views ?? 0, clicks: r.tote_lead_packs?.clicks ?? 0, signedUp: r.tote_lead_packs?.tote_businesses?.slug ?? null } : null;
     const link = url ? packDm(r, url, r.pack_leads ?? 0) : null;
+    const ask = [...(r.tote_pack_requests ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
     let next: ProspectView["next"] = null;
-    if (!r.declined_at && r.status !== "skipped" && !pack?.signedUp) {
+    // They came to us and have their link by email: no DMs on top
+    if (!ask && !r.declined_at && r.status !== "skipped" && !pack?.signedUp) {
       // Offer it only once it's built, so the link is ready the moment they say yes
       if (!r.intro_sent_at) next = r.status === "ready" ? { step: "intro", dm: introDm(r) } : null;
       else if (r.said_yes_at && !r.link_sent_at && link) next = { step: "link", dm: link };
@@ -296,6 +318,7 @@ export async function listProspects(opts: { since?: string | null; limit?: numbe
       reason: r.skip_reason ?? (r.status === "failed" ? r.last_error : null),
       pack,
       sent: { intro: r.intro_sent_at, saidYes: r.said_yes_at, link: r.link_sent_at, checkIn: r.checked_in_at, declined: r.declined_at },
+      asked: ask ? { email: ask.email, at: ask.created_at, sent: ask.status === "sent" } : null,
       claimed: r.claimed_by && r.claimed_until && Date.parse(r.claimed_until) > now ? { by: r.claimed_by, until: r.claimed_until } : null,
       next,
       dms: { intro: introDm(r), link, checkIn: checkInDm(r) },

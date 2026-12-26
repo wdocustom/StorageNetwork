@@ -24,6 +24,7 @@ function lastly(p: ProspectView): string {
   if (p.sent.declined) return `Said no thanks ${adminDay(p.sent.declined)}`;
   if (p.status === "skipped" || p.status === "failed") return p.reason ?? (p.status === "failed" ? "The pack didn't build" : "Skipped");
   if ((p.pack?.views ?? 0) > 0) return `Opened it ${times(p.pack!.views)}${p.pack!.clicks ? `, tapped through ${times(p.pack!.clicks)}` : ""}`;
+  if (p.asked) return p.asked.sent ? `Asked on the site ${adminDay(p.asked.at)}, emailed, not opened` : `Asked on the site ${adminDay(p.asked.at)}, pack on the way`;
   if (p.sent.link) return `Link sent ${adminDay(p.sent.link)}, not opened`;
   if (p.sent.saidYes) return `Said yes ${adminDay(p.sent.saidYes)}, needs the link`;
   if (p.sent.intro) return `Messaged ${adminDay(p.sent.intro)}`;
@@ -117,7 +118,7 @@ function ProspectDetail({ p, onClose }: { p: ProspectView; onClose: () => void }
           <p className="mt-2 text-sm text-slate-400">Grokbot sends this on its next run unless you mark it sent.</p>
         </section>
       )}
-      {(step === "offered" || step === "yes" || step === "opened") && (
+      {(step === "offered" || step === "yes" || step === "opened") && !p.asked && (
         <section className="rounded-2xl bg-slate-900 p-4">
           <h3 className="mb-3 font-bold">Did they answer you?</h3>
           <div className="flex gap-2">
@@ -153,6 +154,8 @@ function ProspectDetail({ p, onClose }: { p: ProspectView; onClose: () => void }
             ["Area", p.area],
             ["Profile", p.profileUrl ? <a className="text-yellow-400 hover:underline" href={p.profileUrl} target="_blank" rel="noreferrer">{p.instagram ? `@${p.instagram}` : "Open"}</a> : p.instagram ? `@${p.instagram}` : null],
             ["Website", p.website ? <a className="text-yellow-400 hover:underline" href={p.website} target="_blank" rel="noreferrer">{p.website.replace(/^https?:\/\//, "").replace(/\/$/, "")}</a> : null],
+            ["Email", p.asked ? <a className="text-yellow-400 hover:underline" href={`mailto:${p.asked.email}`}>{p.asked.email}</a> : null],
+            ["Asked on the site", adminDay(p.asked?.at ?? null)],
             ["Found", adminDay(p.createdAt)],
             ["Leads in the pack", p.pack?.leads],
             ["Offered", adminDay(p.sent.intro)],

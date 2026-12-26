@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
     });
     const session = (sp.get("session") ?? "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 40);
     if (sp.get("next") === "1") prospects = session ? await claimNext(session, prospects) : prospects.filter((p) => p.next && !p.claimed);
-    return NextResponse.json({ success: true, rules: TALK_RULES, prospects });
+    return NextResponse.json({ success: true, rules: TALK_RULES, prospects: prospects.map(({ asked, ...p }) => ({ ...p, askedOnSite: !!asked })) });
   } catch (err) {
     console.error("[max-leads/prospects] GET failed:", err);
     return NextResponse.json({ success: false, error: "Couldn't load prospects." }, { status: 500 });

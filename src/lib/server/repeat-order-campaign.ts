@@ -332,6 +332,7 @@ const OPT_OUT_SOURCES: Record<UnsubscribeSource, { table: string; column: string
   waitlist: { table: "demand_signals", column: "customer_email" },
   partner: { table: "referral_partner_emails", column: "recipient_email" },
   invite: { table: "structure_build_requests", column: "builder_email" },
+  pack: { table: "tote_pack_requests", column: "email" },
 };
 
 async function optOutEmail(id: string, source: string | null | undefined): Promise<{ email: string; sendId: string | null } | null> {

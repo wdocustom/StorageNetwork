@@ -152,6 +152,9 @@ export async function researchLeadPack(input: ResearchInput): Promise<ResearchRe
     ...RESEARCH_GROUPS.map((g) => gemini(groupPrompt(g, area, PER_GROUP), "search").catch(() => null)),
   ]);
 
+  // Down, not empty: worth another try later
+  if (groupReplies.every((r) => !r)) return { ok: false, error: "The search didn't finish. Try again in a minute." };
+
   const site = siteReply ? parseModelJson<{ area?: string; packages?: { name?: string; totes?: number; price?: string; period?: string }[]; highlights?: string[]; catch?: string }>(siteReply.text, "object") : null;
 
   const found = groupReplies.map((r) => (r ? rawLeads(parseModelJson(r.text, "array")) : []));
